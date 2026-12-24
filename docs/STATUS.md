@@ -8,22 +8,27 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Start of the first career race in San Diego (up to about 13 s), the city in Tokyo Challenge, and the city in Arcade.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
+- Frame rates of 30, 60, 75 and 120: 5.0 s of game in 5.0 s real, and after 5 s of full throttle the car is within 2.7 m of the
+  same place (about 0.1 s of driving, and the runs are not captured at the same instant). 60 on the three renderers, in San Diego,
+  Tokyo and Arcade.
 - Sound: the Windows meter shows a signal coming out of the game. Nobody has judged its quality by ear.
 - 5 minutes in Tokyo without a crash, with a clean exit. The car stood still after hitting a wall, so this shows
   stability, not coverage of the map.
 - People move their limbs: the starter girl on the three renderers, pedestrians in San Diego and Tokyo.
-- Menu speed: the camera flight from the main menu to Career lasts 3.0 s, the length the game itself sets (`0x50F168`).
+- Menus run at the speed they were drawn for: 15 pictures a second in the Flash menus. The original code makes them run at half
+  speed, since it advances 1/60 s per frame and asks for 30 frames a second; `console_frame_rate = true` keeps that.
 - A build from scratch in a separate folder.
 
 ## Performance
 
 | Situation | FPS | Work per frame (median) | 99% |
 | --- | --- | --- | --- |
-| Menus | 30.00 | 2.2 to 3.1 ms | 5 to 6 ms |
-| Race, three renderers | 30.00 | 4.1 to 5.0 ms | 7 to 8 ms |
+| Menus | 60.00 | 2.4 to 3.5 ms | 5 to 7 ms |
+| Race, three renderers | 60.00 | 3.2 to 3.4 ms | 6 to 7 ms |
+| Race, D3D12, no vsync | 120.00 | 3.0 ms | 5 to 6 ms |
 | Tokyo, 75 to 300 s | 30.00 | 1.7 to 3.3 ms | 4 to 6 ms |
 
-The budget is 33.3 ms. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
+The budget is 16.7 ms at 60 fps. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
 profile loads with three copies of the game running at once.
 
 ## Not Verified
@@ -32,6 +37,8 @@ profile loads with three copies of the game running at once.
 - Physical keyboard and controller. The test with real keys was void: the game's window never came to the foreground.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - System link and Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
+- Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
+  frames, were not compared.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations

@@ -12,7 +12,7 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 - **SDK**: `sdk/` is our **patched copy** of XboxXBERecomp 0.1.0 (base commit in `sdk/UPSTREAM_COMMIT`; pristine copy in `archives/XboxXBERecomp`).
 - **Binaries**: `MC3.exe` (runtime + our overrides) delay-loads `MC3.dll` (the recompiled game code).
 - **Flow**: `config/game.toml` + `assets/default.xbe` → `xbe_recomp` → `generated/game/*.cpp` → `MC3.dll`.
-- **Game facts**: title id `0x54540079`, XDK 5849, image base `0x10000`, renders 720x480, fixed simulation step of 1/30 s.
+- **Game facts**: title id `0x54540079`, XDK 5849, image base `0x10000`, renders 720x480, one simulation step per frame, 1/30 s on the console, the frame's real length here (`src/game/frame_rate.cpp`).
 - **Entrypoints**: `sdk/runtime/app/main.cpp` (host), `src/common/game_info.cpp` (what the runtime asks of the game), `src/game/*.cpp` (guest function overrides).
 
 ---
@@ -75,6 +75,6 @@ Run from the repository root in PowerShell.
 | `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |
 | `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 
-Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

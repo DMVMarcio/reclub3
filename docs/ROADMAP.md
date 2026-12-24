@@ -22,16 +22,13 @@ What is missing is in [STATUS.md](STATUS.md).
   them is not mapped yet.
 - Every setting goes through one place, so the panel and the menu use the same values.
 
-## 3. Interpolated FPS (60+)
+## 3. 60+ FPS
 
-- The game has a fixed step: `0x534770` = 1 turns the mode on, `0x4B2D58` = 1/30 is the step, `0x20B6F0` updates the frame clock
-  and `0x2D27C0` asks for the interval of two vertical blanks.
-- Changing the step to 1/60 is **not** enough: physics, AI and replays may depend on it.
-- Plan: keep the simulation at 30 and draw frames in between, interpolating the matrices of the camera, cars and objects between
-  two steps. `app::Pace(blanks)` already separates the game's pace from the frame rate cap, and `gpu::RenderHooks` gives access
-  to the draws. Alternative to evaluate: a variable step, as other ports did.
-- Measured headroom: about 4.5 ms of work per 33.3 ms frame in a race.
-- Care: camera cuts, HUD, particles and the game's own motion blur must not be interpolated blindly.
+- Done: `src/game/frame_rate.cpp`. The game's step is the real length of each frame, so MAX FRAME RATE (F10, `fps_cap`) sets the
+  rate: 30, 60, the monitor's, or more. `console_frame_rate = true` in `settings.toml` brings the console's timing back.
+- Interpolation was planned and is not needed: the engine was built for 30 and 60 fps, and the car covers the same distance at 30,
+  60, 75 and 120. The few values it counts in frames are scaled by hooks in `config/game.toml`.
+- Missing: long races, replays, system link and police at high rates (see [STATUS.md](STATUS.md)).
 
 ## 4. Higher Resolutions and Ultrawide
 

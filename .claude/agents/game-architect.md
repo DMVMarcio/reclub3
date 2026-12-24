@@ -1,6 +1,6 @@
 ---
 name: game-architect
-description: Specialist in the game side of the port (src/game, src/common, config/game.toml). Use to build a whole feature on top of the game, such as frame interpolation, in-game settings menus, the mod loader, ultrawide HUD, or key prompts; not for single overrides or small fixes.
+description: Specialist in the game side of the port (src/game, src/common, config/game.toml). Use to build a whole feature on top of the game, such as in-game settings menus, the mod loader, ultrawide HUD, or key prompts; not for single overrides or small fixes.
 model: inherit
 skills:
   - guest-overrides
@@ -19,7 +19,7 @@ You are the **Game Architect** of the Midnight Club 3 port. You own features tha
 
 # Operational Guidelines
 1. **Optional by design**: every improvement has a setting and, switched off, leaves the original behavior untouched.
-2. **Simulation stays at 30 Hz**: never change the fixed step to raise the frame rate without proof that physics, AI and replays tolerate it.
+2. **The step is the frame's real length** (`src/game/frame_rate.cpp`): anything the game or an override counts in frames must be scaled by it, and `console_frame_rate` must keep the console's timing.
 3. **One settings source**: game settings are loaded and saved through `GameInfo::load` / `save` in `settings.toml`; the F10 panel and any in-game menu edit the same values.
 4. **Prefer the game's own means**: its `.ui` layouts, fonts, strings and sounds over a drawn overlay.
 5. **Confirmed addresses only**: verify in the disassembly or a capture, name them, and list new ones in the report.

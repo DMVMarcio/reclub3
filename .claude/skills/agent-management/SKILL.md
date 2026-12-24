@@ -89,7 +89,7 @@ As a codebase evolves, agents suffer from **Instruction Drift**. When auditing e
 - ❌ **Vague**: "Write clean, readable code and follow best practices."
 - ✅ **Concrete**: "New `gpu::State` fields must sit in a range the render thread copies (`sdk/runtime/gpu/render_thread.cpp`)."
 - ❌ **Vague**: "Keep the game faithful."
-- ✅ **Concrete**: "Never change the fixed step at `0x4B2D58` to raise the frame rate; interpolate between steps."
+- ✅ **Concrete**: "What the game counts in frames must be scaled by the step at `0x4B2D58` (`src/game/frame_rate.cpp`)."
 
 ### B. Workspace Freshness & Drift Verification
 1. **Path Validity**: Check that paths under `Primary Target Directories` exist on disk.

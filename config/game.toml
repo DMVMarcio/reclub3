@@ -329,3 +329,24 @@ XPP_MemoryUnitType          = 0x43E918
 at = 0x4085D7
 call = "ReadSampleTime"
 on_true = 0x4085DC
+
+# values per frame the game knows for 30 and 60 fps only, scaled to any rate (src/game/frame_rate.cpp)
+[[hook]]
+at = 0x119DDB
+call = "MarkFramesEcx"
+
+[[hook]]
+at = 0x119275
+call = "MarkFramesEax"
+
+[[hook]]
+at = 0x2C1A35
+call = "MarkFramesEcx"
+
+[[hook]]
+at = 0x12D997
+call = "AverageShare"
+
+[[hook]]
+at = 0x3555A8
+call = "TunedShare"

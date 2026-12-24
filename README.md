@@ -24,8 +24,8 @@ Default keyboard, changed in the `[keyboard]` table of `settings.toml` beside th
 | E / Q | X / Y | F / R | L3 / R3 |
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
-The game advances a fixed 1/30 s per frame, so the port keeps the 30 frames per second it asks the console for. Higher
-frame rates without speeding the game up are the interpolation item of the roadmap.
+The game runs at 60 frames per second. **MAX FRAME RATE** in the F10 panel changes it: 30 as on the console, the monitor's refresh
+rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
 
 ## Building
 
@@ -60,4 +60,5 @@ after a change, about 20 s.
 - `tools/dave.py list|extract`: lists and extracts the `assets_x.dat*` archives.
 
 Environment variables: `MC3_INPUT="12:start 14.5:a 20:right_trigger:5"` (second:control[:duration]), `XBE_PERF=5` (frame
-times in the log every 5 s), `XBE_VERBOSE=1` (full log), `MC3_DEBUG=1` (the game's own debug messages).
+times in the log every 5 s), `XBE_VERBOSE=1` (full log), `MC3_DEBUG=1` (the game's own debug messages),
+`MC3_CLOCK=1` (game clock against the real one).

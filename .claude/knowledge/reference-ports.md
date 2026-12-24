@@ -12,4 +12,4 @@ Read-only examples under `archives/recomps/`, built on the same SDK. Their game 
 | Ambient occlusion, blur control | RDR `src/game/ambient_occlusion.cpp`, `src/game/blur.cpp`; BLACK `src/game/ambient_occlusion.cpp` |
 | Quit from the menu, FPS counter | BLACK `src/game/exit_menu.cpp`, `src/game/fps_counter.cpp` |
 
-Both ports take the variable-step route to high frame rates. Ours is planned as interpolation because the game's step is fixed at 1/30 s; a variable step is the alternative to evaluate if the physics tolerate it.
+Both ports take the variable-step route to high frame rates. So does ours (`src/game/frame_rate.cpp`): this engine scales with its step.

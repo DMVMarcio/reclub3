@@ -3,7 +3,7 @@
 All addresses are guest virtual addresses of the USA `default.xbe` (SHA-1 `5bca1cf092edaadf876e8f80129900407a4a07b8`). Names are ours. The engine resembles Rockstar San Diego's RAGE predecessor. Add an entry only after confirming it in the disassembly or in a memory capture.
 
 ## 1. Frame Timing
-The game advances a **fixed 1/30 s per presented frame**. Presenting faster makes it run faster.
+The game advances a **fixed step per presented frame**, written to `0x4B2D58` for each screen: 1/60 s in menus, loading and movies, 1/30 s in play. It asks for two blanks (30 fps) everywhere but in movies, so on its own the menus run at half speed. `src/game/frame_rate.cpp` writes the real frame length into the step every frame; the 400+ readers of the delta follow it.
 
 | Address | Meaning |
 | :--- | :--- |
@@ -11,13 +11,20 @@ The game advances a **fixed 1/30 s per presented frame**. Presenting faster make
 | `0x4B2D74` | Measured delta |
 | `0x4B2D70`, `0x4B2D48`, `0x4B2D4C` | Delta actually used |
 | `0x4B2D50`, `0x4B2D54` | Frames per second |
-| `0x4B2D58` | Fixed step, 1/30 |
+| `0x4B2D58` | Fixed step, seconds |
 | `0x4B2D5C`, `0x4B2D60` | Maximum (0.1) and minimum (0.0001) delta |
 | `0x534770` | Mode, 1 = fixed step |
 | `0x534774`–`0x534776` | Mode flags |
 | `0x534768`, `0x53475C` | Frame count, elapsed time |
-| around `0x20BB10`–`0x20BB54` | Sets the mode and the fixed step from a frames-per-second argument (function start not pinned down) |
+| `0x20880` | Applies a screen's frame mode, thiscall(object): `+0x4C` rate, `+0x48` divisor of it, `+0x54` substeps, `+0x58` 2 in play |
+| `0x20BB00` / `0x20BAB0` | Fixed step from cdecl(rate, substeps) / measured delta; both only called by `0x20880` |
+| `0x9BE00` | thiscall(fps): frame times above which the city drops detail (`0xA0A60`, 17 and 20 ms at 60) |
+| `0x4B13B0` | Frames per piece of tyre mark: 1 at 30 fps, 2 when `0x4B4E8C` is 1. Also tested at `0x12D946` and `0x355591`, for averages kept from frame to frame |
 | `0x2D27C0` | Sets the presentation interval from an index 0–6, kept in `0x4B4E8C`; callers `0x29123`, `0x2918F`, `0x1B5894` |
+
+Flash movies keep their own rate: header `+0x28` is 8.8 fixed point (menus 15 fps), played by `0x64670` from the delta.
+
+`[[p + 0x14] + 0x1C] + 0x34`, with `p = [[0x558814] + 8]`, is the player's car position (three floats): useful to compare physics.
 
 The interval written is `0x80000002` (two blanks, or at once when late). It lands in the D3D render state `0x422CDC`, which the runtime honors in `SwapFrame`.
 
