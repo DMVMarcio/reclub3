@@ -15,11 +15,13 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "common/key_names.h"
 #include "core/input.h"
 #include "core/log.h"
 
@@ -63,47 +65,44 @@ constexpr std::array<Control, 24> kControls = {{
     {"right_stick_down", Stick, 3, -1, "k"},
 }};
 
-struct KeyName {
-    const char* name;
-    int vk;
-};
-constexpr KeyName kKeyNames[] = {
-    {"up", VK_UP},         {"down", VK_DOWN},      {"left", VK_LEFT},       {"right", VK_RIGHT},
-    {"enter", VK_RETURN},  {"escape", VK_ESCAPE},  {"space", VK_SPACE},     {"tab", VK_TAB},
-    {"shift", VK_SHIFT},   {"ctrl", VK_CONTROL},   {"alt", VK_MENU},        {"lshift", VK_LSHIFT},
-    {"rshift", VK_RSHIFT}, {"lctrl", VK_LCONTROL}, {"rctrl", VK_RCONTROL},  {"insert", VK_INSERT},
-    {"delete", VK_DELETE}, {"home", VK_HOME},      {"end", VK_END},         {"pageup", VK_PRIOR},
-    {"pagedown", VK_NEXT}, {"backspace", VK_BACK}, {"comma", VK_OEM_COMMA}, {"period", VK_OEM_PERIOD},
+enum class Phase {
+    None,
+    Waiting,    // for the keys that opened the capture to be let go
+    Listening,  // for the new key
+    Releasing,  // it must not act as it is bound
 };
 
 struct State {
     std::mutex lock;
     bool enabled = true;
+    Phase phase = Phase::None;
+    size_t captured = 0;  // the control
+    bool ended = false;
     std::array<std::string, kControls.size()> text;
     std::array<std::vector<int>, kControls.size()> keys;
 };
 
-int KeyCode(const std::string& name) {
-    if (name.size() == 1) {
-        char c = name[0];
-        if (c >= 'a' && c <= 'z') return c - 'a' + 'A';
-        if (c >= '0' && c <= '9') return c;
+std::vector<std::string> Names(const std::string& text) {
+    std::vector<std::string> names;
+    std::stringstream list(text);
+    for (std::string name; std::getline(list, name, ',');) {
+        std::erase_if(name, [](char c) { return c == ' '; });
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (!name.empty()) names.push_back(name);
     }
-    if (name.size() == 4 && name.starts_with("num") && name[3] >= '0' && name[3] <= '9')
-        return VK_NUMPAD0 + (name[3] - '0');
-    for (const KeyName& k : kKeyNames)
-        if (name == k.name) return k.vk;
-    return 0;
+    return names;
+}
+
+std::string Join(const std::vector<std::string>& names) {
+    std::string text;
+    for (const std::string& name : names) text += (text.empty() ? "" : ", ") + name;
+    return text;
 }
 
 void Bind(State& s, size_t i, const std::string& text) {
     s.text[i] = text;
     s.keys[i].clear();
-    std::stringstream list(text);
-    for (std::string name; std::getline(list, name, ',');) {
-        std::erase_if(name, [](char c) { return c == ' '; });
-        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (name.empty()) continue;
+    for (const std::string& name : Names(text)) {
         if (int vk = KeyCode(name))
             s.keys[i].push_back(vk);
         else
@@ -133,10 +132,11 @@ void Press(input::Pad& pad, const Control& c) {
 }
 
 // Test runs without anyone at the keys: MC3_INPUT="12:start 14.5:a 20:right_trigger:5" presses a control at that many
-// seconds after the first poll, for 0.15 seconds or the length given.
+// seconds after the first poll, for 0.15 seconds or the length given. "30:key_g" presses the key G.
 struct Step {
     double at, until;
     size_t control;
+    int vk;  // of a key, 0 for a control
 };
 const std::vector<Step>& Script() {
     static const std::vector<Step> steps = [] {
@@ -150,21 +150,98 @@ const std::vector<Step>& Script() {
             double at = std::atof(item.c_str()),
                    length = b == std::string::npos ? 0.15 : std::atof(item.c_str() + b + 1);
             for (size_t i = 0; i < kControls.size(); i++)
-                if (id == kControls[i].id) out.push_back({at, at + length, i});
+                if (id == kControls[i].id) out.push_back({at, at + length, i, 0});
+            if (id.starts_with("key_"))
+                if (int vk = KeyCode(id.substr(4))) out.push_back({at, at + length, 0, vk});
         }
         return out;
     }();
     return steps;
 }
 
+double ScriptTime() {
+    static const auto start = std::chrono::steady_clock::now();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 void RunScript(input::Pad& pad) {
     const std::vector<Step>& steps = Script();
     if (steps.empty()) return;
-    static const auto start = std::chrono::steady_clock::now();
-    double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    double now = ScriptTime();
     pad.connected = true;
     for (const Step& s : steps)
-        if (now >= s.at && now < s.until) Press(pad, kControls[s.control]);
+        if (!s.vk && now >= s.at && now < s.until) Press(pad, kControls[s.control]);
+}
+
+bool KeyDown(int vk) {
+    for (const Step& s : Script())
+        if (s.vk == vk && ScriptTime() >= s.at && ScriptTime() < s.until) return true;
+    return GetForegroundWindow() == static_cast<HWND>(app::Window()) && (GetAsyncKeyState(vk) & 0x8000);
+}
+
+// Rebinding
+
+size_t ControlIndex(const std::string& id) {
+    auto at = std::find_if(kControls.begin(), kControls.end(), [&](const Control& c) { return id == c.id; });
+    return size_t(at - kControls.begin());
+}
+
+// a key that can be bound and is down, empty for none. Shift, Ctrl and Alt come as either side's
+std::string PressedKey() {
+    for (const KeyName& k : KeyNames())
+        if (KeyDown(k.vk)) return k.name;
+    return {};
+}
+
+bool ButtonDown(const input::Pad& pad) {
+    constexpr uint8_t kPressed = 0x40;
+    return pad.buttons ||
+           std::any_of(std::begin(pad.analog), std::end(pad.analog), [](uint8_t v) { return v > kPressed; });
+}
+
+int EitherSide(const std::string& name) {
+    switch (int vk = KeyCode(name)) {
+        case VK_LSHIFT:
+        case VK_RSHIFT:
+            return VK_SHIFT;
+        case VK_LCONTROL:
+        case VK_RCONTROL:
+            return VK_CONTROL;
+        default:
+            return vk;
+    }
+}
+
+// The control gets the key alone. Another one that had it gets this one's old keys if it is left without any, so no
+// control is ever lost, the menus' among them. Escape stays where it is: it is the key a capture cannot give back.
+void Rebind(State& s, size_t control, const std::string& key) {
+    const std::string kEscape = "escape";
+    std::vector<std::string> old = Names(s.text[control]), now = {key};
+    auto same = [&](const std::string& name) { return EitherSide(name) == EitherSide(key); };
+    if (std::erase(old, kEscape)) now.push_back(kEscape);
+    std::erase_if(old, same);
+    for (size_t i = 0; i < kControls.size(); i++) {
+        std::vector<std::string> names = Names(s.text[i]);
+        if (i == control || !std::erase_if(names, same)) continue;
+        if (names.empty()) names = old;
+        if (!names.empty()) Bind(s, i, Join(names));
+    }
+    Bind(s, control, Join(now));
+}
+
+// one poll of a capture; the pad is still the controller's own
+void PollCapture(State& s, const input::Pad& pad) {
+    std::string key = PressedKey();
+    bool button = ButtonDown(pad);
+    if (s.phase != Phase::Listening) {
+        if (!key.empty() || button) return;
+        s.ended = s.phase == Phase::Releasing;
+        s.phase = s.ended ? Phase::None : Phase::Listening;
+        return;
+    }
+    if (key.empty() && !button) return;
+    if (!button && key != "escape") Rebind(s, s.captured, key);
+    s.phase = Phase::Releasing;
 }
 
 }  // namespace
@@ -191,12 +268,50 @@ void Apply(int port, input::Pad& pad) {
     RunScript(pad);
     State& s = Get();
     std::lock_guard lock(s.lock);
+    if (s.phase != Phase::None) {
+        PollCapture(s, pad);
+        pad = input::Pad{.connected = pad.connected || s.enabled};
+        return;
+    }
     if (!s.enabled) return;
     pad.connected = true;
-    if (GetForegroundWindow() != static_cast<HWND>(app::Window())) return;
     for (size_t i = 0; i < kControls.size(); i++)
         for (int vk : s.keys[i])
-            if (GetAsyncKeyState(vk) & 0x8000) Press(pad, kControls[i]);
+            if (KeyDown(vk)) Press(pad, kControls[i]);
+}
+
+std::vector<std::string> Keys(const std::string& control) {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    size_t i = ControlIndex(control);
+    return i < kControls.size() ? Names(s.text[i]) : std::vector<std::string>{};
+}
+
+void Capture(const std::string& control) {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    size_t i = ControlIndex(control);
+    if (i == kControls.size() || s.phase != Phase::None) return;
+    s.captured = i;
+    s.phase = Phase::Waiting;
+}
+
+bool Capturing(const std::string& control) {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    return (s.phase == Phase::Waiting || s.phase == Phase::Listening) && control == kControls[s.captured].id;
+}
+
+bool CaptureEnded() {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    return std::exchange(s.ended, false);
+}
+
+void RestoreDefaults() {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    for (size_t i = 0; i < kControls.size(); i++) Bind(s, i, kControls[i].defaults);
 }
 
 }  // namespace keyboard

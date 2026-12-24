@@ -6,7 +6,7 @@ description: How to run the port with scripted input, take pictures, measure fra
 # Skill: Testing the Port
 
 ## 1. Scripted Input
-`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/common/keyboard.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. **An unknown id is ignored silently.**
+`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/common/keyboard.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, names in `src/common/key_names.cpp`), for bindings. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
 
 Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - To the main menu, at about 36 s: `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a`
