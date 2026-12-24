@@ -23,6 +23,13 @@ Entries of `assets_x.dat` that matter for the roadmap:
 - A first code `c >= 0x38` means a shared prefix with the **previous entry in table order**: length = `(second - 32) * 8 + (c - 0x38)`.
 - Verified: no duplicate names in the six archives; extracted files are readable. Code 48 is unknown (6 cutscene names).
 
+`src/common/archive.cpp` reads the same format inside the port, from the folder or from the disc image.
+
+### Fonts
+- `fonts/<name>.fonttex` (`assets_x.dat`): glyph count at 44, then 10 bytes a glyph: `u32` character, `u8` x, y, width, height, `s8` top, `s8` narrowing; then the page count and the last glyph of each page.
+- `fonts/texture_x/<name>_0N.tex` (`assets_x.dat_1`), one a page, and the outline with an `s` at the end: 14-byte header with width, height and format (14 = 8-bit, 16 = 4-bit palette), BGRA palette, pixels.
+- `smallspace` is the menus' and has the controller's buttons among its characters; `bigstencil` is the titles'. Reader: `src/menu/game_font.cpp`.
+
 ## 3. Mods (planned, roadmap item 8)
 - Goal: a `mods/` folder where a loose file with the same path wins over the archive, which is also the basis for `.hostfs`-style mods.
 - The place to intercept is the game's own file layer, above the kernel's file calls: compressed entries never reach the kernel by name. That layer is **not mapped yet**.

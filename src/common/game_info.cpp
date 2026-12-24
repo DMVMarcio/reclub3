@@ -1,21 +1,49 @@
 #include "app/app.h"
 #include "app/panel.h"
 #include "common/frame_rate.h"
-#include "common/keyboard.h"
 #include "common/language.h"
 #include "common/test_volume.h"
 #include "core/input.h"
+#include "input/controller.h"
+#include "input/keyboard.h"
+#include "input/rebind.h"
+#include "input/script.h"
+#include "menu/controls_screen.h"
 
 namespace {
 
-// the keyboard joins the first controller; the open settings panel then takes both
+// each controller by its bindings; the keyboard joins the first one, and what is open on the screen then takes both
 void PadHook(int port, input::Pad& pad) {
-    keyboard::Apply(port, pad);
+    if (port == 0) {
+        script::Press(pad);
+        if (rebind::Poll(pad))
+            pad = input::Pad{.connected = true};
+        else
+            controller::Apply(pad), keyboard::Apply(pad);
+        controls_screen::Pad(pad);
+    } else {
+        controller::Apply(pad);
+    }
     app::panel::Pad(port, pad);
 }
 
+void LoadBindings(const void* settings) {
+    keyboard::Load(settings);
+    controller::Load(settings);
+}
+
+void SaveBindings(void* settings) {
+    keyboard::Save(settings);
+    controller::Save(settings);
+}
+
+void DrawUi(double fps) {
+    app::panel::Draw(fps);
+    controls_screen::Draw();
+}
+
 // The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before
-// the game starts, or opening its Video Options would stall
+// the game starts, or opening the video settings would stall
 void WarmSettings(void*) { app::panel::SettingsRows(); }
 
 }  // namespace
@@ -32,13 +60,13 @@ const app::GameInfo app::kGame = {
     .images = {{"default.xbe", "MC3"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
-    .load = keyboard::Load,                                    // reads more from the settings file's toml::table
-    .save = keyboard::Save,                                    // writes more into it
+    .load = LoadBindings,                                      // reads more from the settings file's toml::table
+    .save = SaveBindings,                                      // writes more into it
     .init = test_volume::Init,                                 // after the settings load, before the window and boot
     .loaded = nullptr,                                         // image in memory, before its entry point runs
     .window = WarmSettings,                                    // the game window is up
     .message = app::panel::Message,                            // window messages first; true takes one
-    .ui = app::panel::Draw,                                    // ImGui drawing each frame, the settings panel on F10
+    .ui = DrawUi,                                              // ImGui drawing each frame
     .pad = PadHook,                                            // changes a polled pad
     .rumble = nullptr,                                         // changes a rumble before it is set
     .language = language::Get,                                 // what the console says its language is

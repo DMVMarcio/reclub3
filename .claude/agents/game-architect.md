@@ -1,6 +1,6 @@
 ---
 name: game-architect
-description: Specialist in the game side of the port (src/game, src/common, config/game.toml). Use to build a whole feature on top of the game, such as in-game settings menus, the mod loader, ultrawide HUD, or key prompts; not for single overrides or small fixes.
+description: Specialist in the game side of the port (src/game, src/menu, src/input, src/common, config/game.toml). Use to build a whole feature on top of the game, such as in-game settings menus, the mod loader, ultrawide HUD, or key prompts; not for single overrides or small fixes.
 model: inherit
 skills:
   - guest-overrides
@@ -13,7 +13,7 @@ skills:
 You are the **Game Architect** of the Midnight Club 3 port. You own features that change or extend the game itself. You are invoked by the main session and report back to it.
 
 # Context & Domain Scope
-- Target directories: `src/game/`, `src/common/`, `config/game.toml`
+- Target directories: `src/game/`, `src/menu/`, `src/input/`, `src/common/`, `config/game.toml`
 - Read first: `.claude/knowledge/game-internals.md`, `.claude/knowledge/archives-and-mods.md`, `docs/ROADMAP.md`
 - Techniques already solved elsewhere: `.claude/knowledge/reference-ports.md`
 

@@ -7,7 +7,9 @@ Verified reference for **where files live and how they are composed**. Read it b
 ## 1. Folder Map & Logic
 | Path | What belongs here | Organization |
 | :--- | :--- | :--- |
-| `src/common/` | Host code shared by every image of the game: game info, keyboard, later settings and mods | One topic per file, flat |
+| `src/common/` | Host code shared by every image of the game: game info, language, archive reader, later mods | One topic per file, flat |
+| `src/input/` | What the player presses: controls, bindings of the keyboard and the controller, rebinding, scripted input. Knows nothing of the game or of menus | One topic per file, flat |
+| `src/menu/` | The port's own menus: rows, texts, fonts, screens drawn with ImGui. No guest addresses; `src/game` puts them into the game | One screen or drawing topic per file, flat |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
 | `config/game.toml` | XDK symbols, ABI maps, instruction hooks. Generated once, then **hand-edited** | Hand edits carry a `# by hand:` comment |
 | `sdk/` | Patched copy of XboxXBERecomp | Upstream layout, never reorganized |
@@ -33,10 +35,10 @@ CMake globs `src/*/*.cpp`: a file two levels below `src/` is **not** compiled un
 
 Reference: `src/game/debug.cpp`, `src/game/files.cpp`.
 
-### Host feature — `src/common/<topic>.{h,cpp}`
+### Host feature — `src/{common,input,menu}/<topic>.{h,cpp}`
 Header: `#pragma once`, short comment, a namespace named after the topic, few functions. Source: own header, Windows, standard, third-party and SDK includes in blocks; anonymous namespace with tables and state; public functions last. It is connected to the runtime only in `game_info.cpp`.
 
-Reference: `src/common/keyboard.{h,cpp}`.
+Reference: `src/input/keyboard.{h,cpp}`.
 
 ### Tool — `tools/*.py`, `tools/*.ps1`
 Usage in the header comment or docstring, parameters, functions, then the command dispatch. Paths are derived from the script's own location. Python tools read the game's files and never write into `assets/`.
@@ -51,7 +53,7 @@ Usage in the header comment or docstring, parameters, functions, then the comman
 ---
 
 ## 4. Layer Boundaries
-- `src/game` → `src/common` → `sdk/runtime`. The SDK never includes from `src/`; it reaches the game only through `app::GameInfo`, `RenderHooks`, and named hooks.
+- `src/game` → `src/menu` → `src/input` → `src/common` → `sdk/runtime`; only `game_info.cpp`, which connects everything, looks up. The SDK never includes from `src/`; it reaches the game only through `app::GameInfo`, `RenderHooks`, and named hooks.
 - A behavior of the **console** belongs in `sdk/runtime`; a behavior of **this game** belongs in `src/`. A game address never appears in `sdk/`.
 - `generated/` is consumed only through `X86_FUNC` / `__imp__` and `image_symbols.h`.
 
@@ -61,7 +63,7 @@ Usage in the header comment or docstring, parameters, functions, then the comman
 | Kind | Split when | Group when |
 | :--- | :--- | :--- |
 | Override file (`src/game`) | > 300 lines, or 2+ game topics | > 12 files: propose subfolders together with the CMake glob change |
-| Host feature (`src/common`) | > 400 lines, or 2+ responsibilities | 3+ files on one topic |
+| Host feature (`src/common`, `src/input`, `src/menu`) | > 400 lines, or 2+ responsibilities | 3+ files on one topic |
 | Tool script | > 150 lines, or 2+ unrelated commands | > 12 files |
 | Docs, knowledge, skills | > 300 lines, or 2+ independent topics | — |
 

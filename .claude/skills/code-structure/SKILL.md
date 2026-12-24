@@ -26,14 +26,14 @@ The verified facts for this project live in `.claude/knowledge/project-structure
 ## 2. File Anatomy (Internal Composition)
 Every file kind has a canonical internal order recorded in `project-structure.md`. Match it when creating a file and when adding code to an existing one. Do not reorder files outside the task's sector; inside it, "Leave the Sector Better" (Section 4) applies.
 
-The kinds of this project are the **guest override** (`src/game/*.cpp`), the **host feature** (`src/common/<topic>.{h,cpp}`), and the **tool** (`tools/`). Files under `sdk/` follow their upstream neighbors.
+The kinds of this project are the **guest override** (`src/game/*.cpp`), the **host feature** (`src/{common,input,menu}/<topic>.{h,cpp}`), and the **tool** (`tools/`). Files under `sdk/` follow their upstream neighbors.
 
 ---
 
 ## 3. Separation of Concerns
 ### Layers
 - **Console behavior** → `sdk/runtime/`. **This game's behavior** → `src/`. **Recompiler corrections** → `config/game.toml`. A fix in the wrong layer works today and breaks at the next SDK update.
-- `src/game` may use `src/common`; never the other way around. `sdk/` never includes from `src/`.
+- `src/game` may use `src/menu`, `src/input` and `src/common`; never the other way around. `sdk/` never includes from `src/`.
 
 ### Thin Edges (Hard Rule)
 Entry points only translate and forward:

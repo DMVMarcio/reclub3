@@ -19,8 +19,8 @@ The **"Audit-Before-Creation"** rule for host code, tools, and anything the play
 | Logging | `LOGE`, `LOGR` (always written), `LOGI` (needs `XBE_VERBOSE` in release) in `core/log.h` |
 | Format a guest `printf` call | `FormatGuest` (`kernel/kernel.h`) |
 | Settings of the runtime | `app::Get()` / `app::Save()` (`app/app.h`) |
-| Settings of the game | `GameInfo::load` / `save`, as `src/common/keyboard.cpp` does |
-| Player input | `GameInfo::pad` and `input::Pad`; key names from `src/common/keyboard.cpp` |
+| Settings of the game | `GameInfo::load` / `save`, as `src/input/keyboard.cpp` does |
+| Player input | `GameInfo::pad` and `input::Pad`; key names from `src/input/key_names.cpp` |
 | Own rendering pass, target, shader change | `gpu::RenderHooks`, `gpu::PassInfo` (`gpu/render_hooks.h`) |
 | Sound mix | `dsound::SetMixHook` (`xdk/dsound.h`) |
 | Settings interface | F10 panel: `app::panel::Tab`, `SetColors` (`app/panel.h`) |

@@ -1,4 +1,4 @@
-#include "common/key_names.h"
+#include "input/key_names.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -66,6 +66,11 @@ const std::vector<KeyName>& KeyNames() {
             {"quote", VK_OEM_7},
             {"oem8", VK_OEM_8},
             {"oem102", VK_OEM_102},
+            {"mouse_left", VK_LBUTTON},
+            {"mouse_right", VK_RBUTTON},
+            {"mouse_middle", VK_MBUTTON},
+            {"mouse_4", VK_XBUTTON1},
+            {"mouse_5", VK_XBUTTON2},
             {"abnt1", 0xC1},
             {"abnt2", 0xC2},
         };

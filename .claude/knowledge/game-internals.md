@@ -55,7 +55,9 @@ The title inlines render state writes, so state must be read from guest memory a
 | :--- | :--- |
 | `src/game/files.cpp` | `sub_00017A60` returns the same position for every file |
 | `src/game/debug.cpp` | `sub_00019070` logs the game's fatal errors; `sub_001E2D40` prints its debug messages with `MC3_DEBUG` |
-| `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds Video Options to Options; `sub_0018B6D0`, `sub_0018B660` and `sub_0018B620` fill, title and update it; `sub_0018DB10` (steering sensitivity) also carries the steps and picks of our rows, which are in `options_rows.cpp` |
+| `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds PC Options to Options, on the unused Video Options screen; `sub_0018B6D0`, `sub_0018B660` and `sub_0018B620` fill, title and update it; `sub_00160310` lets B go back a page first; `sub_000EA750` lends the title a text of ours; `sub_0018DB10` (steering sensitivity) also carries the steps and picks of our rows, which are in `src/menu/options_rows.cpp` |
+| `src/game/controls_menu.cpp` | `sub_00191CD0` opens the port's controls screen over the game's controller screen; reads what each button does |
+| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts load here |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
 
@@ -82,6 +84,11 @@ The camera flies between menu screens along `anim/t_<from>to<to>.anim` (`t_mtoc`
 The lists are drawn with `fonts/smallspace.fonttex`: from byte 44 a count, then 10 bytes a character with its code first (154 of them; no `` ` `` nor `´`). A character it lacks shows as nothing.
 
 A text smaller than its layout expects moves up: the offset has to follow the zoom, or the list cuts the first row.
+
+Buttons shown under a front end menu: `0x139520`, thiscall("MenuOptionScreen", set) on `[[0x50F15C] + 0xFAC]`. Set 1 is OK and Back; the 5 of Video Options shows nothing new. A screen left by going back updates once more after the next one is in view, and the controller screen writes its title and set then.
+
+### Controller layouts
+`0x4731B8` lists {action, key of its name}, `[0x4732F8]` of them; `0x190010`(action) says which stay out of the list. The layout in use is `[0x2693D0(player) + 0x18]`, and `0x558848 + layout * 0x140 + action * 8` holds {device, key}: 6 buttons by a PlayStation mask, 8 triggers (8, 9), 9 sticks. The table of keys is in `src/game/controls_menu.cpp`.
 
 ### Language
 `0x53F2CC` is the index into the string tables: 0 English, 1 Spanish, 2 French, 3 German, 4 Italian (6 Japanese, never picked). `0x268C90` keeps it at 0 on a console with NTSC-M video, and `0x559960`, set for PAL video (`0x2D2477`), is needed for the other tables to load. `XGetVideoStandard` is `0x3262C9`, `XGetVideoFlags` `0x3262F2`; without the PAL-60 flag the game steps at 50 Hz.

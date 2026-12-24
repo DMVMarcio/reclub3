@@ -1,5 +1,4 @@
-// Localization of the port's rows in the Options menu
-#include "game/options_text.h"
+#include "menu/menu_text.h"
 
 #include <iterator>
 
@@ -19,10 +18,19 @@ struct Word {
 };
 
 const Word kWords[] = {
-    {"PAGE", {u"Page", u"Página", u"Page", u"Seite", u"Pagina"}},
-    {"DISPLAY", {u"Display", u"Pantalla", u"Affichage", u"Anzeige", u"Schermo"}},
-    {"GRAPHICS", {u"Graphics", u"Gráficos", u"Graphismes", u"Grafik", u"Grafica"}},
     {"GENERAL", {u"General", u"General", u"Général", u"Allgemein", u"Generale"}},
+    {"PC OPTIONS", {u"PC Options", u"Opciones de PC", u"Options PC", u"PC-Optionen", u"Opzioni PC"}},
+    {"VIDEO SETTINGS", {u"Video Settings", u"Ajustes vídeo", u"Réglages vidéo", u"Video", u"Video"}},
+    {"CONTROLS", {u"Controls", u"Controles", u"Commandes", u"Steuerung", u"Comandi"}},
+    {"CONTROLLER", {u"Controller", u"Mando", u"Manette", u"Controller", u"Controller"}},
+    {"KEYBOARD AND MOUSE",
+     {u"Keyboard & Mouse", u"Teclado y ratón", u"Clavier et souris", u"Tastatur & Maus", u"Tastiera e mouse"}},
+    {"SELECT", {u"Select", u"Seleccionar", u"Choisir", u"Auswählen", u"Seleziona"}},
+    {"GO BACK", {u"Back", u"Atrás", u"Retour", u"Zurück", u"Indietro"}},
+    {"RESET", {u"Reset", u"Restablecer", u"Rétablir", u"Zurücksetzen", u"Ripristina"}},
+    {"PRESETS", {u"Presets", u"Predefinidos", u"Prédéfinis", u"Voreinstellungen", u"Predefiniti"}},
+    {"PRESS A BUTTON",
+     {u"Press a button", u"Pulsa un botón", u"Appuie sur un bouton", u"Knopf drücken", u"Premi un pulsante"}},
     {"MONITOR", {u"Monitor", u"Monitor", u"Écran", u"Monitor", u"Monitor"}},
     {"DISPLAY MODE", {u"Mode", u"Modo", u"Mode", u"Modus", u"Modalità"}},
     {"RESOLUTION", {u"Resolution", u"Resolución", u"Résolution", u"Auflösung", u"Risoluzione"}},
@@ -51,11 +59,8 @@ const Word kWords[] = {
     {"STEREO", {u"Stereo", u"Estéreo", u"Stéréo", u"Stereo", u"Stereo"}},
     {"SURROUND", {u"Surround", u"Surround", u"Surround", u"Surround", u"Surround"}},
     {"MONO", {u"Mono", u"Mono", u"Mono", u"Mono", u"Mono"}},
-    {"KEYBOARD", {u"Keyboard", u"Teclado", u"Clavier", u"Tastatur", u"Tastiera"}},
     {"LANGUAGE", {u"Language", u"Idioma", u"Langue", u"Sprache", u"Lingua"}},
     {"RESTART", {u"restart", u"reiniciar", u"redémarrer", u"Neustart", u"riavvio"}},
-    {"DEFAULT KEYS",
-     {u"Default Keys", u"Teclas originales", u"Touches d'origine", u"Standardtasten", u"Tasti originali"}},
     {"PRESS A KEY",
      {u"Press a key", u"Pulsa una tecla", u"Appuie sur une touche", u"Taste drücken", u"Premi un tasto"}},
     // the controls, by their names in the settings file
@@ -71,6 +76,8 @@ const Word kWords[] = {
      {u"Right Trigger", u"Gatillo derecho", u"Gâchette droite", u"Rechter Trigger", u"Grilletto destro"}},
     {"left_trigger",
      {u"Left Trigger", u"Gatillo izquierdo", u"Gâchette gauche", u"Linker Trigger", u"Grilletto sinistro"}},
+    {"left_stick", {u"Left Stick", u"Stick izquierdo", u"Stick gauche", u"Linker Stick", u"Levetta sinistra"}},
+    {"right_stick", {u"Right Stick", u"Stick derecho", u"Stick droit", u"Rechter Stick", u"Levetta destra"}},
     {"left_stick_up", {u"Left Stick Up", u"Stick izq. arriba", u"Stick G. haut", u"L. Stick oben", u"Levetta sin. su"}},
     {"left_stick_down",
      {u"Left Stick Down", u"Stick izq. abajo", u"Stick G. bas", u"L. Stick unten", u"Levetta sin. giù"}},
@@ -125,6 +132,11 @@ const Word kWords[] = {
     {"DIVIDE", {u"Num /", u"Num /", u"Num /", u"Num /", u"Num /"}},
     {"GRAVE ACCENT", {u"Grave", u"Acento grave", u"Accent grave", u"Gravis", u"Accento grave"}},
     {"ACUTE ACCENT", {u"Acute", u"Acento agudo", u"Accent aigu", u"Akut", u"Accento acuto"}},
+    {"MOUSE_LEFT", {u"Left Click", u"Clic izquierdo", u"Clic gauche", u"Linksklick", u"Clic sinistro"}},
+    {"MOUSE_RIGHT", {u"Right Click", u"Clic derecho", u"Clic droit", u"Rechtsklick", u"Clic destro"}},
+    {"MOUSE_MIDDLE", {u"Middle Click", u"Clic central", u"Clic central", u"Mittelklick", u"Clic centrale"}},
+    {"MOUSE_4", {u"Mouse 4", u"Ratón 4", u"Souris 4", u"Maus 4", u"Mouse 4"}},
+    {"MOUSE_5", {u"Mouse 5", u"Ratón 5", u"Souris 5", u"Maus 5", u"Mouse 5"}},
 };
 
 Language CurrentLanguage() {
@@ -134,7 +146,7 @@ Language CurrentLanguage() {
 
 }  // namespace
 
-namespace options_text {
+namespace menu_text {
 
 std::u16string Translate(const std::string& panel_text) {
     for (const Word& w : kWords) {
@@ -143,4 +155,4 @@ std::u16string Translate(const std::string& panel_text) {
     return std::u16string(panel_text.begin(), panel_text.end());
 }
 
-}  // namespace options_text
+}  // namespace menu_text

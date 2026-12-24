@@ -16,7 +16,7 @@ You are the technical maintainer and continuous architect of this project. Enfor
 | Change Scope | Required Validation | Stop Condition |
 | :--- | :--- | :--- |
 | **Documentation, rules, skills, knowledge** | Review content, links, paths, and frontmatter. | No build. |
-| **`src/common/`** | `./dev.ps1`, then one short scripted run that uses the feature. | The run shows the feature and exits with code 0. |
+| **`src/common/`, `src/input/`, `src/menu/`** | `./dev.ps1`, then one short scripted run that uses the feature. | The run shows the feature and exits with code 0. |
 | **`src/game/`, `config/game.toml`** | `./dev.ps1`, then the scenario that reaches the changed code; look at the pictures and the log. | Target reached, no new errors in the log. |
 | **`sdk/runtime/gpu/`, `xdk/d3d8.cpp`** | `./dev.ps1`, `tools/renderers.ps1` on a race, pictures compared, `XBE_PERF` against the previous figures. | The three renderers agree and 30 fps holds. |
 | **Other `sdk/runtime/`** (sound, kernel, network, input) | `./dev.ps1`, the affected scenario; peak meter or log for sound. | Affected behavior confirmed. |

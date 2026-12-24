@@ -10,12 +10,15 @@ No game files are part of the project; it uses those of your own copy, in the `a
 
 ## Playing
 
-Run `out\build\release\MC3.exe`. The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > Video Options**, and in a panel on **F10**.
+Run `out\build\release\MC3.exe`. The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > PC Options**, and in a panel on **F10**.
 Xbox, PlayStation and Switch controllers are supported through SDL3.
 
-Default keyboard. To change a key, open one of the **Keyboard** pages of Options > Video Options, choose the control with A and press the
-new key; Esc cancels. If another control had that key, the two trade. The same table is `[keyboard]` in `settings.toml`, beside the exe.
+To change the controls, open **Options > PC Options > Controls**, or the game's own controller screen, which now leads to the same
+place. The row at the top switches between the controller and the keyboard and mouse. Choose a box with A or a click, then press the
+new button, key or mouse button; Esc cancels. If another control had it, the two trade. X restores the defaults, and Y opens the
+game's original list of ready-made layouts. The bindings are in `[controller]` and `[keyboard]` of `settings.toml`, beside the exe.
 
+Default keyboard:
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
@@ -26,10 +29,10 @@ new key; Esc cancels. If another control had that key, the two trade. The same t
 | E / Q | X / Y | F / R | L3 / R3 |
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
-The game runs at 60 frames per second. **Max FPS** in Video Options (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
+The game runs at 60 frames per second. **Max FPS** in PC Options > Video Settings (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
 rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
 
-The game's language is in the **General** page of Video Options and changes at the next start: English, Spanish, French, German or
+The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German or
 Italian.
 
 ## Building
@@ -49,7 +52,9 @@ after a change, about 20 s.
 | --- | --- |
 | `assets/` | the game, extracted from the disc image (not in Git) |
 | `config/game.toml` | addresses of the XDK functions, and hooks |
-| `src/common/` | game information, keyboard, scripted input |
+| `src/common/` | game information, archive reader, settings shared by the rest |
+| `src/input/` | keyboard, mouse and controller bindings, scripted input |
+| `src/menu/` | PC Options and the controls screen: rows, texts, drawing |
 | `src/game/` | replaced game functions |
 | `sdk/` | our copy of XBE Recomp with the patches listed in [docs/STATUS.md](docs/STATUS.md) |
 | `tools/` | disassembler, archive reader, automated runs |
@@ -66,4 +71,4 @@ after a change, about 20 s.
 
 Environment variables: `MC3_INPUT="12:start 14.5:a 20:right_trigger:5"` (second:control[:duration]), `XBE_PERF=5` (frame
 times in the log every 5 s), `XBE_VERBOSE=1` (full log), `MC3_DEBUG=1` (the game's own debug messages),
-`MC3_CLOCK=1` (game clock against the real one).
+`MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=5` (sound at that percentage; the test scripts set it).

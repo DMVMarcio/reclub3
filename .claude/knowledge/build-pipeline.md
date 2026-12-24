@@ -10,7 +10,7 @@ From the user's `assets/default.xbe` to a runnable `out/build/release/MC3.exe`.
 | :--- | :--- | :--- |
 | `xbe_symbols` | `config/game.toml` (first time only) | Finds XDK functions by signature. **The file has hand edits: never regenerate over it.** |
 | `xbe_recomp` | `generated/game/` | Runs again when the TOML, an XDK layout, or the xbe changes; rewrites only changed files |
-| `MC3` | `MC3.exe` | SDK runtime + `src/common/` + `src/game/` + ImGui |
+| `MC3` | `MC3.exe` | SDK runtime + `src/*/` + ImGui |
 | `MC3_code` | `MC3.dll` | The recompiled code, no C runtime |
 | `code_is_current` | — | Touches the DLL after a build (see 3) |
 

@@ -2,7 +2,7 @@
 #include <string>
 #include <vector>
 
-// The names of the keys in the settings file's [keyboard] table.
+// The names of the keys and of the mouse's buttons in the settings file's [keyboard] table.
 namespace keyboard {
 
 struct KeyName {

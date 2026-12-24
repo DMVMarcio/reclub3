@@ -17,10 +17,13 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - People move their limbs: the starter girl on the three renderers, pedestrians in San Diego and Tokyo.
 - Menus run at the speed they were drawn for: 15 pictures a second in the Flash menus. The original code makes them run at half
   speed, since it advances 1/60 s per frame and asks for 30 frames a second; `console_frame_rate = true` keeps that.
-- Options > Video Options in the main menu and in the pause menu, in five languages: the three pages, changing the frame rate,
-  MSAA, the renderer and the pause in the background, and `settings.toml` written each time. Opening it does not stall.
-- Keyboard pages of the same screen, with scripted keys: binding letters, Shift, F5, the numeric pad and punctuation, trading a key
-  that another control had, cancelling with Esc and with B, restoring the defaults, and driving with the new keys after a restart.
+- Options > PC Options in the main menu and in the pause menu, in five languages: its pages, going back with B, changing the frame
+  rate, MSAA, the renderer and the pause in the background, and `settings.toml` written each time. Opening it does not stall.
+- The controls screen, from PC Options and in place of the game's controller screen, on the three renderers, in five languages, in
+  4:3, 5:3 and 21:9 windows. With scripted input: binding keys and the left mouse button, trading two controller buttons,
+  cancelling, restoring the defaults, the list of a stick, the way to the game's presets and back, a click on a box (window
+  messages), and driving after a restart with the mouse button and with A and B traded.
+- Keyboard bindings with letters, Shift, F5, the numeric pad and punctuation.
 - The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
 - A build from scratch in a separate folder.
 
@@ -39,12 +42,12 @@ profile loads with three copies of the game running at once.
 ## Not Verified
 
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
-- Physical keyboard and controller. The test with real keys was void: the game's window never came to the foreground.
+- Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - System link and Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.
-- Changing the monitor, display mode or resolution from the game's own menu: they apply at once. Video Options in Atlanta, Detroit
+- Changing the monitor, display mode or resolution from the game's own menu: they apply at once. PC Options in Atlanta, Detroit
   and Tokyo, where the wall it is written on is another.
 - Voices, movies and saved games in the languages other than English.
 - MSAA, HDR, high resolutions and texture replacement with this game.

@@ -10,18 +10,19 @@ What is missing is in [STATUS.md](STATUS.md).
 
 ## 1. Configurable Keyboard
 
-- Done: `src/common/keyboard.cpp`, with keys changed in the game's menu (Keyboard pages of Video Options) or in `settings.toml`.
-- Missing: mouse, key icons in place of the Xbox buttons, gradual steering (a key now turns the wheel all the way at
-  once).
+- Done: keys, mouse buttons and the buttons of a real controller (`src/input/`), changed on the controls screen
+  (`src/menu/controls_screen.cpp`) or in `settings.toml`.
+- Missing: steering with the mouse, key icons in place of the Xbox buttons, gradual steering (a key now turns the wheel all the way
+  at once), bindings for each controller of its own.
 
 ## 2. Settings Embedded in the Game
 
-- Done: Options > Video Options, in the main menu and in the pause menu (`src/game/options_menu.cpp`). The game carried this
-  screen, translated, but never offered it. Three pages have the rows of the F10 panel (`sdk/runtime/app/panel.cpp`) and the
-  language, four the keyboard (`src/game/options_rows.cpp`). The panel stays for texture dumping and as a way in when a menu is not
-  at hand. Both change the same values.
-- Every row is in the game's five languages (`src/game/options_text.cpp`): a new row needs its words there.
-- Open question: the screen keeps the game's translated name, Video Options, though it now holds more than video.
+- Done: Options > PC Options, in the main menu and in the pause menu (`src/game/options_menu.cpp`), on a Video Options screen that
+  the game carried but never offered. Video Settings and General have the rows of the F10 panel (`sdk/runtime/app/panel.cpp`) and the
+  language (`src/menu/options_rows.cpp`). The panel stays for texture dumping and as a way in when a menu is not at hand. Both change
+  the same values.
+- Controls opens the port's own screen, drawn flat over the picture and not on the menu's wall.
+- Every text is in the game's five languages (`src/menu/menu_text.cpp`): a new row needs its words there.
 
 ## 3. 60+ FPS
 

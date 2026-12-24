@@ -23,7 +23,7 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 | :--- | :--- | :--- | :--- |
 | Orchestration, build, docs, Git | Main session (`CLAUDE.md`) | `project-audit`, `agent-management`, `git-workflow`, `port-testing` | Whole repository |
 | Guest code analysis | `reverse-engineer` | `guest-overrides` | `assets/default.xbe`, `generated/game/`, `tools/xdis.py`, `config/game.toml` (reads only) |
-| Game behavior & features | `game-architect` | `guest-overrides`, `canonical-design`, `code-structure` | `src/game/`, `src/common/`, `config/game.toml` |
+| Game behavior & features | `game-architect` | `guest-overrides`, `canonical-design`, `code-structure` | `src/game/`, `src/menu/`, `src/input/`, `src/common/`, `config/game.toml` |
 | Runtime: D3D8, GPU, audio, kernel, input | `runtime-architect` | `sdk-runtime`, `canonical-design`, `code-structure` | `sdk/runtime/`, `sdk/tools/` |
 
 ---
@@ -51,7 +51,7 @@ Record **ONLY** instructions explicitly intended to govern future work. Do not i
 - `[Memory]` Keep knowledge limited to explicit standing rules and verified architecture.
 - `[Git]` Commit mode: `auto`. After the required validation, commit each task without asking, as atomic English Conventional Commits, and report the hash. Push only when authorized.
 - `[Comments]` Comment mode: `free`. Explain the why: guest addresses, console behavior, and constraints are not self-evident.
-- `[Format]` clang-format on `src/` only, never on `sdk/`: `./dev.ps1 -Exec "clang-format -i src/common/keyboard.cpp"`; check with `./dev.ps1 -Exec "clang-format --dry-run -Werror src/common/keyboard.cpp"`. Format only the files changed in the task.
+- `[Format]` clang-format on `src/` only, never on `sdk/`: `./dev.ps1 -Exec "clang-format -i src/input/keyboard.cpp"`; check with `./dev.ps1 -Exec "clang-format --dry-run -Werror src/input/keyboard.cpp"`. Format only the files changed in the task.
 - `[Canonical Code]` Reuse the runtime's helpers and our tools before writing new ones (see the `canonical-design` skill).
 - `[Structure]` Place and compose files as recorded in `project-structure.md`; keep `sdk/` diffs minimal.
 - `[Validation Scope]` Match checks to the actual impact, per the central matrix, and stop when they pass.
@@ -75,6 +75,6 @@ Run from the repository root in PowerShell.
 | `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |
 | `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 
-Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

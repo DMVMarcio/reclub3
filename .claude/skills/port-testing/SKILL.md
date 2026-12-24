@@ -6,19 +6,20 @@ description: How to run the port with scripted input, take pictures, measure fra
 # Skill: Testing the Port
 
 ## 1. Scripted Input
-`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/common/keyboard.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, names in `src/common/key_names.cpp`), for bindings. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
+`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/input/controls.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, `key_mouse_left`, names in `src/input/key_names.cpp`), for bindings. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
 
 Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - To the main menu, at about 36 s: `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a`
 - First career race, driving from 59 s: append `37:a 40:a 43:a 46:a 49:b 51:a 52:start 54:a 55:start 57:b 59:right_trigger:30`
 - Tokyo Challenge, in the city at about 62 s: append `38:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Arcade, in the city at about 62 s: append `38:dpad_down 39:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
-- Options in the main menu, at about 47 s: append `38:dpad_down:0.1` to `43:dpad_down:0.1`, one a second, then `45:a`; its Video Options at 56 s with `48:dpad_down:0.1` to `52:dpad_down:0.1` and `54:a`. In the pause menu: the career path up to `55:start`, then `56:dpad_down:0.1 57:dpad_down:0.1 58:a`, and `60:dpad_up:0.1 62:a`
+- Options in the main menu, at about 47 s: append `38:dpad_down:0.1` to `43:dpad_down:0.1`, one a second, then `45:a`; its PC Options at 56 s with `48:dpad_down:0.1` to `52:dpad_down:0.1` and `54:a`; the controls screen at 51 s with `49:a` (the first row) instead. In the pause menu: the career path up to `55:start`, then `56:dpad_down:0.1 57:dpad_down:0.1 58:a`, and `60:dpad_up:0.1 62:a`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
 ## 2. Run
 - One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them). Renderers: `tools/renderers.ps1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background.
+- The sound plays at 5% (`MC3_VOLUME`, set by `tools/run.ps1`): the user hears it. Keep it low; peaks scale with it.
 - Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.
 - A run that reached the wrong screen proves nothing about the target: check that the pictures show it.
 - Keep runs near one minute and run independent ones in parallel; go longer only for stability.
