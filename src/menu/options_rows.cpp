@@ -6,6 +6,7 @@
 
 #include "app/app.h"
 #include "app/panel.h"
+#include "common/hud.h"
 #include "common/language.h"
 #include "common/picture_shape.h"
 #include "input/keyboard.h"
@@ -77,6 +78,15 @@ Entry UltrawideEntry() {
             nullptr};
 }
 
+Entry NoticeEntry() {
+    return {{Translate("NOTICE AT EDGE") + u": " + Translate(hud::g_notice_at_edge ? "ON" : "OFF"), false},
+            [](int) {
+                hud::g_notice_at_edge = !hud::g_notice_at_edge;
+                app::Save();
+            },
+            nullptr};
+}
+
 Entry PageEntry(const char* title, PageId page) {
     return {{Translate(title), true}, nullptr, [page] {
                 g_page = page;
@@ -116,6 +126,7 @@ std::vector<Entry> Entries() {
             AddPanelRows(out,
                          {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
             out.push_back(UltrawideEntry());
+            out.push_back(NoticeEntry());
             break;
         case PageId::Graphics:
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",

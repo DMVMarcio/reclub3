@@ -1,6 +1,7 @@
 #include "app/app.h"
 #include "app/panel.h"
 #include "common/frame_rate.h"
+#include "common/hud.h"
 #include "common/language.h"
 #include "common/picture_shape.h"
 #include "common/test_volume.h"
@@ -71,6 +72,7 @@ const app::GameInfo app::kGame = {
     .images = {{"default.xbe", "MC3"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
                 {"ultrawide", &picture_shape::g_ultrawide, nullptr},
+                {"notice_at_edge", &hud::g_notice_at_edge, nullptr},
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it

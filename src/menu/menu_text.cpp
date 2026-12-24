@@ -37,6 +37,7 @@ const Word kWords[] = {
     {"RESOLUTION", {u"Resolution", u"Resolución", u"Résolution", u"Auflösung", u"Risoluzione"}},
     {"RENDER RESOLUTION", {u"Render", u"Render", u"Rendu", u"Rendern", u"Rendering"}},
     {"ULTRAWIDE", {u"Ultrawide", u"Ultrapanorámico", u"Ultra-large", u"Ultrawide", u"Ultrawide"}},
+    {"NOTICE AT EDGE", {u"Notice at Edge", u"Aviso al borde", u"Avis au bord", u"Hinweis am Rand", u"Avviso al bordo"}},
     {"VERTICAL SYNC", {u"V-Sync", u"V-Sync", u"V-Sync", u"V-Sync", u"V-Sync"}},
     {"MAX FRAME RATE", {u"Max FPS", u"FPS máx.", u"FPS max.", u"Max. FPS", u"FPS max."}},
     {"HDR OUTPUT", {u"HDR", u"HDR", u"HDR", u"HDR", u"HDR"}},
