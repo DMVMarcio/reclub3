@@ -1,5 +1,6 @@
 #include "app/app.h"
 #include "app/panel.h"
+#include "common/effects.h"
 #include "common/frame_rate.h"
 #include "common/hud.h"
 #include "common/language.h"
@@ -73,6 +74,18 @@ const app::GameInfo app::kGame = {
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
                 {"ultrawide", &picture_shape::g_ultrawide, nullptr},
                 {"notice_at_edge", &hud::g_notice_at_edge, nullptr},
+                {"effect_glow", &effects::g_glow, nullptr},
+                {"effect_speed_blur", &effects::g_speed_blur, nullptr},
+                {"effect_light_trails", &effects::g_light_trails, nullptr},
+                {"effect_light_glows", &effects::g_light_glows, nullptr},
+                {"effect_sun_glare", &effects::g_sun_glare, nullptr},
+                {"effect_road_reflections", &effects::g_road_reflections, nullptr},
+                {"effect_car_reflections", &effects::g_car_reflections, nullptr},
+                {"effect_headlights", &effects::g_headlights, nullptr},
+                {"effect_haze", &effects::g_haze, nullptr},
+                {"effect_particles", &effects::g_particles, nullptr},
+                {"effect_rain", &effects::g_rain, nullptr},
+                {"effect_shadows", &effects::g_shadows, nullptr},
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it

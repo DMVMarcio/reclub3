@@ -6,6 +6,7 @@
 
 #include "app/app.h"
 #include "app/panel.h"
+#include "common/effects.h"
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/picture_shape.h"
@@ -18,9 +19,9 @@ namespace options_rows {
 
 namespace {
 
-enum class PageId { First, Video, Graphics, General };
+enum class PageId { First, Video, Graphics, Effects, General };
 PageId g_page = PageId::First;
-enum FirstRow : size_t { kVideo, kGraphics, kControls, kGeneral };  // where the player comes back to
+enum FirstRow : size_t { kVideo, kGraphics, kEffects, kControls, kGeneral };  // where the player comes back to
 size_t g_selected = 0;
 
 struct Entry {
@@ -78,13 +79,29 @@ Entry UltrawideEntry() {
             nullptr};
 }
 
-Entry NoticeEntry() {
-    return {{Translate("NOTICE AT EDGE") + u": " + Translate(hud::g_notice_at_edge ? "ON" : "OFF"), false},
-            [](int) {
-                hud::g_notice_at_edge = !hud::g_notice_at_edge;
+// one that is on or off, and changes at once
+Entry SwitchEntry(const char* label, bool& on) {
+    return {{Translate(label) + u": " + Translate(on ? "ON" : "OFF"), false},
+            [&on](int) {
+                on = !on;
                 app::Save();
             },
             nullptr};
+}
+
+void AddEffects(std::vector<Entry>& out) {
+    out.push_back(SwitchEntry("GLOW", effects::g_glow));
+    out.push_back(SwitchEntry("SPEED BLUR", effects::g_speed_blur));
+    out.push_back(SwitchEntry("LIGHT TRAILS", effects::g_light_trails));
+    out.push_back(SwitchEntry("LIGHT GLOWS", effects::g_light_glows));
+    out.push_back(SwitchEntry("SUN GLARE", effects::g_sun_glare));
+    out.push_back(SwitchEntry("ROAD REFLECTIONS", effects::g_road_reflections));
+    out.push_back(SwitchEntry("CAR REFLECTIONS", effects::g_car_reflections));
+    out.push_back(SwitchEntry("HEADLIGHTS", effects::g_headlights));
+    out.push_back(SwitchEntry("HAZE", effects::g_haze));
+    out.push_back(SwitchEntry("SMOKE AND SPARKS", effects::g_particles));
+    out.push_back(SwitchEntry("RAIN", effects::g_rain));
+    out.push_back(SwitchEntry("TRAFFIC SHADOWS", effects::g_shadows));
 }
 
 Entry PageEntry(const char* title, PageId page) {
@@ -115,6 +132,7 @@ std::vector<Entry> Entries() {
         case PageId::First:
             out.push_back(PageEntry("VIDEO SETTINGS", PageId::Video));
             out.push_back(PageEntry("GRAPHICS", PageId::Graphics));
+            out.push_back(PageEntry("EFFECTS", PageId::Effects));
             out.push_back({{Translate("CONTROLS"), true}, nullptr, [] {
                                g_selected = kControls;
                                return Then::Controls;
@@ -126,11 +144,14 @@ std::vector<Entry> Entries() {
             AddPanelRows(out,
                          {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
             out.push_back(UltrawideEntry());
-            out.push_back(NoticeEntry());
+            out.push_back(SwitchEntry("NOTICE AT EDGE", hud::g_notice_at_edge));
             break;
         case PageId::Graphics:
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
                                "COLOUR BLIND MODE", "RENDERER"});
+            break;
+        case PageId::Effects:
+            AddEffects(out);  // twelve: the page is full
             break;
         case PageId::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
@@ -154,6 +175,8 @@ std::u16string Title() {
             return Translate("VIDEO SETTINGS");
         case PageId::Graphics:
             return Translate("GRAPHICS");
+        case PageId::Effects:
+            return Translate("EFFECTS");
         case PageId::General:
             return Translate("GENERAL");
         default:
@@ -179,7 +202,19 @@ void Step(size_t row, int step) {
 
 bool Back() {
     if (g_page == PageId::First) return false;
-    g_selected = g_page == PageId::Video ? kVideo : g_page == PageId::Graphics ? kGraphics : kGeneral;
+    switch (g_page) {
+        case PageId::Video:
+            g_selected = kVideo;
+            break;
+        case PageId::Graphics:
+            g_selected = kGraphics;
+            break;
+        case PageId::Effects:
+            g_selected = kEffects;
+            break;
+        default:
+            g_selected = kGeneral;
+    }
     g_page = PageId::First;
     return true;
 }
