@@ -46,6 +46,9 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 Record **ONLY** instructions explicitly intended to govern future work. Do not infer rules from individual requests.
 
 - `[Priority]` Performance and fidelity to the original game come first. The 8 improvements of `docs/ROADMAP.md` come after, but every design decision must keep them possible.
+- `[Vision]` The port aims at the best experience in graphics, performance and usability, better than the original game, without losing its original look.
+- `[Configurable]` Every improvement and every correction that changes what the player sees or feels has a setting of its own, so that a modest computer, or a player who wants the game as it was, can choose one by one.
+- `[Distribution]` Nothing of the game is ever distributed: no ISO, no original code (recompiled included), no assets. The player supplies their own ISO in `assets/`, as in the other ports.
 - `[Autonomy]` Free to test, create, download, and run anything needed, and to use `archives/` for tools. When something cannot be done, stop and ask the user.
 - `[SDK]` XboxXBERecomp is the main tool of the port; the ports in `archives/recomps/` serve as examples.
 - `[Memory]` Keep knowledge limited to explicit standing rules and verified architecture.
