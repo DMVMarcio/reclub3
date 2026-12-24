@@ -16,11 +16,11 @@ What is missing is in [STATUS.md](STATUS.md).
 
 ## 2. Settings Embedded in the Game
 
-- Today: the SDK's ImGui panel (F10, `sdk/runtime/app/panel.cpp`), over the game.
-- Plan: an entry of our own in the game's Options menu, with its font and sounds. The layouts are plain-text files
-  (`tune/ui/<variant>/<language>/*.ui`) and the texts are in `fonts/mcstrings.*`, all inside `assets_x.dat`; the code that reads
-  them is not mapped yet.
-- Every setting goes through one place, so the panel and the menu use the same values.
+- Done: Options > Video Options, in the main menu and in the pause menu (`src/game/options_menu.cpp`). The game carried this
+  screen, translated, but never offered it. It has three pages of the rows of the F10 panel (`sdk/runtime/app/panel.cpp`), which
+  stays for texture dumping and as a way in when a menu is not at hand. Both change the same values.
+- Every row is in the game's five languages (`src/game/options_text.cpp`): a new row needs its words there.
+- Missing: the keyboard bindings and the language, still changed in `settings.toml`.
 
 ## 3. 60+ FPS
 

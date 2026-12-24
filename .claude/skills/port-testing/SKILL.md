@@ -13,10 +13,11 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - First career race, driving from 59 s: append `37:a 40:a 43:a 46:a 49:b 51:a 52:start 54:a 55:start 57:b 59:right_trigger:30`
 - Tokyo Challenge, in the city at about 62 s: append `38:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Arcade, in the city at about 62 s: append `38:dpad_down 39:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
+- Options in the main menu, at about 47 s: append `38:dpad_down:0.1` to `43:dpad_down:0.1`, one a second, then `45:a`; its Video Options at 56 s with `48:dpad_down:0.1` to `52:dpad_down:0.1` and `54:a`. In the pause menu: the career path up to `55:start`, then `56:dpad_down:0.1 57:dpad_down:0.1 58:a`, and `60:dpad_up:0.1 62:a`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
 ## 2. Run
-- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save). Renderers: `tools/renderers.ps1`.
+- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them). Renderers: `tools/renderers.ps1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background.
 - Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.
 - A run that reached the wrong screen proves nothing about the target: check that the pictures show it.

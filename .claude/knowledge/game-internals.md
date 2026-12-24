@@ -55,6 +55,8 @@ The title inlines render state writes, so state must be read from guest memory a
 | :--- | :--- |
 | `src/game/files.cpp` | `sub_00017A60` returns the same position for every file |
 | `src/game/debug.cpp` | `sub_00019070` logs the game's fatal errors; `sub_001E2D40` prints its debug messages with `MC3_DEBUG` |
+| `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds Video Options to Options; `sub_0018B6D0` and `sub_0018B660` fill and title it; `sub_0018DB10` (steering sensitivity) also carries the steps of our rows |
+| `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
 
 `0x1E2D40` is a bare `ret` shared by every empty function of the game, so its override must check that the argument is a format string.
@@ -64,5 +66,22 @@ Main menu order: Career, Tokyo Challenge, Arcade, Networking, Race Editor, Go to
 
 The camera flies between menu screens along `anim/t_<from>to<to>.anim` (`t_mtoc` = main to career), at elapsed / length: `0x50F160` / `0x50F168`, in seconds. The length was 3.0 in a capture; the class default is 1.0 (`0x158DD8`), and the tuning names are "Menu Transitions" and "City Transitions" (`0x1597A0`).
 
+### Menu screens
+`[[0x50F148] + 0xC]` holds them: `+0xC` the screen stack (current id at `+0xD8`), `+0xFC` the one list every screen fills, and each screen (`+0x20` Options, `+0x34` Video Options, `+0x6C` Game Options...).
+
+| Address | Meaning |
+| :--- | :--- |
+| `0x163830` / `0x163C40` | Open a screen, thiscall(id) on the stack / go back. Ids: 8 HUD, 9 audio, `0xA` video, `0xC` controller, `0x32` cheats, `0x3C` camera, `0x41` game, `0x42` credits |
+| vtable `+0xD4`, `+0xDC` | Show(bool) and fill the list. Options `0x18D4A0`, `0x18D610`; Game Options `0x18DBE0`, `0x18DD50`; Video Options `0x18B660`, `0x18B6D0` |
+| `0x348BE0` | Add a row, thiscall(row, 0, kind, action[4]) on the list: kind 0 is picked, 2 stepped left and right. The action is object, method, argument, 2 (`0x20ED00` builds it); a kind 2 method gets -1 or 1. At most 20 rows |
+| `0x348D70` | Row text, thiscall(row, column 2, wide text) on the list, copied, 64 characters |
+| `0xEA750` | Find a text by its key, thiscall(key) on `0x507E08`: wide text at `+8`. `0x154E40` sets the title from a key |
+| `0x15FB40` | Reads a screen's `.ui` file into it: X, Y at `+0x60`, row height `+0x64`, text offset `+0x68`, zoom `+0x6C`, then the camera of each city, from `+0x98` and `+0x128` |
+
+A text smaller than its layout expects moves up: the offset has to follow the zoom, or the list cuts the first row.
+
+### Language
+`0x53F2CC` is the index into the string tables: 0 English, 1 Spanish, 2 French, 3 German, 4 Italian (6 Japanese, never picked). `0x268C90` keeps it at 0 on a console with NTSC-M video, and `0x559960`, set for PAL video (`0x2D2477`), is needed for the other tables to load. `XGetVideoStandard` is `0x3262C9`, `XGetVideoFlags` `0x3262F2`; without the PAL-60 flag the game steps at 50 Hz.
+
 ## 6. Not Yet Mapped
-Camera and object matrices, the code that reads the `.ui` menu files, HUD drawing, vehicle data in memory, the game's file layer, network session code.
+Camera and object matrices, HUD drawing, vehicle data in memory, the game's file layer, network session code.

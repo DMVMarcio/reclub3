@@ -17,6 +17,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - People move their limbs: the starter girl on the three renderers, pedestrians in San Diego and Tokyo.
 - Menus run at the speed they were drawn for: 15 pictures a second in the Flash menus. The original code makes them run at half
   speed, since it advances 1/60 s per frame and asks for 30 frames a second; `console_frame_rate = true` keeps that.
+- Options > Video Options in the main menu and in the pause menu, in five languages: the three pages, changing the frame rate,
+  MSAA, the renderer and the pause in the background, and `settings.toml` written each time. Opening it does not stall.
+- `language` in `settings.toml`: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -39,6 +42,9 @@ profile loads with three copies of the game running at once.
 - System link and Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.
+- Changing the monitor, display mode or resolution from the game's own menu: they apply at once. Video Options in Atlanta, Detroit
+  and Tokyo, where the wall it is written on is another.
+- Voices, movies and saved games in the languages other than English.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations

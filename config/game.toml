@@ -350,3 +350,8 @@ call = "AverageShare"
 [[hook]]
 at = 0x3555A8
 call = "TunedShare"
+
+# the Options menu leads to the Video Options screen, with the port's settings (src/game/options_menu.cpp)
+[[hook]]
+at = 0x18D9AF
+call = "AddVideoOptions"

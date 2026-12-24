@@ -13,6 +13,10 @@ void PadHook(int port, input::Pad& pad) {
     app::panel::Pad(port, pad);
 }
 
+// The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before
+// the game starts, or opening its Video Options would stall
+void WarmSettings(void*) { app::panel::SettingsRows(); }
+
 }  // namespace
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
@@ -31,7 +35,7 @@ const app::GameInfo app::kGame = {
     .save = keyboard::Save,                                    // writes more into it
     .init = nullptr,                                           // after the settings load, before the window and boot
     .loaded = nullptr,                                         // image in memory, before its entry point runs
-    .window = nullptr,                                         // the game window is up
+    .window = WarmSettings,                                    // the game window is up
     .message = app::panel::Message,                            // window messages first; true takes one
     .ui = app::panel::Draw,                                    // ImGui drawing each frame, the settings panel on F10
     .pad = PadHook,                                            // changes a polled pad
