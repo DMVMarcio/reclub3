@@ -43,7 +43,11 @@ inline constexpr std::array<Control, 24> kAll = {{
 }};
 constexpr size_t kCount = kAll.size();
 
-size_t Index(std::string_view id);  // kCount for an unknown one
+constexpr size_t Index(std::string_view id) {  // kCount for an unknown one
+    size_t i = 0;
+    while (i < kCount && id != kAll[i].id) i++;
+    return i;
+}
 
 float Amount(const input::Pad& pad, size_t control);  // how far it is pressed, 0 to 1
 // on top of what the pad has: the stronger of two presses of a button, the sum on a stick

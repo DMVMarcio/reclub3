@@ -8,6 +8,8 @@
 #endif
 #include <windows.h>
 
+#include <algorithm>
+#include <cmath>
 #include <mutex>
 #include <toml++/toml.hpp>
 
@@ -15,6 +17,7 @@
 #include "core/log.h"
 #include "input/bindings.h"
 #include "input/key_names.h"
+#include "input/key_steering.h"
 #include "input/script.h"
 
 namespace keyboard {
@@ -22,6 +25,7 @@ namespace keyboard {
 namespace {
 
 constexpr const char* kTable = "keyboard";
+constexpr const char* kGradual = "gradual_steering";
 
 int EitherSide(const std::string& name) {
     switch (int vk = KeyCode(name)) {
@@ -39,6 +43,8 @@ int EitherSide(const std::string& name) {
 struct State {
     std::mutex lock;
     bool enabled = true;
+    bool gradual = true;  // steering
+    KeySteering steering;
     // in the order of controls::kAll. Escape stays with its control: it is the key a rebinding cannot give back
     Bindings bindings{{"up",  "down", "left", "right", "enter, escape",
                        "tab", "f",    "r",    "space", "backspace",
@@ -89,6 +95,7 @@ void Load(const void* settings) {
     State& s = Get();
     std::lock_guard lock(s.lock);
     s.enabled = (*static_cast<const toml::table*>(settings))[kTable]["enabled"].value_or(true);
+    s.gradual = (*static_cast<const toml::table*>(settings))[kTable][kGradual].value_or(true);
     s.bindings.Load(settings, kTable);
 }
 
@@ -96,25 +103,58 @@ void Save(void* settings) {
     State& s = Get();
     std::lock_guard lock(s.lock);
     auto& t = *static_cast<toml::table*>(settings);
-    t.insert_or_assign(kTable, toml::table{{"enabled", s.enabled}});
+    t.insert_or_assign(kTable, toml::table{{"enabled", s.enabled}, {kGradual, s.gradual}});
     s.bindings.Save(settings, kTable);
 }
 
-void Apply(input::Pad& pad) {
+bool Apply(input::Pad& pad) {
+    static constexpr size_t kLeft = controls::Index("left_stick_left"), kRight = controls::Index("left_stick_right");
     State& s = Get();
     std::lock_guard lock(s.lock);
-    if (!s.enabled) return;
+    if (!s.enabled) return false;
     Resolve(s);
     pad.connected = true;
+    std::array<bool, controls::kCount> held{};
+    bool any = false;
+    for (size_t i = 0; i < controls::kCount; i++) {
+        held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), KeyDown);
+        any |= held[i];
+    }
+    float wheel = float(held[kRight]) - float(held[kLeft]);
+    if (s.gradual) wheel = s.steering.Turn(wheel);
+    if (wheel != 0) controls::Press(pad, wheel < 0 ? kLeft : kRight, std::abs(wheel));
     for (size_t i = 0; i < controls::kCount; i++)
-        for (int vk : s.codes[i])
-            if (KeyDown(vk)) controls::Press(pad, i);
+        if (held[i] && i != kLeft && i != kRight) controls::Press(pad, i);
+    return any;
 }
 
 std::vector<std::string> Keys(size_t control) {
     State& s = Get();
     std::lock_guard lock(s.lock);
     return s.bindings.Names(control);
+}
+
+std::string MainKey(size_t control) {
+    std::vector<std::string> keys = Keys(control);
+    return keys.empty() ? std::string() : keys.front();
+}
+
+uint32_t Version() {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    return s.bindings.Version();
+}
+
+bool GradualSteering() {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    return s.gradual;
+}
+
+void SetGradualSteering(bool on) {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    s.gradual = on;
 }
 
 void Rebind(size_t control, const std::string& key) {

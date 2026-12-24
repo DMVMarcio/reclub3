@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "app/panel.h"
 #include "common/language.h"
+#include "input/keyboard.h"
 #include "menu/menu_text.h"
 
 using menu_text::Translate;
@@ -53,6 +54,16 @@ Entry LanguageEntry() {
             nullptr};
 }
 
+Entry SteeringEntry() {
+    std::u16string value = Translate(keyboard::GradualSteering() ? "GRADUAL" : "IMMEDIATE");
+    return {{Translate("KEY STEERING") + u": " + value, false},
+            [](int) {
+                keyboard::SetGradualSteering(!keyboard::GradualSteering());
+                app::Save();
+            },
+            nullptr};
+}
+
 Entry PageEntry(const char* title, PageId page) {
     return {{Translate(title), true}, nullptr, [page] {
                 g_page = page;
@@ -93,6 +104,7 @@ std::vector<Entry> Entries() {
             break;
         case PageId::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
+            out.push_back(SteeringEntry());
             out.push_back(LanguageEntry());
             break;
     }

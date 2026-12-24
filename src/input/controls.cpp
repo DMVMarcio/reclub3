@@ -11,11 +11,6 @@ constexpr int16_t input::Pad::* kAxes[] = {&input::Pad::lx, &input::Pad::ly, &in
 
 }  // namespace
 
-size_t Index(std::string_view id) {
-    auto at = std::find_if(kAll.begin(), kAll.end(), [&](const Control& c) { return id == c.id; });
-    return size_t(at - kAll.begin());
-}
-
 float Amount(const input::Pad& pad, size_t control) {
     const Control& c = kAll[control];
     if (c.kind == Digital) return pad.buttons >> c.index & 1 ? 1.0f : 0.0f;
