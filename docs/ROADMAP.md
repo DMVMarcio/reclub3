@@ -20,7 +20,7 @@ What is missing is in [STATUS.md](STATUS.md).
 ## 2. Settings Embedded in the Game
 
 - Done: Options > PC Options, in the main menu and in the pause menu (`src/game/options_menu.cpp`), on a Video Options screen that
-  the game carried but never offered. Video Settings and General have the rows of the F10 panel (`sdk/runtime/app/panel.cpp`) and the
+  the game carried but never offered. Video Settings, Graphics and General have the rows of the F10 panel (`sdk/runtime/app/panel.cpp`) and the
   language (`src/menu/options_rows.cpp`). The panel stays for texture dumping and as a way in when a menu is not at hand. Both change
   the same values.
 - Controls opens the port's own screen. In the main menu it is on the building like the game's menus (`src/game/menu_wall.cpp`);
@@ -38,9 +38,13 @@ What is missing is in [STATUS.md](STATUS.md).
 ## 4. Higher Resolutions and Ultrawide
 
 - Done by the SDK: output and render resolution above the original, and the game's native 16:9.
-- Missing: true ultrawide (`GameInfo::frame_aspect`), which needs the projection, the culling and the HUD positions adjusted. The
-  game already ships separate widescreen layouts (`tune/ui/xboxws`), a good base. Its effect targets have fixed sizes (for
-  example 360x240) and must scale along.
+- Done: true ultrawide, up to 32:9 (`src/game/wide_picture.cpp`). The game believes in a wider video mode, so it shows and culls more
+  of the city at the sides and moves the race's display there; menus, the map and the garage keep the console's layout in the
+  middle, with their bars and backgrounds drawn on to the sides; loading screens and movies stay 16:9. **Ultrawide** in PC Options >
+  Video Settings (`ultrawide`) brings 16:9 with bars back, at the next start.
+- Done: the blue notice of a race at the edge of the picture (`src/game/hud_notice.cpp`; **Notice at Edge**, `notice_at_edge`).
+- Missing: the shape follows the window only at the start of the game; the effect targets keep the console's fixed sizes (for
+  example 360x240).
 
 ## 5. Custom Textures
 

@@ -60,6 +60,9 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/menu_wall.cpp` | `sub_0005E340` puts the port's drawing into the main menu's texture before the wall is drawn with it; hook at `0x5E403` makes that draw cover the wall instead of adding light to it; `sub_0005E770` and `sub_0005E8A0` (the wall is made, goes) keep its texture's address |
 | `src/game/picture_hooks.cpp` | The one set of `gpu::RenderHooks`: the wall's texture is made 1.85 times finer than the picture and is read without the spread taps |
 | `src/game/key_prompts.cpp` | Keys in place of buttons: `sub_000EAE40` (every text), `sub_00066F60`, `sub_00067310` and `sub_00063D40` (texts of the movies), and the pictures of buttons, known by the hash of their pixels, swapped in the render hooks for those of `key_textures.cpp` |
+| `src/game/wide_picture.cpp` | Ultrawide, see 6: `sub_002D2290` (video mode), hook `WideLayout` at 12 branches and `sub_000B8770` (layouts chosen by a width of 720), `sub_002D4F10` (viewports), `sub_000BD810` (the map's place), `sub_00154B20`, `sub_000AFA30`, `sub_00144E60`, `sub_00135B90` (drawn in the middle), `sub_00139730`, `sub_0001B9D0` (movies, loading) |
+| `src/game/hud_notice.cpp` | `sub_000D0E70`: the blue notice without the television's border |
+| `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
 | `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
@@ -112,5 +115,13 @@ Buttons shown under a front end menu: `0x139520`, thiscall("MenuOptionScreen", s
 ### Language
 `0x53F2CC` is the index into the string tables: 0 English, 1 Spanish, 2 French, 3 German, 4 Italian (6 Japanese, never picked). `0x268C90` keeps it at 0 on a console with NTSC-M video, and `0x559960`, set for PAL video (`0x2D2477`), is needed for the other tables to load. `XGetVideoStandard` is `0x3262C9`, `XGetVideoFlags` `0x3262F2`; without the PAL-60 flag the game steps at 50 Hz.
 
-## 6. Not Yet Mapped
-Camera and object matrices, HUD drawing, vehicle data in memory, the game's file layer, network session code.
+## 6. Picture Size and Race Display
+- Video modes: `0x4B4D80`, four of 0x10 bytes (width, height, two flags, shape at `+8`, available at `+0xC`). `0x2D2290` takes the last one available and fills the presentation parameters `0x558BF8`, width `0x4B4D60`, height `0x4B4D64`, pixel shape `0x4B4E88`. A wider mode widens the view, its culling and the race's display by itself; only layouts chosen by "is it 720" need help.
+- Viewports: `0x2D4F10`, thiscall(x, y, width, height, near, far), keeps its rectangle at `+0x160`; `[0x558BB4]` is the one in use, `[0x558B90]` the flat full screen, `0x2D5380` puts one in use. Lists (`0x167DD0`, `0x168A50`) save the rectangle and set it again, so a full-width one must pass unchanged or it moves on every frame.
+- A frame, `0x1F510`: state `[[0x557ED0] + 4]` is 7 in the front end, 5 in the garage (`0x144E60`), 3 paused. `0x154B20` draws the menus over a race, `0x2BE8E0` calls the race editor's (`0x135B90`) and the race's display (`0xB6D00`), and `0xAFA30` in it the open map. Loading screens are drawn by a thread, `0x1B9D0`.
+- Texts go to the graphics chip as commands which the runtime reads at the next Direct3D call: to know who drew them, make it read them with `D3DDevice_MakeSpace` (`0x416850`).
+- Anchors: `0xB7080`, thiscall(anchor, x, y), places the display's parts a twentieth of the picture away from its sides, the border televisions cut. Blue notice (`hudIndicator`, vtable `0x451DE0`): state `+0x54` (0 hidden, 1 waits, 2 comes, 3 shown, 4 goes), hidden middle `+0x10`, shown `+0x58`, shown from its anchor `+0x60`, size `+0x4C`; `0xD0E70` gives its middle now, `0xD1010` draws it.
+- Memory: the game takes a fixed heap of 47 MB, and three surfaces of width * 480 * 4 beside it. Free of the console's 64 MB: 1.9 MB at 16:9 with the runtime's ring of 4 MB.
+
+## 7. Not Yet Mapped
+Camera and object matrices, vehicle display parts one by one, vehicle data in memory, the game's file layer, network session code.

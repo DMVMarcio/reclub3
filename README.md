@@ -35,6 +35,10 @@ A steering key turns the wheel little by little; **Key Steering** in PC Options 
 The game runs at 60 frames per second. **Max FPS** in PC Options > Video Settings (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
 rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
 
+On a wide screen (21:9, up to 32:9) the game shows more of the city at the sides; loading screens and movies stay 16:9.
+**Ultrawide** in PC Options > Video Settings turns it off at the next start. **Notice at Edge**, there too, puts the blue notice of a
+race against the side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German or
 Italian.
 

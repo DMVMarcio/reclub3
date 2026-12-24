@@ -33,6 +33,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   the buttons come back as soon as the controller is used. A race takes as long per frame as with the original pictures.
 - Gradual steering with the keyboard: 0.3 at once, all the way in about 0.25 s, back in 0.12 s. Both ways of steering in a race.
 - The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
+- Ultrawide at 21:9 and 32:9: title, main menu, race, pause and options, map, garage, race editor and its help, loading and legal
+  screens, the controls screen; 21:9 on the three renderers. The picture is as before at 16:9, at 16:10 and with `ultrawide = false`.
+- The blue notice hides whole and touches the side at 16:9, 21:9 and 32:9, and is where the console has it with `notice_at_edge = false`.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -43,8 +46,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 | Race, three renderers | 60.00 | 3.2 to 3.4 ms | 6 to 7 ms |
 | Race, D3D12, no vsync | 120.00 | 3.0 ms | 5 to 6 ms |
 | Tokyo, 75 to 300 s | 30.00 | 1.7 to 3.3 ms | 4 to 6 ms |
+| City at 21:9, three renderers | 75.00 | 3.9 to 5.8 ms | 8 to 16 ms |
+| City at 32:9, D3D12 | 75.00 | 4.5 ms | 8 ms |
 
-The budget is 16.7 ms at 60 fps. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
+The last two were measured with four copies running at once. The budget is 16.7 ms at 60 fps. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
 profile loads with three copies of the game running at once.
 
 ## Not Verified
@@ -61,10 +66,12 @@ profile loads with three copies of the game running at once.
   and Tokyo, where the wall it is written on is another; the controls screen on the walls of Atlanta and Detroit, and a real
   mouse on it.
 - Voices, movies and saved games in the languages other than English.
+- Ultrawide in a full screen of that shape, in replays, cutscenes, results, photo mode, the customization shop and split screen.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
 
+- The picture's shape is taken when the game starts: a window made wider later gets bars until the next start.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
 - `tools/dave.py`: one unknown character (code 48) in 6 names of three cutscenes.
 
@@ -76,6 +83,7 @@ profile loads with three copies of the game running at once.
 | White shape around cars | Signed blends (`ADDSIGNED`, `REVSUBTRACTSIGNED`) unknown; now drawn in two passes | `runtime/xdk/d3d8.cpp`, `runtime/gpu/` |
 | People without skeletal animation | The library's copy of the vertex constants was not kept, so state blocks set the bone index scale to 0 | `runtime/xdk/d3d8.cpp`, `xdk/5849/signatures.toml` |
 | Game at twice its speed | Presentation interval of two blanks ignored | `runtime/xdk/d3d8.cpp`, `runtime/app/main.cpp` |
+| Crash at the start at 32:9 | The runtime's 4 MB vertex ring no longer fitted beside the wider surfaces in the console's 64 MB | `runtime/xdk/d3d8.cpp` |
 | Network failed to start | Version returned by `WSAStartup` | `runtime/xdk/xnet.cpp` |
 
 Also `XBE_VERBOSE`, `XBE_PERF` and `XBE_CAPTURE_INPUTS`. On the game side: a hook on the sound counter in `config/game.toml` and the file position
