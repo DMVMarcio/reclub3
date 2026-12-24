@@ -56,8 +56,9 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/files.cpp` | `sub_00017A60` returns the same position for every file |
 | `src/game/debug.cpp` | `sub_00019070` logs the game's fatal errors; `sub_001E2D40` prints its debug messages with `MC3_DEBUG` |
 | `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds PC Options to Options, on the unused Video Options screen; `sub_0018B6D0`, `sub_0018B660` and `sub_0018B620` fill, title and update it; `sub_00160310` lets B go back a page first; `sub_000EA750` lends the title a text of ours; `sub_0018DB10` (steering sensitivity) also carries the steps and picks of our rows, which are in `src/menu/options_rows.cpp` |
-| `src/game/controls_menu.cpp` | `sub_00191CD0` opens the port's controls screen over the game's controller screen; reads what each button does |
-| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts load here |
+| `src/game/controls_menu.cpp` | `sub_00191CD0` opens the port's controls screen over the game's controller screen, moves the camera for it and back; reads what each button does |
+| `src/game/menu_wall.cpp` | `sub_0005E340` puts the port's drawing into the main menu's texture before the wall is drawn with it; hook at `0x5E403` makes that draw cover the wall instead of adding light to it |
+| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
 
@@ -67,6 +68,14 @@ The title inlines render state writes, so state must be read from guest memory a
 Main menu order: Career, Tokyo Challenge, Arcade, Networking, Race Editor, Go to Garage, Options, Quit Game. "Go to Garage" asks for confirmation with **No** preselected.
 
 The camera flies between menu screens along `anim/t_<from>to<to>.anim` (`t_mtoc` = main to career), at elapsed / length: `0x50F160` / `0x50F168`, in seconds. The length was 3.0 in a capture; the class default is 1.0 (`0x158DD8`), and the tuning names are "Menu Transitions" and "City Transitions" (`0x1597A0`).
+
+### The main menu's wall
+In the front end (`[[0x557ED0] + 4]` = 7) the whole menu is a texture on a rectangle in the city: `0x5E2E0` makes it the target and clears it, `0x139730` draws the Flash movie, `0x154B20` the list, and `0x5E340` puts the target back and draws the rectangle. The pause menu draws the same things straight on the screen.
+
+- `[0x501234]`: `+0` the texture (512x512, scaled with the render resolution), `+4` its depth, `+8` the four corners in the city: upper left, lower left, upper right, lower right. The texture is used from 0.01 to 0.99. San Diego's Options wall is 50.8 by 45; other screens and cities have their own.
+- The rectangle is drawn with **addition** (one, one), so dark colours are see-through: the wall shows in them.
+- Blending goes through a cache: wished `0x507A94`, set `0x507B1C`, bit 8 of `0x507BA4` when they differ, applied by `0xE2B90`. 1 is addition; with `0x4000` the low half is the source factor and the high half the target's, as Direct3D has them.
+- Camera: `0x1634F0`, thiscall(screen id) on the screen stack, flies to a screen's place, by `0x158AB0`, thiscall(position, look at) on `[0x50F15C]`. Each screen has both points for 12 cities. The picture is 0.708 high to each side, a unit ahead.
 
 ### Menu screens
 `[[0x50F148] + 0xC]` holds them: `+0xC` the screen stack (current id at `+0xD8`), `+0xFC` the one list every screen fills, and each screen (`+0x20` Options, `+0x34` Video Options, `+0x6C` Game Options...).

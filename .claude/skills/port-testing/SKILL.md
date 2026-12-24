@@ -14,10 +14,11 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - Tokyo Challenge, in the city at about 62 s: append `38:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Arcade, in the city at about 62 s: append `38:dpad_down 39:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Options in the main menu, at about 47 s: append `38:dpad_down:0.1` to `43:dpad_down:0.1`, one a second, then `45:a`; its PC Options at 56 s with `48:dpad_down:0.1` to `52:dpad_down:0.1` and `54:a`; the controls screen at 51 s with `49:a` (the first row) instead. In the pause menu: the career path up to `55:start`, then `56:dpad_down:0.1 57:dpad_down:0.1 58:a`, and `60:dpad_up:0.1 62:a`
+- The menus with Tokyo's walls, at about 90 s: the Tokyo Challenge path, then `70:start 73:dpad_up:0.1 75:a 77:dpad_up:0.1 78:a 87:b`; its controls screen at 101 s with `91:dpad_up:0.1 92:dpad_up:0.1 95:a 99:a`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
 ## 2. Run
-- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them). Renderers: `tools/renderers.ps1`.
+- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array). Renderers: `tools/renderers.ps1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background.
 - The sound plays at 5% (`MC3_VOLUME`, set by `tools/run.ps1`): the user hears it. Keep it low; peaks scale with it.
 - Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.
@@ -31,6 +32,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 
 ## 4. Limits
 - Never send real keys or force the window to the front: the user may be working on the machine. Ask them to try physical input.
+- Mouse messages posted to a test window arrive without a position while the real pointer is elsewhere: feed `ImGuiIO::AddMousePosEvent` from temporary code instead.
 - Close only the `MC3.exe` you started: match the process path under `out/test/` or the process id. Never close one the user opened.
 - Sound quality and "feel" are judged by the user. The Windows peak meter only proves that sound comes out.
 - State in the report what was not reached. `docs/STATUS.md` separates verified from unverified; keep it that way.

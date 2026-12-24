@@ -11,6 +11,6 @@ constexpr ImVec2 kX{75, -45}, kY{102, -72}, kB{129, -45}, kA{102, -18}, kBlack{1
 constexpr ImVec2 kLeftTrigger{-104, -122}, kRightTrigger{104, -122};
 constexpr float kStickRadius = 28, kButtonRadius = 13, kDpadRadius = 35, kDpadArm = 26;
 
-void Draw(ImDrawList* list, ImVec2 center, float scale, float alpha);
+void Draw(ImDrawList* list, ImVec2 center, float scale);
 
 }  // namespace gamepad_art

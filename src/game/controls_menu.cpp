@@ -2,6 +2,10 @@
 // opens over it, and leaves it in view when the player asks for those layouts.
 #include "game/controls_menu.h"
 
+#include "game/menu_wall.h"
+#include "game/menus.h"
+#include "menu/controls_screen.h"
+
 using namespace kernel;
 
 namespace {
@@ -14,7 +18,7 @@ constexpr uint32_t kHiddenAction = 0x190010;                      // cdecl(actio
 constexpr uint32_t kSteerUpDown = 1;                              // the list leaves this one out by itself
 constexpr uint32_t kFindString = 0xEA750, kStrings = 0x507E08;
 
-constexpr uint32_t kFlags = 0x44, kVisible = 1;  // of a screen
+constexpr uint32_t kCameraFor = 0x1634F0;  // thiscall(screen id) on the screen stack: the camera flies to its place
 
 struct Key {
     uint32_t device, key;
@@ -66,10 +70,7 @@ controls_screen::Actions ReadActions(X86Context& ctx) {
         uint32_t at = kMaps + map * kMapSize + action * 8;
         for (const Key& k : kKeys) {
             if (k.device != R32(at) || k.key != R32(at + 4)) continue;
-            uint32_t ecx = ctx.ecx;
-            ctx.ecx = kStrings;
-            uint32_t entry = CallGuest(ctx, kFindString, {name});
-            ctx.ecx = ecx;
+            uint32_t entry = menus::ThisCall(ctx, kFindString, kStrings, {name});
             if (!entry || !R32(entry + 8)) continue;
             for (const char* control : k.controls)
                 if (control) {
@@ -82,24 +83,42 @@ controls_screen::Actions ReadActions(X86Context& ctx) {
     return out;
 }
 
-bool g_stay = false, g_visible = false;
+uint32_t ScreenStack() { return R32(menus::All() + menus::kScreenStack); }
+
+bool g_opening = false, g_visible = false;
+bool g_moved = false;  // the camera is where our screen needs it
 
 }  // namespace
 
 namespace controls_menu {
 
-void Open(X86Context& ctx, controls_screen::From from) { controls_screen::Open(ReadActions(ctx), from); }
-void ShowPresets() { g_stay = true; }
-bool PresetsInView() { return g_stay || g_visible; }
+void Open(X86Context& ctx) {
+    g_opening = true;
+    menus::ThisCall(ctx, menus::kOpenScreen, ScreenStack(), {menus::kControllerScreenId});
+}
+
+bool InView() { return g_opening || g_visible; }
 
 }  // namespace controls_menu
 
 // the controller screen each frame, thiscall(), in view or not
 X86_EXTERN_FUNC(__imp__sub_00191CD0);
 X86_FUNC(sub_00191CD0) {
-    bool visible = R32(ctx.ecx + kFlags) & kVisible;
-    if (visible && !g_visible && !std::exchange(g_stay, false))
-        controls_menu::Open(ctx, controls_screen::From::Presets);
+    bool visible = menus::Visible(ctx.ecx);
+    if (visible && !g_visible) {
+        g_opening = false;
+        g_moved = menus::InFrontEnd();
+        using controls_screen::Place;
+        controls_screen::Open(ReadActions(ctx), g_moved ? Place::Wall : Place::Window);
+        if (g_moved) menu_wall::MoveCloser(ctx);
+    } else if (!visible && g_visible) {
+        controls_screen::Leave();
+        g_moved = false;
+    } else if (visible && g_moved && !controls_screen::Covers()) {
+        // the player asked for the list
+        menus::ThisCall(ctx, kCameraFor, ScreenStack(), {menus::kControllerScreenId});
+        g_moved = false;
+    }
     g_visible = visible;
     __imp__sub_00191CD0(ctx, base);
 }

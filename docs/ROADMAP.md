@@ -21,7 +21,8 @@ What is missing is in [STATUS.md](STATUS.md).
   the game carried but never offered. Video Settings and General have the rows of the F10 panel (`sdk/runtime/app/panel.cpp`) and the
   language (`src/menu/options_rows.cpp`). The panel stays for texture dumping and as a way in when a menu is not at hand. Both change
   the same values.
-- Controls opens the port's own screen, drawn flat over the picture and not on the menu's wall.
+- Controls opens the port's own screen. In the main menu it is on the building like the game's menus (`src/game/menu_wall.cpp`);
+  in the pause menu, which has no wall, it is flat over the picture.
 - Every text is in the game's five languages (`src/menu/menu_text.cpp`): a new row needs its words there.
 
 ## 3. 60+ FPS

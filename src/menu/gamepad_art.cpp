@@ -25,15 +25,12 @@ constexpr Curve kHalf[] = {
 
 class Pen {
 public:
-    Pen(ImDrawList* list, ImVec2 center, float scale, float alpha)
-        : list_(list), center_(center), scale_(scale), alpha_(alpha) {}
+    Pen(ImDrawList* list, ImVec2 center, float scale) : list_(list), center_(center), scale_(scale) {}
 
     ImVec2 At(ImVec2 p) const { return {center_.x + p.x * scale_, center_.y + p.y * scale_}; }
     float Size(float length) const { return length * scale_; }
     ImU32 Gray(int level, float alpha = 1.0f) const { return Color(level, level, level, alpha); }
-    ImU32 Color(int r, int g, int b, float alpha = 1.0f) const {
-        return IM_COL32(r, g, b, int(255.0f * alpha * alpha_));
-    }
+    ImU32 Color(int r, int g, int b, float alpha = 1.0f) const { return IM_COL32(r, g, b, int(255.0f * alpha)); }
 
     // the body around its own middle, larger or smaller
     void Body(float grow, ImVec2 shift, ImU32 color, float line = 0) const {
@@ -66,7 +63,7 @@ public:
 private:
     ImDrawList* list_;
     ImVec2 center_;
-    float scale_, alpha_;
+    float scale_;
 };
 
 void Trigger(const Pen& pen, ImVec2 at) {
@@ -94,8 +91,8 @@ void Dpad(const Pen& pen) {
 
 }  // namespace
 
-void Draw(ImDrawList* list, ImVec2 center, float scale, float alpha) {
-    Pen pen(list, center, scale, alpha);
+void Draw(ImDrawList* list, ImVec2 center, float scale) {
+    Pen pen(list, center, scale);
     pen.Box({-4, -130}, {4, -100}, pen.Gray(40), 0);  // the cable
     Trigger(pen, kLeftTrigger);
     Trigger(pen, kRightTrigger);

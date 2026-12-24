@@ -355,3 +355,8 @@ call = "TunedShare"
 [[hook]]
 at = 0x18D9AF
 call = "AddVideoOptions"
+
+# the port's own drawing on the main menu's wall covers it instead of shining on it (src/game/menu_wall.cpp)
+[[hook]]
+at = 0x5E403
+call = "CoverWall"

@@ -23,6 +23,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   4:3, 5:3 and 21:9 windows. With scripted input: binding keys and the left mouse button, trading two controller buttons,
   cancelling, restoring the defaults, the list of a stick, the way to the game's presets and back, a click on a box (window
   messages), and driving after a restart with the mouse button and with A and B traded.
+- The same screen on the building of the main menu, in San Diego and in Tokyo: the camera's way there and back, the wall hidden
+  behind what is drawn, the presets, and picking and clicking a box, with the pointer given to ImGui by a test.
 - Keyboard bindings with letters, Shift, F5, the numeric pad and punctuation.
 - The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
 - A build from scratch in a separate folder.
@@ -48,7 +50,8 @@ profile loads with three copies of the game running at once.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.
 - Changing the monitor, display mode or resolution from the game's own menu: they apply at once. PC Options in Atlanta, Detroit
-  and Tokyo, where the wall it is written on is another.
+  and Tokyo, where the wall it is written on is another; the controls screen on the walls of Atlanta and Detroit, and a real
+  mouse on it.
 - Voices, movies and saved games in the languages other than English.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
