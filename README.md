@@ -39,6 +39,9 @@ On a wide screen (21:9, up to 32:9) the game shows more of the city at the sides
 **Ultrawide** in PC Options > Video Settings turns it off at the next start. **Notice at Edge**, there too, puts the blue notice of a
 race against the side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
 
+PC Options > **Effects** turns each of the game's effects on or off at once: glow, speed blur, light trails, light glows, sun glare,
+road and car reflections, headlights, haze, smoke and sparks, rain and traffic shadows. All on is the original look.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German or
 Italian.
 

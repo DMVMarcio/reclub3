@@ -55,9 +55,9 @@ What is missing is in [STATUS.md](STATUS.md).
 
 All configurable in real time, on top of `gpu/render_hooks.h`:
 
-- First separate the game's own effects (bloom, motion blur, projected lights, road reflections), to turn each one on or off and
-  improve it. A whole frame can already be captured with F3.
-- Then: per-pixel lighting, shadows, fog, depth of field, screen-space reflections, light trails.
+- Done: twelve of the game's own effects have a setting each, in PC Options > Effects, applied at once (`src/game/effects.cpp`).
+  They are mapped in [game-internals.md](../.claude/knowledge/game-internals.md), section 7, which is where to improve them.
+- Next: per-pixel lighting, shadows, fog, depth of field, screen-space reflections, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
 

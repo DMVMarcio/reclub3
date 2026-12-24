@@ -62,6 +62,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/key_prompts.cpp` | Keys in place of buttons: `sub_000EAE40` (every text), `sub_00066F60`, `sub_00067310` and `sub_00063D40` (texts of the movies), and the pictures of buttons, known by the hash of their pixels, swapped in the render hooks for those of `key_textures.cpp` |
 | `src/game/wide_picture.cpp` | Ultrawide, see 6: `sub_002D2290` (video mode), hook `WideLayout` at 12 branches and `sub_000B8770` (layouts chosen by a width of 720), `sub_002D4F10` (viewports), `sub_000BD810` (the map's place), `sub_00154B20`, `sub_000AFA30`, `sub_00144E60`, `sub_00135B90` (drawn in the middle), `sub_00139730`, `sub_0001B9D0` (movies, loading) |
 | `src/game/hud_notice.cpp` | `sub_000D0E70`: the blue notice without the television's border |
+| `src/game/effects.cpp` | Leaves out each of the game's effects by its setting in `src/common/effects.h`, see 7 |
 | `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
 | `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
@@ -123,5 +124,27 @@ Buttons shown under a front end menu: `0x139520`, thiscall("MenuOptionScreen", s
 - Anchors: `0xB7080`, thiscall(anchor, x, y), places the display's parts a twentieth of the picture away from its sides, the border televisions cut. Blue notice (`hudIndicator`, vtable `0x451DE0`): state `+0x54` (0 hidden, 1 waits, 2 comes, 3 shown, 4 goes), hidden middle `+0x10`, shown `+0x58`, shown from its anchor `+0x60`, size `+0x4C`; `0xD0E70` gives its middle now, `0xD1010` draws it.
 - Memory: the game takes a fixed heap of 47 MB, and three surfaces of width * 480 * 4 beside it. Free of the console's 64 MB: 1.9 MB at 16:9 with the runtime's ring of 4 MB.
 
-## 7. Not Yet Mapped
+## 7. Effects of a Frame
+The race's frame `0x2BE8E0` draws the city (`0x9B360`, `0x92960`) and then each effect with its own call. `0x92960` runs the phases, bits 1 to 0x800 allowed by the mask `0x4B0170`, over 18 parts at `[0x507104]`: phases at `+4`, on at `+0x10`, drawn by vtable `+0xC`, thiscall(phase).
+
+- Parts: 0 sky, 1 road studs, 2 and 3 blocks (vtables `0x44E7D0`, `0x44E770`), 4 props (`0x4658B8`), 5 traffic, 6 trains, 10 the player's car, 11 litter and leaves, 13 headlights, 14 speed blur.
+- Phase 4 is the picture the wet road reflects, put on the road by `0x3316F0`. The player's car also places its neon in it (`0xFA5A0`), so cars must stay. The blocks' other phases are their ordinary drawing.
+- Phase 8 is the picture cars reflect: begun by `0x331C30`, finished by `0x332EF0` (its first rectangle, `0xE37D0`, writes only alpha; then the sky, `0x9E000`, and an overlay, `0x332810`), highlights by `0x332460`. Left unmade it holds noise, so without reflections it is cleared (`0x2D1850`); the rectangle alone respects depth and would keep the buildings.
+
+| Effect | Function | To leave it out |
+| :--- | :--- | :--- |
+| Glow | `0x43520` | Skipped, with the texture stages left plain as it leaves them: draw colour none (`0x2D3A60`), second stage off. Otherwise the garage's frame turns white when haze, smoke and trails are off too |
+| Speed blur | `0x463D0` | Skipped |
+| Light trails | `0x32220` | Skipped; strength from the speed, `0x2BF080` |
+| Light glows | `0x99BB0` | Byte `+0x128` of the list, which then empties without drawing |
+| Sun glare | `0x992C0` | Skipped |
+| Headlights | `0x3D9D0` | Its linked list `0x4EA730` emptied; left as it is, it would go in circles |
+| Haze | `0x32A40` | Skipped |
+| Smoke, sparks | `0x337D0`, `0x382A0` | Skipped |
+| Rain | `0x337820` streaks, `0x335430` drops | Skipped |
+| Traffic shadows | byte `0x4AFD01` | The game's own switch, always on. The player's car has no shadow in the original |
+
+No setting: debris `0x34A40`, window glass `0x40CB0`, explosions `0x3A550`, picture interference from damage `0x336320`.
+
+## 8. Not Yet Mapped
 Camera and object matrices, vehicle display parts one by one, vehicle data in memory, the game's file layer, network session code.

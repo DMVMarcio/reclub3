@@ -36,6 +36,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Ultrawide at 21:9 and 32:9: title, main menu, race, pause and options, map, garage, race editor and its help, loading and legal
   screens, the controls screen; 21:9 on the three renderers. The picture is as before at 16:9, at 16:10 and with `ultrawide = false`.
 - The blue notice hides whole and touches the side at 16:9, 21:9 and 32:9, and is where the console has it with `notice_at_edge = false`.
+- The twelve settings of PC Options > Effects, in the pause menu: each row changes the picture at once, all off and on again and then
+  driving. All off in Tokyo, San Diego, the main menu, the garage, in rain and at 21:9; a race on the three renderers. The page
+  was read in English, German, French and Spanish.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -67,6 +70,8 @@ profile loads with three copies of the game running at once.
   mouse on it.
 - Voices, movies and saved games in the languages other than English.
 - Ultrawide in a full screen of that shape, in replays, cutscenes, results, photo mode, the customization shop and split screen.
+- Effects off in the career's races, split screen, replays and photo mode; sparks and traffic shadows were not compared side by
+  side. What they save on a modest graphics card: here only the processor's time per frame was measured, and it hardly changes.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
