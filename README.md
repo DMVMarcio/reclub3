@@ -1,61 +1,63 @@
-# Midnight Club 3: DUB Edition Remix – port nativo para PC
+# Midnight Club 3: DUB Edition Remix – Native PC Port
 
-Port não oficial da versão de Xbox original, feito por recompilação estática com o
-[Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp): o código do jogo vira C++ e roda nativo em x64.
-Nenhum arquivo do jogo faz parte do projeto; ele usa os da sua própria cópia, na pasta `assets`.
+Unofficial Windows port of the original Xbox version, made by static recompilation with
+[Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp): the game's code becomes C++ and runs natively on x64.
+No game files are part of the project; it uses those of your own copy, in the `assets` folder.
 
-- Onde o port está e o que ainda não foi verificado: [docs/STATUS.md](docs/STATUS.md)
-- Melhorias planejadas e por onde começar cada uma: [docs/ROADMAP.md](docs/ROADMAP.md)
+- What works and what has not been verified: [docs/STATUS.md](docs/STATUS.md)
+- Planned improvements and where each one starts: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Technical knowledge and rules for AI assistants: [CLAUDE.md](CLAUDE.md), [.claude/knowledge.md](.claude/knowledge.md)
 
-## Jogar
+## Playing
 
-Rode `out\build\release\MC3.exe`. **F10** abre as configurações do port (tela, resolução, renderizador, MSAA, texturas).
-Controles de Xbox, PlayStation e Switch funcionam pelo SDL3.
+Run `out\build\release\MC3.exe`. **F10** opens the port's settings (display, resolution, renderer, MSAA, textures).
+Xbox, PlayStation and Switch controllers are supported through SDL3.
 
-Teclado padrão (muda na tabela `[keyboard]` do `settings.toml`, ao lado do exe):
+Default keyboard, changed in the `[keyboard]` table of `settings.toml` beside the exe:
 
-| Tecla | Ação | Tecla | Ação |
+| Key | Action | Key | Action |
 | --- | --- | --- | --- |
-| W / S | acelerar / frear | Setas | direcional |
-| A / D | virar | Enter ou Esc | Start |
-| Espaço | A | Tab | Back |
-| Backspace | B | Ctrl / Shift | preto / branco |
+| W / S | accelerate / brake | Arrows | D-pad |
+| A / D | steer | Enter or Esc | Start |
+| Space | A | Tab | Back |
+| Backspace | B | Ctrl / Shift | black / white |
 | E / Q | X / Y | F / R | L3 / R3 |
-| I J K L | analógico direito | Num 8 / Num 2 | analógico esquerdo, cima / baixo |
+| I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
-**Não aumente a velocidade pelo limite de FPS**: o jogo avança 1/30 s fixo por quadro. O port respeita os 30 quadros que
-ele pede ao console; mais FPS sem acelerar o jogo é o item de interpolação do roadmap.
+The game advances a fixed 1/30 s per frame, so the port keeps the 30 frames per second it asks the console for. Higher
+frame rates without speeding the game up are the interpolation item of the roadmap.
 
-## Compilar
+## Building
 
-Precisa do Visual Studio 2022 Build Tools (C++ e CMake) e do clang 20, que está em `archives\tools\llvm`.
+Needs Visual Studio 2022 Build Tools (C++ and CMake) and clang 20, found in `archives\tools\llvm`.
 
 ```powershell
 ./dev.ps1
 ```
 
-Gera o código em `generated/` e o exe em `out\build\release`. Do zero levou 265 s em um Ryzen 7 5700X3D; depois de uma mudança, uns 20 s.
+It generates the code in `generated/` and the exe in `out\build\release`. From scratch it took 265 s on a Ryzen 7 5700X3D;
+after a change, about 20 s.
 
-## Pastas
+## Folders
 
-| Pasta | O que é |
+| Folder | Contents |
 | --- | --- |
-| `assets/` | jogo extraído da ISO (fora do git) |
-| `config/game.toml` | endereços das funções do XDK e hooks |
-| `src/common/` | dados do jogo, teclado e entrada roteirizada |
-| `src/game/` | funções do jogo substituídas |
-| `sdk/` | cópia própria do XBE Recomp, com as correções listadas em [docs/STATUS.md](docs/STATUS.md) |
-| `tools/` | desmontador, leitor dos `.dat`, testes automáticos |
-| `generated/`, `out/` | gerados (fora do git) |
+| `assets/` | the game, extracted from the disc image (not in Git) |
+| `config/game.toml` | addresses of the XDK functions, and hooks |
+| `src/common/` | game information, keyboard, scripted input |
+| `src/game/` | replaced game functions |
+| `sdk/` | our copy of XBE Recomp with the patches listed in [docs/STATUS.md](docs/STATUS.md) |
+| `tools/` | disassembler, archive reader, automated runs |
+| `generated/`, `out/` | build outputs (not in Git) |
 
-## Ferramentas
+## Tools
 
-- `tools/run.ps1 -Shots 10,30 -Capture 20`: roda, tira fotos da janela e captura um quadro (F3).
-- `tools/scenarios.ps1`, `tools/renderers.ps1`: vários roteiros, ou os três renderizadores, ao mesmo tempo.
-- `tools/sheet.py saida.png pasta...`: junta as fotos em uma imagem.
-- `tools/xdis.py dis|calls|refs|str`: desmonta e procura no `default.xbe`.
-- `tools/mem.py last 534770 4b2d48:12`: lê a memória do jogo na última captura.
-- `tools/dave.py list|extract`: lista e extrai os `assets_x.dat*`.
+- `tools/run.ps1 -Shots 10,30 -Capture 20`: runs, takes window pictures, and captures a frame (F3).
+- `tools/scenarios.ps1`, `tools/renderers.ps1`: several scripted runs, or the three renderers, at once.
+- `tools/sheet.py out.png folder...`: puts the pictures into one image.
+- `tools/xdis.py dis|calls|refs|str`: disassembles and searches `default.xbe`.
+- `tools/mem.py last 534770 4b2d48:12`: reads the game's memory from the last capture.
+- `tools/dave.py list|extract`: lists and extracts the `assets_x.dat*` archives.
 
-Variáveis de ambiente: `MC3_INPUT="12:start 14.5:a 20:right_trigger:5"` (segundo:controle[:duração]), `XBE_PERF=5` (tempo
-dos quadros a cada 5 s no log), `XBE_VERBOSE=1` (log completo), `MC3_DEBUG=1` (mensagens de depuração do jogo).
+Environment variables: `MC3_INPUT="12:start 14.5:a 20:right_trigger:5"` (second:control[:duration]), `XBE_PERF=5` (frame
+times in the log every 5 s), `XBE_VERBOSE=1` (full log), `MC3_DEBUG=1` (the game's own debug messages).

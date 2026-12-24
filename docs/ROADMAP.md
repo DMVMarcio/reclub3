@@ -1,64 +1,71 @@
 # Roadmap
 
-Ordem: primeiro desempenho e fidelidade ao original, depois as melhorias. Toda melhoria nasce **desligada ou configurável**,
-para o modo original continuar existindo.
+Performance and fidelity to the original first, improvements after. Every improvement is **off by default or configurable**, so
+that the original mode always exists. Techniques other ports already use are listed in
+[reference-ports.md](../.claude/knowledge/reference-ports.md).
 
-## 0. Fidelidade (em andamento)
+## 0. Fidelity (in progress)
 
-O que falta está em [STATUS.md](STATUS.md).
+What is missing is in [STATUS.md](STATUS.md).
 
-## 1. Teclado configurável
+## 1. Configurable Keyboard
 
-- Já existe: `src/common/keyboard.cpp`, com teclas trocáveis no `settings.toml`.
-- Falta: tela para remapear dentro do jogo, mouse, ícones de tecla no lugar dos botões do Xbox, direção gradual (hoje a
-  tecla vira o volante todo de uma vez).
+- Done: `src/common/keyboard.cpp`, with keys changed in `settings.toml`.
+- Missing: rebinding inside the game, mouse, key icons in place of the Xbox buttons, gradual steering (a key now turns the
+  wheel all the way at once).
 
-## 2. Configurações embutidas no jogo
+## 2. Settings Embedded in the Game
 
-- Hoje: painel do SDK em ImGui (F10, `sdk/runtime/app/panel.cpp`), por cima do jogo.
-- Plano: uma entrada própria no menu Options do jogo, com a fonte e os sons dele. É preciso mapear o sistema de menus
-  (o texto passa por `banks.dat`). Todo ajuste deve passar por `app::Settings`, para o painel e o menu usarem os mesmos dados.
+- Today: the SDK's ImGui panel (F10, `sdk/runtime/app/panel.cpp`), over the game.
+- Plan: an entry of our own in the game's Options menu, with its font and sounds. The layouts are plain-text files
+  (`tune/ui/<variant>/<language>/*.ui`) and the texts are in `fonts/mcstrings.*`, all inside `assets_x.dat`; the code that reads
+  them is not mapped yet.
+- Every setting goes through one place, so the panel and the menu use the same values.
 
-## 3. FPS interpolado (60+)
+## 3. Interpolated FPS (60+)
 
-- O jogo é de passo fixo: `0x534770` = 1 liga o modo, `0x4B2D58` = 1/30 é o passo, `0x20B6F0` atualiza o relógio do quadro e
-  `0x2D27C0` pede o intervalo de 2 vblanks (`0x422CDC` = `0x80000002`).
-- **Não** basta mudar o passo para 1/60: física, IA e replays podem depender dele.
-- Plano: manter a simulação a 30 e desenhar quadros intermediários, interpolando as matrizes de câmera, carros e objetos entre
-  dois passos. `app::Pace(blanks)` já separa o ritmo do jogo do limite de FPS, e `gpu/render_hooks.h` dá acesso aos draws.
-- Folga medida: cerca de 4,5 ms de trabalho por quadro de 33,3 ms na corrida.
-- Cuidado: cortes de câmera, HUD, partículas e o motion blur do jogo não devem ser interpolados às cegas.
+- The game has a fixed step: `0x534770` = 1 turns the mode on, `0x4B2D58` = 1/30 is the step, `0x20B6F0` updates the frame clock
+  and `0x2D27C0` asks for the interval of two vertical blanks.
+- Changing the step to 1/60 is **not** enough: physics, AI and replays may depend on it.
+- Plan: keep the simulation at 30 and draw frames in between, interpolating the matrices of the camera, cars and objects between
+  two steps. `app::Pace(blanks)` already separates the game's pace from the frame rate cap, and `gpu::RenderHooks` gives access
+  to the draws. Alternative to evaluate: a variable step, as other ports did.
+- Measured headroom: about 4.5 ms of work per 33.3 ms frame in a race.
+- Care: camera cuts, HUD, particles and the game's own motion blur must not be interpolated blindly.
 
-## 4. Resoluções maiores e ultrawide
+## 4. Higher Resolutions and Ultrawide
 
-- Já existe: resolução de saída e de render acima da original, e 16:9 nativo do jogo.
-- Falta: ultrawide de verdade (`GameInfo::frame_aspect`), que exige ajustar projeção, descarte de objetos fora da câmera e
-  posição do HUD. Os alvos de efeitos do jogo têm tamanho fixo (por exemplo 360x240) e precisam escalar junto.
+- Done by the SDK: output and render resolution above the original, and the game's native 16:9.
+- Missing: true ultrawide (`GameInfo::frame_aspect`), which needs the projection, the culling and the HUD positions adjusted. The
+  game already ships separate widescreen layouts (`tune/ui/xboxws`), a good base. Its effect targets have fixed sizes (for
+  example 360x240) and must scale along.
 
-## 5. Texturas customizadas
+## 5. Custom Textures
 
-- Já existe no SDK: extração e substituição por PNG/DDS (`textures\dumps`, `textures\replacement`). Ainda não testado com este jogo.
-- Falta: pacotes com prioridade, recarga em tempo real e nomes legíveis a partir dos arquivos do jogo.
+- Done by the SDK: dumping and replacement as PNG/DDS (`textures\dumps`, `textures\replacement`). Not tested with this game yet.
+- Missing: packs with priorities, reloading while playing, and readable names taken from the game's files.
 
-## 6. Gráficos
+## 6. Graphics
 
-Tudo configurável em tempo real, sobre `gpu/render_hooks.h`:
+All configurable in real time, on top of `gpu/render_hooks.h`:
 
-- Primeiro separar os efeitos do próprio jogo (bloom, motion blur, luz projetada, reflexos do asfalto) para poder ligar, desligar e
-  melhorar cada um. O quadro inteiro já pode ser capturado com F3.
-- Depois: iluminação por pixel, sombras, neblina, profundidade de campo, reflexos em tela, light trails.
-- DLSS e FSR: precisam de vetores de movimento, os mesmos dados da interpolação. Fazer depois do item 3.
-- Ray tracing: só em D3D12 e Vulkan, com a geometria da cidade enviada ao renderizador. O item mais caro da lista.
+- First separate the game's own effects (bloom, motion blur, projected lights, road reflections), to turn each one on or off and
+  improve it. A whole frame can already be captured with F3.
+- Then: per-pixel lighting, shadows, fog, depth of field, screen-space reflections, light trails.
+- DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
+- Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
 
 ## 7. Multiplayer
 
-- O jogo tem system link e Xbox Live. O SDK já implementa a rede do Xbox (`sdk/runtime/xdk/xnet.cpp`) e aceita `--instance N` para
-  testar duas cópias no mesmo PC.
-- Ordem: system link local, depois IP direto, depois um substituto para o Live.
+- The game has system link and Xbox Live. The SDK implements the Xbox network (`sdk/runtime/xdk/xnet.cpp`), accepts a direct IP
+  (`join_ip`), and runs several copies on one PC with `--instance N`.
+- Order: local system link, then direct IP, then a substitute for Live.
 
 ## 8. Mods
 
-- Os arquivos ficam em `assets_x.dat*`, formato "Dave" (veja `tools/dave.py`). O jogo os lê por uma camada própria, que é onde uma
-  pasta `mods/` deve entrar: arquivo solto com o mesmo caminho vence o do `.dat`.
-- Isso também é a base da compatibilidade com mods de `.hostfs`, que são arquivos soltos. Mods feitos para PS2 ou PSP só servem se o
-  formato for o mesmo do Xbox; modelos e texturas em geral não são.
+- The files are in the `assets_x.dat*` archives, "Dave" format (`tools/dave.py`, documented in
+  [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md)). A `mods/` folder should enter at the game's own file
+  layer: a loose file with the same path wins over the archive. That layer is not mapped yet.
+- This is also the base for `.hostfs` mods, which are loose files. Mods made for PS2 or PSP only work when the format is the
+  same as on the Xbox; models and textures usually are not.
+- Cars: tuning files are per vehicle and mostly readable (`tune/vehicle/`), models are `resources/vehicle/*.xbck`.
