@@ -1,7 +1,9 @@
 #pragma once
 #include <imgui.h>
 
+#include <cstdint>
 #include <string_view>
+#include <vector>
 
 // The game's own menu fonts, read from its archives, for what the port draws over the picture.
 namespace game_font {
@@ -27,5 +29,12 @@ bool IsButton(char16_t sign);  // of the controller
 
 // one sign, by the middle of its box
 void DrawCentered(ImDrawList* list, Face face, ImVec2 middle, float scale, ImU32 color, char16_t sign);
+
+// The letters alone, without their outline, into a picture of our own: how much of each pixel they cover, 0 to 1
+struct Coverage {
+    int w, h;
+    std::vector<float> amount;
+};
+void Print(Coverage& to, Face face, ImVec2 at, float scale, std::u16string_view text);
 
 }  // namespace game_font

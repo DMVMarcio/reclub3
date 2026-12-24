@@ -5,6 +5,7 @@
 #include "common/test_volume.h"
 #include "core/input.h"
 #include "game/picture_hooks.h"
+#include "input/active_device.h"
 #include "input/controller.h"
 #include "input/keyboard.h"
 #include "input/rebind.h"
@@ -17,10 +18,13 @@ namespace {
 void PadHook(int port, input::Pad& pad) {
     if (port == 0) {
         script::Press(pad);
-        if (rebind::Poll(pad))
+        if (rebind::Poll(pad)) {
             pad = input::Pad{.connected = true};
-        else
-            controller::Apply(pad), keyboard::Apply(pad);
+        } else {
+            const input::Pad buttons = pad;
+            controller::Apply(pad);
+            active_device::Seen(buttons, keyboard::Apply(pad));
+        }
         controls_screen::Pad(pad);
     } else {
         controller::Apply(pad);

@@ -1,5 +1,7 @@
 #include "menu/game_font.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -118,6 +120,16 @@ void DrawPart(ImDrawList* list, int rect, const FileGlyph& g, ImVec2 at, float s
                    color);
 }
 
+// ImGui's texture at a point between its pixels
+float AlphaAt(const uint8_t* pixels, int width, float x, float y) {
+    float left = std::floor(x), top = std::floor(y), across = x - left, down = y - top;
+    auto alpha = [&](int dx, int dy) {
+        return float(pixels[(size_t(int(top) + dy) * size_t(width) + size_t(int(left) + dx)) * 4 + 3]) / 255;
+    };
+    return (alpha(0, 0) * (1 - across) + alpha(1, 0) * across) * (1 - down) +
+           (alpha(0, 1) * (1 - across) + alpha(1, 1) * across) * down;
+}
+
 }  // namespace
 
 void Load() {
@@ -198,6 +210,36 @@ void DrawCentered(ImDrawList* list, Face face, ImVec2 middle, float scale, ImU32
     constexpr float kMargin = 2.0f;
     ImVec2 at(middle.x - (g.w - kMargin) / 2 * scale, middle.y - (g.top + (g.h - kMargin) / 2.0f) * scale);
     Draw(list, face, at, scale, color, {&sign, 1});
+}
+
+void Print(Coverage& to, Face face, ImVec2 at, float scale, std::u16string_view text) {
+    const Loaded& loaded = g_faces[size_t(face)];
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    uint8_t* pixels = nullptr;
+    int width = 0, height = 0;
+    atlas->GetTexDataAsRGBA32(&pixels, &width, &height);
+    for (char16_t c : text) {
+        auto found = loaded.glyphs.find(c);
+        if (found == loaded.glyphs.end()) {
+            at.x += kSpace * scale;
+            continue;
+        }
+        const auto& [glyph, page] = found->second;
+        if (int rect = loaded.pages[page].face; rect >= 0) {
+            const ImFontAtlasCustomRect* from = atlas->GetCustomRectByIndex(rect);
+            float top = at.y + glyph.top * scale;
+            for (int y = std::max(0, int(top)); y < std::min(to.h, int(std::ceil(top + glyph.h * scale))); y++) {
+                for (int x = std::max(0, int(at.x)); x < std::min(to.w, int(std::ceil(at.x + glyph.w * scale))); x++) {
+                    ImVec2 in((float(x) + 0.5f - at.x) / scale - 0.5f, (float(y) + 0.5f - top) / scale - 0.5f);
+                    if (in.x < 0 || in.y < 0 || in.x > float(glyph.w - 1) || in.y > float(glyph.h - 1)) continue;
+                    float& amount = to.amount[size_t(y) * size_t(to.w) + size_t(x)];
+                    amount = std::max(amount, AlphaAt(pixels, width, float(from->X + glyph.x) + in.x,
+                                                      float(from->Y + glyph.y) + in.y));
+                }
+            }
+        }
+        at.x += float(glyph.w + glyph.narrows + kSpacing) * scale;
+    }
 }
 
 }  // namespace game_font

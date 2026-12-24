@@ -14,9 +14,10 @@ namespace button_label {
 
 namespace {
 
-// what fonts/smallspace.fonttex can draw of the signs and capitals a key may carry; the rest would show as nothing
+// what fonts/smallspace.fonttex can draw of the signs and capitals a key may carry; the rest would show as nothing, and
+// ¥, ¼ and ½ as the triggers of the controller
 bool InFont(char16_t c) {
-    constexpr std::u16string_view kBeyondAscii = u"¡¥°¼½¿ÀÁÄÇÈÉÌÍÑÒÓÔÖØÙÚÜß";
+    constexpr std::u16string_view kBeyondAscii = u"¡°¿ÀÁÄÇÈÉÌÍÑÒÓÔÖØÙÚÜß";
     return (c > u' ' && c <= u'~' && c != u'`') || (c && kBeyondAscii.find(c) != kBeyondAscii.npos);
 }
 

@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
@@ -19,6 +20,10 @@ public:
     void Sample(uint32_t data, bool, int, uint64_t&, float&, bool& spread) override {
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
     }
+    bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
+        return key_prompts::Draw(state, vertices, stride);
+    }
+    void TitleDrawn(gpu::State& state) override { key_prompts::Drawn(state); }
 };
 
 }  // namespace
