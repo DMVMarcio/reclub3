@@ -23,6 +23,8 @@ float Width(Face face, std::u16string_view text, float scale);
 // from the left end of its base line. The buttons keep their own colours, only color's alpha counts
 void Draw(ImDrawList* list, Face face, ImVec2 at, float scale, ImU32 color, std::u16string_view text);
 
+bool IsButton(char16_t sign);  // of the controller
+
 // one sign, by the middle of its box
 void DrawCentered(ImDrawList* list, Face face, ImVec2 middle, float scale, ImU32 color, char16_t sign);
 

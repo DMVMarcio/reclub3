@@ -107,22 +107,6 @@ void LoadFace(Loaded& face, const std::string& name, Archive& fonts, Archive& pi
     }
 }
 
-bool HasOwnColors(char16_t c) {
-    switch (c) {
-        case kButtonA:
-        case kButtonB:
-        case kButtonX:
-        case kButtonY:
-        case kButtonWhite:
-        case kButtonBlack:
-        case kTriggerLeft:
-        case kTriggerRight:
-            return true;
-        default:
-            return false;
-    }
-}
-
 void DrawPart(ImDrawList* list, int rect, const FileGlyph& g, ImVec2 at, float scale, ImU32 color) {
     if (rect < 0) return;
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
@@ -168,6 +152,22 @@ float Width(Face face, std::u16string_view text, float scale) {
     return float(width) * scale;
 }
 
+bool IsButton(char16_t c) {
+    switch (c) {
+        case kButtonA:
+        case kButtonB:
+        case kButtonX:
+        case kButtonY:
+        case kButtonWhite:
+        case kButtonBlack:
+        case kTriggerLeft:
+        case kTriggerRight:
+            return true;
+        default:
+            return false;
+    }
+}
+
 void Draw(ImDrawList* list, Face face, ImVec2 at, float scale, ImU32 color, std::u16string_view text) {
     const Loaded& loaded = g_faces[size_t(face)];
     ImU32 alpha = color & IM_COL32_A_MASK;
@@ -181,7 +181,7 @@ void Draw(ImDrawList* list, Face face, ImVec2 at, float scale, ImU32 color, std:
                 continue;
             }
             const auto& [glyph, page] = found->second;
-            ImU32 tint = outline || HasOwnColors(c) ? alpha | IM_COL32(255, 255, 255, 0) : color;
+            ImU32 tint = outline || IsButton(c) ? alpha | IM_COL32(255, 255, 255, 0) : color;
             DrawPart(list, outline ? loaded.pages[page].outline : loaded.pages[page].face, glyph, {x, at.y}, scale,
                      tint);
             x += float(glyph.w + glyph.narrows + kSpacing) * scale;

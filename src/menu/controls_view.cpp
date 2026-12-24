@@ -1,5 +1,6 @@
 #include "menu/controls_view.h"
 
+#include <algorithm>
 #include <iterator>
 
 #include "input/controller.h"
@@ -99,6 +100,24 @@ void DrawDevice(const Page& page) {
     page.canvas.Arrow({to.x - 12, middle}, page.Size(11), color);
 }
 
+// The buttons' signs hang below the line they are written on, out of a box as low as ours: they go by their middle
+void DrawBound(const Page& page, ImVec2 at, ImU32 color, std::u16string_view text, float room) {
+    constexpr float kCapital = 20;  // the height of the face's capitals
+    float size = page.Size(0.74f);
+    size = std::min(size, size * room / std::max(1.0f, game_font::Width(Face::Menu, text, size)));
+    const Canvas& canvas = page.canvas;
+    for (const char16_t& c : text) {
+        float width = game_font::Width(Face::Menu, {&c, 1}, size);
+        if (game_font::IsButton(c))
+            game_font::DrawCentered(canvas.List(), Face::Menu,
+                                    canvas.At({at.x + width / 2, at.y - kCapital / 2 * size}), size * canvas.Scale(),
+                                    IM_COL32_WHITE, c);
+        else
+            canvas.Text(Face::Menu, at, size, color, {&c, 1});
+        at.x += width;
+    }
+}
+
 void DrawBox(const Page& page, const Box& box, bool on) {
     const Canvas& canvas = page.canvas;
     const float height = page.layout.box_height;
@@ -108,7 +127,7 @@ void DrawBox(const Page& page, const Box& box, bool on) {
     float x = box.at.x + page.Size(12);
     if (box.sign) {
         game_font::DrawCentered(canvas.List(), Face::Menu, canvas.At({box.at.x + page.Size(24), box.at.y + height / 2}),
-                                page.Size(0.8f) * canvas.Scale(), IM_COL32_WHITE, box.sign);
+                                page.Size(0.95f) * canvas.Scale(), IM_COL32_WHITE, box.sign);
         x = box.at.x + page.Size(44);
     }
     float room = to.x - x - 8;
@@ -116,7 +135,7 @@ void DrawBox(const Page& page, const Box& box, bool on) {
                 Caption(page.view, box), room);
     std::u16string bound =
         IsStick(box) ? BoundToStick(page.view.device, box) : Bound(page.view.device, ControlsOf(box).front());
-    canvas.Text(Face::Menu, {x, box.at.y + height * 0.83f}, page.Size(0.74f), on ? kOrange : kWhite, bound, room);
+    DrawBound(page, {x, box.at.y + height * 0.83f}, on ? kOrange : kWhite, bound, room);
 }
 
 void DrawParts(const Page& page) {
