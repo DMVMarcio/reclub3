@@ -1,98 +1,73 @@
 # Project Structure, File Anatomy & Growth Rules
 
-<!-- TEMPLATE-NOTICE:START — remove this whole block (START to END) once this file is customized -->
-> [!WARNING]
-> **STATUS: NOT YET EDITED — GENERIC TEMPLATE**
->
-> This file has not been filled in for this project yet; the content below is placeholders and examples, not facts. You can and MUST fill it in after studying the project, following Section 6 of `.claude/skills/code-structure/SKILL.md`:
-> - Section 1: map the real folders and the logic behind each one.
-> - Section 2: derive the real internal order of each file kind from 3–5 existing files (components, hooks/composables, routes, services, tests, …).
-> - Sections 3–5: record real naming, colocation, layer boundaries, and size budgets.
-> - Section 6: list oversized files and overgrown flat folders that already exist.
->
-> Until this notice is removed, nothing below is verified.
->
-> When done, delete this notice block (from `TEMPLATE-NOTICE:START` to `TEMPLATE-NOTICE:END`) and tick this file in the setup checklist of `CLAUDE.md`.
-<!-- TEMPLATE-NOTICE:END -->
-
-
-Verified reference for **where files live and how they are composed**. Read it before creating, moving, or splitting files; apply it with `.claude/skills/code-structure/SKILL.md`. Keep it factual and current; it is not a task log.
+Verified reference for **where files live and how they are composed**. Read it before creating, moving, or splitting files; apply it with `.claude/skills/code-structure/SKILL.md`. It is not a task log.
 
 ---
 
 ## 1. Folder Map & Logic
-| Path | Purpose / what belongs here | Organization |
+| Path | What belongs here | Organization |
 | :--- | :--- | :--- |
-| `src/components/` | <!-- e.g., Reusable presentational components shared by 2+ features --> | <!-- by type / by feature / flat --> |
-| `src/features/<feature>/` | <!-- e.g., Everything specific to one feature: views, hooks, services, styles --> | <!-- by feature --> |
-| `src/hooks/` | <!-- e.g., Hooks shared by 2+ features; feature-only hooks live in the feature --> | <!-- grouped by domain --> |
-<!-- Add one row per meaningful folder. Explain the logic, not just the name. -->
+| `src/common/` | Host code shared by every image of the game: game info, keyboard, later settings and mods | One topic per file, flat |
+| `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
+| `config/game.toml` | XDK symbols, ABI maps, instruction hooks. Generated once, then **hand-edited** | Hand edits carry a `# by hand:` comment |
+| `sdk/` | Patched copy of XboxXBERecomp | Upstream layout, never reorganized |
+| `tools/` | Python analysis tools and PowerShell test scripts | Flat, one tool per file |
+| `docs/` | User-facing documents: `STATUS.md`, `ROADMAP.md` | Flat |
+| `.claude/` | AI rules, knowledge, skills, agents | See `.claude/knowledge.md` |
+| `generated/` | Recompiled game code. **Never edit** | Ignored by Git |
+| `assets/` | The user's extracted game. **Never modify** | Ignored by Git |
+| `archives/` | The user's ISO, pristine SDK, reference ports; `archives/tools/` holds downloaded toolchains | Ignored by Git; only `archives/tools/` is ours to write |
+| `out/` | `build/release` (canonical build), `test/<name>` (copies for parallel runs), `shots/` | Ignored by Git |
+
+CMake globs `src/*/*.cpp`: a file two levels below `src/` is **not** compiled until `CMakeLists.txt` changes.
 
 ---
 
 ## 2. File Anatomy by Kind
 
-### UI Component — `<!-- glob, e.g., src/**/*.tsx -->`
-<!-- Ordered list derived from real files, e.g.:
-1. Imports (external → internal → styles)
-2. Props type
-3. Call to its hook (`useChatPanel`); no business logic in the component
-4. Early returns
-5. JSX
-Reference files: `src/features/chat/ChatPanel.tsx`
--->
+### Guest override — `src/game/*.cpp`
+1. Comment naming the topic
+2. Standard includes, then `#include "xdk/hle.h"`, `using namespace kernel;`
+3. Anonymous namespace: guest addresses as named `constexpr uint32_t kName`, helpers
+4. Per override: comment with the meaning and calling convention, `X86_EXTERN_FUNC(__imp__sub_…)` when the original is called, `X86_FUNC(sub_…)`
 
-### Hook / Composable — `<!-- glob -->`
-<!-- Ordered list + reference files -->
+Reference: `src/game/debug.cpp`, `src/game/files.cpp`.
 
-### Route / Controller — `<!-- glob -->`
-<!-- Ordered list + reference files -->
+### Host feature — `src/common/<topic>.{h,cpp}`
+Header: `#pragma once`, short comment, a namespace named after the topic, few functions. Source: own header, Windows, standard, third-party and SDK includes in blocks; anonymous namespace with tables and state; public functions last. It is connected to the runtime only in `game_info.cpp`.
 
-### Service / Use Case — `<!-- glob -->`
-<!-- Ordered list + reference files -->
+Reference: `src/common/keyboard.{h,cpp}`.
 
-### Test — `<!-- glob -->`
-<!-- Ordered list + reference files -->
-
-<!-- Add or remove kinds to match the project (stores, models, migrations, workers, scripts, …). -->
+### Tool — `tools/*.py`, `tools/*.ps1`
+Usage in the header comment or docstring, parameters, functions, then the command dispatch. Paths are derived from the script's own location. Python tools read the game's files and never write into `assets/`.
 
 ---
 
-## 3. Naming & Colocation
-- **File names**: <!-- e.g., PascalCase components, camelCase hooks prefixed with `use` -->
-- **Suffixes**: <!-- e.g., `.service.ts`, `.routes.ts`, `.test.ts` -->
-- **Colocation**: <!-- e.g., styles and tests next to the component; one folder per component when it has 2+ files -->
-- **Page-specific components & hooks**: <!-- e.g., mirrored tree: page `pages/auth/login` → `components/pages/auth/login/`, hooks/composables in the framework's folder mirrored the same way (e.g., `hooks/pages/auth/login/`, Nuxt `composables/pages/auth/login/`); `components/` outside `pages/` holds shared components only. Or colocated: `pages/<page>/components/`, `pages/<page>/hooks/`. -->
-- **View logic units**: <!-- where the logic of components and pages lives (views never hold it), e.g., React: `use<Name>` hook next to the component; Nuxt: `composables/pages/<route>/use<Name>.ts`; Angular: `<name>.service.ts`; mobile: `<Name>ViewModel` -->
-- **Entry files / barrels**: <!-- e.g., each feature exposes `index.ts`; no barrels inside `components/` -->
+## 3. Naming
+- Files `snake_case`, functions `PascalCase`, constants `kPascalCase`, globals `g_snake_case`, locals `snake_case` (the SDK's style).
+- Overrides keep the recompiler's name `sub_XXXXXXXX` (eight uppercase hex digits).
+- Environment variables: `MC3_` for the game, `XBE_` for the runtime.
 
 ---
 
-## 4. Layer Boundaries (Dependency Direction)
-<!-- e.g., view → hooks → services → apiClient; route → useCase → repository. Features never import another feature's internals. -->
+## 4. Layer Boundaries
+- `src/game` → `src/common` → `sdk/runtime`. The SDK never includes from `src/`; it reaches the game only through `app::GameInfo`, `RenderHooks`, and named hooks.
+- A behavior of the **console** belongs in `sdk/runtime`; a behavior of **this game** belongs in `src/`. A game address never appears in `sdk/`.
+- `generated/` is consumed only through `X86_FUNC` / `__imp__` and `image_symbols.h`.
 
 ---
 
 ## 5. Size Budgets & Growth Thresholds
-| Kind | Split the file when | Group into subfolders when |
+| Kind | Split when | Group when |
 | :--- | :--- | :--- |
-| Component / Page | <!-- e.g., > 250 lines, or any logic that belongs in its hook/composable --> | <!-- e.g., 2+ files for one component --> |
-| Hook / Composable / View model | <!-- e.g., > 200 lines or 2+ responsibilities --> | <!-- e.g., 3+ hooks with the same domain prefix --> |
-| Route / Controller | <!-- e.g., > 150 lines or contains business rules --> | <!-- e.g., > 10 route files --> |
-| Service / Use case | <!-- e.g., > 400 lines or 2+ responsibilities --> | <!-- e.g., 3+ services for one domain --> |
-| Utils / Helpers | <!-- e.g., > 300 lines or unrelated helper groups --> | <!-- e.g., 3+ helper files on one topic --> |
-| Test | <!-- e.g., > 500 lines or tests for 2+ units --> | <!-- e.g., mirrors the source tree --> |
-| Script / Docs / Styles | <!-- e.g., > 300 lines or 2+ independent topics --> | — |
-| Any other file (safety net) | <!-- e.g., > 500 lines: evaluate; > 1,000: split --> | — |
-| Folder (any) | — | <!-- e.g., > 10–12 files from different units --> |
+| Override file (`src/game`) | > 300 lines, or 2+ game topics | > 12 files: propose subfolders together with the CMake glob change |
+| Host feature (`src/common`) | > 400 lines, or 2+ responsibilities | 3+ files on one topic |
+| Tool script | > 150 lines, or 2+ unrelated commands | > 12 files |
+| Docs, knowledge, skills | > 300 lines, or 2+ independent topics | — |
 
-<!-- Add or remove rows to match the file kinds this project has. Excluded from budgets: generated files, lockfiles, vendored code, migrations, snapshots, data/fixtures. -->
-Defaults for kinds not listed here: the "Default Size Budgets" table in `.claude/skills/code-structure/SKILL.md`.
+Excluded: `sdk/` (upstream's layout wins, whatever the size), `generated/`, `config/game.toml`.
 
 ---
 
 ## 6. Known Structure Debt
-<!-- Observed, not yet fixed. Agents resolve small entries in sectors they work on ("Leave the Sector Better" in the code-structure skill). One line each, e.g.:
-- `src/apps/` is flat with 18 files from 7 apps; proposed: `src/apps/<app>/`.
-- `src/pages/Dashboard.tsx` is 900 lines; data fetching should move to `useDashboardData`.
-Remove entries once fixed. -->
+- `config/game.toml` mixes generated symbols with hand edits; a regeneration would lose them. Proposed: a check script that lists the `# by hand` lines and hooks.

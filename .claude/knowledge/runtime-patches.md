@@ -1,0 +1,41 @@
+# Subsystem Deep Dive: Runtime & Local SDK Patches
+
+## 1. Scope
+`sdk/runtime/` replaces the console: `kernel/`, `xdk/` (Direct3D 8, DirectSound, XNet, XAPI, Bink), `gpu/` (D3D12, D3D11, Vulkan), `audio/`, `core/` (input, log), `app/` (window, settings, panel, pacing). Library calls inside the game are redirected here through the `[symbols]` of `config/game.toml`.
+
+## 2. How a Draw Travels
+Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (records the call, copies `State`) → backend (`d3d12.cpp`, `d3d11.cpp`, `vulkan.cpp`), with shared logic in `backend_common.cpp` and shader generation in `shaders.cpp`.
+
+**Invariants**
+- The render thread copies `gpu::State` in **ranges** (dirty `simple` registers; `vsc` up to `rt`; `material` to the end). A new field outside those ranges silently never reaches the backend. Put it after `material`, as `signed_part`.
+- Anything that changes generated shader code must be part of the shader key (`PixelKey` in `gpu/shaders.h`).
+- Behavior shared by the three backends goes in `backend_common.cpp` or `shaders.cpp`, not in one backend.
+- The console's own objects live in guest memory, and inlined or library code reads them. When an API is replaced, the guest-visible fields must still be written.
+
+## 3. Local Patches (compare with `archives/XboxXBERecomp`)
+| Files | Change | Why |
+| :--- | :--- | :--- |
+| `xdk/d3d8.cpp` | Vertex and pixel shader objects are reference counted in guest memory; device fields `VertexShader` / `PixelShader` are written; pixel shader objects have the library's layout | State blocks take and release references by themselves; without it, vehicles' shaders were destroyed at boot |
+| `xdk/d3d8.cpp`, `gpu/state.h`, `gpu/shaders.{h,cpp}`, `gpu/backend_common.cpp` | `ADDSIGNED` / `REVSUBTRACTSIGNED` blends drawn as two passes (`BackendDraw`) | The source is a two's complement byte and the factors are ignored; hosts have no such blend |
+| `xdk/d3d8.cpp`, `app/app.h`, `app/main.cpp` | `app::Pace(blanks)` honors the title's presentation interval | The game ran at twice its speed |
+| `app/main.cpp` | `XBE_PERF=<s>` logs work and frame times (median, 99%, max) | Measuring |
+| `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
+| `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |
+| `xdk/xnet.cpp` | `WSAStartup` returns the requested version | The game rejected the network stack |
+
+Keep this table complete: every change under `sdk/` adds or updates a row here.
+
+## 4. Extension Points (prefer these over new patches)
+- `app::GameInfo` (`src/common/game_info.cpp`): settings load/save, window messages, ImGui, pad, rumble, `frame_aspect`.
+- `gpu::RenderHooks` / `SetRenderHooks` (`gpu/render_hooks.h`): own passes, targets and shader changes on every renderer.
+- `dsound::SetMixHook` (`xdk/dsound.h`): sound mix.
+- Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`; `--instance N` runs several copies for system link.
+
+## 5. Known Limitations
+- Four of the game's sound effect blocks are not reproduced (`dsound: ... not reproduced` in the log, from `xdk/dsp_image.cpp`).
+- A blend operation, format or state the runtime does not know may only show as a wrong picture: check the log with `XBE_VERBOSE=1` and an F3 capture.
+
+## 6. Updating the SDK
+1. Diff `sdk/` against `archives/XboxXBERecomp` (`diff -rq`) to list our patches.
+2. Take the new upstream version in a separate commit, then reapply each row of Section 3, dropping what upstream fixed.
+3. Update `sdk/UPSTREAM_COMMIT`, rebuild, and run the renderer comparison.

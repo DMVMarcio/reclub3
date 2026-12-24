@@ -1,84 +1,80 @@
 # Workspace Technical Knowledge Base
 
-<!-- TEMPLATE-NOTICE:START — remove this whole block (START to END) once this file is customized -->
-> [!WARNING]
-> **STATUS: NOT YET EDITED — GENERIC TEMPLATE**
->
-> This knowledge index has not been filled in for this project yet. Everything below is a placeholder or a generic example (the sector table, target paths, and `pnpm` commands are samples, not facts about this repository). You can and MUST edit this file after studying the project:
-> - Section 1: record the real runtime, frameworks, package manager, storage, design pattern, and entrypoints (verified from manifests and source, never guessed).
-> - Section 2: list the project's real technical sectors with the dedicated agents and skills that cover them, using directories that actually exist. Remove rows for sectors the project does not have.
-> - Section 3: fill in `knowledge/project-structure.md` (folder map, file anatomy, growth thresholds) and link deep dives only for complex subsystems that exist.
-> - Section 4: keep the baseline rules, record the answers to the setup questions (commit mode in `[Git]`; comment mode in `[Comments]`; formatter in `[Format]`, or delete it if the project cannot have one; optional `[Forms]` rule), and add only rules the user explicitly states as standing rules.
-> - Section 5: replace the sample commands with the project's real build, test, lint, and run commands.
->
-> Until this notice is removed, treat every entry below as unverified. When done, delete this notice block (from `TEMPLATE-NOTICE:START` to `TEMPLATE-NOTICE:END`) and tick this file in the setup checklist of `CLAUDE.md`.
-<!-- TEMPLATE-NOTICE:END -->
-
-This file indexes current project architecture and explicit standing user rules for Claude Code. It is imported into `CLAUDE.md`, so it is loaded in every session: keep it compact. It is not a transcript, feature specification, backlog, or changelog. Subsystem references describe implementation; they do not establish user mandates. Apply the memory policy in [agent-persistence.md](rules/agent-persistence.md) before adding anything.
-
-> **Bootstrap Note**: When initializing a new project, populate this file during discovery using `.claude/skills/project-audit/SKILL.md` (`/project-audit`).
+Index of the current architecture and the user's explicit standing rules. It is imported into `CLAUDE.md`, so it is loaded in every session: keep it compact. It is not a transcript, backlog, or changelog. Apply the memory policy in [agent-persistence.md](rules/agent-persistence.md) before adding anything.
 
 ---
 
 ## 1. Project Overview & Architecture
-<!-- Populate with the project summary, runtime, and high-level architectural purpose -->
-- **Ecosystem & Stack**:
-  - **Runtime & Language**: <!-- e.g., TypeScript / Node.js 22, Rust 2021, Python 3.12, Go 1.22 -->
-  - **Framework / Core Libraries**: <!-- e.g., Next.js 15, React 19, FastAPI, Tokio, Gin -->
-  - **Package Manager**: <!-- e.g., pnpm pinned in package.json, cargo, poetry -->
-  - **Database / Storage**: <!-- e.g., PostgreSQL, SQLite, Redis, Prisma, Diesel -->
-- **Primary Design Pattern**:
-  - <!-- e.g., Clean Architecture, Modular Monolith, Hexagonal Architecture, Event-Driven -->
-- **Core Entrypoints**:
-  - <!-- e.g., Client: `src/main.tsx`, Server: `src/server.ts`, CLI: `src/cli.ts` -->
+
+Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), made by **static recompilation**: the x86 code of the user's own `default.xbe` becomes C++, which is compiled to x64. There is no emulator. The Xbox kernel, Direct3D 8 and DirectSound are reimplemented on Windows by the SDK runtime.
+
+- **Stack**: C++20, clang 20.1.8 (portable, `archives/tools/llvm`), CMake + Ninja from VS 2022 Build Tools, Python 3 and PowerShell 7 for tools.
+- **SDK**: `sdk/` is our **patched copy** of XboxXBERecomp 0.1.0 (base commit in `sdk/UPSTREAM_COMMIT`; pristine copy in `archives/XboxXBERecomp`).
+- **Binaries**: `MC3.exe` (runtime + our overrides) delay-loads `MC3.dll` (the recompiled game code).
+- **Flow**: `config/game.toml` + `assets/default.xbe` → `xbe_recomp` → `generated/game/*.cpp` → `MC3.dll`.
+- **Game facts**: title id `0x54540079`, XDK 5849, image base `0x10000`, renders 720x480, fixed simulation step of 1/30 s.
+- **Entrypoints**: `sdk/runtime/app/main.cpp` (host), `src/common/game_info.cpp` (what the runtime asks of the game), `src/game/*.cpp` (guest function overrides).
 
 ---
 
-## 2. Technical Sectors & Active Claude Code Agents
-| Sector / Domain | Agent (`.claude/agents/`) | Dedicated Skill (`.claude/skills/`) | Scope / Target Files |
+## 2. Technical Sectors & Agents
+
+| Sector | Agent (`.claude/agents/`) | Skills (`.claude/skills/`) | Scope |
 | :--- | :--- | :--- | :--- |
-| **Workspace Orchestration** | Main session (`CLAUDE.md`) | `project-audit`, `agent-management`, `git-workflow` | Whole repository, task triage & cross-domain coordination |
-| **UI & Frontend Architecture** | `ui-architect.md` | `canonical-design`, `code-structure` | `src/components/*`, `src/views/*`, `src/theme/*` |
-| **Backend & Systems** | `backend-architect.md` | `canonical-design`, `code-structure` | `src/api/*`, `src/services/*`, `src/models/*` |
+| Orchestration, build, docs, Git | Main session (`CLAUDE.md`) | `project-audit`, `agent-management`, `git-workflow`, `port-testing` | Whole repository |
+| Guest code analysis | `reverse-engineer` | `guest-overrides` | `assets/default.xbe`, `generated/game/`, `tools/xdis.py`, `config/game.toml` (reads only) |
+| Game behavior & features | `game-architect` | `guest-overrides`, `canonical-design`, `code-structure` | `src/game/`, `src/common/`, `config/game.toml` |
+| Runtime: D3D8, GPU, audio, kernel, input | `runtime-architect` | `sdk-runtime`, `canonical-design`, `code-structure` | `sdk/runtime/`, `sdk/tools/` |
 
 ---
 
-## 3. Subsystem Architectural Deep Dives
-<!-- Link deep-dive documentation stored in .claude/knowledge/<subsystem>.md -->
+## 3. Subsystem Deep Dives
+
 - [Project Structure, File Anatomy & Growth Rules](knowledge/project-structure.md) — **read before creating, moving, or splitting files.**
+- [Build Pipeline](knowledge/build-pipeline.md) — targets, generated code, stale DLL trap, player-side builds.
+- [Game Internals](knowledge/game-internals.md) — guest addresses: timing, rendering, movies, sound, overrides in place.
+- [Runtime & Local SDK Patches](knowledge/runtime-patches.md) — how the runtime works, what we changed and why, how to update the SDK.
+- [Game Archives & Mods](knowledge/archives-and-mods.md) — "Dave" format, asset layout, loose-file mods.
+- [Reference Ports](knowledge/reference-ports.md) — where RDR and BLACK already solved items of our roadmap.
 - [Subsystem Documentation Template](knowledge/templates/subsystem-deep-dive-template.md)
-<!-- Add active subsystems as the project grows, e.g.:
-- [Client State Store & Hydration](knowledge/client-state.md)
-- [Authentication & Session Lifecycle](knowledge/authentication.md)
--->
+- User-facing docs: [STATUS](../docs/STATUS.md) (verified / unverified / limitations), [ROADMAP](../docs/ROADMAP.md) (the 8 improvements).
 
 ---
 
 ## 4. Explicit Standing User Rules
 
-Record **ONLY** instructions explicitly intended to govern future work. Do not infer rules from individual feature requests, bug fixes, wording, or layout changes. For example, "every button must be circular" is a standing rule; "move this button" and "add a chat sound" are task requests.
+Record **ONLY** instructions explicitly intended to govern future work. Do not infer rules from individual requests.
 
-- `[Memory]` Keep knowledge limited to explicit standing rules and verified architecture. Do not record task requests, inferred preferences, task approvals, completed-work reports, or incidental UI details.
-- `[Git]` Commit mode: `ask` <!-- set during setup to `auto` (commit at the end of every task without asking) or `ask` (ask at the end of each task); `ask` until the user chooses -->. Commits use English Conventional Commits after the required validation; preserve unrelated edits and report the commit hash. Push only when authorized.
-- `[Comments]` Comment mode: `free` <!-- set during setup to `free` (add comments where useful) or `never` (never add comments to the code); `free` until the user chooses -->. See the code comments rule in the central rule.
-- `[Format]` Formatter: `not detected yet` <!-- set during setup to the exact commands, e.g. `pnpm exec prettier --write <files>` and `pnpm run format:check`; delete this rule if the project cannot have a formatter -->. Format only the files changed in each task, before validation and commit.
-- `[Canonical UI]` Reuse shared components, CSS recipes, and design tokens across application surfaces. Standardize on canonical form controls.
-- `[Canonical Code]` Centralize shared utilities (formatting, validation, HTTP clients) in the canonical helpers layer rather than writing ad-hoc local helpers.
-- `[Structure]` Place files according to the folder map, compose them in the recorded anatomy for their kind, keep business logic out of components and pages (it lives in their hook, composable, service, or view model), keep routes thin, split files or group folders once they pass the recorded thresholds, and leave every sector a task touches better structured (small fixes in their own commit, larger ones proposed).
-- `[Validation Scope]` Match checks strictly to actual impact according to the central validation matrix. Stop validation as soon as required checks pass; avoid speculative benchmarks or unrelated full suites.
+- `[Priority]` Performance and fidelity to the original game come first. The 8 improvements of `docs/ROADMAP.md` come after, but every design decision must keep them possible.
+- `[Autonomy]` Free to test, create, download, and run anything needed, and to use `archives/` for tools. When something cannot be done, stop and ask the user.
+- `[SDK]` XboxXBERecomp is the main tool of the port; the ports in `archives/recomps/` serve as examples.
+- `[Memory]` Keep knowledge limited to explicit standing rules and verified architecture.
+- `[Git]` Commit mode: `auto`. After the required validation, commit each task without asking, as atomic English Conventional Commits, and report the hash. Push only when authorized.
+- `[Comments]` Comment mode: `free`. Explain the why: guest addresses, console behavior, and constraints are not self-evident.
+- `[Format]` clang-format on `src/` only, never on `sdk/`: `./dev.ps1 -Exec "clang-format -i src/common/keyboard.cpp"`; check with `./dev.ps1 -Exec "clang-format --dry-run -Werror src/common/keyboard.cpp"`. Format only the files changed in the task.
+- `[Canonical Code]` Reuse the runtime's helpers and our tools before writing new ones (see the `canonical-design` skill).
+- `[Structure]` Place and compose files as recorded in `project-structure.md`; keep `sdk/` diffs minimal.
+- `[Validation Scope]` Match checks to the actual impact, per the central matrix, and stop when they pass.
 
 ---
 
 ## 5. Build, Test & Run Commands
 
-<!-- List key project commands and scripts detected in project manifests -->
+Run from the repository root in PowerShell.
 
 | Command | Purpose |
 | :--- | :--- |
-| `pnpm run dev` | Start development server / live reload |
-| `pnpm run build` | Compile application assets / production build |
-| `pnpm run test` | Run behavioral unit and integration regressions |
-| `pnpm run lint` | Static code analysis and formatting checks |
-| `pnpm run format` | Apply the project formatter (run on changed files only) |
+| `./dev.ps1` | Configure and build all into `out/build/release` (about 20 s incremental, 265 s from scratch) |
+| `./dev.ps1 -Target MC3` | Build one target (`MC3`, `MC3_code`, `xbe_recomp`, `xbe_symbols`) |
+| `./dev.ps1 -Exec "<cmd>"` | Run a command inside the toolchain environment |
+| `./tools/run.ps1 -Shots 10,30 [-Capture 20]` | Run the port, take window pictures, show the log, close it |
+| `./tools/scenarios.ps1 -Inputs @{name="12:start ..."} -Shots 42,50` | Several scripted runs at once in `out/test/<name>` |
+| `./tools/renderers.ps1 -Shots 60,64` | The same scripted input on D3D12, D3D11 and Vulkan |
+| `python tools/sheet.py out.png <name>...` | Contact sheet of the pictures in `out/shots/<name>` |
+| `python tools/xdis.py dis\|calls\|refs\|str <arg>` | Disassemble and search `default.xbe` |
+| `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |
+| `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 
-*Choose checks with the [central validation matrix](rules/agent-persistence.md#2-runtime--impact-based-build-validation). Stop after applicable checks pass.*
+Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `XBE_CAPTURE_DIR`, `XBE_D3D12_DEBUG`.
+
+There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

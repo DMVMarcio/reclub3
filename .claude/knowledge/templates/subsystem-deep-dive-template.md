@@ -4,28 +4,28 @@
 - **Mission**: Concise summary of what this subsystem is responsible for.
 - **Boundaries**: What is explicitly inside vs. outside this subsystem's responsibility.
 - **Primary Files**:
-  - Entrypoints: `path/to/entrypoint.ts`
-  - Core Logic: `path/to/service.ts`
-  - Contracts & Types: `path/to/types.ts`
+  - Entrypoints: `src/common/topic.h`
+  - Core Logic: `src/game/topic.cpp`
+  - Contracts & Types: `guest addresses, structures`
 
 ---
 
 ## 2. Key Invariants & Contracts
-- **Thread / Async Model**: (e.g., synchronous, async runtime, Web Workers, single-threaded event loop).
-- **State Management & Lifecycle**: How state is initialized, updated, hydrated, and torn down.
+- **Thread / Async Model**: (e.g., the title thread, the render thread, the sound output thread).
+- **State Management & Lifecycle**: How state is initialized, updated, and torn down, on the host and in guest memory.
 - **Data Flow & Events**: Sequence of operations during primary execution flows.
 
 ---
 
 ## 3. Interfaces & External Integration Points
 - **Consuming Subsystems**: Which layers call into this subsystem.
-- **Downstream Dependencies**: External APIs, databases, native OS hooks, or hardware resources consumed.
+- **Downstream Dependencies**: XDK functions, host APIs, guest addresses, or files consumed.
 
 ---
 
 ## 4. Error Handling & Recovery Strategies
-- **Failure Modes**: How invalid inputs, dropped connections, or resource exhaustion are handled.
-- **Fallback / Teardown**: Graceful degradation paths, retry mechanisms, or fallback policies.
+- **Failure Modes**: How bad settings, missing files, or unknown states are handled.
+- **Fallback**: What happens when the feature is off or unavailable; the original behavior must remain.
 
 ---
 

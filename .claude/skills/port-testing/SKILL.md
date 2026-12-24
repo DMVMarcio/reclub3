@@ -1,0 +1,34 @@
+---
+name: port-testing
+description: How to run the port with scripted input, take pictures, measure frame times, and compare renderers. Use to verify any change in behavior, picture, or speed, and before claiming that something works.
+---
+
+# Skill: Testing the Port
+
+## 1. Scripted Input
+`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/common/keyboard.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. **An unknown id is ignored silently.**
+
+Known-good paths (30 fps, save "Player 1" in `out/build/release/hdd`):
+- To the main menu, at about 40 s: `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a 37:a`
+- First career race, driving from 59 s: append `40:a 43:a 46:a 49:b 51:a 52:start 54:a 55:start 57:b 59:right_trigger:30`
+- Tokyo Challenge, in the city at about 63 s: append `41:dpad_down 44:a 48:a 52:a 56:a 60:a 64:a`
+- Arcade, in the city at about 67 s: append `41:dpad_down 42:dpad_down 44:a 48:a 52:a 56:a 60:a 64:a`
+- Garage, at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
+
+## 2. Run
+- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save). Renderers: `tools/renderers.ps1`.
+- Pictures are taken with `PrintWindow`: the window may stay in the background.
+- Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.
+- A run that reached the wrong screen proves nothing about the target: check that the pictures show it.
+- Keep runs near one minute and run independent ones in parallel; go longer only for stability.
+
+## 3. Measure
+- `XBE_PERF=5` logs `work` (our time) and `frame` (including the wait). Target: 30.00 fps, work well below 33.3 ms. In menus and races it has been 2–5 ms (median).
+- During movies `work` is about 26–33 ms because the game itself waits for the movie; that is not our cost.
+- Game speed: compare the race clock in two pictures with the seconds between them; it must be 1:1.
+
+## 4. Limits
+- Never send real keys or force the window to the front: the user may be working on the machine. Ask them to try physical input.
+- Close only the `MC3.exe` you started: match the process path under `out/test/` or the process id. Never close one the user opened.
+- Sound quality and "feel" are judged by the user. The Windows peak meter only proves that sound comes out.
+- State in the report what was not reached. `docs/STATUS.md` separates verified from unverified; keep it that way.

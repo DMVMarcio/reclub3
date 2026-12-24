@@ -21,7 +21,11 @@
       "Read(./.env.local)",
       "Read(./.env.*.local)",
       "Read(./**/*.pem)",
-      "Read(./**/*.key)"
+      "Read(./**/*.key)",
+      "Edit(./assets/**)",
+      "Edit(./generated/**)",
+      "Edit(./archives/XboxXBERecomp/**)",
+      "Edit(./archives/recomps/**)"
     ]
   }
 }

@@ -5,18 +5,6 @@ description: Governs the creation, frontmatter schema, tool scoping, prompt engi
 
 # Skill: Claude Code Agent Creation, Management & Validation
 
-<!-- TEMPLATE-NOTICE:START — remove this whole block (START to END) once this file is customized -->
-> [!WARNING]
-> **GENERIC TEMPLATE — NOT YET CUSTOMIZED FOR THIS PROJECT**
->
-> The schema below is generic and valid for any project, but the project-specific parts are still examples. You can and MUST edit this file after studying the project:
-> - Replace the "Concrete vs. Vague" examples with real ones from this codebase (real libraries, real directories, real components).
-> - Record the model and tool defaults this project actually wants for its agents (e.g., cheaper `model` for auditors, read-only `tools` for reviewers).
-> - When you create dedicated agents for the project's sectors, follow the project's own structure and naming (one agent per real sector, target paths that exist).
->
-> When done, delete this notice block (from `TEMPLATE-NOTICE:START` to `TEMPLATE-NOTICE:END`) and tick this file in the setup checklist of `CLAUDE.md`.
-<!-- TEMPLATE-NOTICE:END -->
-
 ## Scope
 Defines the Claude Code specification for custom subagents (`.claude/agents/<name>.md`) and the main-session orchestrator (`CLAUDE.md`), including tool scoping, domain-scoped system prompts, delegation rules, and drift validation against evolving codebases.
 
@@ -63,6 +51,8 @@ You are the dedicated <Role Name> for this workspace. Your role is strictly focu
 
 Shared permission rules (allow/ask/deny) live in `.claude/settings.json`, not in agent files.
 
+**Defaults in this project**: `model: inherit` for all agents. Building agents (`runtime-architect`, `game-architect`) inherit every tool; the analyst (`reverse-engineer`) gets `Read, Grep, Glob, Bash` and changes no project file.
+
 ---
 
 ## 3. The Main Session as Orchestrator (`CLAUDE.md`)
@@ -71,7 +61,7 @@ Claude Code has no "primary agent" file. The main session is the coordinator, an
 - Keeps the **Domain Specialists** list in `CLAUDE.md` in sync with `.claude/agents/`.
 
 ### Progressive Evolution of the Orchestrator
-1. **New Sectors Emerge**: When a new specialist (e.g., `auth-service`, `analytics-worker`) is created, add it to the delegation list in `CLAUDE.md` and to Section 2 of `.claude/knowledge.md`.
+1. **New Sectors Emerge**: When a new specialist (e.g., `network-architect` once multiplayer starts) is created, add it to the delegation list in `CLAUDE.md` and to Section 2 of `.claude/knowledge.md`.
 2. **Architectural Pivots**: When major libraries, frameworks, runtimes, or build pipelines change, reflect the new constraints in `CLAUDE.md` and in affected agents.
 3. **Agent Retirement**: If a domain is deprecated, delete the agent file and remove its references so the main session stops delegating to it.
 
@@ -80,8 +70,8 @@ Claude Code has no "primary agent" file. The main session is the coordinator, an
 ## 4. Validation Ownership & Delegation Principles
 - **Strict Anti-Micro-Delegation Rule**: Never spawn a subagent for minor or localized work. The main session MUST handle directly:
   - Single-file edits or bug fixes touching $\le 3$ files.
-  - Routine styling, text copy, or CSS token tweaks.
-  - Running tests, package manager commands, linters, or Git operations.
+  - A single override, hook, or SDK patch, even when finding it took long.
+  - Builds, scripted runs, picture checks, documentation, or Git operations.
 - **Delegation Triggers**: Delegate *only* when the task crosses heavy domain boundaries or presents real context-pollution risk:
   - Full subsystem or module construction from scratch.
   - Heavy exploration of large files ($>500$ lines) or many files. For read-only searches prefer the built-in `Explore` agent.
@@ -97,13 +87,13 @@ As a codebase evolves, agents suffer from **Instruction Drift**. When auditing e
 
 ### A. Concrete vs. Vague Guidelines Check
 - ❌ **Vague**: "Write clean, readable code and follow best practices."
-- ✅ **Concrete**: "Validate all incoming API payloads using `zod` schemas defined in `src/schemas/` before passing to services."
-- ❌ **Vague**: "Style UI elements properly."
-- ✅ **Concrete**: "Reuse tokens from `src/theme/tokens.css` and use the canonical `<Button variant='primary' />` component."
+- ✅ **Concrete**: "New `gpu::State` fields must sit in a range the render thread copies (`sdk/runtime/gpu/render_thread.cpp`)."
+- ❌ **Vague**: "Keep the game faithful."
+- ✅ **Concrete**: "Never change the fixed step at `0x4B2D58` to raise the frame rate; interpolate between steps."
 
 ### B. Workspace Freshness & Drift Verification
 1. **Path Validity**: Check that paths under `Primary Target Directories` exist on disk.
 2. **Skill Existence**: Verify that every referenced skill exists in `.claude/skills/<name>/SKILL.md`.
 3. **Tool Scoping**: Read-only auditors get only read tools (`Read, Grep, Glob`).
 4. **Architectural Alignment**: Cross-reference agent guidelines against `.claude/knowledge.md` and the user's standing rules.
-5. **Template Leftovers**: Run `grep -rl "^<!-- TEMPLATE-NOTICE:START" CLAUDE.md .claude`; any hit is a file that is still generic and must be adapted.
+5. **Parallel Work**: Two agents that write must not share files. Parallel test runs use different names in `out/test/`; only one agent builds at a time, because `out/build/release` is shared.

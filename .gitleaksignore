@@ -1,0 +1,3 @@
+# Reviewed false positives in the SDK: a hash salt and the name of a kernel export
+sdk/runtime/gpu/backend_common.h:generic-api-key:208
+sdk/runtime/kernel/ordinals.cpp:generic-api-key:83

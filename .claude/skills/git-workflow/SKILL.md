@@ -1,63 +1,34 @@
 ---
 name: git-workflow
-description: Governs repository initialization, stack-specific .gitignore creation, staging, and Conventional Commit execution. Use this skill when initializing Git, managing ignore files, or committing code changes.
+description: Governs what may enter the repository, .gitignore upkeep, staging, secret scanning, and Conventional Commits with this project's scopes. Use this skill when managing ignore files or committing changes.
 ---
 
 # Skill: Git Workflow & Repository Management
 
-<!-- TEMPLATE-NOTICE:START — remove this whole block (START to END) once this file is customized -->
-> [!WARNING]
-> **GENERIC TEMPLATE — NOT YET CUSTOMIZED FOR THIS PROJECT**
->
-> This file still contains only generic, project-agnostic rules. You can and MUST edit it after reading it and studying the project you are working on:
-> - Keep only the `.gitignore` stacks this project uses and add its real generated/output paths.
-> - Record the project's branch conventions (default branch, protected branches) and commit scopes that match its modules (e.g., `feat(api):`, `fix(ui):`).
-> - Mention the secret-scanning and pre-commit tools actually installed (Gitleaks, Husky, lefthook, pre-commit…) and remove the ones that are not.
-> - Make sure `CLAUDE.local.md` and `.claude/settings.local.json` are ignored (personal, machine-specific files).
->
-> When done, delete this notice block (from `TEMPLATE-NOTICE:START` to `TEMPLATE-NOTICE:END`) and tick this file in the setup checklist of `CLAUDE.md`.
-<!-- TEMPLATE-NOTICE:END -->
-
 ## Scope
-Governs repository initialization, automated `.gitignore` scaffolding across multiple tech stacks, secret prevention, and atomic Conventional Commit execution (in the commit mode chosen at setup).
+What may be versioned, secret prevention, and atomic Conventional Commits (commit mode `auto`).
 
 ---
 
-## 1. Stack-Specific `.gitignore` Generation
-Before running `git add` or committing in a new repository, ensure a proper `.gitignore` exists that covers the detected technology stack:
+## 1. What Stays Out of the Repository
+`.gitignore` already covers these; keep it that way when paths change:
+- **Game content and derivatives**: `/assets/`, `/generated/`, `/captures/`.
+- **Inputs and toolchains**: `/archives/`.
+- **Outputs and run-time files**: `/out/`, `*.exe`, `*.pdb`, `*.obj`, `*.zip`, `settings.toml`, `/logs/`, `/hdd/`, `/CrashDumps/`.
+- **Local files**: `__pycache__/`, `CLAUDE.local.md`, `.claude/settings.local.json`, editor folders.
 
-- **Web / Node.js / TypeScript**:
-  `node_modules/`, `dist/`, `build/`, `.next/`, `.nuxt/`, `coverage/`, `.env`, `.env.*.local`, `*.log`, `.turbo/`
-- **Rust / Systems**:
-  `target/`, `Cargo.lock` (for libraries, or tracked for binaries), `*.rs.bk`, crash dumps
-- **Python / Backend**:
-  `.venv/`, `env/`, `__pycache__/`, `*.pyc`, `*.pyo`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `dist/`, `*.egg-info/`, `.env`
-- **Go**:
-  `bin/`, `dist/`, `*.exe`, `vendor/` (unless vendored), `coverage.out`
-- **C# / .NET**:
-  `bin/`, `obj/`, `*.user`, `*.suo`, `.vs/`, `TestResults/`
-- **Java / Kotlin**:
-  `target/`, `build/`, `.gradle/`, `*.class`, `*.jar`, `*.war`
-- **Mobile (React Native, Flutter, Swift, Android)**:
-  `.gradle/`, `Pods/`, `DerivedData/`, `build/`, `*.apk`, `*.aab`, `*.ipa`, `*.keystore`, `.flutter-plugins`
-- **Game Engines & Host Plugins**:
-  Base engine binaries, third-party stock assets, engine crash dumps, local user cache. Track strictly plugin/mod source code, manifests, and project assets.
+`config/game.toml` is versioned: it holds addresses and names only. Branch: `master`; no remote is configured and no hooks are installed.
 
 ---
 
 ## 2. Public Repository Safety & Secret Prevention
 
 Before staging files with `git add`:
-1. **Content & Path Inspection**:
-   - Inspect all proposed changes with `git diff` or `git status`.
-   - Never commit `.env` files with live credentials, private tokens, API keys, password hashes, or certificates.
-   - Never commit local build/debug logs, diagnostic dumps, IDE configurations (`.idea/`, `.vscode/settings.json`), or OS thumbnails (`Thumbs.db`, `.DS_Store`).
-   - Sanitize example configuration files to use obvious placeholders (e.g., `DATABASE_URL=postgres://user:password@localhost:5432/mydb`).
-2. **Author & Identity Privacy**:
-   - Verify that Git committer credentials use the contributor's GitHub `noreply` email address if privacy is desired.
-3. **Staged Diff Review**:
-   - Run `git diff --cached --check` to catch trailing whitespaces, merge conflicts, or unexpected binary blobs.
-   - When tools like Gitleaks are available, run secret detection on staged files (`gitleaks git . --pre-commit --staged --redact=100 --no-banner`).
+1. **Content & Path Inspection**: check `git status --short` and the diff. Nothing extracted from the game, no personal paths, no logs or dumps.
+2. **Line endings**: `.gitattributes` normalizes them; "LF will be replaced by CRLF" warnings are expected. `*.bat` stays CRLF.
+3. **Staged review**: `git diff --cached --check` (upstream files in `sdk/` may report their own whitespace; do not fix them).
+4. **Secret scan**: `gitleaks git . --pre-commit --staged --redact=100 --no-banner`. Read the result **before** running `git commit`, never in the same chained command. Reviewed false positives go in `.gitleaksignore` with a reason.
+5. **Identity**: use the Git identity configured by the user; do not change it. Before a first push to a public host, remind the user that the commit e-mail becomes public.
 
 ---
 
@@ -82,10 +53,11 @@ All commits must follow the **Conventional Commits** specification strictly in *
 - `perf`: Performance optimization.
 - `style`: Formatting, whitespace, or lint-only fixes without semantic change.
 
+### Scopes
+`game` (`src/game`), `input`, `app` (`src/common`), `runtime`, `gpu`, `audio`, `net`, `kernel` (`sdk/runtime`), `recomp` (`config/game.toml`, recompiler), `tools`, `build`, `agents` (`CLAUDE.md`, `.claude`), `structure`.
+Examples: `fix(gpu): draw signed blends in two passes`, `feat(game): interpolate the camera between steps`.
+
 ### Task-End Commit Protocol
-- The commit mode is chosen by the user during setup and recorded in the `[Git]` rule of `.claude/knowledge.md`:
-  - `auto`: at the end of every task that modifies project files, run the required validation, stage the task's changes atomically, and commit before concluding the response. Report the commit hash and a brief summary.
-  - `ask`: run the required validation, then summarize the changes and ask whether to commit. Commit only after a clear yes; otherwise leave the changes uncommitted and say so.
-  - No mode recorded yet: behave as `ask`.
-- Do not accumulate unrelated changes across tasks in one commit; one task, one atomic commit.
-- Never push to remote branches unless explicitly authorized by the user.
+- Mode `auto`: at the end of every task that modifies files, validate, stage only the task's changes, scan, commit, and report the hash.
+- One task, one atomic commit. An SDK patch, an SDK update, formatting, and structural moves are always commits of their own.
+- Never push unless the user explicitly authorizes it.
