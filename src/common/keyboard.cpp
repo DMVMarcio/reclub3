@@ -68,10 +68,11 @@ struct KeyName {
     int vk;
 };
 constexpr KeyName kKeyNames[] = {
-    {"up", VK_UP},         {"down", VK_DOWN},     {"left", VK_LEFT},   {"right", VK_RIGHT},   {"enter", VK_RETURN},
-    {"escape", VK_ESCAPE}, {"space", VK_SPACE},   {"tab", VK_TAB},     {"shift", VK_SHIFT},   {"ctrl", VK_CONTROL},
-    {"alt", VK_MENU},      {"lshift", VK_LSHIFT}, {"rshift", VK_RSHIFT}, {"lctrl", VK_LCONTROL}, {"rctrl", VK_RCONTROL},
-    {"insert", VK_INSERT}, {"delete", VK_DELETE}, {"home", VK_HOME},   {"end", VK_END},       {"pageup", VK_PRIOR},
+    {"up", VK_UP},         {"down", VK_DOWN},      {"left", VK_LEFT},       {"right", VK_RIGHT},
+    {"enter", VK_RETURN},  {"escape", VK_ESCAPE},  {"space", VK_SPACE},     {"tab", VK_TAB},
+    {"shift", VK_SHIFT},   {"ctrl", VK_CONTROL},   {"alt", VK_MENU},        {"lshift", VK_LSHIFT},
+    {"rshift", VK_RSHIFT}, {"lctrl", VK_LCONTROL}, {"rctrl", VK_RCONTROL},  {"insert", VK_INSERT},
+    {"delete", VK_DELETE}, {"home", VK_HOME},      {"end", VK_END},         {"pageup", VK_PRIOR},
     {"pagedown", VK_NEXT}, {"backspace", VK_BACK}, {"comma", VK_OEM_COMMA}, {"period", VK_OEM_PERIOD},
 };
 
@@ -88,7 +89,8 @@ int KeyCode(const std::string& name) {
         if (c >= 'a' && c <= 'z') return c - 'a' + 'A';
         if (c >= '0' && c <= '9') return c;
     }
-    if (name.size() == 4 && name.starts_with("num") && name[3] >= '0' && name[3] <= '9') return VK_NUMPAD0 + (name[3] - '0');
+    if (name.size() == 4 && name.starts_with("num") && name[3] >= '0' && name[3] <= '9')
+        return VK_NUMPAD0 + (name[3] - '0');
     for (const KeyName& k : kKeyNames)
         if (name == k.name) return k.vk;
     return 0;
@@ -102,8 +104,10 @@ void Bind(State& s, size_t i, const std::string& text) {
         std::erase_if(name, [](char c) { return c == ' '; });
         std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
         if (name.empty()) continue;
-        if (int vk = KeyCode(name)) s.keys[i].push_back(vk);
-        else LOGR("keyboard: %s has an unknown key, %s", kControls[i].id, name.c_str());
+        if (int vk = KeyCode(name))
+            s.keys[i].push_back(vk);
+        else
+            LOGR("keyboard: %s has an unknown key, %s", kControls[i].id, name.c_str());
     }
 }
 
@@ -143,7 +147,8 @@ const std::vector<Step>& Script() {
             size_t a = item.find(':'), b = item.find(':', a + 1);
             if (a == std::string::npos) continue;
             std::string id = item.substr(a + 1, b == std::string::npos ? b : b - a - 1);
-            double at = std::atof(item.c_str()), length = b == std::string::npos ? 0.15 : std::atof(item.c_str() + b + 1);
+            double at = std::atof(item.c_str()),
+                   length = b == std::string::npos ? 0.15 : std::atof(item.c_str() + b + 1);
             for (size_t i = 0; i < kControls.size(); i++)
                 if (id == kControls[i].id) out.push_back({at, at + length, i});
         }

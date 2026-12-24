@@ -1,0 +1,14 @@
+# The SDK's style, for our own code: src/ only, sdk/ stays as upstream wrote it
+BasedOnStyle: Google
+Standard: c++20
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 120
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Empty
+DerivePointerAlignment: false
+PointerAlignment: Left
+SortIncludes: Never
+ReflowComments: Never
