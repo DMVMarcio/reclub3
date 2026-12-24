@@ -32,7 +32,7 @@ def entries(path):
 if __name__ == "__main__":
     cmd, path = sys.argv[1:3]; flt = sys.argv[-1].lower() if len(sys.argv) > (3 if cmd == "list" else 4) else ""
     for name, off, size, stored in entries(path):
-        if flt not in name.lower(): continue
+        if flt not in name.lower() or (cmd == "extract" and name.endswith("/")): continue  # folders have entries too
         if cmd == "list": print(f"{off:10X} {size:9} {stored:9} {name}")
         else:
             out = (pathlib.Path(sys.argv[3]) / name.lstrip("/")).resolve()
