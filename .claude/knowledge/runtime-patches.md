@@ -16,6 +16,8 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | Files | Change | Why |
 | :--- | :--- | :--- |
 | `xdk/d3d8.cpp` | Vertex and pixel shader objects are reference counted in guest memory; device fields `VertexShader` / `PixelShader` are written; pixel shader objects have the library's layout | State blocks take and release references by themselves; without it, vehicles' shaders were destroyed at boot |
+| `xdk/d3d8.cpp`, `sdk/xdk/5849/signatures.toml` (`D3D_VertexShaderConstants`) | `KeepConstants`: `SetVertexShaderConstant1`, `SetVertexShaderConstant4` and constants declared with a shader are also written to the library's guest copy; the `Fast` setters skip it, as in the library | State blocks (D3DX effects) capture from that copy and wiped c9, the bone index scale: every skinned vertex used bone 0 |
+| `gpu/backend_common.cpp` | `XBE_CAPTURE_INPUTS=1`: an F3 capture lists the vertex constants of every draw, not only small ones | Diagnosing skinning and lighting |
 | `xdk/d3d8.cpp`, `gpu/state.h`, `gpu/shaders.{h,cpp}`, `gpu/backend_common.cpp` | `ADDSIGNED` / `REVSUBTRACTSIGNED` blends drawn as two passes (`BackendDraw`) | The source is a two's complement byte and the factors are ignored; hosts have no such blend |
 | `xdk/d3d8.cpp`, `app/app.h`, `app/main.cpp` | `app::Pace(blanks)` honors the title's presentation interval | The game ran at twice its speed |
 | `app/main.cpp` | `XBE_PERF=<s>` logs work and frame times (median, 99%, max) | Measuring |

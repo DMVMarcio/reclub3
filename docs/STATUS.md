@@ -11,6 +11,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Sound: the Windows meter shows a signal coming out of the game. Nobody has judged its quality by ear.
 - 5 minutes in Tokyo without a crash, with a clean exit. The car stood still after hitting a wall, so this shows
   stability, not coverage of the map.
+- People move their limbs: the starter girl on the three renderers, pedestrians in San Diego and Tokyo.
+- Menu speed: the camera flight from the main menu to Career lasts 3.0 s, the length the game itself sets (`0x50F168`).
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -43,8 +45,9 @@ profile loads with three copies of the game running at once.
 | --- | --- | --- |
 | Invisible vehicles | Shaders destroyed too early: references were not counted and device fields not written | `runtime/xdk/d3d8.cpp` |
 | White shape around cars | Signed blends (`ADDSIGNED`, `REVSUBTRACTSIGNED`) unknown; now drawn in two passes | `runtime/xdk/d3d8.cpp`, `runtime/gpu/` |
+| People without skeletal animation | The library's copy of the vertex constants was not kept, so state blocks set the bone index scale to 0 | `runtime/xdk/d3d8.cpp`, `xdk/5849/signatures.toml` |
 | Game at twice its speed | Presentation interval of two blanks ignored | `runtime/xdk/d3d8.cpp`, `runtime/app/main.cpp` |
 | Network failed to start | Version returned by `WSAStartup` | `runtime/xdk/xnet.cpp` |
 
-Also `XBE_VERBOSE` and `XBE_PERF`. On the game side: a hook on the sound counter in `config/game.toml` and the file position
+Also `XBE_VERBOSE`, `XBE_PERF` and `XBE_CAPTURE_INPUTS`. On the game side: a hook on the sound counter in `config/game.toml` and the file position
 query in `src/game/files.cpp`. The complete patch list is in `.claude/knowledge/runtime-patches.md`.

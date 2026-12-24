@@ -27,8 +27,10 @@ The interval written is `0x80000002` (two blanks, or at once when late). It land
 | `0x422D80` / `0x422D78` | Device object / pointer to it |
 | `0x422AE0` | `D3D__RenderState` (index * 4; 127 = presentation interval) |
 | `0x4228D8` | Dirty flags |
+| `0x421CC0` | Library's copy of the 192 vertex shader constants (hardware order), read by state blocks |
 | `0x425228` | Stream table |
 | device `+0x784`, `+0x794`, `+0x798` | Pixel shader object, vertex shader object, vertex shader handle |
+| vertex constant c9 (register 105) | 256 in all components, set once at start (`0x2D6FC0`): turns the bone indices of skinned meshes into registers |
 | `0x416F80` | The library's `CaptureStateBlock`: raises the shader reference counts by itself |
 | `0x3CC00`–`0x3D570` | Headlight pool on the ground, drawn with signed blend operations |
 
@@ -52,6 +54,8 @@ The title inlines render state writes, so state must be read from guest memory a
 
 ## 5. Menus (for scripted input)
 Main menu order: Career, Tokyo Challenge, Arcade, Networking, Race Editor, Go to Garage, Options, Quit Game. "Go to Garage" asks for confirmation with **No** preselected.
+
+The camera flies between menu screens along `anim/t_<from>to<to>.anim` (`t_mtoc` = main to career), at elapsed / length: `0x50F160` / `0x50F168`, in seconds. The length was 3.0 in a capture; the class default is 1.0 (`0x158DD8`), and the tuning names are "Menu Transitions" and "City Transitions" (`0x1597A0`).
 
 ## 6. Not Yet Mapped
 Camera and object matrices, the code that reads the `.ui` menu files, HUD drawing, vehicle data in memory, the game's file layer, network session code.

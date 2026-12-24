@@ -312,6 +312,7 @@ D3D_pDevice                 = 0x422D78
 D3D_RenderState             = 0x422AE0
 D3D_SimpleRenderStateEncode = 0x447A98
 D3D_Streams                 = 0x425228
+D3D_VertexShaderConstants   = 0x421CC0
 DSound_HrtfFilters          = 0
 DSound_HrtfIndex            = 0
 DSound_StreamVtable         = 0x47CD4C

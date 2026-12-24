@@ -155,6 +155,10 @@ bool InCode(uint32_t va);  // cpu/dispatch.cpp
 #define SYM_D3D_UpdateProjectionViewport FFFFFE16
 #define HAS_D3D_UpdateProjectionViewport 0
 #endif
+#ifndef SYM_D3D_VertexShaderConstants
+#define SYM_D3D_VertexShaderConstants FFFFFE19
+#define HAS_D3D_VertexShaderConstants 0
+#endif
 
 namespace d3d {
 
@@ -169,6 +173,7 @@ constexpr hle::Va kTextureState = SYM(D3D_DeferredTextureState);  // [4][32]
 constexpr hle::Va kRenderState = SYM(D3D_RenderState);            // [166]
 constexpr hle::Va kStreams = SYM(D3D_Streams);                    // [16] stride, offset, buffer
 constexpr hle::Va kSimpleEncode = SYM(D3D_SimpleRenderStateEncode);
+constexpr hle::Va kVertexConstants = SYM(D3D_VertexShaderConstants);  // [192] vectors, state blocks capture from it
 
 // CDevice fields mirrored so the recompiled getters and resource code see what the XDK would
 constexpr uint32_t kDevPush = XDK_CDevice_Push, kDevThreshold = XDK_CDevice_PushThreshold,
@@ -1354,6 +1359,13 @@ void ResetAbsentColours(uint32_t handle, const gpu::VertexShader* vs) {
 }
 }  // namespace
 
+// The library's setters, but for the Fast ones, keep a copy of the vertex constants in guest memory. State blocks
+// (D3DX effects) capture from it and set those values again, so a copy left at zero wipes the title's constants.
+static void KeepConstants(uint32_t reg, uint32_t count) {
+    if (!HAS(D3D_VertexShaderConstants) || reg >= 192) return;
+    std::memcpy(HostPtr(kVertexConstants + reg * 16), g_state.vsc[reg].data(), std::min(count, 192 - reg) * 16);
+}
+
 HLE_STDCALL(D3DDevice_SetVertexShader, 1) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Walk(Dev(kDevPush));  // older pushed program starts first
@@ -1368,8 +1380,11 @@ HLE_STDCALL(D3DDevice_SetVertexShader, 1) {
         if (it != g_vs.end()) {
             g_state.vs = it->second;
             // constants declared with the shader load when it is selected
-            for (auto& [reg, v] : it->second->constants)
-                if (reg < 192) g_state.vsc[reg] = v;
+            for (auto& [reg, v] : it->second->constants) {
+                if (reg >= 192) continue;
+                g_state.vsc[reg] = v;
+                KeepConstants(reg, 1);
+            }
         } else {
             LOG_FIRST(8, "d3d: SetVertexShader with unknown handle %08X", h);
         }
@@ -1396,12 +1411,14 @@ HLE_STDCALL(D3DDevice_SetVertexShaderConstant, 3) {
 HLE_FASTCALL(D3DDevice_SetVertexShaderConstant1, 0) {
     uint32_t reg = a[0];
     if (reg < 192) std::memcpy(g_state.vsc[reg].data(), HostPtr(a[1]), 16);
+    KeepConstants(reg, 1);
     return 0;
 }
 
 HLE_FASTCALL(D3DDevice_SetVertexShaderConstant4, 0) {
     uint32_t reg = a[0], src = a[1];
     for (uint32_t i = 0; i < 4 && reg + i < 192; i++) std::memcpy(g_state.vsc[reg + i].data(), HostPtr(src + i * 16), 16);
+    KeepConstants(reg, 4);
     return 0;
 }
 

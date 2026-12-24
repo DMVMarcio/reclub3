@@ -316,6 +316,7 @@ D3D_IndexData = {in = "D3DDevice_SetIndices", insn = 8, op = "disp"}
 D3D_RenderState = {in = "D3DDevice_SetPixelShader", insn = 63, op = "imm"}
 D3D_SimpleRenderStateEncode = {in = "D3DDevice_SetRenderStateNotInline", insn = 4, op = "disp"}
 D3D_Streams = {in = "D3DDevice_SetStreamSource", insn = 24, op = "disp"}
+D3D_VertexShaderConstants = {in = "D3DDevice_SetVertexShaderConstant1", insn = 10, op = "disp"}
 D3D_pDevice = {in = "CDevice_KickOff", insn = 10, op = "disp", xtlid = 0x80003}
 DSound_HrtfFilters = {in = "DSound_FullHrtfFilterPair", insn = 95, op = "disp"}
 DSound_HrtfIndex = {in = "DSound_FullHrtfFilterPair", insn = 92, op = "disp"}
