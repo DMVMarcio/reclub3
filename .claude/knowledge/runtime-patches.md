@@ -20,6 +20,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `gpu/backend_common.cpp` | `XBE_CAPTURE_INPUTS=1`: an F3 capture lists the vertex constants of every draw, not only small ones | Diagnosing skinning and lighting |
 | `xdk/d3d8.cpp`, `gpu/state.h`, `gpu/shaders.{h,cpp}`, `gpu/backend_common.cpp` | `ADDSIGNED` / `REVSUBTRACTSIGNED` blends drawn as two passes (`BackendDraw`) | The source is a two's complement byte and the factors are ignored; hosts have no such blend |
 | `xdk/d3d8.cpp`, `app/app.h`, `app/main.cpp` | `app::Pace(blanks)` honors the title's presentation interval | The game ran at twice its speed |
+| `xdk/d3d8.cpp` (`UpVertices`) | The vertex ring is 4 MB, or 2 or 1 when less than 1 MB would stay free for the title | It shares the console's 64 MB; at 32:9 the title's surfaces are twice as wide and the ring failed to allocate |
 | `app/main.cpp` | `XBE_PERF=<s>` logs work and frame times (median, 99%, max) | Measuring |
 | `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
 | `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |

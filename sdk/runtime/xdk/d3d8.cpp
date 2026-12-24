@@ -1791,21 +1791,28 @@ HLE_STDCALL(D3DDevice_DrawIndexedVertices, 3) {
 // points there through a vertex buffer header for the draw. A half of the ring is written again once the draws
 // that read it are done.
 namespace {
-constexpr uint32_t kUpRing = 4u << 20, kUpHalf = kUpRing / 2;
+uint32_t g_up_size = 4u << 20, g_up_half = g_up_size / 2;
 uint32_t g_up_ring = 0, g_up_pos = 0, g_up_header = 0, g_up_fence[2] = {};
 
 uint32_t UpVertices(const void* src, uint32_t bytes) {
     if (!g_up_ring) {
-        g_up_ring = mem::AllocContiguous(kUpRing, 0, 0xFFFFFFFF, 0x1000);
-        mem::LeaveOut(kUpRing);
+        // the ring shares the console's memory with the title: smaller when a wide picture's surfaces left little of it
+        constexpr uint32_t kSmallest = 1u << 20, kForTitle = 1u << 20;
+        mem::Stats stats = mem::Query();
+        uint32_t left = (stats.total_pages - stats.contiguous_used) * 0x1000;
+        while (g_up_size > kSmallest && left < g_up_size + kForTitle) g_up_size /= 2;
+        g_up_half = g_up_size / 2;
+        g_up_ring = mem::AllocContiguous(g_up_size, 0, 0xFFFFFFFF, 0x1000);
+        mem::LeaveOut(g_up_size);
+        LOGI("d3d: %u KB for vertices given with the draw, %u KB were left", g_up_size >> 10, left >> 10);
         g_up_header = mem::AllocSystem(20);
         std::memset(HostPtr(g_up_header), 0, 20);
         W32(g_up_header, 1);  // a vertex buffer, one reference
     }
-    bytes = std::min(bytes, kUpHalf);
+    bytes = std::min(bytes, g_up_half);
     uint32_t room = (bytes + 63) & ~63u;
-    uint32_t pos = g_up_pos + room > kUpRing ? 0 : g_up_pos;
-    uint32_t from = g_up_pos ? (g_up_pos - 1) / kUpHalf : 1, to = (pos + room - 1) / kUpHalf;
+    uint32_t pos = g_up_pos + room > g_up_size ? 0 : g_up_pos;
+    uint32_t from = g_up_pos ? (g_up_pos - 1) / g_up_half : 1, to = (pos + room - 1) / g_up_half;
     if (to != from) {
         g_up_fence[from] = g_backend->Fence();
         g_backend->WaitFence(g_up_fence[to]);
@@ -1825,8 +1832,8 @@ void DrawUp(uint32_t prim, uint32_t count, const void* vertices, uint32_t stride
     SyncDeferred();
     // indexed: count is of indices, the ring takes the vertices up to the highest one
     uint32_t used = indices ? *std::max_element(indices, indices + count) + 1u : count;
-    if (gpu::g_calls && used * stride > kUpHalf) {
-        gpu::g_calls.Add("next draw's vertices cut from %u to %u bytes", used * stride, kUpHalf);
+    if (gpu::g_calls && used * stride > g_up_half) {
+        gpu::g_calls.Add("next draw's vertices cut from %u to %u bytes", used * stride, g_up_half);
     }
     // the hooks edit a copy
     static std::vector<uint32_t> edited;
