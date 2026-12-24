@@ -12,8 +12,10 @@ What is missing is in [STATUS.md](STATUS.md).
 
 - Done: keys, mouse buttons and the buttons of a real controller (`src/input/`), changed on the controls screen
   (`src/menu/controls_screen.cpp`) or in `settings.toml`.
-- Missing: steering with the mouse, key icons in place of the Xbox buttons, gradual steering (a key now turns the wheel all the way
-  at once), bindings for each controller of its own.
+- Done: a key turns the wheel little by little (`src/input/key_steering.h`; General > Key Steering, or `gradual_steering`, brings
+  back the whole turn at once), and the game's prompts show keys while the keyboard is the device used last
+  (`src/game/key_prompts.cpp`).
+- Missing: steering with the mouse (left out for now by the user's choice), bindings for each controller of its own.
 
 ## 2. Settings Embedded in the Game
 

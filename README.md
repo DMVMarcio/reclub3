@@ -29,6 +29,9 @@ Default keyboard:
 | E / Q | X / Y | F / R | L3 / R3 |
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
+The game's prompts show the keys while you play with the keyboard, and the Xbox buttons again as soon as you touch the controller.
+A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
+
 The game runs at 60 frames per second. **Max FPS** in PC Options > Video Settings (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
 rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
 

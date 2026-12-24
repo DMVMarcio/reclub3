@@ -28,6 +28,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The main menu's texts at the picture's own sharpness, the game's menus and the controls screen, on the walls of San Diego and
   Tokyo and after coming back from a city; the three renderers agree. A race takes as long per frame as without it.
 - Keyboard bindings with letters, Shift, F5, the numeric pad and punctuation.
+- Keys in place of the controller's buttons in the prompts, with scripted input: title screen, menus, garage, map, race editor and
+  its help, in five languages, and the HUD's blue box, on the three renderers. They follow the bindings, mouse buttons included, and
+  the buttons come back as soon as the controller is used. A race takes as long per frame as with the original pictures.
+- Gradual steering with the keyboard: 0.3 at once, all the way in about 0.25 s, back in 0.12 s. Both ways of steering in a race.
 - The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
 - A build from scratch in a separate folder.
 
@@ -47,6 +51,8 @@ profile loads with three copies of the game running at once.
 
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
 - Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
+- How gradual steering feels; its speeds were chosen by calculation.
+- Key prompts in the photo mode, the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - System link and Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in

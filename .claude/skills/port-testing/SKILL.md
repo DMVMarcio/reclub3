@@ -8,6 +8,8 @@ description: How to run the port with scripted input, take pictures, measure fra
 ## 1. Scripted Input
 `MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/input/controls.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, `key_mouse_left`, names in `src/input/key_names.cpp`), for bindings. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
 
+The prompts show keys or buttons by the device of the last press, so a path made of `key_` steps shows keys: Enter for `start`, Space for `a`, Backspace for `b`, Tab for `back` with the default bindings. One harmless `key_` step at the end of a controller path switches too.
+
 Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - To the main menu, at about 36 s: `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a`
 - First career race, driving from 59 s: append `37:a 40:a 43:a 46:a 49:b 51:a 52:start 54:a 55:start 57:b 59:right_trigger:30`
@@ -17,6 +19,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - The main menu's walls are those of the profile's last city, so look at the building before naming it: a dome with a blue line beside Options is Tokyo, a black grid San Diego
 - The menus with San Diego's walls, at about 73 s: the career path up to `55:start`, then `58:dpad_up:0.1 60:a 62:dpad_up:0.1 63:a 72:b`; its controls screen at 90 s with `76:dpad_up:0.1 77:dpad_up:0.1 80:a 84:a`
 - The menus with Tokyo's walls, at about 90 s: the Tokyo Challenge path, then `70:start 73:dpad_up:0.1 75:a 77:dpad_up:0.1 78:a 87:b`; its controls screen at 101 s with `91:dpad_up:0.1 92:dpad_up:0.1 95:a 99:a`
+- Race editor, at about 52 s: append `38:dpad_down:0.1` to `41:dpad_down:0.1`, then `43:a 45:dpad_up:0.1 47:a`; its help with `60:back`. The title screen shows at 29 s, the HUD's blue box at 64 s of the career path without `55:start`, and the map with `65:back`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
 ## 2. Run
