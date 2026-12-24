@@ -25,6 +25,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   messages), and driving after a restart with the mouse button and with A and B traded.
 - The same screen on the building of the main menu, in San Diego and in Tokyo: the camera's way there and back, the wall hidden
   behind what is drawn, the presets, and picking and clicking a box, with the pointer given to ImGui by a test.
+- The main menu's texts at the picture's own sharpness, the game's menus and the controls screen, on the walls of San Diego and
+  Tokyo and after coming back from a city; the three renderers agree. A race takes as long per frame as without it.
 - Keyboard bindings with letters, Shift, F5, the numeric pad and punctuation.
 - The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
 - A build from scratch in a separate folder.

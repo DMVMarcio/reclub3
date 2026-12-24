@@ -8,4 +8,10 @@ namespace menu_wall {
 void LoadTexture();                // once ImGui's texture has everything
 void MoveCloser(X86Context& ctx);  // the camera, straight ahead, until the wall is as high as the picture
 
+// any thread: whether the data is that of the wall's texture
+bool IsTexture(uint32_t data);
+
+// any thread: the scale a target is made at, more than the picture's for the wall's texture. guest_height: the target's
+float TargetScale(uint32_t data, uint32_t guest_height, float scale);
+
 }  // namespace menu_wall

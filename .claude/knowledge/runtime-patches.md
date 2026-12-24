@@ -29,7 +29,7 @@ Keep this table complete: every change under `sdk/` adds or updates a row here.
 
 ## 4. Extension Points (prefer these over new patches)
 - `app::GameInfo` (`src/common/game_info.cpp`): settings load/save, window messages, ImGui, pad, rumble, `frame_aspect`.
-- `gpu::RenderHooks` / `SetRenderHooks` (`gpu/render_hooks.h`): own passes, targets and shader changes on every renderer.
+- `gpu::RenderHooks` / `SetRenderHooks` (`gpu/render_hooks.h`): own passes, targets and shader changes on every renderer. One object, ours in `src/game/picture_hooks.cpp`; having it costs nothing measurable in a race.
 - `dsound::SetMixHook` (`xdk/dsound.h`): sound mix.
 - Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`; `--instance N` runs several copies for system link.
 

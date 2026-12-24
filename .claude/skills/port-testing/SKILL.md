@@ -14,6 +14,8 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - Tokyo Challenge, in the city at about 62 s: append `38:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Arcade, in the city at about 62 s: append `38:dpad_down 39:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Options in the main menu, at about 47 s: append `38:dpad_down:0.1` to `43:dpad_down:0.1`, one a second, then `45:a`; its PC Options at 56 s with `48:dpad_down:0.1` to `52:dpad_down:0.1` and `54:a`; the controls screen at 51 s with `49:a` (the first row) instead. In the pause menu: the career path up to `55:start`, then `56:dpad_down:0.1 57:dpad_down:0.1 58:a`, and `60:dpad_up:0.1 62:a`
+- The main menu's walls are those of the profile's last city, so look at the building before naming it: a dome with a blue line beside Options is Tokyo, a black grid San Diego
+- The menus with San Diego's walls, at about 73 s: the career path up to `55:start`, then `58:dpad_up:0.1 60:a 62:dpad_up:0.1 63:a 72:b`; its controls screen at 90 s with `76:dpad_up:0.1 77:dpad_up:0.1 80:a 84:a`
 - The menus with Tokyo's walls, at about 90 s: the Tokyo Challenge path, then `70:start 73:dpad_up:0.1 75:a 77:dpad_up:0.1 78:a 87:b`; its controls screen at 101 s with `91:dpad_up:0.1 92:dpad_up:0.1 95:a 99:a`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 

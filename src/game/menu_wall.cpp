@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -24,9 +25,10 @@ using Point = std::array<float, 3>;
 
 constexpr uint32_t kWall = 0x501234;  // [kWall]: its texture, its depth buffer, its four corners in the city
 constexpr uint32_t kCorners = 8;
-constexpr float kEdge = 0.01f;       // the corners take the texture from here to 1 - kEdge
-constexpr float kTextureSize = 512;  // in the console's pixels, more with the render resolution
-constexpr float kDetail = 2;         // the lines are laid out this much finer, so that their soft edges are too
+constexpr uint32_t kSurfaceData = 0x24;  // of a texture object, its physical address
+constexpr float kEdge = 0.01f;           // the corners take the texture from here to 1 - kEdge
+constexpr float kTextureSize = 512;      // in the console's pixels, more with the render resolution
+constexpr float kDetail = 3;             // the lines are laid out this much finer, so that their soft edges are too
 
 constexpr uint32_t kFly = 0x158AB0;  // thiscall(position, look at) on [kFlash]: the camera goes there
 
@@ -51,6 +53,7 @@ struct Vertex {
 };
 constexpr uint32_t kMostVertices = 0x8000, kMostIndices = 3 * kMostVertices;
 
+std::atomic<uint32_t> g_color = 0, g_depth = 0;  // the data of the wall's texture and of its depth buffer
 uint32_t g_vertices = 0, g_indices = 0, g_texture = 0;
 ImVec2 g_texture_size;
 
@@ -246,7 +249,32 @@ void MoveCloser(X86Context& ctx) {
     ctx.esp += 24;
 }
 
+bool IsTexture(uint32_t data) { return data && data == g_color; }
+
+float TargetScale(uint32_t data, uint32_t guest_height, float scale) {
+    if (!IsTexture(data) && (!data || data != g_depth)) return scale;
+    // The texture is made smaller on its way to the picture, and at a slant: with two of its pixels for one of the
+    // picture's, up close, the filter takes in all of them and small texts stay sharp
+    constexpr float kFiner = 1.85f, kMostPixels = 4096;
+    return std::max(scale, std::min(scale * kFiner, kMostPixels / float(guest_height)));
+}
+
 }  // namespace menu_wall
+
+// the wall is made, thiscall(): itself
+X86_EXTERN_FUNC(__imp__sub_0005E770);
+X86_FUNC(sub_0005E770) {
+    __imp__sub_0005E770(ctx, base);
+    g_color = R32(R32(ctx.eax) + kSurfaceData);
+    g_depth = R32(R32(ctx.eax + 4) + kSurfaceData);
+}
+
+// the wall goes, thiscall(): its memory may be another target's next
+X86_EXTERN_FUNC(__imp__sub_0005E8A0);
+X86_FUNC(sub_0005E8A0) {
+    g_color = g_depth = 0;
+    __imp__sub_0005E8A0(ctx, base);
+}
 
 // before the wall is drawn (0x5E340), which has just chosen its blending
 void CoverWall(X86Context&, uint8_t*) {

@@ -4,6 +4,7 @@
 #include "common/language.h"
 #include "common/test_volume.h"
 #include "core/input.h"
+#include "game/picture_hooks.h"
 #include "input/controller.h"
 #include "input/keyboard.h"
 #include "input/rebind.h"
@@ -42,6 +43,11 @@ void DrawUi(double fps) {
     controls_screen::Draw();
 }
 
+void Init() {
+    test_volume::Init();
+    picture_hooks::Init();
+}
+
 // The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before
 // the game starts, or opening the video settings would stall
 void WarmSettings(void*) { app::panel::SettingsRows(); }
@@ -62,7 +68,7 @@ const app::GameInfo app::kGame = {
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it
-    .init = test_volume::Init,                                 // after the settings load, before the window and boot
+    .init = Init,                                              // after the settings load, before the window and boot
     .loaded = nullptr,                                         // image in memory, before its entry point runs
     .window = WarmSettings,                                    // the game window is up
     .message = app::panel::Message,                            // window messages first; true takes one
