@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "app/panel.h"
 #include "common/language.h"
+#include "common/picture_shape.h"
 #include "input/keyboard.h"
 #include "menu/menu_text.h"
 
@@ -16,8 +17,9 @@ namespace options_rows {
 
 namespace {
 
-enum class PageId { First, Video, General };
+enum class PageId { First, Video, Graphics, General };
 PageId g_page = PageId::First;
+enum FirstRow : size_t { kVideo, kGraphics, kControls, kGeneral };  // where the player comes back to
 size_t g_selected = 0;
 
 struct Entry {
@@ -64,6 +66,17 @@ Entry SteeringEntry() {
             nullptr};
 }
 
+Entry UltrawideEntry() {
+    std::u16string text = Translate("ULTRAWIDE") + u": " + Translate(picture_shape::g_ultrawide ? "ON" : "OFF");
+    if (picture_shape::Changed()) text += u" (" + Translate("RESTART") + u")";
+    return {{text, false},
+            [](int) {
+                picture_shape::g_ultrawide = !picture_shape::g_ultrawide;
+                app::Save();
+            },
+            nullptr};
+}
+
 Entry PageEntry(const char* title, PageId page) {
     return {{Translate(title), true}, nullptr, [page] {
                 g_page = page;
@@ -91,16 +104,22 @@ std::vector<Entry> Entries() {
     switch (g_page) {
         case PageId::First:
             out.push_back(PageEntry("VIDEO SETTINGS", PageId::Video));
+            out.push_back(PageEntry("GRAPHICS", PageId::Graphics));
             out.push_back({{Translate("CONTROLS"), true}, nullptr, [] {
-                               g_selected = 1;  // where the player comes back to
+                               g_selected = kControls;
                                return Then::Controls;
                            }});
             out.push_back(PageEntry("GENERAL", PageId::General));
             break;
         case PageId::Video:
-            AddPanelRows(out, {"MONITOR", "DISPLAY MODE", "RESOLUTION", "RENDER RESOLUTION", "VERTICAL SYNC",
-                               "MAX FRAME RATE", "RENDERER", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
-                               "HDR OUTPUT", "COLOUR BLIND MODE"});
+            // a list shows twelve rows; past them it scrolls, and its arrow covers the first one's text
+            AddPanelRows(out,
+                         {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
+            out.push_back(UltrawideEntry());
+            break;
+        case PageId::Graphics:
+            AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
+                               "COLOUR BLIND MODE", "RENDERER"});
             break;
         case PageId::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
@@ -122,6 +141,8 @@ std::u16string Title() {
     switch (g_page) {
         case PageId::Video:
             return Translate("VIDEO SETTINGS");
+        case PageId::Graphics:
+            return Translate("GRAPHICS");
         case PageId::General:
             return Translate("GENERAL");
         default:
@@ -147,7 +168,7 @@ void Step(size_t row, int step) {
 
 bool Back() {
     if (g_page == PageId::First) return false;
-    g_selected = g_page == PageId::Video ? 0 : 2;
+    g_selected = g_page == PageId::Video ? kVideo : g_page == PageId::Graphics ? kGraphics : kGeneral;
     g_page = PageId::First;
     return true;
 }

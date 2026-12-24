@@ -2,6 +2,7 @@
 #include "app/panel.h"
 #include "common/frame_rate.h"
 #include "common/language.h"
+#include "common/picture_shape.h"
 #include "common/test_volume.h"
 #include "core/input.h"
 #include "game/picture_hooks.h"
@@ -69,6 +70,7 @@ const app::GameInfo app::kGame = {
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
     .images = {{"default.xbe", "MC3"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
+                {"ultrawide", &picture_shape::g_ultrawide, nullptr},
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it
@@ -79,5 +81,6 @@ const app::GameInfo app::kGame = {
     .ui = DrawUi,                                              // ImGui drawing each frame
     .pad = PadHook,                                            // changes a polled pad
     .rumble = nullptr,                                         // changes a rumble before it is set
+    .frame_aspect = picture_shape::Get,                        // how wide the picture is shown
     .language = language::Get,                                 // what the console says its language is
 };

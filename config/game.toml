@@ -360,3 +360,64 @@ call = "AddVideoOptions"
 [[hook]]
 at = 0x5E403
 call = "CoverWall"
+
+# each branch by the width being 720 takes the wide layout for any wide picture (src/game/wide_picture.cpp)
+[[hook]]
+at = 0x3AB2E
+call = "WideLayout"
+on_true = 0x3AB30
+
+[[hook]]
+at = 0x3AB49
+call = "WideLayout"
+on_true = 0x3AB4B
+
+[[hook]]
+at = 0xBA9D2
+call = "WideLayout"
+on_true = 0xBA9D4
+
+[[hook]]
+at = 0xBD83F
+call = "WideLayout"
+on_true = 0xBD841
+
+[[hook]]
+at = 0xC4567
+call = "WideLayout"
+on_true = 0xC4569
+
+[[hook]]
+at = 0xC4758
+call = "WideLayout"
+on_true = 0xC475A
+
+[[hook]]
+at = 0xD1516
+call = "WideLayout"
+on_true = 0xD1518
+
+[[hook]]
+at = 0x16767E
+call = "WideLayout"
+on_true = 0x167680
+
+[[hook]]
+at = 0x189D03
+call = "WideLayout"
+on_true = 0x189D05
+
+[[hook]]
+at = 0x189D72
+call = "WideLayout"
+on_true = 0x189D74
+
+[[hook]]
+at = 0x1DB4AC
+call = "WideLayout"
+on_true = 0x1DB4B6
+
+[[hook]]
+at = 0xC46EF
+call = "WideLayout"
+on_true = 0xC46F1

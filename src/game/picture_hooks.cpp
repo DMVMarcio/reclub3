@@ -4,6 +4,7 @@
 
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
+#include "game/wide_picture.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
 
@@ -21,9 +22,14 @@ public:
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
-        return key_prompts::Draw(state, vertices, stride);
+        bool kept = key_prompts::Draw(state, vertices, stride);
+        wide_picture::Draw(state, vertices, stride);
+        return kept;
     }
-    void TitleDrawn(gpu::State& state) override { key_prompts::Drawn(state); }
+    void TitleDrawn(gpu::State& state) override {
+        key_prompts::Drawn(state);
+        wide_picture::Drawn(state);
+    }
 };
 
 }  // namespace
