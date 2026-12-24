@@ -75,6 +75,6 @@ Run from the repository root in PowerShell.
 | `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |
 | `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 
-Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `XBE_CAPTURE_DIR`, `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

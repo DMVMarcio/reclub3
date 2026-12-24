@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <unordered_map>
@@ -975,9 +976,11 @@ void WriteDrawLine(CaptureLog& cap, const State& s, const DrawCall& d, const Pso
             c.pc[0][3]);
 }
 
-// small draws: their inputs and constants; every draw: its stages; then ends the draw's line
+// small draws, or all with XBE_CAPTURE_INPUTS set: their inputs and constants; every draw: its stages; then ends the
+// draw's line
 void EndDrawLine(CaptureLog& cap, const State& s, const Assembled& a, uint32_t count, const DrawConstants& c) {
-    if (count <= kQuadVertices || s.signed_part) CaptureInputs(cap, s, a, c);
+    static const bool all = std::getenv("XBE_CAPTURE_INPUTS") != nullptr;
+    if (all || count <= kQuadVertices || s.signed_part) CaptureInputs(cap, s, a, c);
     CaptureStages(cap, s, c);
     fputc('\n', cap.file);
 }
