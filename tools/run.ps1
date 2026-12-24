@@ -12,6 +12,7 @@ public static class Win { [StructLayout(LayoutKind.Sequential)] public struct R 
 "@
 [Win]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 $bin = (Resolve-Path $Bin).Path
+if (-not $env:MC3_VOLUME) { $env:MC3_VOLUME = 5 }  # percent: test runs are heard by whoever is at the computer
 New-Item -ItemType Directory -Force $Out | Out-Null; Remove-Item "$Out\shot_*.png"
 $p = Start-Process "$bin\MC3.exe" -WorkingDirectory $bin -PassThru
 $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = 0

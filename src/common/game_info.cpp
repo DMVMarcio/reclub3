@@ -3,6 +3,7 @@
 #include "common/frame_rate.h"
 #include "common/keyboard.h"
 #include "common/language.h"
+#include "common/test_volume.h"
 #include "core/input.h"
 
 namespace {
@@ -33,7 +34,7 @@ const app::GameInfo app::kGame = {
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
     .load = keyboard::Load,                                    // reads more from the settings file's toml::table
     .save = keyboard::Save,                                    // writes more into it
-    .init = nullptr,                                           // after the settings load, before the window and boot
+    .init = test_volume::Init,                                 // after the settings load, before the window and boot
     .loaded = nullptr,                                         // image in memory, before its entry point runs
     .window = WarmSettings,                                    // the game window is up
     .message = app::panel::Message,                            // window messages first; true takes one
