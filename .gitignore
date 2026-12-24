@@ -1,0 +1,39 @@
+# build
+/out/
+/build/
+*.zip
+*.pdb
+*.exe
+*.obj
+*.o
+
+# recompiled code, derived from the game
+/generated/
+
+# user's own game files
+/assets/
+
+# runtime files
+settings.toml
+/logs/
+/hdd/
+/CrashDumps/
+
+# editors
+.vs/
+.vscode/
+.idea/
+
+# Local temporary folder
+.local
+
+# local inputs and toolchain: disc image, reference repositories, LLVM
+/archives/
+/captures/
+
+# tools
+__pycache__/
+
+# personal Claude Code files
+CLAUDE.local.md
+.claude/settings.local.json
