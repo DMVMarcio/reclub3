@@ -55,7 +55,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | :--- | :--- |
 | `src/game/files.cpp` | `sub_00017A60` returns the same position for every file |
 | `src/game/debug.cpp` | `sub_00019070` logs the game's fatal errors; `sub_001E2D40` prints its debug messages with `MC3_DEBUG` |
-| `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds Video Options to Options; `sub_0018B6D0` and `sub_0018B660` fill and title it; `sub_0018DB10` (steering sensitivity) also carries the steps of our rows |
+| `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds Video Options to Options; `sub_0018B6D0`, `sub_0018B660` and `sub_0018B620` fill, title and update it; `sub_0018DB10` (steering sensitivity) also carries the steps and picks of our rows, which are in `options_rows.cpp` |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
 
@@ -76,7 +76,10 @@ The camera flies between menu screens along `anim/t_<from>to<to>.anim` (`t_mtoc`
 | `0x348BE0` | Add a row, thiscall(row, 0, kind, action[4]) on the list: kind 0 is picked, 2 stepped left and right. The action is object, method, argument, 2 (`0x20ED00` builds it); a kind 2 method gets -1 or 1. At most 20 rows |
 | `0x348D70` | Row text, thiscall(row, column 2, wide text) on the list, copied, 64 characters |
 | `0xEA750` | Find a text by its key, thiscall(key) on `0x507E08`: wide text at `+8`. `0x154E40` sets the title from a key |
+| `0x160310` | Buttons on a screen: `0xC0000BB8` A, runs the row's action unless it is kind 2; `0xC0000BB9` B; `0xC0000BBC` / `0xC0000BBD` left / right, only for kind 2 |
 | `0x15FB40` | Reads a screen's `.ui` file into it: X, Y at `+0x60`, row height `+0x64`, text offset `+0x68`, zoom `+0x6C`, then the camera of each city, from `+0x98` and `+0x128` |
+
+The lists are drawn with `fonts/smallspace.fonttex`: from byte 44 a count, then 10 bytes a character with its code first (154 of them; no `` ` `` nor `´`). A character it lacks shows as nothing.
 
 A text smaller than its layout expects moves up: the offset has to follow the zoom, or the list cuts the first row.
 

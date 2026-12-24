@@ -1,14 +1,12 @@
 // The port's settings in the game's own Options menu. The game carries a Video Options screen, translated and with a
-// layout of its own, that the Xbox version never offers: here Options leads to it, and it shows the rows of the F10
-// panel, so both change the same values.
+// layout of its own, that the Xbox version never offers: here Options leads to it, and it shows the pages of
+// options_rows.cpp.
 #include <algorithm>
-#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "app/panel.h"
-#include "game/options_text.h"
+#include "game/options_rows.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -37,6 +35,11 @@ constexpr uint32_t kButton = 0, kSelector = 2;  // row kinds: picked, or stepped
 // an object no guest pointer can be: this tag and the row.
 constexpr uint32_t kStepMethod = 0x18DB10;
 constexpr uint32_t kOurRow = 0x4D430000;
+constexpr int32_t kPicked = 0;  // our argument for a picked row, where a step has -1 or 1
+constexpr uint32_t kFillVideo = 0x18B6D0;
+
+constexpr uint32_t kFlags = 0x44;  // of a screen
+constexpr uint32_t kVisible = 1;
 
 // a screen's layout: position, row height, text zoom, and the camera of each city
 constexpr uint32_t kLayout = 0x60, kLayoutEnd = 0x1B8;
@@ -50,18 +53,6 @@ constexpr uint32_t kFrontEnd = 7;
 constexpr size_t kLongestText = 60;   // the list's own limit is 64
 constexpr size_t kLongestTitle = 14;  // a longer one wraps over the list, as the Spanish and the French would
 constexpr const char* kVideoOptions = "CM_Video_Options";
-
-struct Page {
-    const char* name;
-    std::vector<const char*> rows;  // labels of the F10 panel
-};
-const Page kPages[] = {
-    {"DISPLAY", {"MONITOR", "DISPLAY MODE", "RESOLUTION", "RENDER RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE"}},
-    {"GRAPHICS",
-     {"RENDERER", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT", "HDR OUTPUT", "COLOUR BLIND MODE"}},
-    {"GENERAL", {"AUDIO MODE", "PAUSE ON FOCUS LOSS"}},
-};
-int g_page = 0;
 
 uint32_t ThisCall(X86Context& ctx, uint32_t fn, uint32_t self, std::initializer_list<uint32_t> args) {
     uint32_t ecx = ctx.ecx;
@@ -98,39 +89,19 @@ uint32_t GameText(X86Context& ctx, const char* name) {
 }
 
 struct Action {
-    uint32_t object, method, argument, kind;
+    uint32_t object, method;
+    int32_t argument;
+    uint32_t kind;
 };
 
 uint32_t AddRow(X86Context& ctx, uint32_t row, uint32_t kind, const Action& a) {
-    return ThisCall(ctx, kAddRow, R32(Menus() + kList), {row, 0, kind, a.object, a.method, a.argument, a.kind});
+    return ThisCall(ctx, kAddRow, R32(Menus() + kList),
+                    {row, 0, kind, a.object, a.method, uint32_t(a.argument), a.kind});
 }
 
-void AddSelector(X86Context& ctx, uint32_t row, const std::string& label, const std::string& value) {
-    uint32_t added = AddRow(ctx, row, kSelector, {kOurRow | row, kStepMethod, 1, 2});
-    // "1: 1920x1080 (PRIMARY)", "100% (1280x768)": the list has no room for what the panel adds in brackets
-    std::u16string shown = options_text::Translate(value.substr(0, value.find(" (")));
-    std::u16string text = options_text::Translate(label) + u": " + shown;
+void SetText(X86Context& ctx, uint32_t added, const std::u16string& text) {
     GuestString<char16_t> guest(ctx, text.substr(0, kLongestText));
     ThisCall(ctx, kSetRowText, R32(Menus() + kList), {added, kTextColumn, guest.Address()});
-}
-
-// the page's rows the panel has at the moment
-std::vector<app::panel::MenuRow> PageRows() {
-    std::vector<app::panel::MenuRow> all = app::panel::SettingsRows(), out;
-    for (const char* label : kPages[g_page].rows) {
-        auto row = std::find_if(all.begin(), all.end(), [&](const auto& r) { return r.label == label; });
-        if (row != all.end()) out.push_back(*row);
-    }
-    return out;
-}
-
-void Step(uint32_t row, int step) {
-    if (!row) {
-        g_page = app::panel::Wrap(g_page, step, int(std::size(kPages)));
-        return;
-    }
-    std::vector<app::panel::MenuRow> rows = PageRows();
-    if (row <= rows.size()) app::panel::StepSettingsRow(rows[row - 1].label, step);
 }
 
 // The front end's menuvideo.ui was left unfinished: the camera looks past the wall and the later cities have none.
@@ -157,10 +128,19 @@ void AddVideoOptions(X86Context& ctx, uint8_t*) {
 X86_FUNC(sub_0018B6D0) {
     uint32_t list = R32(Menus() + kList);
     ThisCall(ctx, R32(R32(list) + kClearList), list, {1});
-    AddSelector(ctx, 0, "PAGE", kPages[g_page].name);
-    uint32_t row = 1;
-    for (const app::panel::MenuRow& r : PageRows()) AddSelector(ctx, row++, r.label, r.value);
+    uint32_t row = 0;
+    for (const options_rows::Row& r : options_rows::Rows()) {
+        Action action{kOurRow | row, kStepMethod, kPicked, 2};
+        SetText(ctx, AddRow(ctx, row++, r.picked ? kButton : kSelector, action), r.text);
+    }
     Return(ctx, 0, 0);
+}
+
+// Video Options each frame, thiscall()
+X86_EXTERN_FUNC(__imp__sub_0018B620);
+X86_FUNC(sub_0018B620) {
+    if ((R32(ctx.ecx + kFlags) & kVisible) && options_rows::Update()) ThisCall(ctx, kFillVideo, ctx.ecx, {});
+    __imp__sub_0018B620(ctx, base);
 }
 
 // Video Options opens, thiscall(bool): the title it asks for has no text
@@ -172,11 +152,16 @@ X86_FUNC(sub_0018B660) {
     CallGuest(ctx, kSetTitle, {key.Address()});
 }
 
-// a step of the steering sensitivity, thiscall(-1 or 1), or of one of our rows
+// a step of the steering sensitivity, thiscall(-1 or 1), or of one of our rows, which also come here when picked
 X86_EXTERN_FUNC(__imp__sub_0018DB10);
 X86_FUNC(sub_0018DB10) {
     if ((ctx.ecx & 0xFFFF0000) != kOurRow) return __imp__sub_0018DB10(ctx, base);
-    Step(ctx.ecx & 0xFFFF, int32_t(R32(ctx.esp + 4)) < 0 ? -1 : 1);
-    CallGuest(ctx, 0x18B6D0, {});
+    uint32_t row = ctx.ecx & 0xFFFF;
+    int32_t step = int32_t(R32(ctx.esp + 4));
+    if (step == kPicked)
+        options_rows::Pick(row);
+    else
+        options_rows::Step(row, step < 0 ? -1 : 1);
+    CallGuest(ctx, kFillVideo, {});
     Return(ctx, 0, 1);
 }

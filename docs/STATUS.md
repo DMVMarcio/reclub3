@@ -19,7 +19,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   speed, since it advances 1/60 s per frame and asks for 30 frames a second; `console_frame_rate = true` keeps that.
 - Options > Video Options in the main menu and in the pause menu, in five languages: the three pages, changing the frame rate,
   MSAA, the renderer and the pause in the background, and `settings.toml` written each time. Opening it does not stall.
-- `language` in `settings.toml`: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
+- Keyboard pages of the same screen, with scripted keys: binding letters, Shift, F5, the numeric pad and punctuation, trading a key
+  that another control had, cancelling with Esc and with B, restoring the defaults, and driving with the new keys after a restart.
+- The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
 - A build from scratch in a separate folder.
 
 ## Performance

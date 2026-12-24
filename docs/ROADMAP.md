@@ -10,17 +10,18 @@ What is missing is in [STATUS.md](STATUS.md).
 
 ## 1. Configurable Keyboard
 
-- Done: `src/common/keyboard.cpp`, with keys changed in `settings.toml`.
-- Missing: rebinding inside the game, mouse, key icons in place of the Xbox buttons, gradual steering (a key now turns the
-  wheel all the way at once).
+- Done: `src/common/keyboard.cpp`, with keys changed in the game's menu (Keyboard pages of Video Options) or in `settings.toml`.
+- Missing: mouse, key icons in place of the Xbox buttons, gradual steering (a key now turns the wheel all the way at
+  once).
 
 ## 2. Settings Embedded in the Game
 
 - Done: Options > Video Options, in the main menu and in the pause menu (`src/game/options_menu.cpp`). The game carried this
-  screen, translated, but never offered it. It has three pages of the rows of the F10 panel (`sdk/runtime/app/panel.cpp`), which
-  stays for texture dumping and as a way in when a menu is not at hand. Both change the same values.
+  screen, translated, but never offered it. Three pages have the rows of the F10 panel (`sdk/runtime/app/panel.cpp`) and the
+  language, four the keyboard (`src/game/options_rows.cpp`). The panel stays for texture dumping and as a way in when a menu is not
+  at hand. Both change the same values.
 - Every row is in the game's five languages (`src/game/options_text.cpp`): a new row needs its words there.
-- Missing: the keyboard bindings and the language, still changed in `settings.toml`.
+- Open question: the screen keeps the game's translated name, Video Options, though it now holds more than video.
 
 ## 3. 60+ FPS
 

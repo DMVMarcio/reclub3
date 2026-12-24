@@ -13,7 +13,9 @@ No game files are part of the project; it uses those of your own copy, in the `a
 Run `out\build\release\MC3.exe`. The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > Video Options**, and in a panel on **F10**.
 Xbox, PlayStation and Switch controllers are supported through SDL3.
 
-Default keyboard, changed in the `[keyboard]` table of `settings.toml` beside the exe:
+Default keyboard. To change a key, open one of the **Keyboard** pages of Options > Video Options, choose the control with A and press the
+new key; Esc cancels. If another control had that key, the two trade. The same table is `[keyboard]` in `settings.toml`, beside the exe.
+
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
@@ -27,8 +29,8 @@ Default keyboard, changed in the `[keyboard]` table of `settings.toml` beside th
 The game runs at 60 frames per second. **Max FPS** in Video Options (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
 rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
 
-`language` in `settings.toml` is the language of the console, read when the game starts: 1 English, 3 German, 4 French, 5 Spanish,
-6 Italian.
+The game's language is in the **General** page of Video Options and changes at the next start: English, Spanish, French, German or
+Italian.
 
 ## Building
 
