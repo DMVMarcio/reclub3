@@ -147,6 +147,7 @@ int64_t ToDeadline(int64_t due_100ns);        // relative or absolute to a stead
 int64_t GuestNs();                            // steady ns since start that stop while held
 void HoldGuestTime(bool held);                // the guest's clocks stand still while held, any thread
 void QueueDpc(uint32_t dpc, uint32_t arg1, uint32_t arg2);
+uint8_t SetIrql(uint8_t irql);  // the current thread's; from dispatch level on it runs apart from DPCs and others there
 struct Thread;
 // apc_routine runs on apc_thread with (apc_context, due low, due high) each time the timer fires
 void SetTimer(ObjectRef timer, int64_t due, int32_t period_ms, uint32_t dpc, std::shared_ptr<Thread> apc_thread = nullptr,

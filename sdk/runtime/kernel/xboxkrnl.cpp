@@ -185,27 +185,21 @@ KERNEL_EXPORT(122, KeLeaveCriticalRegion, 0) { return 0; }
 // irql, time
 
 KERNEL_FASTCALL(160, KfRaiseIrql) {
-    uint8_t old = Irql();
-    Irql() = uint8_t(ctx.ecx);
-    return old;
+    return SetIrql(uint8_t(ctx.ecx));
 }
 
 KERNEL_FASTCALL(161, KfLowerIrql) {
-    Irql() = uint8_t(ctx.ecx);
+    SetIrql(uint8_t(ctx.ecx));
     return 0;
 }
 
 KERNEL_EXPORT(129, KeRaiseIrqlToDpcLevel, 0) {
-    uint8_t old = Irql();
-    Irql() = 2;
-    return old;
+    return SetIrql(2);
 }
 
 // one processor: synch level is dispatch level
 KERNEL_EXPORT(130, KeRaiseIrqlToSynchLevel, 0) {
-    uint8_t old = Irql();
-    Irql() = 2;
-    return old;
+    return SetIrql(2);
 }
 
 KERNEL_EXPORT(103, KeGetCurrentIrql, 0) { return Irql(); }

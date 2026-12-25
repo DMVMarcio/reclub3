@@ -392,7 +392,21 @@ std::condition_variable g_dpc_cv;
 std::deque<std::array<uint32_t, 3>> g_dpcs;
 bool g_dpc_thread = false;
 
+// The console has one processor: while a thread is at dispatch level no DPC and no other thread runs, and titles guard
+// what they share with a DPC by that alone (XACT its queue of events)
+constexpr uint8_t kDispatchLevel = 2;
+std::recursive_mutex g_dispatch_level;
+
 }  // namespace
+
+uint8_t SetIrql(uint8_t irql) {
+    uint8_t& current = G<uint8_t>(Current()->kpcr + 0x24);  // KPCR.Irql
+    const uint8_t old = current;
+    if (old < kDispatchLevel && irql >= kDispatchLevel) g_dispatch_level.lock();
+    current = irql;
+    if (old >= kDispatchLevel && irql < kDispatchLevel) g_dispatch_level.unlock();
+    return old;
+}
 
 void RunDpcs(X86Context& ctx) {
     for (;;) {
@@ -406,7 +420,10 @@ void RunDpcs(X86Context& ctx) {
         uint32_t dpc = d[0];
         G<uint8_t>(dpc + 2) = 0;  // Inserted
         uint32_t routine = R32(dpc + 0x0C), context = R32(dpc + 0x10);  // KDPC.DeferredRoutine and DeferredContext
-        if (routine) CallGuest(ctx, routine, {dpc, context, d[1], d[2]});
+        if (!routine) continue;
+        const uint8_t before = SetIrql(kDispatchLevel);
+        CallGuest(ctx, routine, {dpc, context, d[1], d[2]});
+        SetIrql(before);
     }
 }
 
