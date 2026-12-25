@@ -43,7 +43,9 @@ What is missing is in [STATUS.md](STATUS.md).
   middle, with their bars and backgrounds drawn on to the sides; loading screens and movies stay 16:9. **Ultrawide** in PC Options >
   Video Settings (`ultrawide`) brings 16:9 with bars back, at the next start.
 - Done: the blue notice of a race at the edge of the picture (`src/game/hud_notice.cpp`; **Notice at Edge**, `notice_at_edge`).
-- Missing: the shape follows the window only at the start of the game; the effect targets keep the console's fixed sizes (for
+- Done: the picture takes the whole window and follows it as it is resized (`src/game/fill_window.cpp`; **Fill Window**,
+  `fill_window`). The view to the sides follows the shape; the display and menus are stretched, by a quarter at most, then bars.
+- Missing: a window made much wider gets a display laid out for it only at the next start; the effect targets keep the console's fixed sizes (for
   example 360x240).
 
 ## 5. Custom Textures

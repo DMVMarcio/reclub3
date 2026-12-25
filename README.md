@@ -36,7 +36,9 @@ The game runs at 60 frames per second. **Max FPS** in PC Options > Video Setting
 rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
 
 On a wide screen (21:9, up to 32:9) the game shows more of the city at the sides; loading screens and movies stay 16:9.
-**Ultrawide** in PC Options > Video Settings turns it off at the next start. **Notice at Edge**, there too, puts the blue notice of a
+**Ultrawide** in PC Options > Video Settings turns it off at the next start. **Fill Window**, there too, lets the game take the whole
+window, without black bars, and follow it as you resize it: the city keeps its proportions, and the display and menus are stretched a
+little. Off, the picture keeps its shape between bars. Loading screens and movies always do. **Notice at Edge**, there too, puts the blue notice of a
 race against the side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
 
 PC Options > **Effects** turns each of the game's effects on or off at once: glow, speed blur, light trails, light glows, sun glare,

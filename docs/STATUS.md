@@ -39,6 +39,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   first two movies, on by default in a new profile. Menus on Vulkan, the map on Direct3D 11. English and Spanish are as before.
 - Ultrawide at 21:9 and 32:9: title, main menu, race, pause and options, map, garage, race editor and its help, loading and legal
   screens, the controls screen; 21:9 on the three renderers. The picture is as before at 16:9, at 16:10 and with `ultrawide = false`.
+- Fill window: 1280x768 and a 2560x1440 window that Windows had cut to 2560x1146, in the main menu, race, pause, map and garage, without
+  bars; resized while driving on D3D12, on D3D11 with MSAA 4x and in rain on Vulkan. Loading screens keep 16:9. With
+  `fill_window = false` the bars are back. The row is read in Portuguese and French, changes and is saved.
 - The blue notice hides whole and touches the side at 16:9, 21:9 and 32:9, and is where the console has it with `notice_at_edge = false`.
 - The twelve settings of PC Options > Effects, in the pause menu: each row changes the picture at once, all off and on again and then
   driving. All off in Tokyo, San Diego, the main menu, the garage, in rain and at 21:9; a race on the three renderers. The page
@@ -126,7 +129,8 @@ profile loads with three copies of the game running at once.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
 
-- The picture's shape is taken when the game starts: a window made wider later gets bars until the next start.
+- The display and menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9,
+  they are stretched with the picture, the city is not. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
 - In Portuguese the voices and the words painted in pictures stay in English: the map's NAV SYSTEM, PRESS in the blue notice,
   LOADING, the gauges of the garage. Speeds are in miles per hour.
