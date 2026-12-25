@@ -46,6 +46,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Draw distance: at 400% the poles, traffic lights and signs that were missing far down a street are there, up to 1,464 objects in
   Tokyo where the console's distance finds 221. Standing in San Diego, D3D12, processor's time per frame: 2.9 ms at 100%, 3.6 ms at
   200%, 4.4 ms at 400%; driving in Tokyo at 400% on the three renderers and at 21:9, 75 fps. The row changes it at once, read in the five languages.
+- Soft car shadow, on and off: San Diego, Tokyo, rain at 21:9, the garage (which keeps its own), three cameras, driving over kerbs,
+  and a race against five cars on the three renderers, D3D11 with MSAA 4x. The row changes it at once. Processor's time per frame,
+  standing, D3D11 with MSAA 4x: 3.9 to 4.4 ms with it and without. A jump and a car on its side were only imitated, by moving the
+  box the shadow is made from.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -82,6 +86,7 @@ profile loads with three copies of the game running at once.
 - Effects off in the career's races, split screen, replays and photo mode; sparks and traffic shadows were not compared side by
   side. What they save on a modest graphics card: here only the processor's time per frame was measured, and it hardly changes.
 - Draw distance in split screen (its lists keep the console's length there), in Atlanta and Detroit, and in the career's races.
+- Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations

@@ -16,6 +16,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - Tokyo Challenge, in the city at about 62 s: append `38:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Arcade, in the city at about 62 s: append `38:dpad_down 39:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
 - Options in the main menu, at about 47 s: append `38:dpad_down:0.1` to `43:dpad_down:0.1`, one a second, then `45:a`; its PC Options at 56 s with `48:dpad_down:0.1` to `52:dpad_down:0.1` and `54:a`; the controls screen at 51 s with `49:a` (the first row) instead. In the pause menu: the career path up to `55:start`, then `56:dpad_down:0.1 57:dpad_down:0.1 58:a`, and `60:dpad_up:0.1 62:a`; the first row, Video Settings, with `64:a`
+- A race against five cars, its introduction at 62 s and the start at about 71 s: `38:dpad_down 39:dpad_down 41:a 45.5:dpad_down:0.1 46.5:dpad_right:0.1 48:a 52:a 56:a 60:a 64:a 68:a 69.5:right_trigger:3`. `black` changes the camera, the third one in front of the car
 - Rain in arcade: the arcade path with `47.2:dpad_down:0.1 47.6:dpad_right:0.1 47.9:dpad_right:0.1 48.2:dpad_right:0.1` before `49:a`
 - The Effects page in the pause menu, at 64 s: its PC Options, then `63.2:dpad_down:0.1 63.5:dpad_down:0.1 64:a`
 - The map over a race, by 67 s: the career path up to `57:b`, then `59:right_trigger:4 62:back`. The blue notice hides at 60 s and is out at 63 s with `59:right_trigger:9` instead

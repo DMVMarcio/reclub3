@@ -72,5 +72,5 @@ Excluded: `sdk/` (upstream's layout wins, whatever the size), `generated/`, `con
 ---
 
 ## 6. Known Structure Debt
-- `src/game` has 17 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `hud_notice`, `effects`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`) and `src/game/prompts/` (`key_prompts`, `key_textures`, `translation`).
+- `src/game` has 18 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `hud_notice`, `effects`, `car_shadow`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`) and `src/game/prompts/` (`key_prompts`, `key_textures`, `translation`).
 - `config/game.toml` mixes generated symbols with hand edits; a regeneration would lose them. Proposed: a check script that lists the `# by hand` lines and hooks.

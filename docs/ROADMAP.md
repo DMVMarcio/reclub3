@@ -60,7 +60,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: draw distance of the city's objects and of the traffic, 100 to 400% of the console's, in PC Options > Graphics
   (`src/game/draw_distance.cpp`). People stay as they were: the game keeps a small number of them within about 80 m, and
   spreading them farther would only empty the pavements.
-- Next: per-pixel lighting, shadows, fog, depth of field, screen-space reflections, light trails.
+- Done: a soft shadow under the player's car and the rivals', in PC Options > Graphics (`src/game/car_shadow.cpp`). It reads the
+  depth of the picture, as ambient occlusion and reflections would.
+- Next: per-pixel lighting, shadows of buildings and by the sun, fog, depth of field, screen-space reflections, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
 
