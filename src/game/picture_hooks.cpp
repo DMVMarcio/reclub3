@@ -6,6 +6,7 @@
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
+#include "game/fill_window.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
@@ -61,7 +62,14 @@ public:
             case scene::kPaintMap:
                 paint_map::Draw(context, state);
                 break;
+            case scene::kShape:
+                fill_window::Shown(values, count);
+                break;
         }
+    }
+    gpu::Picture* Frame(gpu::RenderContext&, gpu::TargetBase&) override {
+        fill_window::EndFrame();
+        return nullptr;
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         bool kept = key_prompts::Draw(state, vertices, stride);

@@ -74,6 +74,7 @@ const app::GameInfo app::kGame = {
     .images = {{"default.xbe", "MC3"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
                 {"ultrawide", &picture_shape::g_ultrawide, nullptr},
+                {"fill_window", &picture_shape::g_fill, nullptr},
                 {"notice_at_edge", &hud::g_notice_at_edge, nullptr},
                 {"effect_glow", &effects::g_glow, nullptr},
                 {"effect_speed_blur", &effects::g_speed_blur, nullptr},
@@ -106,6 +107,6 @@ const app::GameInfo app::kGame = {
     .ui = DrawUi,                                              // ImGui drawing each frame
     .pad = PadHook,                                            // changes a polled pad
     .rumble = nullptr,                                         // changes a rumble before it is set
-    .frame_aspect = picture_shape::Get,                        // how wide the picture is shown
+    .frame_aspect = picture_shape::Shown,                      // how wide the picture is shown
     .language = language::Console,                             // what the console says its language is
 };

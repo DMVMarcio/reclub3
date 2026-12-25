@@ -15,7 +15,8 @@ enum Command : uint32_t {
     kCityDrawn,
     kLights,
     kFog,
-    kPaintMap
+    kPaintMap,
+    kShape
 };
 
 using Vec3 = std::array<float, 3>;

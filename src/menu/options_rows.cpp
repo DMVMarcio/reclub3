@@ -155,6 +155,7 @@ std::vector<Entry> Entries() {
             AddPanelRows(out,
                          {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
             out.push_back(UltrawideEntry());
+            out.push_back(SwitchEntry("FILL WINDOW", picture_shape::g_fill));
             out.push_back(SwitchEntry("NOTICE AT EDGE", hud::g_notice_at_edge));
             break;
         case PageId::Graphics:
