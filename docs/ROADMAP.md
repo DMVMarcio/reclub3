@@ -72,6 +72,7 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   file). A street lamp's also darkens the light the game painted on the city.
 - Done: fog by distance and height, in PC Options > Lighting (`src/game/distance_fog.cpp`), in the colour the game sets for each city,
   time and weather.
+- Done: what cars reflect is softened, in PC Options > Lighting (`src/game/paint_map.cpp`), against the stripes that ran over them.
 - Later: shadows of buildings and by the sun, light of lamps in the fog, depth of field, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
@@ -95,6 +96,13 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   traffic and people, and more of the city at once. The game asks for a heap of about 47 MB as it starts, so that request must
   grow too. What the port itself adds (resolution, textures, menus) lives outside those 64 MB and needs none of this.
 - Cars: tuning files are per vehicle and mostly readable (`tune/vehicle/`), models are `resources/vehicle/*.xbck`.
+
+## Beyond the List: Launcher
+
+- Planned: a window before the game that sets it up (picture, controls, language) with ready profiles, from a modest computer to
+  everything on, and that still lets every option be changed one by one.
+- It is also the place for a button that downloads NVIDIA's DLSS library (about 59 MB) from its publisher, so that it need not be
+  redistributed; its licence asks for attribution and NVIDIA's mark.
 
 ## Beyond the List: Brazilian Portuguese
 

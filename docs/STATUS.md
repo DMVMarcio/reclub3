@@ -72,6 +72,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Distance fog: San Diego, Tokyo dry on D3D12, a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan. The row is read in Portuguese,
   French and German, changes at once and is saved. In rain at 2560x1440 with MSAA 4x, two copies at once: 75 fps and an RTX 5070 32%
   busy, with it and without.
+- Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
+  paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
+  Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -111,6 +114,7 @@ profile loads with three copies of the game running at once.
 - Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
 - Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
+- Soft car reflections in split screen, replays and photo mode, and on a modest graphics card.
 - Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 

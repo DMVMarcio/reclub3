@@ -53,6 +53,9 @@ the ground in a jump. Off, they have the console's, a thin flat outline.
 **Sharp Reflections**, below that, puts buildings, signs, lights and cars in the wet road, strongly in rain and faintly in dry
 weather. Off, the road has the console's streaks of light only. It needs **Road Reflections**, in the Effects page.
 
+**Soft Car Reflections**, below that, takes the hard stripes that run over the paint and windows of moving cars out of what they
+reflect. Off, they have the console's. It needs **Car Reflections**, in the Effects page.
+
 **Dynamic Lights**, below that, makes headlights, tail lamps, street lamps and signs light the walls, cars, trees and road around
 them. Off, only the player's headlights show, as a patch on the ground, as on the console.
 
