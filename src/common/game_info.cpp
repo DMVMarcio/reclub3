@@ -12,6 +12,7 @@
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
 #include "common/test_volume.h"
+#include "common/texture_packs.h"
 #include "common/upscaling.h"
 #include "core/input.h"
 #include "game/menu_keys.h"
@@ -62,6 +63,7 @@ void LoadTables(const void* settings) {
     controller::Load(settings);
     pad_mapping::Load(settings);
     launcher::own_profiles::Load(settings);
+    texture_packs::Load(settings);
 }
 
 void SaveTables(void* settings) {
@@ -69,6 +71,7 @@ void SaveTables(void* settings) {
     controller::Save(settings);
     pad_mapping::Save(settings);
     launcher::own_profiles::Save(settings);
+    texture_packs::Save(settings);
 }
 
 void DrawUi(double fps) {
@@ -97,6 +100,8 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
 void Init() {
     test_volume::Init();
     picture_hooks::Init();
+    texture_packs::Look();
+    texture_packs::Apply();
 }
 
 // The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before

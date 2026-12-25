@@ -59,6 +59,13 @@ The game's texts are redrawn at your resolution, in their own shapes; **HD Text*
 So are the pictures of the menus and the map: icons, frames, the logo, the brands and the loading screens' photographs. **HD Menu Images**
 in PC Options > Graphics brings back the console's, for all of them or for the photographs alone. A picture of your own texture pack always
 comes before ours.
+
+The launcher's **Add-ons** tab installs **texture packs**: choose a `.zip` or a folder, or drop it on the window. Turn each on or off and
+order them with the arrows; of two packs with the same texture, the higher one is used. They are kept in `addons\textures`, a folder each.
+To make one, turn on texture dumping in the F10 panel: the textures you see are written to `textures\dumps`. Keep the file names, save as PNG or
+DDS (BC7 looks best), and add a `pack.toml` (`name`, `author`, `version`, `description`) and a `cover.png` if you like. Packs made for
+emulators name their files in another way and do not work yet.
+
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
 the pause menu. PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.

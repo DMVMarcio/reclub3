@@ -4,6 +4,9 @@
 #endif
 #include <d3d11.h>
 
+#include <filesystem>
+#include <vector>
+
 // The launcher's window with its Direct3D 11 device and ImGui, all of it gone when it closes: the game makes its own.
 namespace launcher::window {
 
@@ -19,6 +22,8 @@ bool Begin();
 void End();
 float Scale();      // pixels in a unit of the layout, 1 at 96 dpi
 bool StartAsked();  // by a test run
+
+std::vector<std::filesystem::path> Dropped();  // files the player let go of over it since the last call
 
 void Minimize();
 bool Full();  // it fills the monitor

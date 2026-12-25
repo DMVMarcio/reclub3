@@ -62,8 +62,15 @@ What is missing is in [STATUS.md](STATUS.md).
 
 ## 5. Custom Textures
 
-- Done by the SDK: dumping and replacement as PNG/DDS (`textures\dumps`, `textures\replacement`). Not tested with this game yet.
-- Missing: packs with priorities, reloading while playing, and readable names taken from the game's files.
+- Done: dumping and replacement as PNG/DDS (`textures\dumps`, `textures\replacement`), also while the game runs; packs installed from the
+  launcher's Add-ons tab, in an order of the player's; large images kept in blocks and within half of the card's memory.
+- Next, packs made for PCSX2 (`<texture hash>-<palette hash>-<bits>.dds`). The hashes are of the PS2 version's own data, so ours cannot be worked out from
+  them, but they are the same in every pack for one release of the game (SLUS-21355): one table from their names to our keys serves them all, and holds no
+  part of the game. The bits give the original's format and size (bits 6-9 and 10-13, powers of two). Measured with one pack of 19954
+  images against 1023 textures dumped from San Diego, Tokyo and a race: 926 are more than one flat colour, and 668 of them (72%) have a
+  picture alike at 0.97 or more, which by eye are the same; many of the rest are too, at another size or repainted. Missing: every texture of the
+  game rather than those of three drives, read from the archives; a second look at pairs of 0.8 to 0.97; the PS2's alpha, where 128 is opaque.
+- Missing: readable names taken from the game's files.
 
 ## 6. Graphics
 
@@ -146,7 +153,9 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
 - Done: a window before the game (`src/launcher/`) with five profiles and the player's own, every option of PC Options with an explanation, a picture
   of what each option of the race's display does, the controls,
   the check of the player's copy, and the download of NVIDIA's DLSS library from its publisher, so that it is not redistributed.
-- Later: mods and texture packs, once there is a loader for them.
+- Done: the Add-ons tab, a section for each kind (`src/launcher/addons_page.cpp`), texture packs the first.
+- Next there: a music library. The player imports MP3, WAV and OGG, and the tracks play in the game beside its own. To find out first: how the
+  game builds its list of radio tracks and streams them. Then car mods, once the file layer of section 8 is mapped.
 
 ## Beyond the List: Mouse in the Menus, Full Screen, Overlay
 

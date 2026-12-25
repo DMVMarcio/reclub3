@@ -105,6 +105,11 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The menus' pictures in HD, beside the console's: the logo, the garage with its makes, the city's map, a race's count and the loading screens,
   whose two halves meet without a seam; seen on the three renderers. A race takes as long per frame, and has the same pauses, without them.
   The brands in the shops, the rewards and the films' covers were only seen outside the game.
+- Texture packs, with two made of 1023 textures at four times their size and 171 at twice: installed from `.zip` and folder, by dropping them on
+  the launcher; ordered, turned off, removed to the recycle bin. The order shows in the game. San Diego, Tokyo and a race hold 75 fps with
+  them, with frame times as without; about 1.5 GB more of video memory. The three renderers; a limit of 48 MB, where unused ones are
+  let go; a picture added to an installed pack while playing. Refused with a message: a cut or damaged `.zip`, one that is not a
+  `.zip`, a pack for PCSX2. A `.zip` whose names point outside its folder writes nothing there.
 - A picture added to the texture pack while the game runs, in place of the logo, and the logo in HD again once it is removed.
 - The option for them: it changes live, for all or the photographs alone, and the Original profile turns
   it off. The movies' white letters are no longer cut off flat at their sides, seen on the pause menu, the map and the garage.
@@ -214,7 +219,8 @@ profile loads with three copies of the game running at once.
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
 - Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
-- MSAA, HDR, high resolutions and texture replacement with this game.
+- MSAA, HDR and high resolutions with this game.
+- Texture packs of several GB, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
 - Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop

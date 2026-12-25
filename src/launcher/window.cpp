@@ -50,6 +50,7 @@ struct State {
     float scale = 1;
     bool full = false;
     bool stale = true, resized = false, drag = false, leaving = false, lost = false, drawing = false, start = false;
+    std::vector<std::filesystem::path> dropped;
 };
 State g;
 
@@ -114,6 +115,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             if (wp == kMoving && !g.drawing) g.frame();
             return 0;
+        case WM_DROPFILES: {
+            HDROP drop = reinterpret_cast<HDROP>(wp);
+            for (UINT i = 0; i < DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0); i++) {
+                std::wstring path(DragQueryFileW(drop, i, nullptr, 0), L'\0');
+                DragQueryFileW(drop, i, path.data(), UINT(path.size()) + 1);
+                g.dropped.emplace_back(path);
+            }
+            DragFinish(drop);
+            return 0;
+        }
         case WM_ERASEBKGND:
             return 1;
         case WM_CLOSE:
@@ -139,6 +150,7 @@ bool MakeWindow() {
     g.hwnd = CreateWindowExW(0, kClass, app::kGame.title, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, at.x, at.y, 100, 100,
                              nullptr, nullptr, inst, nullptr);
     if (!g.hwnd) return false;
+    DragAcceptFiles(g.hwnd, TRUE);
     g.full = g_full_screen;
     Corners(!g.full);
     Place(float(GetDpiForWindow(g.hwnd)), true);
@@ -293,6 +305,11 @@ void Fill(bool on) {
     Place(float(GetDpiForWindow(g.hwnd)), true);
     g_full_screen = on;
     app::Save();
+}
+
+std::vector<std::filesystem::path> Dropped() {
+    for (std::filesystem::path& path : script::Dropped()) g.dropped.push_back(std::move(path));
+    return std::exchange(g.dropped, {});
 }
 
 void Minimize() { ShowWindow(g.hwnd, SW_MINIMIZE); }

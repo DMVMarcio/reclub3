@@ -25,6 +25,7 @@
 #include "core/log.h"
 #include "input/keyboard.h"
 #include "input/rebind.h"
+#include "launcher/addons_page.h"
 #include "launcher/controls_page.h"
 #include "launcher/dlss_panel.h"
 #include "launcher/download.h"
@@ -33,6 +34,8 @@
 #include "launcher/home_page.h"
 #include "launcher/hud_preview.h"
 #include "launcher/option_page.h"
+#include "launcher/pack_install.h"
+#include "launcher/packs_section.h"
 #include "launcher/pad_setup_dialog.h"
 #include "launcher/profile_editor.h"
 #include "launcher/profiles.h"
@@ -49,9 +52,9 @@ namespace launcher {
 
 namespace {
 
-enum Tab { kHome, kGraphics, kDisplay, kControls, kSystem, kTabs };
-constexpr words::Word kTabNames[] = {words::TabHome, words::TabGraphics, words::TabDisplay, words::TabControls,
-                                     words::TabSystem};
+enum Tab { kHome, kGraphics, kDisplay, kControls, kAddons, kSystem, kTabs };
+constexpr words::Word kTabNames[] = {words::TabHome,     words::TabGraphics, words::TabDisplay,
+                                     words::TabControls, words::TabAddons,   words::TabSystem};
 constexpr float kWidest = 1330;  // units a page takes on a wide screen, in its middle
 constexpr float kSide = 40, kTop = 88, kBar = 92, kTitle = 68;
 
@@ -227,6 +230,8 @@ void OpenPage(ImVec2 from, ImVec2 size) {
             return option_page::Draw(option_page::Group::Display, from, size);
         case kControls:
             return controls_page::Draw(from, size);
+        case kAddons:
+            return addons_page::Draw(from, size);
         default:
             return option_page::Draw(option_page::Group::System, from, size);
     }
@@ -258,6 +263,7 @@ void DrawFrame() {
         app::Save();
     }
     if (window::StartAsked()) Play();
+    if (addons_page::Take()) Go(kAddons);
     if (g.leaving >= 0) g.leaving += io.DeltaTime;
     constexpr float kLeave = 0.8f;  // seconds
     float rush = std::clamp(g.leaving / kLeave, 0.0f, 1.0f);
@@ -321,6 +327,7 @@ bool Run() {
     input::Init();
     hardware::Start();
     game_check::Look();
+    pack_install::CleanUp();
     scene::Start();
     menu_text::Use(language::g_setting);
     bool shown = window::Open(DrawFrame, LoadFonts);
@@ -336,13 +343,17 @@ bool Run() {
             front = now;
             DrawFrame();
         }
-        if (!g.play && !window::Lost()) download::Cancel();
+        if (!g.play && !window::Lost()) {
+            download::Cancel();
+            pack_install::Cancel();
+        }
     }
     bool start = !shown || g.play || window::Lost();
     keyboard::Follow(nullptr);
     menu_text::Use(0);
     hardware::TakeBack();
     hud_preview::Stop();
+    packs_section::Stop();
     scene::Stop();
     window::Close();
     LOGR("launcher: %s", start ? "game started" : "closed");
