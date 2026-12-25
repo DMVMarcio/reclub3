@@ -6,10 +6,12 @@
 #include <cstdlib>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "input/controls.h"
 #include "input/key_names.h"
+#include "input/typing.h"
 
 namespace script {
 
@@ -20,6 +22,8 @@ struct Step {
     double at, until;
     size_t control;
     int vk;  // of a key, 0 for a control
+    std::u16string text;
+    bool typed = false;
 };
 
 // when each place was reached, in seconds since the first poll, below 0 before that
@@ -37,8 +41,8 @@ Place TakePlace(std::string& item) {
     return place;
 }
 
-const std::vector<Step>& Steps() {
-    static const std::vector<Step> steps = [] {
+std::vector<Step>& Steps() {
+    static std::vector<Step> steps = [] {
         std::vector<Step> out;
         const char* text = std::getenv("MC3_INPUT");
         std::stringstream list(text ? text : "");
@@ -49,9 +53,13 @@ const std::vector<Step>& Steps() {
             std::string id = item.substr(a + 1, b == std::string::npos ? b : b - a - 1);
             double at = std::atof(item.c_str()),
                    length = b == std::string::npos ? 0.15 : std::atof(item.c_str() + b + 1);
+            if (id.starts_with("type_")) {
+                out.push_back({from, at, at + length, controls::kCount, 0, {id.begin() + 5, id.end()}});
+                continue;
+            }
             size_t control = controls::Index(id);
             int vk = id.starts_with("key_") ? keyboard::KeyCode(id.substr(4)) : 0;
-            if (vk || control < controls::kCount) out.push_back({from, at, at + length, control, vk});
+            if (vk || control < controls::kCount) out.push_back({from, at, at + length, control, vk, {}});
         }
         return out;
     }();
@@ -68,8 +76,11 @@ bool Held(const Step& s) {
 void Press(input::Pad& pad) {
     if (Steps().empty()) return;
     pad.connected = true;
-    for (const Step& s : Steps())
-        if (!s.vk && Held(s)) controls::Press(pad, s.control);
+    for (Step& s : Steps()) {
+        if (!Held(s)) continue;
+        if (!s.text.empty() && !std::exchange(s.typed, true)) typing::Type(s.text);
+        if (s.control < controls::kCount) controls::Press(pad, s.control);
+    }
 }
 
 bool KeyDown(int vk) {

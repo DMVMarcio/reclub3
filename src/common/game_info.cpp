@@ -16,6 +16,7 @@
 #include "input/keyboard.h"
 #include "input/rebind.h"
 #include "input/script.h"
+#include "input/typing.h"
 #include "menu/controls_screen.h"
 
 namespace {
@@ -53,6 +54,12 @@ void DrawUi(double fps) {
     controls_screen::Draw();
 }
 
+bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
+    if (app::panel::Message(window, msg, wp, lp, result)) return true;
+    if (!app::panel::IsOpen()) typing::Message(msg, wp, lp);
+    return false;
+}
+
 void Init() {
     test_volume::Init();
     picture_hooks::Init();
@@ -78,6 +85,7 @@ const app::GameInfo app::kGame = {
                 {"ultrawide", &picture_shape::g_ultrawide, nullptr},
                 {"fill_window", &picture_shape::g_fill, nullptr},
                 {"notice_at_edge", &hud::g_notice_at_edge, nullptr},
+                {"keyboard_typing", &typing::g_enabled, nullptr},
                 {"effect_glow", &effects::g_glow, nullptr},
                 {"effect_speed_blur", &effects::g_speed_blur, nullptr},
                 {"effect_light_trails", &effects::g_light_trails, nullptr},
@@ -111,7 +119,7 @@ const app::GameInfo app::kGame = {
     .init = Init,                                              // after the settings load, before the window and boot
     .loaded = nullptr,                                         // image in memory, before its entry point runs
     .window = WarmSettings,                                    // the game window is up
-    .message = app::panel::Message,                            // window messages first; true takes one
+    .message = Message,                                        // window messages first; true takes one
     .ui = DrawUi,                                              // ImGui drawing each frame
     .pad = PadHook,                                            // changes a polled pad
     .rumble = nullptr,                                         // changes a rumble before it is set

@@ -14,6 +14,7 @@
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "input/keyboard.h"
+#include "input/typing.h"
 #include "menu/menu_text.h"
 
 using menu_text::Translate;
@@ -218,6 +219,7 @@ std::vector<Entry> Entries() {
         case PageId::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
             out.push_back(SteeringEntry());
+            out.push_back(SwitchEntry("KEYBOARD TYPING", typing::g_enabled));
             out.push_back(LanguageEntry());
             break;
     }

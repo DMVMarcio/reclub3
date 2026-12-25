@@ -19,6 +19,7 @@
 #include "input/key_names.h"
 #include "input/key_steering.h"
 #include "input/script.h"
+#include "input/typing.h"
 
 namespace keyboard {
 
@@ -55,6 +56,7 @@ struct State {
                       "escape"};
     std::array<std::vector<int>, controls::kCount> codes;  // of the bindings of this version
     uint32_t version = 0;
+    bool typing = false;  // a text, and until the last key of it is let go
 };
 
 State& Get() {
@@ -114,12 +116,22 @@ bool Apply(input::Pad& pad) {
     if (!s.enabled) return false;
     Resolve(s);
     pad.connected = true;
+    if (typing::Active()) {
+        // the keys write; only this one still speaks to the game, to leave the screen
+        static constexpr size_t kLeave = controls::Index("b");
+        s.typing = true;
+        bool leave = KeyDown(VK_ESCAPE);
+        if (leave) controls::Press(pad, kLeave);
+        return typing::Used() || leave;
+    }
     std::array<bool, controls::kCount> held{};
     bool any = false;
     for (size_t i = 0; i < controls::kCount; i++) {
         held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), KeyDown);
         any |= held[i];
     }
+    if (s.typing && any) return false;
+    s.typing = false;
     float wheel = float(held[kRight]) - float(held[kLeft]);
     if (s.gradual) wheel = s.steering.Turn(wheel);
     if (wheel != 0) controls::Press(pad, wheel < 0 ? kLeft : kRight, std::abs(wheel));
@@ -135,6 +147,8 @@ std::vector<std::string> Keys(size_t control) {
 }
 
 std::string MainKey(size_t control) {
+    if (typing::Active())
+        return control == controls::Index("a") ? "enter" : control == controls::Index("b") ? "escape" : std::string();
     std::vector<std::string> keys = Keys(control);
     return keys.empty() ? std::string() : keys.front();
 }
@@ -142,7 +156,7 @@ std::string MainKey(size_t control) {
 uint32_t Version() {
     State& s = Get();
     std::lock_guard lock(s.lock);
-    return s.bindings.Version();
+    return s.bindings.Version() * 2 + typing::Active();
 }
 
 bool GradualSteering() {

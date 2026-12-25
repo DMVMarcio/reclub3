@@ -17,8 +17,9 @@ void Save(void* settings);        // toml::table
 bool Apply(input::Pad& pad);      // true when a key presses something
 
 std::vector<std::string> Keys(size_t control);  // names of the keys that press it
-std::string MainKey(size_t control);            // the first of them, empty for none
-uint32_t Version();                             // grows with each change of a binding
+// the one to show for it: the first of them, empty for none. While the player types a text, what does its work there
+std::string MainKey(size_t control);
+uint32_t Version();  // another one when MainKey may answer something else
 void Rebind(size_t control, const std::string& key);
 void RestoreDefaults();
 
