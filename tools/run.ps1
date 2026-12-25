@@ -7,6 +7,13 @@ using System; using System.Runtime.InteropServices;
 public static class Win { [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
 [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+[DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
+[DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
+[DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
+[DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+[DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+[DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
+[DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
 [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); }
 "@
@@ -25,8 +32,11 @@ foreach ($s in ($Shots + $Capture | Where-Object { $_ } | Sort-Object -Unique)) 
     "t=$s s  window='$($p.MainWindowTitle)' responding=$($p.Responding) cpu=+$([math]::Round($c - $cpu,1))s mem=$([int]($p.WorkingSet64/1MB))MB"; $cpu = $c
     if ($s -eq $Capture) { [Win]::PostMessage($h, 0x100, [IntPtr]0x72, [IntPtr]1) | Out-Null }  # F3 saves the frame
     if ($h -ne 0 -and [Win]::GetClientRect($h, [ref]$r) -and $r.r -gt 0) {
-        $b = New-Object Drawing.Bitmap $r.r, $r.b; $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc()
-        [Win]::PrintWindow($h, $dc, 3) | Out-Null; $g.ReleaseHdc($dc); $b.Save("$Out\shot_$s.png"); $g.Dispose(); $b.Dispose()
+        # plain GDI: a Graphics of GDI+ takes one dark colour for untouched and leaves black holes in night skies
+        $screen = [Win]::GetDC(0); $dc = [Win]::CreateCompatibleDC($screen); $hb = [Win]::CreateCompatibleBitmap($screen, $r.r, $r.b)
+        $old = [Win]::SelectObject($dc, $hb); [Win]::PrintWindow($h, $dc, 3) | Out-Null; [Win]::SelectObject($dc, $old) | Out-Null
+        $b = [Drawing.Image]::FromHbitmap($hb); $b.Save("$Out\shot_$s.png"); $b.Dispose()
+        [Win]::DeleteObject($hb) | Out-Null; [Win]::DeleteDC($dc) | Out-Null; [Win]::ReleaseDC(0, $screen) | Out-Null
     }
 }
 if (-not $Keep -and -not $p.HasExited) { $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(5000)) { $p.Kill(); "killed" } }
