@@ -9,6 +9,8 @@
 #include <cstring>
 
 #include "common/effects.h"
+#include "common/ray_tracing.h"
+#include "game/ray_occlusion.h"
 #include "game/view.h"
 #include "xdk/d3d8.h"
 
@@ -91,7 +93,7 @@ gpu::Picture* g_occlusion = nullptr;
 
 namespace ambient_occlusion {
 
-bool Wanted() { return effects::g_ambient_occlusion; }
+bool Wanted() { return effects::g_ambient_occlusion || ray_tracing::Occlusion(); }
 
 void Send(const scene::Camera& camera) {
     Constants values{.view = view::Of(camera)};
@@ -110,9 +112,10 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::PassInfo pass{.hlsl = kHlsl, .ps = "find", .in = {read}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *picture, pass.rect)) return;
     c.pixels_per_slope = std::abs(c.view.scale[1]) / c.view.high;
-    if (!context.RunPass(pass, *g_occlusion)) return;
+    gpu::Picture* found = ray_tracing::Occlusion() ? ray_occlusion::Find(context, *picture, read) : nullptr;
+    if (!found && !context.RunPass(pass, *g_occlusion)) return;
     pass.ps = "apply";
-    pass.in[1] = g_occlusion;
+    pass.in[1] = found ? found : g_occlusion;
     pass.blend = gpu::PassBlend::Multiply;
     context.RunPass(pass, *picture);
 }

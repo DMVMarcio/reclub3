@@ -18,7 +18,9 @@ enum Command : uint32_t {
     kPaintMap,
     kShape,
     kSceneBegin,
-    kSceneEnd
+    kSceneEnd,
+    kRaysBegin,
+    kRaysEnd
 };
 
 using Vec3 = std::array<float, 3>;

@@ -8,9 +8,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <span>
 
 #include "common/effects.h"
+#include "common/ray_tracing.h"
+#include "game/light_hlsl.h"
 #include "game/light_sources.h"
+#include "game/ray_shadows.h"
 #include "game/view.h"
 #include "xdk/d3d8.h"
 
@@ -30,13 +34,13 @@ constexpr uint32_t kLightFloats = sizeof(Light) / sizeof(float);
 constexpr uint32_t kHeadFloats = kFloats - kLightFloats;
 static_assert(sizeof(Constants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
 
-const char* const kHlsl = VIEW_HLSL(R"(
-    float3 up; float shadows;
-    float3 lamp; float reach;
-    float3 colour; float city;
-    float3 direction; float cone;
-    float ground; float core; float casts; float follow;
-)") R"(
+const char* const kHlsl = VIEW_HLSL("float3 up; float shadows; float4 light_[4];") LIGHT_HLSL R"(
+Light Sent() {
+    Light l = {light_[0].xyz, light_[0].w, light_[1].xyz, light_[1].w, light_[2].xyz, light_[2].w,
+               light_[3].x, light_[3].y, light_[3].z, light_[3].w};
+    return l;
+}
+
 Texture2D<float4> first_picture : register(t1);
 Texture2D<float4> second_picture : register(t2);
 Texture2D<float4> third_picture : register(t3);
@@ -44,8 +48,6 @@ Texture2D<float4> third_picture : register(t3);
 static const float FAR = 150;
 static const int STEPS = 18;
 static const float OWN = 1.8;    // metres around a lamp, where its own car or arm is
-static const float WIDTH = 0.5;  // half of the distance between a car's two lamps, which makes the edges soft
-static const float LAMP = 0.25;  // the same for a street lamp
 static const float PAINTED = 0.55;  // the most a street lamp's shadow takes of the light painted on the city
 
 float4 mark(float4 p : SV_Position) : SV_Target { return min(Ahead(p.xy), 60000); }
@@ -68,18 +70,14 @@ float4 surface(float4 p : SV_Position) : SV_Target {
 
 float4 none(float4 p : SV_Position) : SV_Target { return 0; }
 
-// a street lamp, as opposed to a headlight
-bool Hangs() { return dot(direction, up) < -0.9; }
-
 // whether the lamp is seen from a place: the way to it is followed over the picture, and what the picture shows a
 // little closer than the way is in the way
-bool Hidden(float2 pixel, float3 at, float3 normal) {
-    bool hangs = Hangs();
-    float3 across = normalize(cross(direction, hangs ? float3(0, 0, 1) : up));
-    float3 to = lamp + across * (Turn(pixel) * 2 - 0.94) * (hangs ? LAMP : WIDTH);
+bool Hidden(Light l, float2 pixel, float3 at, float3 normal) {
+    bool hangs = Hangs(l, up);
+    float3 to = Shining(l, up, pixel);
     float3 from = at + normal * (0.03 + 0.004 * -at.z);
     float3 end = to + normalize(from - to) * min(OWN, length(from - to));
-    end = from + (end - from) * min(1, follow / max(length(end - from), 1e-3));
+    end = from + (end - from) * min(1, l.follow / max(length(end - from), 1e-3));
     if (end.z > -0.5) end = lerp(from, end, (from.z + 0.5) / (from.z - end.z));
     float2 begin = Pixel(from), by = Pixel(end) - begin;
     by = abs(by) < 1e-3 ? 1e-3 : by;
@@ -102,25 +100,18 @@ bool Hidden(float2 pixel, float3 at, float3 normal) {
 float4 light(float4 p : SV_Position) : SV_Target {
     float4 kept = first_picture.Load(int3(p.xy, 0));
     if (kept.a == 0) return 0;
-    float3 at = Place(p.xy), to = lamp - at;
-    float distance = length(to);
-    if (distance > reach) return 0;
-    to /= max(distance, 1e-3);
-    float3 normal = normalize(kept.xyz * 2 - 1);
-    float faces = saturate((dot(normal, to) + 0.15) / 1.15);
-    float end = distance / reach;
-    end = saturate(1 - end * end * end * end);
-    float amount = faces * end * end / (1 + distance * distance / (core * core));
-    if (cone > -1) amount *= smoothstep(cone, lerp(cone, 1, 0.75), dot(-to, normalize(direction)));
-    if (kept.a < 0.75) amount *= city * lerp(1, ground, smoothstep(0.6, 0.9, dot(normal, up)));
+    Light l = Sent();
+    float3 at = Place(p.xy);
+    float amount = Amount(l, up, at, kept);
     // nested, as && works out both of its sides
-    [branch] if (casts > 0) {
+    [branch] if (l.casts > 0) {
         [branch] if (amount > 0.01) {
             // a street lamp's light is painted on the city too: what is taken from there is kept as less than nothing
-            if (Hidden(p.xy, at, normal)) amount *= Hangs() ? 1 - 2 * casts : 1 - casts;
+            if (Hidden(l, p.xy, at, normalize(kept.xyz * 2 - 1)))
+                amount *= Hangs(l, up) ? 1 - 2 * l.casts : 1 - l.casts;
         }
     }
-    return float4(colour * amount, 0);
+    return float4(l.colour * amount, 0);
 }
 
 // the light gathered at a pixel: the edges of shadows are found in sixteen ways in each 4 x 4 pixels
@@ -179,9 +170,10 @@ bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
 }
 
 void PutHead(const scene::Camera& c, std::vector<float>& out) {
-    Constants values{.view = view::Of(c),
-                     .up = {c.right[1], c.up[1], c.back[1]},
-                     .shadows = effects::g_headlight_shadows || effects::g_lamp_shadows ? 1.0f : 0.0f};
+    Constants values{
+        .view = view::Of(c),
+        .up = {c.right[1], c.up[1], c.back[1]},
+        .shadows = float(effects::g_headlight_shadows || effects::g_lamp_shadows || ray_tracing::Shadows())};
     const float* floats = reinterpret_cast<const float*>(&values);
     out.assign(floats, floats + kHeadFloats);
 }
@@ -212,6 +204,20 @@ bool Bounds(const view::View& v, const Light& light, int32_t rect[4]) {
         rect[j + 2] = int32_t(std::clamp(std::ceil(high[j]), float(rect[j]), float(rect[j + 2])));
     }
     return rect[0] < rect[2] && rect[1] < rect[3];
+}
+
+void AddLights(gpu::RenderContext& context, gpu::PassInfo pass, Constants c, std::span<const float> lights) {
+    pass.ps = "light";
+    pass.in[1] = g_surface;
+    pass.constants = &c;
+    pass.blend = gpu::PassBlend::Add;
+    int32_t whole[4];
+    std::copy(pass.rect, pass.rect + 4, whole);
+    for (size_t i = 0; i < lights.size(); i += kLightFloats) {
+        std::memcpy(&c.light, &lights[i], sizeof(c.light));
+        std::copy(whole, whole + 4, pass.rect);
+        if (Bounds(c.view, c.light, pass.rect)) context.RunPass(pass, *g_light);
+    }
 }
 
 }  // namespace
@@ -271,15 +277,12 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     pass.ps = "none";
     if (!context.RunPass(pass, *g_light)) return;
 
-    gpu::PassInfo add = pass;
-    add.ps = "light";
-    add.in[1] = g_surface;
-    add.blend = gpu::PassBlend::Add;
+    std::span lights(values + kHeadFloats, (count - kHeadFloats) / kLightFloats * kLightFloats);
+    if (!ray_tracing::Shadows() || !ray_shadows::Light(context, *t.picture, depth, g_surface, c.up, lights, *g_light))
+        AddLights(context, pass, c, lights);
     bool lamps = false;  // any whose shadow falls on the light painted on the city
-    for (uint32_t i = kHeadFloats; i + kLightFloats <= count; i += kLightFloats) {
-        std::memcpy(&c.light, values + i, sizeof(c.light));
-        std::copy(pass.rect, pass.rect + 4, add.rect);
-        if (Bounds(c.view, c.light, add.rect)) context.RunPass(add, *g_light);
+    for (size_t i = 0; i < lights.size(); i += kLightFloats) {
+        std::memcpy(&c.light, &lights[i], sizeof(c.light));
         lamps |= c.light.casts > 0 && Dot(c.light.direction, {c.up[0], c.up[1], c.up[2]}) < -0.9f;
     }
 

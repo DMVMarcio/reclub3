@@ -10,6 +10,9 @@
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
+#include "game/ray_occlusion.h"
+#include "game/ray_reflections.h"
+#include "game/ray_scene.h"
 #include "game/scene.h"
 #include "game/scene_pass.h"
 #include "game/wet_road.h"
@@ -29,6 +32,9 @@ public:
         city_lights::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
+        ray_occlusion::Reset();
+        ray_reflections::Reset();
+        ray_scene::Reset(context);
     }
     bool Settings() override { return scene_pass::Changed(); }
     bool TargetKey(const gpu::Surface& surface, bool, uint64_t& key) override {
@@ -45,6 +51,13 @@ public:
     void Sample(uint32_t data, bool, int, uint64_t& key, float&, bool& spread) override {
         if (scene_pass::Mine(mem::PhysicalFromVirtual(data))) key |= kSceneCopy;
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
+    }
+    bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
+        ray_scene::Draw(state, geometry);
+        return true;
+    }
+    void Drawn(gpu::RenderContext& context, const gpu::State& state, const gpu::PixelKey&) override {
+        ray_scene::Drawn(context, state);
     }
     bool Bound(gpu::RenderContext&, const gpu::State&, gpu::TargetBase*, gpu::TargetBase*,
                bool pretransformed) override {
@@ -89,6 +102,13 @@ public:
                 break;
             case scene::kSceneEnd:
                 scene_pass::End(context, state, values, count);
+                break;
+            case scene::kRaysBegin:
+                ray_scene::Begin(context, state, values, count);
+                break;
+            case scene::kRaysEnd:
+                ray_reflections::DrawCars(context, state);
+                ray_scene::End();
                 break;
         }
     }

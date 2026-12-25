@@ -289,6 +289,10 @@ public:
     NativeList Native() override { return {dev_.Get(), cl_.Get()}; }
     void* NativePicture(Picture& p, bool write) override;
     void NativeDone() override { Begin(); }
+    void* NativeTexture(int stage) override {
+        const DrawTextures* t = last_draw_.textures;
+        return t && !t->rt[stage] ? t->res[stage] : nullptr;
+    }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -594,6 +598,7 @@ private:
     struct LastDraw {
         const Assembled* geometry = nullptr;
         const PsoKey* key = nullptr;
+        const DrawTextures* textures = nullptr;
     } last_draw_;
     // one frame capture: every draw in a text file, each target as the frame leaves it, the textures it read
     CaptureLog cap_;
@@ -2641,7 +2646,7 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     DrawGeometry(a);
     EndCountedDraw(s, query);
     if (!hooks_) return;
-    last_draw_ = {&a, &k};
+    last_draw_ = {&a, &k, &stages};
     hooks_->Drawn(*this, s, pk);
     last_draw_ = {};
 }

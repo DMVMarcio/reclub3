@@ -11,6 +11,7 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/picture_shape.h"
+#include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "input/keyboard.h"
 #include "menu/menu_text.h"
@@ -25,7 +26,9 @@ enum class PageId { First, Video, Graphics, Light, Effects, General };
 PageId g_page = PageId::First;
 enum FirstRow : size_t { kVideo, kGraphics, kLight, kEffects, kControls, kGeneral };  // where the player comes back to
 size_t g_selected = 0;
-uint32_t g_upscaling = 0;  // the method the rows were made with
+// what could run when the rows were made
+uint32_t g_upscaling = 0;
+bool g_rays = false;
 
 struct Entry {
     Row row;
@@ -202,6 +205,12 @@ std::vector<Entry> Entries() {
             out.push_back(SwitchEntry("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
             out.push_back(SwitchEntry("LAMP SHADOWS", effects::g_lamp_shadows));
             out.push_back(SwitchEntry("DISTANCE FOG", effects::g_distance_fog));
+            if (ray_tracing::g_available) {  // with these the page is full
+                out.push_back(SwitchEntry("RAY TRACED SHADOWS", ray_tracing::g_shadows));
+                out.push_back(SwitchEntry("RAY TRACED OCCLUSION", ray_tracing::g_occlusion));
+                out.push_back(SwitchEntry("RAY TRACED ROAD", ray_tracing::g_road_reflections));
+                out.push_back(SwitchEntry("RAY TRACED CARS", ray_tracing::g_car_reflections));
+            }
             break;
         case PageId::Effects:
             AddEffects(out);  // twelve: the page is full
@@ -241,13 +250,14 @@ std::u16string Title() {
 
 std::vector<Row> Rows() {
     g_upscaling = upscaling::Usable();
+    g_rays = ray_tracing::g_available;
     std::vector<Row> out;
     for (const Entry& e : Entries()) out.push_back(e.row);
     return out;
 }
 
 // a new renderer starts some frames after it is chosen, and only then it is known what it can run
-bool Stale() { return g_upscaling != upscaling::Usable(); }
+bool Stale() { return g_upscaling != upscaling::Usable() || g_rays != ray_tracing::g_available; }
 
 Then Pick(size_t row) {
     std::vector<Entry> entries = Entries();

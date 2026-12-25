@@ -3,13 +3,16 @@
 
 #include <bit>
 
+#include "common/ray_tracing.h"
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
 #include "game/paint_map.h"
+#include "game/ray_scene.h"
 #include "game/scene_pass.h"
 #include "game/wet_road.h"
+#include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -51,8 +54,10 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 // a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use
 void BeginScene(X86Context& ctx, uint8_t*) {
-    if (!scene_pass::Wanted()) return;
+    if (!scene_pass::Wanted() && !ray_tracing::Any()) return;
     SendDrawing(ctx);
+    if (ray_tracing::Any()) ray_scene::SendBegin(ReadCamera());
+    if (!scene_pass::Wanted()) return;
     scene_pass::SendBegin(ReadCamera());
     CallGuest(ctx, kClear, {kClearDepth, 0, std::bit_cast<uint32_t>(1.0f), 0});
 }
@@ -89,9 +94,10 @@ void AfterCity(X86Context& ctx, uint8_t*) {
 
 // the city, its cars and the glows of its lights are drawn, and no smoke or rain is
 void AfterLights(X86Context& ctx, uint8_t*) {
-    if (!wet_road::Wanted()) return;
+    if (!wet_road::Wanted() && !ray_tracing::Any()) return;
     SendDrawing(ctx);
-    wet_road::SendScene();
+    if (wet_road::Wanted()) wet_road::SendScene();
+    if (ray_tracing::Any()) d3d::Post(scene::kRaysEnd);
 }
 
 // before each phase of the city, its bit in ebp

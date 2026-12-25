@@ -6,6 +6,7 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/picture_shape.h"
+#include "common/ray_tracing.h"
 #include "common/test_volume.h"
 #include "common/upscaling.h"
 #include "core/input.h"
@@ -97,6 +98,10 @@ const app::GameInfo app::kGame = {
                 {"effect_lamp_shadows", &effects::g_lamp_shadows, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
                 {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},
+                {"ray_shadows", &ray_tracing::g_shadows, nullptr},
+                {"ray_occlusion", &ray_tracing::g_occlusion, nullptr},
+                {"ray_road_reflections", &ray_tracing::g_road_reflections, nullptr},
+                {"ray_car_reflections", &ray_tracing::g_car_reflections, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},

@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include "common/effects.h"
+#include "common/ray_tracing.h"
 #include "game/city_lights.h"
 #include "game/race_cars.h"
 #include "xdk/hle.h"
@@ -160,7 +161,7 @@ float Weight(const Camera& c, Light& light) {
 
 // the nearest street lamps cast shadows, which come and go little by little
 void CastShadows(const Camera& c, std::vector<Light>& lights) {
-    if (!effects::g_lamp_shadows) return;
+    if (!effects::g_lamp_shadows && !ray_tracing::Shadows()) return;
     std::vector<std::pair<float, Light*>> lamps;
     for (Light& light : lights) {
         if (light.follow != kLampFollow) continue;

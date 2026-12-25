@@ -10,6 +10,8 @@
 #include <utility>
 
 #include "common/effects.h"
+#include "common/ray_tracing.h"
+#include "game/ray_reflections.h"
 #include "game/view.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -135,7 +137,9 @@ bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
 
 namespace wet_road {
 
-bool Wanted() { return effects::g_road_reflections && effects::g_sharp_reflections; }
+bool Wanted() {
+    return effects::g_road_reflections && (effects::g_sharp_reflections || ray_tracing::RoadReflections());
+}
 
 void SendRoad(const scene::Camera& c) {
     bool rain = kernel::R32(kernel::R32(kConditions) + kWeather) == kRainy;
@@ -172,9 +176,12 @@ void Draw(gpu::RenderContext& context, const gpu::State& state) {
         pass.rect[i] = int32_t(g_view.view.first[i]);
         pass.rect[i + 2] = int32_t(g_view.view.last[i]) + 1;
     }
-    if (!context.RunPass(pass, *g_found)) return;
+    gpu::Picture* found = ray_tracing::RoadReflections()
+                              ? ray_reflections::FindRoad(context, *t.picture, depth, picture, g_road)
+                              : nullptr;
+    if (!found && !context.RunPass(pass, *g_found)) return;
     pass.ps = "apply";
-    pass.in[3] = g_found;
+    pass.in[3] = found ? found : g_found;
     pass.blend = gpu::PassBlend::Over;
     context.RunPass(pass, *t.picture);
 }
