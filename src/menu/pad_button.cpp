@@ -46,14 +46,15 @@ void Paint(key_cap::Picture& on, const Box& part, Color color) {
 struct Ball {
     std::string_view control, letter;
     uint32_t shade, light, ink, edge;
+    float stroke = 0.15f;  // half of how thick the letter is
 };
-constexpr Ball kBalls[] = {{"a", "A", 0x8FA840, 0xC9E858, 0xD0F548, 0x3E461C},
+constexpr Ball kBalls[] = {{"a", "A", 0x8FA840, 0xC9E858, 0xD0F548, 0x3E461C, 0.09f},
                            {"b", "B", 0xD83A3B, 0xF8706E, 0xF07C7C, 0x641D1C},
                            {"x", "X", 0x4596C8, 0x62C8F4, 0x3CB8F2, 0x1C3A50},
                            {"y", "Y", 0xE4A62C, 0xFABB4C, 0xFFCF18, 0x283C4C}};
 
-// from the middle in its own size, and how thick the letters are there
-constexpr float kLetter = 0.88f, kStroke = 0.15f, kEdge = 0.13f;
+// from the middle in its own size, and how thick the dark edge of the letters is there
+constexpr float kLetter = 0.88f, kEdge = 0.13f;
 
 uint32_t ConsoleBall(const std::string& control, Point p, float radius, const std::vector<Line>& letter) {
     float away = std::min(1.0f, std::hypot(p.x, p.y));
@@ -62,8 +63,8 @@ uint32_t ConsoleBall(const std::string& control, Point p, float radius, const st
         float side = away > 0 ? p.x * p.x / (away * away) * std::min(1.0f, away * 1.3f) : 0;
         uint32_t rgb = Mix(b.shade, b.light, std::clamp(side * 0.85f + 0.15f - p.y * 0.10f, 0.0f, 1.0f));
         float distance = ToLetter(p, letter);
-        rgb = Mix(rgb, b.edge, Covered((distance - kStroke - kEdge) * radius));
-        return Mix(rgb, b.ink, Covered((distance - kStroke) * radius));
+        rgb = Mix(rgb, b.edge, Covered((distance - b.stroke - kEdge) * radius));
+        return Mix(rgb, b.ink, Covered((distance - b.stroke) * radius));
     }
     // black and white: a lens with a gleam across it
     const bool white = control == "white";

@@ -16,7 +16,7 @@ struct Letter {
 
 const Letter& Find(char c) {
     static const std::vector<Letter> letters = {
-        {'A', 0.86f, {{{0, 1}, {0.5f, 0}, {1, 1}}, {{0.26f, 0.66f}, {0.74f, 0.66f}}}},
+        {'A', 0.96f, {{{0, 1}, {0.5f, 0}, {1, 1}}, {{0.2f, 0.77f}, {0.8f, 0.77f}}}},
         {'B',
          0.70f,
          {{{0, 0.5f},
