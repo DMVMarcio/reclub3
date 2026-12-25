@@ -4,6 +4,7 @@
 #include "common/effects.h"
 #include "common/frame_rate.h"
 #include "common/free_camera.h"
+#include "common/full_screen.h"
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
@@ -21,7 +22,9 @@
 #include "input/script.h"
 #include "input/typing.h"
 #include "launcher/launcher.h"
+#include "launcher/own_profiles.h"
 #include "menu/controls_screen.h"
+#include "menu/overlay.h"
 
 namespace {
 
@@ -44,25 +47,37 @@ void PadHook(int port, input::Pad& pad) {
     look::Seen(port, pad);
 }
 
-void LoadBindings(const void* settings) {
+void LoadTables(const void* settings) {
     keyboard::Load(settings);
     controller::Load(settings);
+    launcher::own_profiles::Load(settings);
 }
 
-void SaveBindings(void* settings) {
+void SaveTables(void* settings) {
     keyboard::Save(settings);
     controller::Save(settings);
+    launcher::own_profiles::Save(settings);
 }
 
 void DrawUi(double fps) {
     app::panel::Draw(fps);
     controls_screen::Draw();
+    overlay::Draw();
 }
 
 bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     look::Message(window, msg, wp, lp);
+    if (full_screen::Asked(msg, wp, lp)) {
+        full_screen::Toggle();
+        *result = 0;
+        return true;
+    }
+    if (full_screen::Echo(msg, wp)) return true;
+    if (overlay::Message(msg, wp, lp)) return true;
     if (app::panel::Message(window, msg, wp, lp, result)) return true;
-    if (!app::panel::IsOpen()) typing::Message(msg, wp, lp);
+    if (!app::panel::IsOpen()) {
+        typing::Message(msg, wp, lp);
+    }
     return false;
 }
 
@@ -134,13 +149,12 @@ const app::GameInfo app::kGame = {
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
+                {"overlay", nullptr, &overlay::g_level},
                 {"launcher", &launcher::g_show, nullptr},
-                {"custom_profile_flags", nullptr, &launcher::g_custom_flags},
-                {"custom_profile_picture", nullptr, &launcher::g_custom_picture},
-                {"custom_profile_rest", nullptr, &launcher::g_custom_rest},
+                {"launcher_full_screen", &launcher::g_full_screen, nullptr},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
-    .load = LoadBindings,                                      // reads more from the settings file's toml::table
-    .save = SaveBindings,                                      // writes more into it
+    .load = LoadTables,                                        // reads more from the settings file's toml::table
+    .save = SaveTables,                                        // writes more into it
     .init = Init,                                              // after the settings load, before the window and boot
     .start = launcher::Run,                                    // a window before the game; false leaves
     .loaded = nullptr,                                         // image in memory, before its entry point runs

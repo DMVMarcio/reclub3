@@ -130,6 +130,7 @@ bool Apply(input::Pad& pad) {
     }
     std::array<bool, controls::kCount> held{};
     bool any = false;
+    if (KeyDown(VK_MENU) && KeyDown(VK_RETURN)) return false;  // Alt+Enter is Windows' own, for the full screen
     for (size_t i = 0; i < controls::kCount; i++) {
         held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), KeyDown);
         any |= held[i];

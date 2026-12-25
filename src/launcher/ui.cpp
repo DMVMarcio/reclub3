@@ -6,8 +6,8 @@
 #include <cmath>
 #include <iterator>
 
-#include "launcher/fonts.h"
 #include "launcher/window.h"
+#include "menu/fonts.h"
 
 namespace launcher::ui {
 
@@ -81,6 +81,12 @@ void Write(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::strin
     list->AddText(g_fonts[face], g_fonts[face]->FontSize, at, color, text.c_str(), nullptr, wrap);
 }
 
+void WriteSized(ImDrawList* list, ImVec2 middle, float pixels, ImU32 color, const std::string& text) {
+    ImFont* font = g_fonts[kHeading];
+    ImVec2 size = font->CalcTextSizeA(pixels, 1e9f, 0, text.c_str());
+    list->AddText(font, pixels, {middle.x - size.x / 2, middle.y - size.y / 2}, color, text.c_str());
+}
+
 void WriteMiddle(ImDrawList* list, Face face, ImVec2 middle, ImU32 color, const std::string& text) {
     ImVec2 size = Measure(face, text);
     Write(list, face, {middle.x - size.x / 2, middle.y - size.y / 2}, color, text);
@@ -90,6 +96,48 @@ void WriteLine(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::s
     ImVec2 size = Measure(face, text);
     float fit = std::min(1.0f, room / std::max(size.x, 1.0f));
     list->AddText(g_fonts[face], g_fonts[face]->FontSize * fit, {at.x, at.y - size.y * fit / 2}, color, text.c_str());
+}
+
+void WriteWrapped(ImDrawList* list, Face face, ImVec2 top, ImU32 color, const std::string& text, float room) {
+    float line = g_fonts[face]->FontSize * 1.24f, y = top.y + line / 2;
+    for (size_t start = 0; start < text.size();) {
+        size_t end = text.size();
+        while (Measure(face, text.substr(start, end - start)).x > room) {
+            size_t space = text.rfind(' ', end - 1);
+            if (space == text.npos || space <= start) break;
+            end = space;
+        }
+        WriteMiddle(list, face, {top.x, y}, color, text.substr(start, end - start));
+        y += line;
+        start = end < text.size() ? end + 1 : end;
+    }
+}
+
+void Mosaic(ImDrawList* list, ImVec2 from, ImVec2 size, ImVec4 color, float alpha, bool up) {
+    float square = S(11.5f);
+    int across = int(size.x / square) + 1, down = int(size.y / square) + 1;
+    for (int x = 0; x < across; x++)
+        for (int y = 0; y < down; y++) {
+            float dice = float((x * 7919 + y * 104729 + x * y * 131) % 97) / 97;
+            float part = up ? float(y + 1) / float(down) : float(x) / float(across);
+            if (dice > part * 0.75f) continue;
+            ImVec2 at{from.x + float(x) * square, from.y + float(y) * square};
+            ImVec2 to{std::min(at.x + square - S(1), from.x + size.x), std::min(at.y + square - S(1), from.y + size.y)};
+            if (to.x > at.x && to.y > at.y)
+                list->AddRectFilled(at, to, Paint(color, alpha * (0.35f + 0.65f * dice) * part));
+        }
+}
+
+void Heading(ImDrawList* list, ImVec2 from, float width, const std::string& text) {
+    float height = S(kHeadingHeight), round = S(8);
+    list->AddRectFilled(from, {from.x + width, from.y + height}, Paint({0.36f, 0.025f, 0.03f, 1}), round,
+                        ImDrawFlags_RoundCornersTop);
+    list->AddRectFilled(from, {from.x + S(14), from.y + height}, Paint({0.50f, 0.51f, 0.50f, 1}), round,
+                        ImDrawFlags_RoundCornersTopLeft);
+    Mosaic(list, {from.x + width * 0.36f, from.y}, {width * 0.64f - round, height}, kRed, 0.62f);
+    list->AddLine({from.x, from.y + height}, {from.x + width, from.y + height}, Paint({0.75f, 0.75f, 0.73f, 0.8f}),
+                  S(1.5f));
+    WriteLine(list, kHeading, {from.x + S(28), from.y + height / 2}, Paint(kText), text, width - S(48));
 }
 
 void FocusNext() { g_focus_next = true; }
@@ -127,12 +175,11 @@ bool Button(const char* id, ImVec2 from, ImVec2 size, const std::string& text, L
     from.y += push;
     float round = S(6);
     if (look == Look::Main)
-        list->AddRectFilled(from, to, Paint(Mix(kAmber, {1, 0.82f, 0.36f, 1}, lit), fade), round);
+        list->AddRectFilled(from, to, Paint(Mix(kRed, {0.98f, 0.24f, 0.18f, 1}, lit), fade), round);
     else if (look == Look::Plain)
         list->AddRectFilled(from, to, Paint({1, 1, 1, 0.07f + 0.09f * lit}, fade), round);
     if (look == Look::Plain) list->AddRect(from, to, Paint({1, 1, 1, 0.14f + 0.2f * lit}, fade), round);
-    ImVec4 color =
-        look == Look::Main ? ImVec4{0.08f, 0.05f, 0, 1} : Mix(look == Look::Quiet ? kDim : kText, kText, lit);
+    ImVec4 color = Mix(look == Look::Quiet ? kDim : kText, kText, lit);
     ImVec2 middle{(from.x + to.x) / 2, (from.y + to.y) / 2};
     float room = size.x - S(16);
     WriteLine(list, kStrong, {middle.x - std::min(Measure(kStrong, text).x, room) / 2, middle.y}, Paint(color, fade),

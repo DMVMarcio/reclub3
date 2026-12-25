@@ -46,6 +46,10 @@ std::string Name(Device device, const std::string& name) {
     return utf8::From(button_label::Controller(name));
 }
 
+std::string Does(const std::string& id) { return utf8::From(controls_view::Does(id)); }
+
+float Opacity() { return float(Paint({1, 1, 1, 1}) >> IM_COL32_A_SHIFT) / 255; }  // the page's own, while it fades
+
 std::string Bound(size_t control) {
     if (rebind::Listening(*g_device, control))
         return words::Translate(*g_device == Device::Controller ? "PRESS A BUTTON" : "PRESS A KEY");
@@ -56,30 +60,31 @@ std::string Bound(size_t control) {
     return text;
 }
 
-std::string BoundTo(const Box& box) {
-    std::vector<size_t> all = controls_view::ControlsOf(box);
-    if (all.size() == 1) return Bound(all[0]);
-    all.pop_back();  // the click of the stick
-    std::string text;
-    bool itself = *g_device == Device::Controller;
-    for (size_t c : all) {
-        text += (text.empty() ? "" : ", ") + Bound(c);
-        itself = itself && controller::Buttons(c) == std::vector<std::string>{controls::kAll[c].id};
+// what it is bound to: keys as caps, buttons as their signs, smaller when they are many
+void DrawBindings(ImDrawList* list, const Box& box, ImVec2 at, float room) {
+    constexpr float kGap = 5, kPad = 7;
+    std::vector<std::string> names = controls_view::Bindings(*g_device, box);
+    const bool pad = *g_device == Device::Controller;
+    float high = S(19), total = -S(kGap);
+    auto wide = [&](const std::string& name) {
+        return pad ? high * 1.35f : std::max(Measure(kSmall, Name(*g_device, name)).x + S(2 * kPad), high);
+    };
+    for (const std::string& name : names) total += wide(name) + S(kGap);
+    float part = std::min(1.0f, room / std::max(total, 1.0f)), x = at.x;
+    for (const std::string& name : names) {
+        float w = wide(name) * part, half = high / 2;
+        if (pad) {
+            gamepad_art::Sign(list, name, {x + w / 2, at.y}, high * 1.2f, Opacity());
+        } else {
+            ImVec2 from{x, at.y - half}, to{x + w, at.y + half};
+            list->AddRectFilled(from, to, Paint({1, 1, 1, 0.13f}), S(4));
+            list->AddRect(from, to, Paint({1, 1, 1, 0.24f}), S(4));
+            std::string text = Name(*g_device, name);
+            float inside = w - S(2 * kPad) * part, is = std::min(Measure(kSmall, text).x, inside);
+            WriteLine(list, kSmall, {x + (w - is) / 2, at.y}, Paint(kText), text, inside);
+        }
+        x += w + S(kGap) * part;
     }
-    return itself ? words::Translate(box.id) : text;
-}
-
-bool Listening(const Box& box) {
-    return std::ranges::any_of(controls_view::ControlsOf(box),
-                               [](size_t c) { return rebind::Listening(*g_device, c); });
-}
-
-ImVec4 ColorOf(const std::string& id) {
-    if (id == "a") return {0.36f, 0.75f, 0.30f, 1};
-    if (id == "b") return {0.86f, 0.25f, 0.22f, 1};
-    if (id == "x") return {0.25f, 0.50f, 0.90f, 1};
-    if (id == "y") return {0.93f, 0.76f, 0.18f, 1};
-    return kText;
 }
 
 void DrawBox(const Box& box, int index, const Fit& fit, float height) {
@@ -87,7 +92,7 @@ void DrawBox(const Box& box, int index, const Fit& fit, float height) {
     ImGui::PushID(index);
     Area a = Touch("##box", from, size);
     ImGui::PopID();
-    bool waits = Listening(box);
+    bool waits = controls_view::Listening(*g_device, box);
     float lit = Ease(a.id, waits || a.Lit() ? 1.0f : 0.0f, 16);
     ImDrawList* list = ImGui::GetWindowDrawList();
     std::vector<ImVec2> line;
@@ -98,11 +103,15 @@ void DrawBox(const Box& box, int index, const Fit& fit, float height) {
     list->AddRectFilled(a.from, a.to, Paint(Mix({0.05f, 0.052f, 0.064f, 0.96f}, {0.15f, 0.12f, 0.06f, 0.98f}, lit)),
                         S(7));
     list->AddRect(a.from, a.to, color, S(7), 0, S(1 + 0.6f * lit));
-    float x = a.from.x + S(12), room = a.to.x - x - S(10);
-    WriteLine(list, kSmall, {x, a.from.y + size.y * 0.29f}, Paint(Mix(ColorOf(box.id), kText, 0.25f), 0.85f),
-              words::Translate(box.id), room);
-    float blink = waits ? 0.7f + 0.3f * std::sin(float(ImGui::GetTime()) * 7) : 1;
-    WriteLine(list, kStrong, {x, a.from.y + size.y * 0.68f}, Paint(waits ? kAmber : kText, blink), BoundTo(box), room);
+    float x = a.from.x + size.y * 0.92f, room = a.to.x - x - S(10);
+    gamepad_art::Sign(list, box.id, {a.from.x + size.y * 0.47f, a.from.y + size.y / 2}, size.y * 0.58f, Opacity());
+    WriteLine(list, kStrong, {x, a.from.y + size.y * 0.30f}, Paint(Mix(kText, kAmber, lit)), Does(box.id), room);
+    ImVec2 below{x, a.from.y + size.y * 0.71f};
+    if (waits)
+        WriteLine(list, kSmall, below, Paint(kAmber, 0.7f + 0.3f * std::sin(float(ImGui::GetTime()) * 7)),
+                  words::Translate(*g_device == Device::Controller ? "PRESS A BUTTON" : "PRESS A KEY"), room);
+    else
+        DrawBindings(list, box, below, room);
     Focus(list, a, S(7));
     if (!a.clicked) return;
     std::vector<size_t> all = controls_view::ControlsOf(box);
@@ -110,21 +119,6 @@ void DrawBox(const Box& box, int index, const Fit& fit, float height) {
         g_stick = index;
     else
         rebind::Start(*g_device, all[0]);
-}
-
-ImVec2 operator*(ImVec2 a, float s) { return {a.x * s, a.y * s}; }
-
-// the signs of its buttons, which the game writes with its own font (src/game/controls_menu.cpp)
-void Signs(ImDrawList* list, ImVec2 art, float scale) {
-    struct Sign {
-        ImVec2 at;
-        const char* id;
-    };
-    using namespace gamepad_art;
-    for (const Sign& s : {Sign{kA, "a"}, Sign{kB, "b"}, Sign{kX, "x"}, Sign{kY, "y"}})
-        WriteMiddle(list, kTab, art + s.at * scale, Paint(ColorOf(s.id)), std::string(1, char(std::toupper(s.id[0]))));
-    list->AddCircle(art + kBlack * scale, S(5), Paint({0.45f, 0.45f, 0.47f, 1}), 0, S(2));
-    list->AddCircleFilled(art + kWhite * scale, S(5.5f), Paint({0.88f, 0.88f, 0.86f, 1}));
 }
 
 void Devices(ImVec2 from, ImVec2 size) {
@@ -154,7 +148,8 @@ void Stick(const Box& box, ImVec2 middle) {
     list->AddRectFilled({0, 0}, ImGui::GetIO().DisplaySize, Paint({0, 0, 0, 0.6f}));
     list->AddRectFilled(from, from + size, Paint({0.055f, 0.057f, 0.068f, 1}), S(12));
     list->AddRect(from, from + size, Paint(kLine), S(12));
-    WriteLine(list, kHeading, {from.x + S(24), from.y + S(36)}, Paint(kText), words::Translate(box.id));
+    WriteLine(list, kHeading, {from.x + S(24), from.y + S(36)}, Paint(kText),
+              Does(box.id) + " - " + words::Translate(box.id), size.x - S(170));
     if (Button("##close", {from.x + size.x - S(124), from.y + S(18)}, S(104, 34), words::Get(words::Close),
                Look::Quiet))
         g_stick = -1;
@@ -165,7 +160,7 @@ void Stick(const Box& box, ImVec2 middle) {
         bool waits = rebind::Listening(*g_device, all[i]);
         float lit = Ease(a.id, waits || a.Lit() ? 1.0f : 0.0f, 16), y = at.y + S(22);
         list->AddRectFilled(a.from, a.to, Paint({1, 1, 1, 0.04f + 0.07f * lit}), S(7));
-        WriteLine(list, kBody, {at.x + S(16), y}, Paint(kDim), words::Translate(id), S(250));
+        WriteLine(list, kBody, {at.x + S(16), y}, Paint(kText), Does(id), S(250));
         WriteLine(list, kStrong, {at.x + S(282), y}, Paint(waits ? kAmber : kText), Bound(all[i]), S(186));
         Focus(list, a, S(7));
         if (a.clicked) rebind::Start(*g_device, all[i]);
@@ -184,7 +179,6 @@ void Draw(ImVec2 from, ImVec2 size) {
     ImDrawList* list = ImGui::GetWindowDrawList();
     ImGui::BeginDisabled(g_stick >= 0);
     gamepad_art::Draw(list, fit.At(layout.art), layout.art_scale * scale);
-    Signs(list, fit.At(layout.art), layout.art_scale * scale);
     for (size_t i = 0; i < layout.boxes.size(); i++) DrawBox(layout.boxes[i], int(i), fit, layout.box_height);
     ImVec2 device = fit.At(layout.device.from), device_to = fit.At(layout.device.to);
     Devices(device, {device_to.x - device.x, device_to.y - device.y});

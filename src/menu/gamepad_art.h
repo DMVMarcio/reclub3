@@ -1,16 +1,21 @@
 #pragma once
 #include <imgui.h>
 
-// A drawing of the console's controller, made for the port.
+#include <string_view>
+
+// A drawing of a controller of today, made for the port: the console's black and white buttons are the bumpers of one.
 namespace gamepad_art {
 
-// where its parts are, from the drawing's centre and in its own units: it is about 314 wide and 250 high
-constexpr ImVec2 kLeftStick{-110, -45}, kRightStick{52, 25}, kDpad{-56, 15};
-constexpr ImVec2 kBack{-139, -1}, kStart{-117, 18};
-constexpr ImVec2 kX{75, -45}, kY{102, -72}, kB{129, -45}, kA{102, -18}, kBlack{131, 5}, kWhite{103, 32};
-constexpr ImVec2 kLeftTrigger{-104, -122}, kRightTrigger{104, -122};
-constexpr float kStickRadius = 28, kButtonRadius = 13, kDpadRadius = 35, kDpadArm = 26;
+// where its parts are, from the drawing's centre and in its own units: it is about 330 wide and 252 high
+constexpr ImVec2 kLeftTrigger{-84, -116}, kRightTrigger{84, -116}, kLeftBumper{-84, -96}, kRightBumper{84, -96};
+constexpr ImVec2 kLeftStick{-90, -36}, kRightStick{46, 20}, kDpad{-46, 20};
+constexpr ImVec2 kView{-25, -38}, kMenu{25, -38};
+constexpr ImVec2 kY{90, -64}, kB{118, -36}, kA{90, -8}, kX{62, -36};
+constexpr float kStickRadius = 25, kStickRing = 31, kButtonRadius = 12.5f, kDpadRadius = 31, kDpadArm = 25;
 
 void Draw(ImDrawList* list, ImVec2 center, float scale);
+
+// The sign of one of its parts, by the control's name in input/controls.h or a stick by "left_stick": as tall as height
+void Sign(ImDrawList* list, std::string_view id, ImVec2 middle, float height, float alpha = 1);
 
 }  // namespace gamepad_art

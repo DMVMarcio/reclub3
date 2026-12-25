@@ -35,12 +35,12 @@ float Noise(float2 p) {
     return lerp(lerp(Hash2(i), Hash2(i + float2(1, 0)), f.x), lerp(Hash2(i + float2(0, 1)), Hash2(i + 1), f.x), f.y);
 }
 
-static const float3 kHaze = float3(1.0, 0.50, 0.17);
+static const float3 kHaze = float3(1.0, 0.36, 0.13);
 static const float2 kVanish = float2(0.24, 0.035);  // where the avenue ends
 
 // the buildings on both sides, from the far row to the near one. p.y is above the horizon
 float3 City(float2 p, float soft) {
-    float3 sky = lerp(float3(0.045, 0.030, 0.035), float3(0.006, 0.008, 0.016), saturate(p.y * 2.6));
+    float3 sky = lerp(float3(0.060, 0.022, 0.026), float3(0.007, 0.006, 0.010), saturate(p.y * 2.6));
     float3 c = sky + kHaze * 0.16 * exp(-p.y * 7) * exp(-p.x * p.x * 3.0);
     for (int row = 0; row < 4; row++) {
         float near = row / 3.0;
@@ -65,6 +65,9 @@ float3 City(float2 p, float soft) {
         float roof = step(0.72, Hash(id * 5.3 + row)) * smoothstep(0.006, 0.0, abs(p.y - tall + 0.006));
         body += float3(1.0, 0.10, 0.05) * roof * 0.9;
         c = lerp(c, body + kHaze * 0.05 * exp(-p.y * 9) * (1 - near), wall);
+        // and green ones down a few corners, as in the game's streets
+        float tube = step(0.80, Hash(id * 9.1 + row * 3)) * smoothstep(0.022, 0.008, abs(f - 0.07)) * step(p.y, tall - 0.012);
+        c += float3(0.22, 1.0, 0.20) * tube * edge * lerp(0.25, 0.65, near) * step(0.5, near);
         c += float3(1.0, 0.12, 0.05) * exp(-abs(p.y - tall) * 60) * step(0.72, Hash(id * 5.3 + row)) * 0.05 * edge * smoothstep(0.02, 0.06, tall);
     }
     return c;
@@ -117,6 +120,10 @@ float4 Night(float4 pos : SV_Position) : SV_Target {
         c += Traffic(float2(p.x + rough * 1.5, p.y), 0.17, -1) * lerp(0.10, 0.45, wet);
         float dash = smoothstep(0.05, 0.02, abs(frac((x + 0.2) / 3.3) - 0.5) * 3.3) * step(0.5, frac(z * 0.09 + travel * 0.4));
         c += 0.045 * dash * exp(-z * 0.05);
+        // the double yellow line in the middle of the avenue
+        float line_ = max(z * 1.3 / (0.62 * size.y), 0.055);
+        float middle = exp(-pow((abs(x + 0.9) - 0.14) / line_, 2)) * 0.055 / line_;
+        c += float3(1.0, 0.62, 0.10) * middle * (0.20 + 0.18 * wet) * exp(-z * 0.03);
         c += kHaze * 0.10 * exp(-d * 16) * exp(-p.x * p.x * 4);
     }
     c += Traffic(p, 0.055, 1) * (1.5 + rush * 1.5);
@@ -126,6 +133,13 @@ float4 Night(float4 pos : SV_Position) : SV_Target {
     c *= lerp(1, 0.30 + 0.70 * smoothstep(-0.85, 0.15, uv.x), 0.8);
     c *= lerp(1, 0.20, behind);
     c *= 1 - 0.55 * dot(uv * float2(0.75, 1.1), uv * float2(0.75, 1.1));
+    // the dark red squares of the game's menus, behind a page
+    float2 at = pos.xy / (size.y / 34);
+    float2 square = floor(at), inside = frac(at);
+    float dice = Hash2(square), glow = 0.5 + 0.5 * sin(time * (0.35 + dice) + dice * 40);
+    float side = pow(saturate(abs(uv.x) * size.y / size.x * 2), 2.2) + 0.7 * pow(saturate(-uv.y * 2), 5);
+    float tile = step(dice, 0.15 + side * 0.75) * step(0.05, inside.x) * step(0.05, inside.y);
+    c += float3(0.26, 0.012, 0.014) * tile * side * (0.25 + 0.75 * glow * dice) * behind;
     c = 1 - exp(-c * 1.5);
     c = pow(max(c, 0), 0.85) * up;
     c += (Hash2(pos.xy + frac(time) * 61) - 0.5) / 160;  // against bands in the dark

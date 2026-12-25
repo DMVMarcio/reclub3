@@ -139,6 +139,13 @@ void ApplyNow() {
         AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
         int w = r.right - r.left, h = r.bottom - r.top;
         const RECT& a = mi.rcWork;
+        // a size the desktop has no room for, its own above all, would leave the frame and part of the picture outside
+        if (int frame_w = w - int(out.width), frame_h = h - int(out.height); w > a.right - a.left || h > a.bottom - a.top) {
+            float fit = std::min(float(a.right - a.left - frame_w) / float(out.width),
+                                 float(a.bottom - a.top - frame_h) / float(out.height)) * 0.94f;
+            w = int(float(out.width) * fit) + frame_w;
+            h = int(float(out.height) * fit) + frame_h;
+        }
         SetWindowLongPtrW(g_hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | visible);
         SetWindowPos(g_hwnd, HWND_NOTOPMOST, a.left + (a.right - a.left - w) / 2, a.top + (a.bottom - a.top - h) / 2, w, h,
                      SWP_FRAMECHANGED);

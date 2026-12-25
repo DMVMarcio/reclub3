@@ -36,23 +36,10 @@ std::u16string Bound(Device device, size_t control) {
     return text;
 }
 
-// a stick's four directions in one line; its own name when it moves itself
-std::u16string BoundToStick(Device device, const Box& box) {
-    std::u16string text;
-    bool itself = device == Device::Controller;
-    for (const char* part : kStickParts) {
-        std::string id = std::string(box.id) + part;
-        size_t control = controls::Index(id);
-        text += (text.empty() ? u"" : u", ") + Bound(device, control);
-        itself = itself && controller::Buttons(control) == std::vector<std::string>{id};
-    }
-    return itself ? Translate(box.id) : text;
-}
-
 std::u16string Caption(const View& view, const Box& box) {
     size_t control = ControlsOf(box).front();
     if (IsStick(box)) control = controls::Index(std::string(box.id) + "_left");  // steering is from left to right
-    return view.actions[control].empty() ? Translate(box.id) : view.actions[control];
+    return view.actions[control].empty() ? Does(box.id) : view.actions[control];
 }
 
 std::u16string Capitals(std::u16string text) {
@@ -100,21 +87,37 @@ void DrawDevice(const Page& page) {
     page.canvas.Arrow({to.x - 12, middle}, page.Size(11), color);
 }
 
-// The buttons' signs hang below the line they are written on, out of a box as low as ours: they go by their middle
-void DrawBound(const Page& page, ImVec2 at, ImU32 color, std::u16string_view text, float room) {
-    constexpr float kCapital = 20;  // the height of the face's capitals
-    float size = page.Size(0.74f);
-    size = std::min(size, size * room / std::max(1.0f, game_font::Width(Face::Menu, text, size)));
+// The keys as caps and the buttons as their signs, one beside the other and smaller when they are many
+void DrawBindings(const Page& page, const Box& box, ImVec2 at, ImU32 color, float room) {
     const Canvas& canvas = page.canvas;
-    for (const char16_t& c : text) {
-        float width = game_font::Width(Face::Menu, {&c, 1}, size);
-        if (game_font::IsButton(c))
-            game_font::DrawCentered(canvas.List(), Face::Menu,
-                                    canvas.At({at.x + width / 2, at.y - kCapital / 2 * size}), size * canvas.Scale(),
-                                    IM_COL32_WHITE, c);
-        else
-            canvas.Text(Face::Menu, at, size, color, {&c, 1});
-        at.x += width;
+    const Device device = page.view.device;
+    if (Listening(device, box)) {
+        canvas.Text(Face::Menu, at, page.Size(0.62f), kOrange,
+                    Translate(device == Device::Controller ? "PRESS A BUTTON" : "PRESS A KEY"), room);
+        return;
+    }
+    constexpr float kText = 0.56f, kHigh = 19, kPad = 6, kGap = 5;
+    std::vector<std::string> names = Bindings(device, box);
+    auto wide = [&](const std::string& name) {
+        if (device == Device::Controller) return kHigh * 1.4f;
+        return std::max(game_font::Width(Face::Menu, button_label::Key(name), kText) + 2 * kPad, kHigh);
+    };
+    float total = -kGap;
+    for (const std::string& name : names) total += wide(name) + kGap;
+    const float size = std::min(page.layout.text, room / std::max(total, 1.0f)), middle = at.y - 7 * page.layout.text;
+    float x = at.x;
+    for (const std::string& name : names) {
+        float w = wide(name) * size, half = kHigh / 2 * size;
+        if (device == Device::Controller) {
+            gamepad_art::Sign(canvas.List(), name, canvas.At({x + w / 2, middle}),
+                              kHigh * 1.15f * size * canvas.Scale());
+        } else {
+            canvas.Fill({x, middle - half}, {x + w, middle + half}, IM_COL32(58, 58, 60, 255), 3 * size);
+            canvas.Frame({x, middle - half}, {x + w, middle + half}, IM_COL32(128, 128, 126, 255), 1, 3 * size);
+            canvas.Centered(Face::Menu, {x + w / 2, middle + 5.5f * size}, kText * size, color,
+                            button_label::Key(name));
+        }
+        x += w + kGap * size;
     }
 }
 
@@ -124,18 +127,12 @@ void DrawBox(const Page& page, const Box& box, bool on) {
     ImVec2 to{box.at.x + box.width, box.at.y + height};
     canvas.Fill(box.at, to, on ? IM_COL32(48, 38, 20, 255) : IM_COL32(8, 8, 8, 255), 4);
     canvas.Frame(box.at, to, on ? kOrange : IM_COL32(170, 170, 166, 200), on ? 2.5f : 1.5f, 4);
-    float x = box.at.x + page.Size(12);
-    if (box.sign) {
-        game_font::DrawCentered(canvas.List(), Face::Menu, canvas.At({box.at.x + page.Size(24), box.at.y + height / 2}),
-                                page.Size(0.95f) * canvas.Scale(), IM_COL32_WHITE, box.sign);
-        x = box.at.x + page.Size(44);
-    }
-    float room = to.x - x - 8;
-    canvas.Text(Face::Menu, {x, box.at.y + height * 0.37f}, page.layout.caption, on ? kWhite : kGray,
+    const float sign = page.Size(27), x = box.at.x + page.Size(44), room = to.x - x - 8;
+    gamepad_art::Sign(canvas.List(), box.id, canvas.At({box.at.x + page.Size(23), box.at.y + height / 2}),
+                      sign * canvas.Scale());
+    canvas.Text(Face::Menu, {x, box.at.y + height * 0.44f}, page.layout.caption, on ? kOrange : kWhite,
                 Caption(page.view, box), room);
-    std::u16string bound =
-        IsStick(box) ? BoundToStick(page.view.device, box) : Bound(page.view.device, ControlsOf(box).front());
-    DrawBound(page, {x, box.at.y + height * 0.83f}, on ? kOrange : kWhite, bound, room);
+    DrawBindings(page, box, {x, box.at.y + height * 0.89f}, kWhite, room);
 }
 
 void DrawParts(const Page& page) {
@@ -147,7 +144,8 @@ void DrawParts(const Page& page) {
     canvas.Fill({0, page.layout.title.to.y + 4}, page.layout.canvas, IM_COL32(0, 0, 0, 150));
     canvas.Fill({from.x - 10, from.y - head}, {to.x + 10, to.y + 10}, IM_COL32(10, 10, 10, 255), 4);
     canvas.Frame({from.x - 10, from.y - head}, {to.x + 10, to.y + 10}, IM_COL32(170, 170, 166, 255), 2, 4);
-    canvas.Text(Face::Menu, {from.x + 12, from.y - head * 0.36f}, page.Size(0.95f), kGray, Translate(box.id));
+    canvas.Text(Face::Menu, {from.x + 12, from.y - head * 0.36f}, page.Size(0.95f), kGray,
+                Does(box.id) + u" - " + Translate(box.id));
     const float value = (to.x - from.x) / 2;  // where the keys start
     for (size_t i = 0; i < all.size(); i++) {
         bool on = int(i) == *page.view.part;
@@ -155,7 +153,7 @@ void DrawParts(const Page& page) {
         if (on) canvas.Fill({from.x, top}, {to.x, top + row}, IM_COL32(120, 120, 120, 110), 3);
         ImU32 color = on ? kOrange : kWhite;
         const char* id = controls::kAll[all[i]].id;
-        canvas.Text(Face::Menu, {from.x + 12, base}, page.Size(0.78f), color, Translate(id), value - 22);
+        canvas.Text(Face::Menu, {from.x + 12, base}, page.Size(0.78f), color, Does(id), value - 22);
         canvas.Text(Face::Menu, {from.x + value, base}, page.Size(0.78f), color, Bound(page.view.device, all[i]),
                     value - 8);
     }
@@ -181,6 +179,30 @@ std::vector<size_t> ControlsOf(const Box& box) {
     for (const char* part : kStickParts) all.push_back(controls::Index(std::string(box.id) + part));
     all.push_back(controls::Index(std::string(box.id) == "left_stick" ? "left_thumb" : "right_thumb"));
     return all;
+}
+
+std::u16string Does(const std::string& id) {
+    std::string key = "does " + id;
+    std::u16string text = Translate(key);
+    return text == std::u16string(key.begin(), key.end()) ? Translate(id) : text;
+}
+
+std::vector<std::string> Bindings(Device device, const Box& box) {
+    std::vector<size_t> all = ControlsOf(box);
+    if (all.size() > 1) all.pop_back();  // the click of the stick
+    std::vector<std::string> names;
+    bool itself = device == Device::Controller && all.size() > 1;
+    for (size_t control : all) {
+        std::vector<std::string> some =
+            device == Device::Controller ? controller::Buttons(control) : keyboard::Keys(control);
+        itself = itself && some == std::vector<std::string>{controls::kAll[control].id};
+        names.insert(names.end(), some.begin(), some.end());
+    }
+    return itself ? std::vector<std::string>{box.id} : names;
+}
+
+bool Listening(Device device, const Box& box) {
+    return std::ranges::any_of(ControlsOf(box), [&](size_t c) { return rebind::Listening(device, c); });
 }
 
 void Draw(const Canvas& canvas, const Layout& layout, const View& view) {

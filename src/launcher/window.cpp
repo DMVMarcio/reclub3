@@ -21,6 +21,8 @@
 #include <utility>
 
 #include "app/app.h"
+#include "common/full_screen.h"
+#include "common/launcher_setting.h"
 #include "core/log.h"
 #include "launcher/script.h"
 
@@ -44,6 +46,7 @@ struct State {
     ComPtr<IDXGISwapChain1> chain;
     ComPtr<ID3D11RenderTargetView> target;
     float scale = 1;
+    bool full = false;
     bool stale = true, resized = false, drag = false, leaving = false, lost = false, drawing = false, start = false;
 };
 State g;
@@ -57,7 +60,24 @@ float ScaleFor(HWND hwnd, float dpi) {
     return std::min(dpi / 96, most);
 }
 
+void Corners(bool round) {  // Windows 11; older ones keep square corners
+    DWM_WINDOW_CORNER_PREFERENCE corners = round ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
+    DwmSetWindowAttribute(g.hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+}
+
+void PlaceFull() {
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(g.hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
+    const RECT& m = mi.rcMonitor;
+    int w = m.right - m.left, h = m.bottom - m.top;
+    g.scale = std::min(float(w) / kWidth, float(h) / kHeight);
+    g.stale = true;
+    SetWindowPos(g.hwnd, nullptr, m.left, m.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 void Place(float dpi, bool center) {
+    if (g.full) return PlaceFull();
     g.scale = ScaleFor(g.hwnd, dpi);
     g.stale = true;
     int w = int(std::lround(kWidth * g.scale)), h = int(std::lround(kHeight * g.scale));
@@ -70,6 +90,11 @@ void Place(float dpi, bool center) {
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (full_screen::Asked(msg, uintptr_t(wp), intptr_t(lp))) {
+        Fill(!g.full);
+        return 0;
+    }
+    if (full_screen::Echo(msg, uintptr_t(wp))) return 0;
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
     switch (msg) {
         case WM_SIZE:
@@ -112,8 +137,8 @@ bool MakeWindow() {
     g.hwnd = CreateWindowExW(0, kClass, app::kGame.title, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, at.x, at.y, 100, 100,
                              nullptr, nullptr, inst, nullptr);
     if (!g.hwnd) return false;
-    DWM_WINDOW_CORNER_PREFERENCE round = DWMWCP_ROUND;  // Windows 11; older ones keep square corners
-    DwmSetWindowAttribute(g.hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof(round));
+    g.full = g_full_screen;
+    Corners(!g.full);
     Place(float(GetDpiForWindow(g.hwnd)), true);
     return true;
 }
@@ -231,8 +256,19 @@ void End() {
 
 float Scale() { return g.scale; }
 bool StartAsked() { return g.start; }
+bool Full() { return g.full; }
+
+void Fill(bool on) {
+    if (on == g.full) return;
+    g.full = on;
+    Corners(!on);
+    Place(float(GetDpiForWindow(g.hwnd)), true);
+    g_full_screen = on;
+    app::Save();
+}
+
 void Minimize() { ShowWindow(g.hwnd, SW_MINIMIZE); }
-void DragAfterFrame() { g.drag = true; }
+void DragAfterFrame() { g.drag = !g.full; }
 void Leave() { g.leaving = true; }
 bool Lost() { return g.lost; }
 ID3D11Device* Device() { return g.device.Get(); }

@@ -18,6 +18,7 @@
 #include "common/upscaling.h"
 #include "input/keyboard.h"
 #include "input/typing.h"
+#include "menu/overlay.h"
 
 namespace option_list {
 
@@ -61,14 +62,16 @@ Option Percent(const char* label, uint32_t& percent, std::span<const uint32_t> c
 // "FSR 3" when the renderer or the graphics card in use does not have it is left out, not shown and refused
 Option Upscaling() {
     constexpr const char* kNames[] = {"OFF", "FSR 1", "FSR 3", "DLSS"};
-    return {"UPSCALING", kNames[upscaling::Usable()], [](int step) {
+    return {"UPSCALING", kNames[upscaling::Usable()],
+            [](int step) {
                 using namespace upscaling;
                 uint32_t at = Usable();
                 do at = uint32_t(app::panel::Wrap(int(at), step, int(kMethods)));
                 while (!g_available[at]);
                 g_method = at;
                 app::Save();
-            }};
+            },
+            false, true};
 }
 
 Option UpscalingQuality() {
@@ -78,6 +81,17 @@ Option UpscalingQuality() {
                 g_quality = uint32_t(app::panel::Wrap(int(at), step, int(std::size(kQualities))));
                 app::Save();
             }};
+}
+
+Option Overlay() {
+    constexpr const char* kNames[overlay::kLevels] = {"OFF", "FPS", "DETAILED"};
+    uint32_t at = std::min(overlay::g_level, uint32_t(overlay::kLevels) - 1);
+    return {"OVERLAY", kNames[at],
+            [at](int step) {
+                overlay::g_level = uint32_t(app::panel::Wrap(int(at), step, int(overlay::kLevels)));
+                app::Save();
+            },
+            false, true};
 }
 
 // one that is on or off, and changes at once
@@ -162,6 +176,7 @@ std::vector<Option> List(Page page) {
             break;
         case Page::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
+            out.push_back(Overlay());
             out.push_back(Switch("FREE CAMERA", free_camera::g_enabled));
             if (free_camera::g_enabled) {
                 out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));

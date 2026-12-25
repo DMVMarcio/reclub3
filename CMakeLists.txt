@@ -39,9 +39,9 @@ endif()
 add_xbe_image(MC3 default.xbe game.toml ${GAME_PARTITIONS} game)
 include(cmake/Upscalers.cmake)
 add_upscalers(MC3)
-# the launcher's letters go into the executable (src/launcher/fonts.cpp)
-set_source_files_properties(src/launcher/fonts.cpp PROPERTIES COMPILE_DEFINITIONS
-    MC3_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/src/launcher/fonts/")
+# the letters of the launcher and the overlay go into the executable
+set_source_files_properties(src/menu/fonts.cpp PROPERTIES COMPILE_DEFINITIONS
+    MC3_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/src/menu/fonts/")
 
 # The executable takes a DLL older than itself for out of date and builds the game's code again at its start. A build
 # here that relinks the executable alone leaves the DLL as it is, still current: give it the newer time.

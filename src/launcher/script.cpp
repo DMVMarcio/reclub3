@@ -14,7 +14,7 @@ struct Step {
     double at = 0;
     ImVec2 place;
     bool click = false, play = false;
-    float dpi = 0;
+    float dpi = 0, wheel = 0;
     int done = 0;  // pointed, pressed, let go: a frame each
 };
 
@@ -34,7 +34,8 @@ std::vector<Step>& Steps() {
             s.at = std::atof(item.c_str());
             s.play = item.ends_with(":play");
             if (item.ends_with(":dpi")) s.dpi = float(std::atof(item.c_str() + colon + 1));
-            s.click = !s.play && !s.dpi && !item.ends_with(":hover");
+            if (item.ends_with(":wheel")) s.wheel = float(std::atof(item.c_str() + colon + 1));
+            s.click = !s.play && !s.dpi && !s.wheel && !item.ends_with(":hover");
             size_t comma = item.find(',', colon);
             if (comma != item.npos)
                 s.place = {float(std::atof(item.c_str() + colon + 1)), float(std::atof(item.c_str() + comma + 1))};
@@ -71,6 +72,10 @@ bool Feed(float scale) {
         if (now < s.at || s.done > 2 || s.dpi) continue;
         s.done++;
         if (s.play) return true;
+        if (s.wheel) {
+            if (s.done == 1) io.AddMouseWheelEvent(0, s.wheel);
+            continue;
+        }
         if (s.done == 1) io.AddMousePosEvent(s.place.x * scale, s.place.y * scale);
         if (s.click && s.done > 1) io.AddMouseButtonEvent(0, s.done == 2);
         return false;  // one at a time

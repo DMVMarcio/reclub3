@@ -2,6 +2,7 @@
 // first screen it shows, with the logo and the legal text
 #include "game/menu_wall.h"
 #include "menu/game_font.h"
+#include "menu/overlay.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -19,6 +20,7 @@ constexpr float kFadeFrames = 3 + 100 / 4 + 1;
 // the whole game, cdecl(), called by its main
 X86_EXTERN_FUNC(__imp__sub_001A1950);
 X86_FUNC(sub_001A1950) {
+    overlay::LoadFonts();  // before the other adds its own and makes the texture
     game_font::Load();
     menu_wall::LoadTexture();
     __imp__sub_001A1950(ctx, base);

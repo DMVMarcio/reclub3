@@ -11,6 +11,7 @@
 #include "launcher/dlss_panel.h"
 #include "launcher/game_check.h"
 #include "launcher/hardware.h"
+#include "launcher/hud_preview.h"
 #include "launcher/ui.h"
 #include "launcher/words.h"
 #include "menu/option_list.h"
@@ -199,10 +200,16 @@ void About(ImVec2 from, ImVec2 size) {
     }
     float t = std::clamp(float(ImGui::GetTime() - since) / 0.2f, 0.0f, 1.0f);
     words::Help help = words::About(g_about);
-    float x = from.x + S(24) + S(10) * (1 - t) * (1 - t), wrap = size.x - S(48);
-    WriteLine(list, kHeading, {x, from.y + S(42)}, Paint(kText, t), words::Translate(g_about), wrap);
-    Write(list, kBody, {x, from.y + S(72)}, Paint(kDim, t), help.text, wrap);
-    if (help.cost >= 0) CostLine(list, {x, from.y + S(90) + Measure(kBody, help.text, wrap).y}, help.cost);
+    float x = from.x + S(24) + S(10) * (1 - t) * (1 - t), wrap = size.x - S(48), y = from.y;
+    float words = S(56) + Measure(kBody, help.text, wrap).y, cost = help.cost >= 0 ? S(62) : S(14);
+    if (hud_preview::Has(g_about)) {
+        float high = std::min(size.x * 9 / 16, size.y - words - cost);
+        hud_preview::Draw(list, g_about, {from.x + 1, from.y + 1}, {size.x - 2, high});
+        y += high - S(10);
+    }
+    WriteLine(list, kHeading, {x, y + S(36)}, Paint(kText, t), words::Translate(g_about), wrap);
+    Write(list, kBody, {x, y + S(60)}, Paint(kDim, t), help.text, wrap);
+    if (help.cost >= 0) CostLine(list, {x, y + S(16) + words}, help.cost);
 }
 
 void Computer(ImVec2 from, ImVec2 size) {

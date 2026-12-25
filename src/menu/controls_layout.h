@@ -8,7 +8,6 @@ namespace controls_layout {
 
 struct Box {
     const char* id;  // a control, or a stick by "left_stick" or "right_stick"
-    char16_t sign;   // the button's in the menu font, 0 for none
     ImVec2 at;       // its upper left corner
     float width;
     std::vector<ImVec2> line;  // from the button to the box
@@ -21,7 +20,7 @@ struct Rect {
 struct Layout {
     ImVec2 canvas;
     float text;     // the size of the texts, 1 on the window
-    float caption;  // that of a box's first line, what its button does
+    float caption;  // that of a box's first line, what its button does in the game
     Rect title, device;
     ImVec2 art;  // the controller's middle
     float art_scale;

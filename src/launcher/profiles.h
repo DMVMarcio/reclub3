@@ -1,17 +1,23 @@
 #pragma once
+#include <cstdint>
+#include <string>
 
-// Ready settings of the picture, from the console's to everything on. They leave alone what is the player's own: the
-// monitor, the resolution, the frame rate, the display's size, the language and the controls.
+// Ready settings of the picture, from the console's to everything on, and the player's own (own_profiles.h). The ready
+// ones leave alone what is the player's: the monitor, the resolution, the frame rate, the display's size, the language
+// and the controls.
 namespace launcher::profiles {
 
-enum Profile { kOriginal, kLight, kBalanced, kComplete, kUltra, kCustom };
-constexpr int kReady = kCustom;  // how many there are to choose from
+// Profiles go by number: the ready ones, then the player's from kReady on
+enum Profile { kNone = -1, kOriginal, kLight, kBalanced, kComplete, kUltra, kReady };
 
-Profile Now();                 // the one the settings are at, kCustom for none
-void Choose(Profile profile);  // saves. kCustom goes back to the player's own, as they were before the last choice
-bool HasCustom();
-bool Runs(Profile profile);
-Profile Recommended();          // for this graphics card
-float Weight(Profile profile);  // 0 to 1, how much it asks of the computer
+int Count();          // of the player's own
+int Now();            // the one the settings are at, kNone for settings that are nobody's
+void Choose(int id);  // saves. Settings that are nobody's are kept among the player's own
+bool Runs(int id);
+Profile Recommended();  // for this graphics card
+float Weight(int id);   // 0 to 1, how much it asks of the computer
+
+int Create(const std::string& name, uint32_t color);  // of the settings as they are, and chosen
+void Remove(int id);                                  // one of the player's own
 
 }  // namespace launcher::profiles

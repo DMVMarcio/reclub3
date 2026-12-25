@@ -149,7 +149,7 @@ void Load() {
         return;
     }
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
-    atlas->AddFontDefault();  // the settings panel's
+    ImGui::GetIO().FontDefault = atlas->AddFontDefault();  // the settings panel's
     std::vector<Pending> pending;
     LoadFace(g_faces[size_t(Face::Menu)], "smallspace", fonts, pictures, pending);
     LoadFace(g_faces[size_t(Face::Title)], "bigstencil", fonts, pictures, pending);

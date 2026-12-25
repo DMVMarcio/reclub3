@@ -1,9 +1,10 @@
 #include "menu/gamepad_art.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
-
-#include "menu/game_font.h"
+#include <vector>
 
 namespace gamepad_art {
 
@@ -14,31 +15,32 @@ namespace {
 struct Curve {
     ImVec2 a, b, to;
 };
-constexpr ImVec2 kTop{0, -104};
+constexpr ImVec2 kTop{0, -92};
 constexpr Curve kHalf[] = {
-    {{22, -104}, {40, -110}, {62, -117}},  // the cable's recess up to the shoulder
-    {{84, -124}, {112, -122}, {128, -98}}, {{146, -70}, {156, -30}, {157, 12}},  // the side
-    {{159, 52}, {156, 92}, {146, 112}},                                          // the grip
-    {{137, 130}, {116, 128}, {105, 108}},  {{94, 88}, {82, 66}, {58, 62}},       // the hollow between the grips
-    {{38, 59}, {18, 59}, {0, 59}},
+    {{18, -92}, {30, -90}, {44, -88}},                                        // under the bumpers
+    {{76, -84}, {108, -86}, {128, -66}}, {{146, -44}, {156, -6}, {163, 44}},  // the shoulder and the side
+    {{169, 88}, {166, 122}, {143, 125}},                                      // the grip
+    {{120, 127}, {108, 98}, {92, 76}},   {{82, 62}, {70, 57}, {52, 57}},      // the hollow between the grips
+    {{34, 57}, {18, 57}, {0, 57}},
 };
+
+ImU32 Color(int r, int g, int b, float alpha = 1) { return IM_COL32(r, g, b, int(255.0f * alpha)); }
+ImU32 Gray(int level, float alpha = 1) { return Color(level, level, level, alpha); }
 
 class Pen {
 public:
     Pen(ImDrawList* list, ImVec2 center, float scale) : list_(list), center_(center), scale_(scale) {}
 
+    ImDrawList* List() const { return list_; }
     ImVec2 At(ImVec2 p) const { return {center_.x + p.x * scale_, center_.y + p.y * scale_}; }
     float Size(float length) const { return length * scale_; }
-    ImU32 Gray(int level, float alpha = 1.0f) const { return Color(level, level, level, alpha); }
-    ImU32 Color(int r, int g, int b, float alpha = 1.0f) const { return IM_COL32(r, g, b, int(255.0f * alpha)); }
 
     // the body around its own middle, larger or smaller
     void Body(float grow, ImVec2 shift, ImU32 color, float line = 0) const {
-        constexpr int kPieces = 10;
-        ImVec2 from = kTop;
+        constexpr int kPieces = 12;
         list_->PathClear();
         auto place = [&](ImVec2 p) { return At({p.x * grow + shift.x, p.y * grow + shift.y}); };
-        list_->PathLineTo(place(from));
+        list_->PathLineTo(place(kTop));
         for (const Curve& c : kHalf) list_->PathBezierCubicCurveTo(place(c.a), place(c.b), place(c.to), kPieces);
         auto mirror = [&](ImVec2 p) { return place({-p.x, p.y}); };
         for (size_t i = std::size(kHalf); i-- > 0;) {
@@ -51,13 +53,30 @@ public:
         else
             list_->PathFillConcave(color);
     }
-
     void Disc(ImVec2 at, float radius, ImU32 color) const { list_->AddCircleFilled(At(at), Size(radius), color, 48); }
     void Ring(ImVec2 at, float radius, ImU32 color, float line) const {
         list_->AddCircle(At(at), Size(radius), color, 48, Size(line));
     }
-    void Box(ImVec2 from, ImVec2 to, ImU32 color, float round) const {
-        list_->AddRectFilled(At(from), At(to), color, Size(round));
+    void Box(ImVec2 from, ImVec2 to, ImU32 color, float round, ImDrawFlags corners = 0) const {
+        list_->AddRectFilled(At(from), At(to), color, Size(round), corners);
+    }
+    // the smooth shape inside these corners, on the right or mirrored to the left
+    void Shape(std::vector<ImVec2> points, bool left, ImU32 color, float line = 0) const {
+        for (int times = 0; times < 4; times++) {  // each cuts the corners at a quarter of the sides
+            std::vector<ImVec2> cut;
+            for (size_t i = 0; i < points.size(); i++) {
+                ImVec2 a = points[i], b = points[(i + 1) % points.size()];
+                cut.push_back({a.x * 0.75f + b.x * 0.25f, a.y * 0.75f + b.y * 0.25f});
+                cut.push_back({a.x * 0.25f + b.x * 0.75f, a.y * 0.25f + b.y * 0.75f});
+            }
+            points = std::move(cut);
+        }
+        std::vector<ImVec2> on;
+        for (ImVec2 p : points) on.push_back(At({left ? -p.x : p.x, p.y}));
+        if (line > 0)
+            list_->AddPolyline(on.data(), int(on.size()), color, ImDrawFlags_Closed, Size(line));
+        else
+            list_->AddConcavePolyFilled(on.data(), int(on.size()), color);
     }
 
 private:
@@ -66,26 +85,126 @@ private:
     float scale_;
 };
 
-void Trigger(const Pen& pen, ImVec2 at) {
-    pen.Box({at.x - 31, at.y - 9}, {at.x + 31, at.y + 34}, pen.Gray(74), 11);
-    pen.Box({at.x - 28, at.y - 6}, {at.x + 28, at.y + 34}, pen.Gray(38), 9);
+// Letters of a few strokes, in a box from 0 to 1 with y down: the same in the launcher and on the game's walls
+struct Letter {
+    char letter;
+    float width;  // of its height
+    std::vector<std::vector<ImVec2>> strokes;
+};
+const std::vector<Letter>& Letters() {
+    static const std::vector<Letter> letters = {
+        {'A', 0.86f, {{{0, 1}, {0.5f, 0}, {1, 1}}, {{0.2f, 0.66f}, {0.8f, 0.66f}}}},
+        {'B',
+         0.70f,
+         {{{0, 0.5f},
+           {0.68f, 0.5f},
+           {0.92f, 0.36f},
+           {0.92f, 0.14f},
+           {0.68f, 0},
+           {0, 0},
+           {0, 1},
+           {0.72f, 1},
+           {1, 0.86f},
+           {1, 0.64f},
+           {0.72f, 0.5f}}}},
+        {'X', 0.80f, {{{0, 0}, {1, 1}}, {{1, 0}, {0, 1}}}},
+        {'Y', 0.82f, {{{0, 0}, {0.5f, 0.5f}, {1, 0}}, {{0.5f, 0.5f}, {0.5f, 1}}}},
+        {'L', 0.58f, {{{0, 0}, {0, 1}, {1, 1}}}},
+        {'R',
+         0.70f,
+         {{{0, 1}, {0, 0}, {0.70f, 0}, {1, 0.15f}, {1, 0.40f}, {0.70f, 0.55f}, {0, 0.55f}}, {{0.55f, 0.55f}, {1, 1}}}},
+        {'T', 0.76f, {{{0, 0}, {1, 0}}, {{0.5f, 0}, {0.5f, 1}}}},
+    };
+    return letters;
+}
+
+void Write(ImDrawList* list, std::string_view text, ImVec2 middle, float height, float line, ImU32 color) {
+    constexpr float kGap = 0.30f;  // of the height
+    auto find = [](char c) -> const Letter& {
+        for (const Letter& l : Letters())
+            if (l.letter == c) return l;
+        return Letters().front();
+    };
+    float wide = -kGap;
+    for (char c : text) wide += find(c).width + kGap;
+    float x = middle.x - wide * height / 2, y = middle.y - height / 2;
+    for (char c : text) {
+        const Letter& l = find(c);
+        for (const auto& stroke : l.strokes) {
+            std::vector<ImVec2> on;
+            for (ImVec2 p : stroke) on.emplace_back(x + p.x * l.width * height, y + p.y * height);
+            list->AddPolyline(on.data(), int(on.size()), color, 0, line);
+        }
+        x += (l.width + kGap) * height;
+    }
+}
+
+struct Face {
+    char letter;
+    ImVec2 at;
+    ImU32 color;
+};
+constexpr Face kFaces[] = {{'A', kA, IM_COL32(112, 196, 72, 255)},
+                           {'B', kB, IM_COL32(226, 70, 60, 255)},
+                           {'X', kX, IM_COL32(66, 140, 236, 255)},
+                           {'Y', kY, IM_COL32(244, 194, 46, 255)}};
+
+ImU32 Faded(ImU32 color, float alpha) {
+    return (color & 0xFFFFFF) | ImU32(float(color >> IM_COL32_A_SHIFT) * alpha) << IM_COL32_A_SHIFT;
+}
+
+// two windows one over the other
+void ViewIcon(ImDrawList* list, ImVec2 at, float size, float line, ImU32 color, ImU32 behind) {
+    float s = size * 0.36f, d = size * 0.16f;
+    list->AddRect({at.x - s - d, at.y - s - d}, {at.x + s - d, at.y + s - d}, color, 0, 0, line);
+    list->AddRectFilled({at.x - s + d, at.y - s + d}, {at.x + s + d, at.y + s + d}, behind);
+    list->AddRect({at.x - s + d, at.y - s + d}, {at.x + s + d, at.y + s + d}, color, 0, 0, line);
+}
+
+void MenuIcon(ImDrawList* list, ImVec2 at, float size, float line, ImU32 color) {
+    for (int i = -1; i <= 1; i++) {
+        float y = at.y + float(i) * size * 0.32f;
+        list->AddLine({at.x - size * 0.5f, y}, {at.x + size * 0.5f, y}, color, line);
+    }
+}
+
+void Shoulders(const Pen& pen, bool left) {
+    // the trigger, and the bumper before it
+    const std::vector<ImVec2> trigger = {{58, -80}, {58, -116}, {70, -132}, {92, -130}, {103, -112}, {106, -80}};
+    pen.Shape(trigger, left, Gray(44));
+    pen.Shape(trigger, left, Gray(104), 1.2f);
+    // both end short of the shoulder: past it they would hang out of the body
+    const std::vector<ImVec2> bumper = {{34, -78},  {40, -104}, {72, -107}, {100, -104},
+                                        {115, -90}, {112, -70}, {90, -70}};
+    pen.Shape(bumper, left, Gray(62));
+    pen.Shape(bumper, left, Gray(128), 1.2f);
 }
 
 void Stick(const Pen& pen, ImVec2 at) {
-    pen.Disc(at, kStickRadius + 6, pen.Gray(14));
-    pen.Ring(at, kStickRadius + 6, pen.Gray(78), 1);
-    for (int i = 0; i < 6; i++) pen.Disc({at.x, at.y - i * 0.5f}, kStickRadius - i * 2.2f, pen.Gray(30 + i * 5));
-    pen.Ring({at.x, at.y - 2.5f}, kStickRadius - 12, pen.Gray(30), 1.5f);
+    pen.Disc(at, kStickRing, Gray(15));
+    pen.Ring(at, kStickRing, Gray(92), 1.2f);
+    pen.Disc({at.x, at.y + 1.5f}, kStickRadius, Gray(8));
+    pen.Disc(at, kStickRadius, Gray(58));
+    // the notched rim
+    for (int i = 0; i < 40; i++) {
+        float a = float(i) * 0.15708f;
+        ImVec2 way{std::cos(a), std::sin(a)};
+        pen.List()->AddLine(pen.At({at.x + way.x * 21.5f, at.y + way.y * 21.5f}),
+                            pen.At({at.x + way.x * 24.2f, at.y + way.y * 24.2f}), Gray(30), pen.Size(0.9f));
+    }
+    for (int i = 0; i < 5; i++) pen.Disc({at.x, at.y + float(i) * 0.5f}, 20 - float(i) * 2.6f, Gray(40 - i * 4));
+    pen.Ring(at, 20, Gray(74), 1);
 }
 
-void Dpad(const Pen& pen) {
-    constexpr float kHalfWidth = 9;
-    pen.Disc(kDpad, kDpadRadius, pen.Gray(14));
-    pen.Ring(kDpad, kDpadRadius, pen.Gray(78), 1);
-    for (auto [grow, level] : {std::pair{0.0f, 92}, std::pair{1.5f, 48}}) {
+void Cross(const Pen& pen) {
+    pen.Disc(kDpad, kDpadRadius, Gray(15));
+    pen.Ring(kDpad, kDpadRadius, Gray(92), 1.2f);
+    for (int i = 0; i < 4; i++) pen.Disc({kDpad.x, kDpad.y + float(i) * 0.4f}, 28 - float(i) * 3.5f, Gray(44 - i * 5));
+    constexpr float kHalfWidth = 8;
+    for (auto [grow, level] : {std::pair{0.0f, 124}, std::pair{1.3f, 74}}) {
         float arm = kDpadArm - grow, half = kHalfWidth - grow;
-        pen.Box({kDpad.x - half, kDpad.y - arm}, {kDpad.x + half, kDpad.y + arm}, pen.Gray(level), 3);
-        pen.Box({kDpad.x - arm, kDpad.y - half}, {kDpad.x + arm, kDpad.y + half}, pen.Gray(level), 3);
+        pen.Box({kDpad.x - half, kDpad.y - arm}, {kDpad.x + half, kDpad.y + arm}, Gray(level), 2);
+        pen.Box({kDpad.x - arm, kDpad.y - half}, {kDpad.x + arm, kDpad.y + half}, Gray(level), 2);
     }
 }
 
@@ -93,42 +212,88 @@ void Dpad(const Pen& pen) {
 
 void Draw(ImDrawList* list, ImVec2 center, float scale) {
     Pen pen(list, center, scale);
-    pen.Box({-4, -130}, {4, -100}, pen.Gray(40), 0);  // the cable
-    Trigger(pen, kLeftTrigger);
-    Trigger(pen, kRightTrigger);
-
+    for (bool left : {true, false}) Shoulders(pen, left);
     constexpr int kLayers = 9;  // lighter towards the middle and up, as if lit from above
-    pen.Body(1.0f, {0, 0}, pen.Gray(26));
-    for (int i = 1; i < kLayers; i++) pen.Body(1.0f - i * 0.018f, {0, -i * 0.7f}, pen.Gray(26 + i * 2, 0.6f));
-    pen.Body(1.0f, {0, 0}, pen.Gray(128), 1.6f);
+    pen.Body(1.0f, {0, 0}, Gray(30));
+    for (int i = 1; i < kLayers; i++) pen.Body(1.0f - float(i) * 0.02f, {0, float(-i) * 0.8f}, Gray(30 + i * 2, 0.55f));
+    pen.Body(1.0f, {0, 0}, Gray(136), 1.6f);
 
-    pen.Disc({0, -48}, 35, pen.Gray(16));
-    pen.Ring({0, -48}, 35, pen.Gray(84), 1.2f);
-    pen.Disc({0, -48}, 26, pen.Color(120, 14, 14));  // the menus' red
-    pen.Ring({0, -48}, 26, pen.Color(200, 40, 40), 1.2f);
+    // the middle button, plain
+    pen.Disc({0, -72}, 12.5f, Gray(12));
+    pen.Disc({0, -72}, 10.5f, Gray(196));
+    pen.Disc({0, -72}, 7, Gray(226));
 
     Stick(pen, kLeftStick);
     Stick(pen, kRightStick);
-    Dpad(pen);
-    for (ImVec2 at : {kBack, kStart}) {
-        pen.Disc(at, 8, pen.Gray(12));
-        pen.Disc(at, 6, pen.Gray(88));
+    Cross(pen);
+    for (ImVec2 at : {kView, kMenu}) {
+        pen.Disc(at, 8.6f, Gray(12));
+        pen.Disc(at, 7.6f, Gray(70));
     }
+    ViewIcon(list, pen.At(kView), pen.Size(6.5f), pen.Size(1), Gray(224), Gray(70));
+    MenuIcon(list, pen.At(kMenu), pen.Size(7), pen.Size(1.2f), Gray(224));
+    pen.Box({-5, -24}, {5, -18}, Gray(84), 3);  // share
 
-    // the game's own buttons, set on their middle
-    using namespace game_font;
-    struct Button {
-        ImVec2 at;
-        char16_t sign;
-        float size;
-    };
-    constexpr float kSign = 0.95f;
-    for (const Button& b : {Button{kA, kButtonA, kSign}, Button{kB, kButtonB, kSign}, Button{kX, kButtonX, kSign},
-                            Button{kY, kButtonY, kSign}, Button{kBlack, kButtonBlack, kSign * 0.85f},
-                            Button{kWhite, kButtonWhite, kSign * 0.85f}}) {
-        pen.Disc(b.at, kButtonRadius * b.size / kSign + 2, pen.Gray(12));
-        game_font::DrawCentered(list, Face::Menu, pen.At(b.at), b.size * scale, pen.Gray(255), b.sign);
+    for (const Face& f : kFaces) {
+        pen.Disc(f.at, kButtonRadius + 1.6f, Gray(10));
+        pen.Disc(f.at, kButtonRadius, Gray(38));
+        pen.Ring(f.at, kButtonRadius - 0.8f, Gray(78), 1);
+        Write(list, {&f.letter, 1}, pen.At(f.at), pen.Size(11.5f), pen.Size(2.1f), f.color);
     }
+}
+
+void Sign(ImDrawList* list, std::string_view id, ImVec2 middle, float height, float alpha) {
+    ImU32 light = Gray(236, alpha), dark = Gray(44, alpha), edge = Gray(150, alpha);
+    float r = height / 2, line = std::max(height * 0.055f, 1.0f);
+    auto plate = [&](float wide, float round, ImDrawFlags corners) {
+        ImVec2 from{middle.x - wide / 2, middle.y - height * 0.36f}, to{middle.x + wide / 2, middle.y + height * 0.36f};
+        list->AddRectFilled(from, to, dark, round, corners);
+        list->AddRect(from, to, edge, round, corners, line);
+    };
+    if (id.size() == 1) {
+        for (const Face& f : kFaces) {
+            if (f.letter != id[0] - 0x20) continue;
+            list->AddCircleFilled(middle, r * 0.94f, Faded(f.color, alpha), 40);
+            Write(list, {&f.letter, 1}, middle, height * 0.48f, height * 0.095f, Gray(16, alpha));
+        }
+        return;
+    }
+    if (id == "left_trigger" || id == "right_trigger") {
+        plate(height * 1.12f, height * 0.34f, ImDrawFlags_RoundCornersTop);
+        return Write(list, id[0] == 'l' ? "LT" : "RT", middle, height * 0.36f, height * 0.075f, light);
+    }
+    if (id == "white" || id == "black") {
+        bool left = id == "white";
+        plate(height * 1.20f, height * 0.28f, left ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersRight);
+        return Write(list, left ? "LB" : "RB", middle, height * 0.36f, height * 0.075f, light);
+    }
+    if (id == "back" || id == "start") {
+        list->AddCircleFilled(middle, r * 0.88f, dark, 40);
+        list->AddCircle(middle, r * 0.88f, edge, 40, line);
+        if (id == "back") return ViewIcon(list, middle, height * 0.46f, height * 0.06f, light, dark);
+        return MenuIcon(list, middle, height * 0.44f, height * 0.08f, light);
+    }
+    if (id.starts_with("dpad")) {
+        float arm = height * 0.46f, half = height * 0.155f;
+        list->AddRectFilled({middle.x - half, middle.y - arm}, {middle.x + half, middle.y + arm}, Gray(96, alpha),
+                            line);
+        list->AddRectFilled({middle.x - arm, middle.y - half}, {middle.x + arm, middle.y + half}, Gray(96, alpha),
+                            line);
+        ImVec2 way = id == "dpad_up"     ? ImVec2{0, -1}
+                     : id == "dpad_down" ? ImVec2{0, 1}
+                     : id == "dpad_left" ? ImVec2{-1, 0}
+                                         : ImVec2{1, 0};
+        ImVec2 a{middle.x + way.x * half - way.y * half, middle.y + way.y * half - way.x * half},
+            b{middle.x + way.x * arm + way.y * half, middle.y + way.y * arm + way.x * half};
+        list->AddRectFilled({std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)},
+                            Color(250, 163, 33, alpha), line);
+        return;
+    }
+    // a stick, by its letter
+    list->AddCircleFilled(middle, r * 0.92f, dark, 40);
+    list->AddCircle(middle, r * 0.92f, edge, 40, line);
+    list->AddCircle(middle, r * 0.66f, edge, 40, line * 0.8f);
+    Write(list, id.starts_with("left") ? "L" : "R", middle, height * 0.34f, height * 0.085f, light);
 }
 
 }  // namespace gamepad_art

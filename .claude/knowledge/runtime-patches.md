@@ -23,6 +23,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `xdk/d3d8.cpp` (`UpVertices`) | The vertex ring is 4 MB, or 2 or 1 when less than 1 MB would stay free for the title | It shares the console's 64 MB; at 32:9 the title's surfaces are twice as wide and the ring failed to allocate |
 | `app/main.cpp` | `XBE_PERF=<s>` logs work and frame times (median, 99%, max) | Measuring |
 | `app/game_info.h`, `app/main.cpp` | `GameInfo::start`: a window of the game's own before the game is looked for, false leaves | The launcher |
+| `app/main.cpp` (`ApplyNow`) | A window larger than the desktop's room is made smaller, in its shape | One of the screen's own size had its frame and part of the picture outside |
 | `app/app.h`, `app/game_files.cpp` | `LookForGame`, `AssetsFolder`; `FindGame` split into `Search` | The launcher says whether the game is there without a message box |
 | `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
 | `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |

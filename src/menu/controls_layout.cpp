@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 
-#include "menu/game_font.h"
 #include "menu/gamepad_art.h"
 
 namespace controls_layout {
@@ -11,7 +10,6 @@ namespace controls_layout {
 namespace {
 
 using namespace gamepad_art;
-using namespace game_font;
 
 // What differs between the two places. The turns are ordered so that no line crosses another
 struct Plan {
@@ -24,46 +22,45 @@ struct Plan {
 
 std::vector<Box> Boxes(const Layout& layout, const Plan& plan) {
     const float scale = layout.art_scale;
-    const float button = kButtonRadius * scale + 3, stick = (kStickRadius + 6) * scale, arm = kDpadArm * scale;
+    const float button = kButtonRadius * scale + 3, stick = (kStickRing + 1) * scale;
     auto on = [&](ImVec2 part, float dx = 0, float dy = 0) {
         return ImVec2(layout.art.x + part.x * scale + dx, layout.art.y + part.y * scale + dy);
     };
     // a line leaves its button straight, turns and ends at the box's middle
-    auto side = [&](const char* id, char16_t sign, bool to_right, size_t row, std::vector<ImVec2> from) {
+    auto side = [&](const char* id, bool to_right, size_t row, std::vector<ImVec2> from) {
         float middle = (to_right ? plan.right_rows[row] : plan.left_rows[row]);
         float turn = (to_right ? plan.right_turns[row] : plan.left_turns[row]);
         from.push_back({turn, from.back().y});
         from.push_back({turn, middle});
         from.push_back({to_right ? plan.right : plan.left + plan.side_width, middle});
-        return Box{id,
-                   sign,
-                   {to_right ? plan.right : plan.left, middle - layout.box_height / 2},
-                   plan.side_width,
-                   std::move(from)};
+        return Box{
+            id, {to_right ? plan.right : plan.left, middle - layout.box_height / 2}, plan.side_width, std::move(from)};
     };
     auto bottom = [&](const char* id, int place, std::vector<ImVec2> from, float turn) {
         float x = plan.left + float(place) * plan.bottom_step, middle = x + plan.bottom_width / 2;
         from.push_back({from.back().x, turn});
         from.push_back({middle, turn});
         from.push_back({middle, plan.bottom});
-        return Box{id, 0, {x, plan.bottom}, plan.bottom_width, std::move(from)};
+        return Box{id, {x, plan.bottom}, plan.bottom_width, std::move(from)};
     };
-    ImVec2 up = on(kDpad, 0, -arm), down = on(kDpad, 0, arm), left = on(kDpad, -arm), right = on(kDpad, arm);
+    // what is in the middle goes out over the others, in the order the boxes have
+    constexpr float kOverX = -83, kOverMenu = -89, kOverView = -78;
+    ImVec2 left = on({kDpad.x - kDpadArm, kDpad.y}), right = on({kDpad.x + kDpadArm, kDpad.y});
     return {
-        side("left_trigger", kTriggerLeft, false, 0, {on(kLeftTrigger, -31 * scale, 10)}),
-        side("left_stick", 0, false, 1, {on(kLeftStick, -stick)}),
-        side("back", 0, false, 2, {on(kBack, -13)}),
-        side("start", 0, false, 3, {on(kStart, 0, 13), on(kStart, 0, 37)}),
-        side("right_trigger", kTriggerRight, true, 0, {on(kRightTrigger, 31 * scale, 10)}),
-        side("x", kButtonX, true, 1, {on(kX, 0, -button), on(kX, 0, -76)}),
-        side("y", kButtonY, true, 2, {on(kY, button)}),
-        side("b", kButtonB, true, 3, {on(kB, button)}),
-        side("a", kButtonA, true, 4, {on(kA, button)}),
-        side("black", kButtonBlack, true, 5, {on(kBlack, button)}),
-        side("white", kButtonWhite, true, 6, {on(kWhite, button)}),
-        bottom("dpad_up", 0, {up, {up.x, up.y - 24}, {up.x - 70, up.y - 24}}, plan.up_turn),
+        side("left_trigger", false, 0, {on({kLeftTrigger.x - 15, kLeftTrigger.y})}),
+        side("white", false, 1, {on({kLeftBumper.x - 24, kLeftBumper.y})}),
+        side("back", false, 2, {on({kView.x, kView.y - 9}), on({kView.x, kOverView})}),
+        side("left_stick", false, 3, {on(kLeftStick, -stick)}),
+        side("right_trigger", true, 0, {on({kRightTrigger.x + 15, kRightTrigger.y})}),
+        side("black", true, 1, {on({kRightBumper.x + 24, kRightBumper.y})}),
+        side("start", true, 2, {on({kMenu.x, kMenu.y - 9}), on({kMenu.x, kOverMenu})}),
+        side("x", true, 3, {on(kX, 0, -button), on({kX.x, kOverX})}),
+        side("y", true, 4, {on(kY, button)}),
+        side("b", true, 5, {on(kB, button)}),
+        side("a", true, 6, {on(kA, button)}),
+        bottom("dpad_up", 0, {on({kDpad.x - 8, kDpad.y - 17}), on({kDpad.x - 50, kDpad.y - 17})}, plan.up_turn),
         bottom("dpad_left", 1, {left, {left.x - 14, left.y}}, plan.side_turn),
-        bottom("dpad_down", 2, {down}, plan.side_turn),
+        bottom("dpad_down", 2, {on({kDpad.x, kDpad.y + kDpadArm})}, plan.side_turn),
         bottom("dpad_right", 3, {right, {right.x + 14, right.y}}, plan.up_turn),
         bottom("right_stick", 4, {on(kRightStick, 0, stick)}, plan.stick_turn),
     };
@@ -72,12 +69,12 @@ std::vector<Box> Boxes(const Layout& layout, const Plan& plan) {
 Layout MakeWindow() {
     Layout l{.canvas = {1280, 720},
              .text = 1,
-             .caption = 0.54f,
+             .caption = 0.70f,
              .title = {{34, 26}, {1246, 82}},
              .device = {{450, 94}, {830, 126}},
-             .art = {640, 338},
+             .art = {640, 344},
              .art_scale = 1.6f,
-             .box_height = 46,
+             .box_height = 50,
              .boxes = {},
              .parts = {{390, 262}, {890, 472}},
              .prompts = {150, 684},
@@ -85,10 +82,10 @@ Layout MakeWindow() {
     l.boxes = Boxes(l, {.left = 34,
                         .right = 986,
                         .side_width = 260,
-                        .left_rows = {164, 242, 326, 404},
-                        .left_turns = {360, 344, 370, 380},
-                        .right_rows = {164, 220, 276, 332, 388, 444, 500},
-                        .right_turns = {920, 960, 946, 932, 918, 904, 886},
+                        .left_rows = {160, 238, 316, 394},
+                        .left_turns = {312, 326, 340, 354},
+                        .right_rows = {160, 217, 274, 331, 388, 445, 502},
+                        .right_turns = {974, 965, 956, 946, 936, 926, 914},
                         .bottom = 580,
                         .bottom_width = 232,
                         .bottom_step = 246,
@@ -101,11 +98,11 @@ Layout MakeWindow() {
 Layout MakeWall() {
     Layout l{.canvas = {1084, 960},
              .text = 1.38f,
-             .caption = 0.92f,
+             .caption = 1.02f,
              .title = {{24, 30}, {1060, 100}},
              .device = {{312, 118}, {772, 160}},
              .art = {542, 430},
-             .art_scale = 1.4f,
+             .art_scale = 1.35f,
              .box_height = 67,
              .boxes = {},
              .parts = {{222, 330}, {862, 600}},
@@ -115,9 +112,9 @@ Layout MakeWall() {
                         .right = 800,
                         .side_width = 260,
                         .left_rows = {209, 315, 425, 535},
-                        .left_turns = {308, 298, 313, 319},
+                        .left_turns = {290, 293, 299, 306},
                         .right_rows = {209, 281, 353, 425, 497, 569, 641},
-                        .right_turns = {768, 788, 781, 774, 767, 760, 750},
+                        .right_turns = {792, 795, 790, 785, 780, 775, 770},
                         .bottom = 752,
                         .bottom_width = 196,
                         .bottom_step = 210,

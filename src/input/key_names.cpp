@@ -49,8 +49,6 @@ const std::vector<KeyName>& KeyNames() {
             {"f6", VK_F6},
             {"f7", VK_F7},
             {"f8", VK_F8},
-            {"f9", VK_F9},
-            {"f11", VK_F11},
             {"f12", VK_F12},
             // named after the American keyboard, elsewhere they type something else
             {"comma", VK_OEM_COMMA},

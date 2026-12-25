@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 #include <vector>
 
 #include "app/app.h"
@@ -10,11 +11,13 @@
 #include "common/frame_rate.h"
 #include "common/free_camera.h"
 #include "common/hud.h"
-#include "common/launcher_setting.h"
 #include "common/picture_shape.h"
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "launcher/hardware.h"
+#include "launcher/own_profiles.h"
+
+using launcher::own_profiles::Own;
 
 namespace launcher::profiles {
 
@@ -97,57 +100,72 @@ bool Fits(Profile p) {
            (p != kUltra || ray_tracing::g_available);
 }
 
-// Everything a profile changes, for the way back to the player's own. New flags go to the end of kFlags, so that what
-// is already in someone's settings file keeps its meaning
-constexpr uint32_t kThere = 1u << 31;
-
-void Keep() {
-    static_assert(std::size(kFlags) < 31);
-    uint32_t flags = kThere, screen = 0;
-    for (size_t i = 0; i < std::size(kFlags); i++) flags |= uint32_t(*kFlags[i].flag) << i;
-    for (size_t i = 0; i < std::size(kScreen); i++) screen |= uint32_t(*kScreen[i]) << i;
-    const app::Settings& s = app::Get();
-    g_custom_flags = flags;
-    g_custom_picture = (s.msaa & 0xFF) | (s.aniso & 0xFF) << 8 | (s.render_percent & 0xFFFF) << 16;
-    g_custom_rest = (draw_distance::g_percent & 0xFFF) | (upscaling::g_method & 0xF) << 12 |
-                    (upscaling::g_quality & 0xF) << 16 | (uint32_t(s.renderer) & 0xF) << 20 | screen << 24 |
-                    uint32_t(frame_rate::g_console) << 30;
+// how much an own profile asks of the computer, by the dearest of what it has
+float Estimate(const own_profiles::Values& values) {
+    auto of = [&](const char* key) {
+        auto found = values.find(key);
+        return found == values.end() ? 0.0f : float(found->second);
+    };
+    constexpr std::pair<const char*, float> kParts[] = {{"ray_shadows", 0.10f},
+                                                        {"ray_occlusion", 0.10f},
+                                                        {"ray_road_reflections", 0.10f},
+                                                        {"ray_car_reflections", 0.10f},
+                                                        {"effect_city_lights", 0.07f},
+                                                        {"effect_ambient_occlusion", 0.06f},
+                                                        {"effect_sharp_reflections", 0.06f},
+                                                        {"effect_headlight_shadows", 0.06f},
+                                                        {"effect_lamp_shadows", 0.06f},
+                                                        {"effect_distance_fog", 0.02f},
+                                                        {"effect_car_shadows", 0.02f},
+                                                        {"msaa", 0.02f},
+                                                        {"anisotropic_filtering", 0.004f}};
+    float sum = 0.12f;
+    for (const auto& [key, weight] : kParts) sum += of(key) * weight;
+    sum += std::max(of("draw_distance") - 100, 0.0f) * 0.0005f;
+    float scale = of("render_percent") / 100;
+    if (of("upscaling") > 0) scale *= 0.75f;
+    return std::clamp(sum * (0.4f + 0.6f * scale), 0.08f, 1.0f);
 }
 
-void PutBack() {
-    for (size_t i = 0; i < std::size(kFlags); i++) *kFlags[i].flag = g_custom_flags >> i & 1;
-    for (size_t i = 0; i < std::size(kScreen); i++) *kScreen[i] = g_custom_rest >> (24 + i) & 1;
-    app::Settings& s = app::Get();
-    s.msaa = g_custom_picture & 0xFF;
-    s.aniso = g_custom_picture >> 8 & 0xFF;
-    s.render_percent = g_custom_picture >> 16;
-    draw_distance::g_percent = g_custom_rest & 0xFFF;
-    upscaling::g_method = g_custom_rest >> 12 & 0xF;
-    upscaling::g_quality = g_custom_rest >> 16 & 0xF;
-    s.renderer = app::Renderer(g_custom_rest >> 20 & 0xF);
-    frame_rate::g_console = g_custom_rest >> 30 & 1;
+// what the player set by hand and gave no name is not lost to a click: it waits as a profile like the others
+void KeepUnsaved() {
+    std::vector<Own>& all = own_profiles::All();
+    auto kept = std::ranges::find(all, true, &Own::automatic);
+    if (kept == all.end()) kept = all.insert(all.end(), Own{.name = "", .automatic = true});
+    kept->values = own_profiles::Current();
 }
 
 }  // namespace
 
-Profile Now() {
+int Count() { return int(own_profiles::All().size()); }
+
+int Now() {
+    if (int own = own_profiles::Active(); own >= 0) return kReady + own;
     for (int p = 0; p < kReady; p++)
-        if (Fits(Profile(p))) return Profile(p);
-    return kCustom;
+        if (Fits(Profile(p))) return p;
+    return kNone;
 }
 
-void Choose(Profile p) {
-    Profile now = Now();
-    if (now == p || !Runs(p)) return;
-    if (p == kCustom) {
-        if (HasCustom()) PutBack();
+void Choose(int id) {
+    int now = Now();
+    if (now == id || !Runs(id)) return;
+    if (now == kNone)
+        KeepUnsaved();
+    else if (now >= kReady)
+        own_profiles::All()[size_t(now - kReady)].values = own_profiles::Current();
+    if (id >= kReady) {
+        own_profiles::SetActive(id - kReady);
+        own_profiles::Apply(own_profiles::All()[size_t(id - kReady)].values);
+        hardware::Offer();
         app::Save();
         return;
     }
-    if (now == kCustom) Keep();
+    own_profiles::SetActive(-1);
+    Profile p = Profile(id);
+    bool screen = std::ranges::none_of(kScreen, [](bool* on) { return *on; });  // as the original leaves it
     for (const Flag& f : kFlags) *f.flag = f.on >> p & 1;
     for (const Number& n : Numbers()) *n.value = n.at[p];
-    if (p == kOriginal || now == kOriginal)
+    if (p == kOriginal || screen)
         for (bool* on : kScreen) *on = p != kOriginal;
     frame_rate::g_console = p == kOriginal;
     if (p == kUltra) {  // it needs what only this renderer has
@@ -159,9 +177,26 @@ void Choose(Profile p) {
     app::Save();
 }
 
-bool HasCustom() { return g_custom_flags & kThere; }
+int Create(const std::string& name, uint32_t color) {
+    std::vector<Own>& all = own_profiles::All();
+    if (int now = Now(); now >= kReady) all[size_t(now - kReady)].values = own_profiles::Current();
+    all.push_back({.name = name, .color = color, .values = own_profiles::Current()});
+    own_profiles::SetActive(int(all.size()) - 1);
+    app::Save();
+    return kReady + int(all.size()) - 1;
+}
 
-bool Runs(Profile p) { return p != kUltra || hardware::Get().rays; }
+void Remove(int id) {
+    std::vector<Own>& all = own_profiles::All();
+    int own = id - kReady, active = own_profiles::Active();
+    if (own < 0 || own >= int(all.size())) return;
+    all.erase(all.begin() + own);
+    // the settings stay as they are, with no name if they were this one's
+    own_profiles::SetActive(active == own ? -1 : active > own ? active - 1 : active);
+    app::Save();
+}
+
+bool Runs(int p) { return p != kUltra || hardware::Get().rays; }
 
 // by the memory of the card, the one number that tells its class and age well enough to start from
 Profile Recommended() {
@@ -171,9 +206,12 @@ Profile Recommended() {
     return card.memory > 2.9f ? kBalanced : kLight;
 }
 
-float Weight(Profile p) {
+float Weight(int id) {
     constexpr float kWeights[] = {0.12f, 0.24f, 0.45f, 0.66f, 0.95f};
-    return p < kReady ? kWeights[p] : 0.5f;
+    if (id < 0) return 0.5f;
+    if (id < kReady) return kWeights[id];
+    int own = id - kReady;
+    return Estimate(own == own_profiles::Active() ? own_profiles::Current() : own_profiles::All()[size_t(own)].values);
 }
 
 }  // namespace launcher::profiles

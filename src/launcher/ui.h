@@ -8,9 +8,10 @@ namespace launcher::ui {
 
 enum Face { kSmall, kBody, kStrong, kTab, kHeading, kHero, kFaces };
 
-constexpr ImVec4 kAmber{1.0f, 0.69f, 0.10f, 1}, kRed{0.90f, 0.16f, 0.12f, 1}, kGreen{0.42f, 0.86f, 0.47f, 1};
+// the game's menus: orange for what the player is on, dark red bars
+constexpr ImVec4 kAmber{0.98f, 0.64f, 0.13f, 1}, kRed{0.82f, 0.11f, 0.09f, 1}, kGreen{0.42f, 0.86f, 0.47f, 1};
 constexpr ImVec4 kText{0.95f, 0.95f, 0.94f, 1}, kDim{0.95f, 0.95f, 0.94f, 0.62f}, kFaint{0.95f, 0.95f, 0.94f, 0.34f};
-constexpr ImVec4 kPanel{0.045f, 0.047f, 0.058f, 0.80f}, kPanelHover{0.13f, 0.13f, 0.15f, 0.86f};
+constexpr ImVec4 kPanel{0.030f, 0.030f, 0.034f, 0.82f}, kPanelHover{0.125f, 0.115f, 0.115f, 0.90f};
 constexpr ImVec4 kLine{1, 1, 1, 0.09f};
 
 void LoadFonts();
@@ -26,9 +27,17 @@ float Ease(ImGuiID id, float target, float speed = 14);
 
 ImVec2 Measure(Face face, const std::string& text, float wrap = 0);
 void Write(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float wrap = 0);
+void WriteSized(ImDrawList* list, ImVec2 middle, float pixels, ImU32 color, const std::string& text);  // slanted
 void WriteMiddle(ImDrawList* list, Face face, ImVec2 middle, ImU32 color, const std::string& text);
 // at's y is the middle of the line; made smaller when wider than room
 void WriteLine(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float room = 1e9f);
+
+// a text in lines around a middle, at its top
+void WriteWrapped(ImDrawList* list, Face face, ImVec2 top, ImU32 color, const std::string& text, float room);
+// the squares of the game's title bars, thinning out to the left, or upwards
+void Mosaic(ImDrawList* list, ImVec2 from, ImVec2 size, ImVec4 color, float alpha, bool up = false);
+constexpr float kHeadingHeight = 46;
+void Heading(ImDrawList* list, ImVec2 from, float width, const std::string& text);  // such a bar, over a panel
 
 // an area that takes the pointer, the keyboard and the controller
 struct Area {

@@ -31,7 +31,7 @@ does not appear. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it
 
 ## Barlow
 
-The launcher's letters (`src/launcher/fonts/`, built into `MC3.exe`): Barlow and Barlow Condensed, Copyright 2017 The Barlow Project
+The letters of the launcher and the overlay (`src/menu/fonts/`, built into `MC3.exe`): Barlow and Barlow Condensed, Copyright 2017 The Barlow Project
 Authors (https://github.com/jpt/barlow), under the SIL Open Font License 1.1, `OFL-Barlow.txt` beside them and in the package.
 
 ---
