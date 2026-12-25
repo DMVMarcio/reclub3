@@ -496,3 +496,88 @@ call = "AfterLights"
 [[hook]]
 at = 0x2BEC60
 call = "AfterCity"
+
+# by hand: before each part of the race's display is drawn (src/game/race_display.cpp)
+[[hook]]
+at = 0xB6E20
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E28
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E30
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E38
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E40
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E48
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E50
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E58
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E60
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E68
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E70
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E78
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E80
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E88
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E90
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6E98
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6EBB
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6EC3
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6ED9
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6D79
+call = "DisplayPart"
+
+[[hook]]
+at = 0xB6F7C
+call = "DisplayPart"

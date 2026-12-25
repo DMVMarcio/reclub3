@@ -27,6 +27,7 @@ constexpr float kSame = 1e-4f;
 uint32_t g_width = 0;    // the picture's; menus laid out for the console's set that one for a while
 float g_first = 0;       // the pixel's shape as the game set it
 float g_drawn = 0;       // render thread: of the frame being drawn, 0 when it shows no city
+float g_now = 0;         // the same, in this frame
 bool g_changed = false;  // the pixel's shape was another one before
 
 bool Near(float a, float b) { return std::abs(a - b) < kSame * b; }
@@ -43,7 +44,7 @@ X86_FUNC(sub_002BD990) {
     float now = shape * float(R32(kHeight)) / float(g_width);
     if (Near(shape, picture_shape::Get())) now = g_first;
     if (!Near(now, pixel)) g_changed = true;
-    pixel = now;
+    pixel = g_now = now;
     d3d::Post(scene::kShape, &shape, 1);
     race_cars::NextFrame();
     __imp__sub_002BD990(ctx, base);
@@ -67,6 +68,12 @@ X86_FUNC(sub_002D5380) {
 }
 
 namespace fill_window {
+
+float OwnPixel() { return g_first != 0 ? g_first : G<float>(kPixelShape); }
+
+float Pixel() { return g_first != 0 ? g_now : G<float>(kPixelShape); }
+
+void SetPixel(float shape) { G<float>(kPixelShape) = shape; }
 
 void Shown(const float* values, uint32_t count) {
     if (count == 1) g_drawn = values[0];

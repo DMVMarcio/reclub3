@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <iterator>
+#include <span>
 
 #include "app/app.h"
 #include "app/panel.h"
@@ -23,9 +24,17 @@ namespace options_rows {
 
 namespace {
 
-enum class PageId { First, Video, Graphics, Light, Effects, General };
+enum class PageId { First, Video, Graphics, Light, Effects, Display, General };
 PageId g_page = PageId::First;
-enum FirstRow : size_t { kVideo, kGraphics, kLight, kEffects, kControls, kGeneral };  // where the player comes back to
+enum FirstRow : size_t {
+    kVideo,
+    kGraphics,
+    kLight,
+    kEffects,
+    kDisplay,
+    kControls,
+    kGeneral
+};  // where the player comes back to
 size_t g_selected = 0;
 // what could run when the rows were made
 uint32_t g_upscaling = 0;
@@ -84,12 +93,12 @@ Entry UltrawideEntry() {
             nullptr};
 }
 
-Entry DrawDistanceEntry() {
-    return {{Translate("DRAW DISTANCE") + u": " + Translate(std::to_string(draw_distance::g_percent) + "%"), false},
-            [](int step) {
-                using draw_distance::g_percent, draw_distance::kChoices;
-                int at = int(std::ranges::lower_bound(kChoices, g_percent) - std::begin(kChoices));
-                g_percent = kChoices[app::panel::Wrap(at, step, int(std::size(kChoices)))];
+// a percentage among those to choose from
+Entry PercentEntry(const char* label, uint32_t& percent, std::span<const uint32_t> choices) {
+    return {{Translate(label) + u": " + Translate(std::to_string(percent) + "%"), false},
+            [&percent, choices](int step) {
+                int at = int(std::ranges::lower_bound(choices, percent) - choices.begin());
+                percent = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
                 app::Save();
             },
             nullptr};
@@ -122,8 +131,8 @@ Entry UpscalingQualityEntry() {
 }
 
 // one that is on or off, and changes at once
-Entry SwitchEntry(const char* label, bool& on) {
-    return {{Translate(label) + u": " + Translate(on ? "ON" : "OFF"), false},
+Entry SwitchEntry(const char* label, bool& on, const char* yes = "ON", const char* no = "OFF") {
+    return {{Translate(label) + u": " + Translate(on ? yes : no), false},
             [&on](int) {
                 on = !on;
                 app::Save();
@@ -176,6 +185,7 @@ std::vector<Entry> Entries() {
             out.push_back(PageEntry("GRAPHICS", PageId::Graphics));
             out.push_back(PageEntry("LIGHTING", PageId::Light));
             out.push_back(PageEntry("EFFECTS", PageId::Effects));
+            out.push_back(PageEntry("RACE DISPLAY", PageId::Display));
             out.push_back({{Translate("CONTROLS"), true}, nullptr, [] {
                                g_selected = kControls;
                                return Then::Controls;
@@ -188,14 +198,13 @@ std::vector<Entry> Entries() {
                          {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
             out.push_back(UltrawideEntry());
             out.push_back(SwitchEntry("FILL WINDOW", picture_shape::g_fill));
-            out.push_back(SwitchEntry("NOTICE AT EDGE", hud::g_notice_at_edge));
             break;
         case PageId::Graphics:
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
                                "COLOUR BLIND MODE", "RENDERER"});
             out.push_back(UpscalingEntry());
             if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQualityEntry());
-            out.push_back(DrawDistanceEntry());
+            out.push_back(PercentEntry("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
             break;
         case PageId::Light:
             out.push_back(SwitchEntry("SOFT CAR SHADOW", effects::g_car_shadows));
@@ -215,6 +224,16 @@ std::vector<Entry> Entries() {
             break;
         case PageId::Effects:
             AddEffects(out);  // twelve: the page is full
+            break;
+        case PageId::Display:
+            out.push_back(SwitchEntry("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));
+            out.push_back(SwitchEntry("KEEP SHAPE", hud::g_keep_shape));
+            out.push_back(SwitchEntry("SHARP DISPLAY", hud::g_sharp));
+            out.push_back(PercentEntry("DISPLAY SIZE", hud::g_size, hud::kSizes));
+            out.push_back(PercentEntry("DISPLAY MARGIN", hud::g_margin, hud::kMargins));
+            out.push_back(SwitchEntry("GAUGES", hud::g_gauges));
+            out.push_back(SwitchEntry("TIME AND POSITION", hud::g_race_info));
+            out.push_back(SwitchEntry("NOTICE AT EDGE", hud::g_notice_at_edge));
             break;
         case PageId::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
@@ -243,6 +262,8 @@ std::u16string Title() {
             return Translate("LIGHTING");
         case PageId::Effects:
             return Translate("EFFECTS");
+        case PageId::Display:
+            return Translate("RACE DISPLAY");
         case PageId::General:
             return Translate("GENERAL");
         default:
@@ -285,6 +306,9 @@ bool Back() {
             break;
         case PageId::Effects:
             g_selected = kEffects;
+            break;
+        case PageId::Display:
+            g_selected = kDisplay;
             break;
         default:
             g_selected = kGeneral;

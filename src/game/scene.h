@@ -20,7 +20,8 @@ enum Command : uint32_t {
     kSceneBegin,
     kSceneEnd,
     kRaysBegin,
-    kRaysEnd
+    kRaysEnd,
+    kDisplayPart
 };
 
 using Vec3 = std::array<float, 3>;

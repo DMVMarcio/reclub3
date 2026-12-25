@@ -5,11 +5,14 @@
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/display_shader.h"
 #include "game/distance_fog.h"
+#include "game/gauges.h"
 #include "game/fill_window.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
+#include "game/race_display.h"
 #include "game/ray_occlusion.h"
 #include "game/ray_reflections.h"
 #include "game/ray_scene.h"
@@ -26,6 +29,7 @@ constexpr uint64_t kSceneCopy = 1ull << 62;  // of a target's key: above the siz
 
 class Hooks final : public gpu::RenderHooks {
 public:
+    const gpu::ShaderHooks* Shaders() const override { return display_shader::Hooks(); }
     void Reset(gpu::RenderContext& context) override {
         ambient_occlusion::Reset();
         wet_road::Reset();
@@ -64,7 +68,8 @@ public:
         flat_ = pretransformed;
         return false;
     }
-    void Viewport(const gpu::State& state, const gpu::TargetBase&, float view[4], tagRECT&) override {
+    void Viewport(const gpu::State& state, const gpu::TargetBase& target, float view[4], tagRECT& scissor) override {
+        race_display::Viewport(target, view, scissor);
         if (scene_pass::Mine(state.rt.data)) scene_pass::Shift(view, flat_);
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
@@ -106,6 +111,9 @@ public:
             case scene::kRaysBegin:
                 ray_scene::Begin(context, state, values, count);
                 break;
+            case scene::kDisplayPart:
+                race_display::Place(values, count);
+                break;
             case scene::kRaysEnd:
                 ray_reflections::DrawCars(context, state);
                 ray_scene::End();
@@ -116,14 +124,19 @@ public:
         fill_window::EndFrame();
         return nullptr;
     }
+    const uint8_t* TitleClear(const gpu::State& state, uint32_t& count, const uint8_t* rects) override {
+        return race_display::Clear(state, count, rects);
+    }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         bool kept = key_prompts::Draw(state, vertices, stride);
         wide_picture::Draw(state, vertices, stride);
+        gauges::Draw(state);
         scene_pass::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
         scene_pass::AfterDraw(state);
+        gauges::Drawn(state);
         key_prompts::Drawn(state);
         wide_picture::Drawn(state);
     }
