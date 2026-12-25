@@ -1,5 +1,7 @@
 // What the port prepares when the game itself starts: its disc can be read by now, and nothing is drawn yet. And the
 // first screen it shows, with the logo and the legal text
+#include <atomic>
+
 #include "game/menu_wall.h"
 #include "menu/game_font.h"
 #include "menu/overlay.h"
@@ -15,6 +17,8 @@ constexpr float kTurn = 1 / 30.0f;  // how far each turn of the thread moves the
 // the movie's script fades it in by 4 percent a frame, from its fourth one; and one more to draw it whole
 constexpr float kFadeFrames = 3 + 100 / 4 + 1;
 
+std::atomic<uint32_t> g_turns = 0;  // of the thread, for the screen it shows
+
 }  // namespace
 
 // the whole game, cdecl(), called by its main
@@ -26,16 +30,21 @@ X86_FUNC(sub_001A1950) {
     __imp__sub_001A1950(ctx, base);
 }
 
-// In the legal screen's thread, each turn: al is set once the game has loaded what it needs, and the movie is told to
-// leave, at which its script stops fading in. The console took long enough to load for the fade to end; here it stayed
-// at 70 percent, with the text showing through the logo and through the black bands above and below.
+// The legal screen and the loading ones are put together, thiscall(?, kind, ?) before their thread sees the movie. The
+// legal one comes back when nobody presses Start for a while, its movie most often at the same place in memory
+X86_EXTERN_FUNC(__imp__sub_0001ADD0);
+X86_FUNC(sub_0001ADD0) {
+    g_turns = 0;
+    __imp__sub_0001ADD0(ctx, base);
+}
+
+// In that thread, each turn: al is set once the game has loaded what it needs, and the movie is told to leave, at which
+// its script stops fading in. The console took long enough to load for the fade to end; here the legal screen stayed at
+// 70 percent, with the text showing through the logo and through the black bands above and below.
 void LegalScreenLoaded(X86Context& ctx, uint8_t*) {
-    static uint32_t shown = 0, turns = 0;
     uint32_t movie = ctx.ecx;
     if (!movie) return;
-    if (movie != shown) turns = 0;
-    shown = movie;
-    turns++;
+    uint32_t turns = ++g_turns;
     uint32_t player = R32(movie + kPlayer), header = player ? R32(player + kHeader) : 0;
     if (!header) return;
     float frames = float(turns) * kTurn * float(G<uint16_t>(header + kRate)) / 256.0f;
