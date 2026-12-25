@@ -1,5 +1,6 @@
 #include "menu/menu_text.h"
 
+#include <atomic>
 #include <iterator>
 
 #include "common/language.h"
@@ -170,6 +171,19 @@ const Word kWords[] = {
     {"SURROUND", {u"Surround", u"Surround", u"Surround", u"Surround", u"Surround", u"Surround"}},
     {"MONO", {u"Mono", u"Mono", u"Mono", u"Mono", u"Mono", u"Mono"}},
     {"LANGUAGE", {u"Language", u"Idioma", u"Langue", u"Sprache", u"Lingua", u"Idioma"}},
+    {"CONSOLE TIMING",
+     {u"Console Timing", u"Ritmo de consola", u"Rythme console", u"Konsolentempo", u"Ritmo console",
+      u"Ritmo do console"}},
+    {"LAUNCHER", {u"Launcher", u"Launcher", u"Launcher", u"Launcher", u"Launcher", u"Launcher"}},
+    // each language in its own
+    {"ENGLISH", {u"English", u"English", u"English", u"English", u"English", u"English"}},
+    {"SPANISH", {u"Español", u"Español", u"Español", u"Español", u"Español", u"Español"}},
+    {"FRENCH", {u"Français", u"Français", u"Français", u"Français", u"Français", u"Français"}},
+    {"GERMAN", {u"Deutsch", u"Deutsch", u"Deutsch", u"Deutsch", u"Deutsch", u"Deutsch"}},
+    {"ITALIAN", {u"Italiano", u"Italiano", u"Italiano", u"Italiano", u"Italiano", u"Italiano"}},
+    {"PORTUGUESE",
+     {u"Português (Brasil)", u"Português (Brasil)", u"Português (Brasil)", u"Português (Brasil)", u"Português (Brasil)",
+      u"Português (Brasil)"}},
     {"KEY STEERING",
      {u"Key Steering", u"Giro con teclas", u"Direction clavier", u"Tastenlenkung", u"Sterzo da tastiera",
       u"Direção no teclado"}},
@@ -279,7 +293,27 @@ const Word kWords[] = {
     {"MOUSE_5", {u"Mouse 5", u"Ratón 5", u"Souris 5", u"Maus 5", u"Mouse 5", u"Mouse 5"}},
 };
 
+std::atomic<uint32_t> g_asked = 0;
+
+Language FromId(uint32_t id) {
+    switch (id) {
+        case language::Spanish:
+            return Spanish;
+        case language::French:
+            return French;
+        case language::German:
+            return German;
+        case language::Italian:
+            return Italian;
+        case language::Portuguese:
+            return Portuguese;
+        default:
+            return English;
+    }
+}
+
 Language CurrentLanguage() {
+    if (uint32_t asked = g_asked) return FromId(asked);
     if (language::Translated()) return Portuguese;
     uint32_t index = R32(kLanguage);
     return index < kTables ? Language(index) : English;
@@ -288,6 +322,8 @@ Language CurrentLanguage() {
 }  // namespace
 
 namespace menu_text {
+
+void Use(uint32_t language) { g_asked = language; }
 
 std::u16string Translate(const std::string& panel_text) {
     for (const Word& w : kWords) {

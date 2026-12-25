@@ -1,22 +1,11 @@
 #include "menu/options_rows.h"
 
-#include <algorithm>
 #include <functional>
-#include <iterator>
-#include <span>
 
-#include "app/app.h"
-#include "app/panel.h"
-#include "common/draw_distance.h"
-#include "common/effects.h"
-#include "common/hud.h"
-#include "common/language.h"
-#include "common/picture_shape.h"
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
-#include "input/keyboard.h"
-#include "input/typing.h"
 #include "menu/menu_text.h"
+#include "menu/option_list.h"
 
 using menu_text::Translate;
 
@@ -46,113 +35,13 @@ struct Entry {
     std::function<Then()> pick;
 };
 
-struct LanguageName {
-    uint32_t id;
-    const char16_t* name;  // in the language itself
-};
-const LanguageName kLanguages[] = {{language::English, u"English"},  {language::Spanish, u"Español"},
-                                   {language::French, u"Français"},  {language::German, u"Deutsch"},
-                                   {language::Italian, u"Italiano"}, {language::Portuguese, u"Português (Brasil)"}};
-
-int LanguageIndex() {
-    auto at = std::find_if(std::begin(kLanguages), std::end(kLanguages),
-                           [](const LanguageName& l) { return l.id == language::g_setting; });
-    return at == std::end(kLanguages) ? 0 : int(at - std::begin(kLanguages));
-}
-
-Entry LanguageEntry() {
-    std::u16string text = Translate("LANGUAGE") + u": " + kLanguages[LanguageIndex()].name;
-    if (kLanguages[LanguageIndex()].id != language::Get()) text += u" (" + Translate("RESTART") + u")";
-    return {{text, false},
-            [](int step) {
-                language::g_setting =
-                    kLanguages[app::panel::Wrap(LanguageIndex(), step, int(std::size(kLanguages)))].id;
-                app::Save();
-            },
-            nullptr};
-}
-
-Entry SteeringEntry() {
-    std::u16string value = Translate(keyboard::GradualSteering() ? "GRADUAL" : "IMMEDIATE");
-    return {{Translate("KEY STEERING") + u": " + value, false},
-            [](int) {
-                keyboard::SetGradualSteering(!keyboard::GradualSteering());
-                app::Save();
-            },
-            nullptr};
-}
-
-Entry UltrawideEntry() {
-    std::u16string text = Translate("ULTRAWIDE") + u": " + Translate(picture_shape::g_ultrawide ? "ON" : "OFF");
-    if (picture_shape::Changed()) text += u" (" + Translate("RESTART") + u")";
-    return {{text, false},
-            [](int) {
-                picture_shape::g_ultrawide = !picture_shape::g_ultrawide;
-                app::Save();
-            },
-            nullptr};
-}
-
-// a percentage among those to choose from
-Entry PercentEntry(const char* label, uint32_t& percent, std::span<const uint32_t> choices) {
-    return {{Translate(label) + u": " + Translate(std::to_string(percent) + "%"), false},
-            [&percent, choices](int step) {
-                int at = int(std::ranges::lower_bound(choices, percent) - choices.begin());
-                percent = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
-                app::Save();
-            },
-            nullptr};
-}
-
-// "FSR 3" when the renderer or the graphics card in use does not have it is left out, not shown and refused
-Entry UpscalingEntry() {
-    constexpr const char* kNames[] = {"OFF", "FSR 1", "FSR 3", "DLSS"};
-    return {{Translate("UPSCALING") + u": " + Translate(kNames[upscaling::Usable()]), false},
-            [](int step) {
-                using namespace upscaling;
-                uint32_t at = Usable();
-                do at = uint32_t(app::panel::Wrap(int(at), step, int(kMethods)));
-                while (!g_available[at]);
-                g_method = at;
-                app::Save();
-            },
-            nullptr};
-}
-
-Entry UpscalingQualityEntry() {
-    using namespace upscaling;
-    uint32_t at = std::min(g_quality, uint32_t(std::size(kQualities)) - 1);
-    return {{Translate("UPSCALING QUALITY") + u": " + Translate(kQualities[at]), false},
-            [at](int step) {
-                g_quality = uint32_t(app::panel::Wrap(int(at), step, int(std::size(kQualities))));
-                app::Save();
-            },
-            nullptr};
-}
-
-// one that is on or off, and changes at once
-Entry SwitchEntry(const char* label, bool& on, const char* yes = "ON", const char* no = "OFF") {
-    return {{Translate(label) + u": " + Translate(on ? yes : no), false},
-            [&on](int) {
-                on = !on;
-                app::Save();
-            },
-            nullptr};
-}
-
-void AddEffects(std::vector<Entry>& out) {
-    out.push_back(SwitchEntry("GLOW", effects::g_glow));
-    out.push_back(SwitchEntry("SPEED BLUR", effects::g_speed_blur));
-    out.push_back(SwitchEntry("LIGHT TRAILS", effects::g_light_trails));
-    out.push_back(SwitchEntry("LIGHT GLOWS", effects::g_light_glows));
-    out.push_back(SwitchEntry("SUN GLARE", effects::g_sun_glare));
-    out.push_back(SwitchEntry("ROAD REFLECTIONS", effects::g_road_reflections));
-    out.push_back(SwitchEntry("CAR REFLECTIONS", effects::g_car_reflections));
-    out.push_back(SwitchEntry("HEADLIGHTS", effects::g_headlights));
-    out.push_back(SwitchEntry("HAZE", effects::g_haze));
-    out.push_back(SwitchEntry("SMOKE AND SPARKS", effects::g_particles));
-    out.push_back(SwitchEntry("RAIN", effects::g_rain));
-    out.push_back(SwitchEntry("TRAFFIC SHADOWS", effects::g_shadows));
+// "Label: value". The list has no room for what the panel adds in brackets: "1: 1920x1080 (PRIMARY)"
+void Add(std::vector<Entry>& out, option_list::Page page) {
+    for (option_list::Option& o : option_list::List(page)) {
+        std::u16string text = Translate(o.label) + u": " + Translate(o.value.substr(0, o.value.find(" (")));
+        if (o.restart) text += u" (" + Translate("RESTART") + u")";
+        out.push_back({{text, false}, std::move(o.step), nullptr});
+    }
 }
 
 Entry PageEntry(const char* title, PageId page) {
@@ -161,20 +50,6 @@ Entry PageEntry(const char* title, PageId page) {
                 g_selected = 0;
                 return Then::NewPage;
             }};
-}
-
-// rows of the F10 panel, by their labels there
-void AddPanelRows(std::vector<Entry>& out, std::initializer_list<const char*> labels) {
-    std::vector<app::panel::MenuRow> all = app::panel::SettingsRows();
-    for (const char* label : labels) {
-        auto row = std::find_if(all.begin(), all.end(), [&](const auto& r) { return r.label == label; });
-        if (row == all.end()) continue;
-        // "1: 1920x1080 (PRIMARY)", "100% (1280x768)": the list has no room for what the panel adds in brackets
-        std::u16string value = Translate(row->value.substr(0, row->value.find(" (")));
-        out.push_back({{Translate(label) + u": " + value, false},
-                       [label = row->label](int step) { app::panel::StepSettingsRow(label, step); },
-                       nullptr});
-    }
 }
 
 std::vector<Entry> Entries() {
@@ -192,55 +67,25 @@ std::vector<Entry> Entries() {
                            }});
             out.push_back(PageEntry("GENERAL", PageId::General));
             break;
+        // a list shows twelve rows; past them it scrolls, and its arrow covers the first one's text
         case PageId::Video:
-            // a list shows twelve rows; past them it scrolls, and its arrow covers the first one's text
-            AddPanelRows(out,
-                         {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
-            out.push_back(UltrawideEntry());
-            out.push_back(SwitchEntry("FILL WINDOW", picture_shape::g_fill));
+            Add(out, option_list::Page::Video);
             break;
         case PageId::Graphics:
-            AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
-                               "COLOUR BLIND MODE", "RENDERER"});
-            out.push_back(UpscalingEntry());
-            if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQualityEntry());
-            out.push_back(PercentEntry("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
+            Add(out, option_list::Page::Graphics);
             break;
         case PageId::Light:
-            out.push_back(SwitchEntry("SOFT CAR SHADOW", effects::g_car_shadows));
-            out.push_back(SwitchEntry("AMBIENT OCCLUSION", effects::g_ambient_occlusion));
-            out.push_back(SwitchEntry("SHARP REFLECTIONS", effects::g_sharp_reflections));
-            out.push_back(SwitchEntry("SOFT CAR REFLECTIONS", effects::g_soft_car_reflections));
-            out.push_back(SwitchEntry("DYNAMIC LIGHTS", effects::g_city_lights));
-            out.push_back(SwitchEntry("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
-            out.push_back(SwitchEntry("LAMP SHADOWS", effects::g_lamp_shadows));
-            out.push_back(SwitchEntry("DISTANCE FOG", effects::g_distance_fog));
-            if (ray_tracing::g_available) {  // with these the page is full
-                out.push_back(SwitchEntry("RAY TRACED SHADOWS", ray_tracing::g_shadows));
-                out.push_back(SwitchEntry("RAY TRACED OCCLUSION", ray_tracing::g_occlusion));
-                out.push_back(SwitchEntry("RAY TRACED ROAD", ray_tracing::g_road_reflections));
-                out.push_back(SwitchEntry("RAY TRACED CARS", ray_tracing::g_car_reflections));
-            }
+            Add(out, option_list::Page::Light);
+            Add(out, option_list::Page::Rays);
             break;
         case PageId::Effects:
-            AddEffects(out);  // twelve: the page is full
+            Add(out, option_list::Page::Effects);
             break;
         case PageId::Display:
-            out.push_back(SwitchEntry("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));
-            out.push_back(SwitchEntry("KEEP SHAPE", hud::g_keep_shape));
-            out.push_back(SwitchEntry("SHARP DISPLAY", hud::g_sharp));
-            out.push_back(PercentEntry("DISPLAY SIZE", hud::g_size, hud::kSizes));
-            out.push_back(PercentEntry("DISPLAY MARGIN", hud::g_margin, hud::kMargins));
-            out.push_back(SwitchEntry("MAP ALIGNED", hud::g_map_aligned));
-            out.push_back(SwitchEntry("GAUGES", hud::g_gauges));
-            out.push_back(SwitchEntry("TIME AND POSITION", hud::g_race_info));
-            out.push_back(SwitchEntry("NOTICE AT EDGE", hud::g_notice_at_edge));
+            Add(out, option_list::Page::Display);
             break;
         case PageId::General:
-            AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
-            out.push_back(SteeringEntry());
-            out.push_back(SwitchEntry("KEYBOARD TYPING", typing::g_enabled));
-            out.push_back(LanguageEntry());
+            Add(out, option_list::Page::General);
             break;
     }
     return out;

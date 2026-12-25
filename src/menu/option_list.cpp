@@ -1,0 +1,173 @@
+#include "menu/option_list.h"
+
+#include <algorithm>
+#include <iterator>
+#include <span>
+
+#include "app/app.h"
+#include "app/panel.h"
+#include "common/draw_distance.h"
+#include "common/effects.h"
+#include "common/frame_rate.h"
+#include "common/hud.h"
+#include "common/language.h"
+#include "common/launcher_setting.h"
+#include "common/picture_shape.h"
+#include "common/ray_tracing.h"
+#include "common/upscaling.h"
+#include "input/keyboard.h"
+#include "input/typing.h"
+
+namespace option_list {
+
+namespace {
+
+struct LanguageName {
+    uint32_t id;
+    const char* name;
+};
+constexpr LanguageName kLanguages[] = {{language::English, "ENGLISH"}, {language::Spanish, "SPANISH"},
+                                       {language::French, "FRENCH"},   {language::German, "GERMAN"},
+                                       {language::Italian, "ITALIAN"}, {language::Portuguese, "PORTUGUESE"}};
+
+Option Language() {
+    auto known = std::ranges::find(kLanguages, language::g_setting, &LanguageName::id);
+    int at = known == std::end(kLanguages) ? 0 : int(known - std::begin(kLanguages));
+    return {"LANGUAGE", kLanguages[at].name,
+            [at](int step) {
+                language::g_setting = kLanguages[app::panel::Wrap(at, step, int(std::size(kLanguages)))].id;
+                app::Save();
+            },
+            language::Changed()};
+}
+
+Option Steering() {
+    return {"KEY STEERING", keyboard::GradualSteering() ? "GRADUAL" : "IMMEDIATE", [](int) {
+                keyboard::SetGradualSteering(!keyboard::GradualSteering());
+                app::Save();
+            }};
+}
+
+// a percentage among those to choose from
+Option Percent(const char* label, uint32_t& percent, std::span<const uint32_t> choices) {
+    return {label, std::to_string(percent) + "%", [&percent, choices](int step) {
+                int at = int(std::ranges::lower_bound(choices, percent) - choices.begin());
+                percent = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
+                app::Save();
+            }};
+}
+
+// "FSR 3" when the renderer or the graphics card in use does not have it is left out, not shown and refused
+Option Upscaling() {
+    constexpr const char* kNames[] = {"OFF", "FSR 1", "FSR 3", "DLSS"};
+    return {"UPSCALING", kNames[upscaling::Usable()], [](int step) {
+                using namespace upscaling;
+                uint32_t at = Usable();
+                do at = uint32_t(app::panel::Wrap(int(at), step, int(kMethods)));
+                while (!g_available[at]);
+                g_method = at;
+                app::Save();
+            }};
+}
+
+Option UpscalingQuality() {
+    using namespace upscaling;
+    uint32_t at = std::min(g_quality, uint32_t(std::size(kQualities)) - 1);
+    return {"UPSCALING QUALITY", kQualities[at], [at](int step) {
+                g_quality = uint32_t(app::panel::Wrap(int(at), step, int(std::size(kQualities))));
+                app::Save();
+            }};
+}
+
+// one that is on or off, and changes at once
+Option Switch(const char* label, bool& on, const char* yes = "ON", const char* no = "OFF") {
+    return {label, on ? yes : no, [&on](int) {
+                on = !on;
+                app::Save();
+            }};
+}
+
+// rows of the F10 panel, by their labels there
+void AddPanelRows(std::vector<Option>& out, std::initializer_list<const char*> labels) {
+    std::vector<app::panel::MenuRow> all = app::panel::SettingsRows();
+    for (const char* label : labels) {
+        auto row = std::ranges::find(all, label, &app::panel::MenuRow::label);
+        if (row == all.end()) continue;
+        out.push_back({label, row->value, [label](int step) { app::panel::StepSettingsRow(label, step); }});
+    }
+}
+
+}  // namespace
+
+std::vector<Option> List(Page page) {
+    std::vector<Option> out;
+    switch (page) {
+        case Page::Video:
+            AddPanelRows(out,
+                         {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
+            out.push_back(Switch("ULTRAWIDE", picture_shape::g_ultrawide));
+            out.back().restart = picture_shape::Changed();
+            out.push_back(Switch("FILL WINDOW", picture_shape::g_fill));
+            out.push_back(Switch("CONSOLE TIMING", frame_rate::g_console));
+            break;
+        case Page::Graphics:
+            AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
+                               "COLOUR BLIND MODE", "RENDERER"});
+            out.push_back(Upscaling());
+            if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQuality());
+            out.push_back(Percent("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
+            break;
+        case Page::Light:
+            out.push_back(Switch("SOFT CAR SHADOW", effects::g_car_shadows));
+            out.push_back(Switch("AMBIENT OCCLUSION", effects::g_ambient_occlusion));
+            out.push_back(Switch("SHARP REFLECTIONS", effects::g_sharp_reflections));
+            out.push_back(Switch("SOFT CAR REFLECTIONS", effects::g_soft_car_reflections));
+            out.push_back(Switch("DYNAMIC LIGHTS", effects::g_city_lights));
+            out.push_back(Switch("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
+            out.push_back(Switch("LAMP SHADOWS", effects::g_lamp_shadows));
+            out.push_back(Switch("DISTANCE FOG", effects::g_distance_fog));
+            break;
+        case Page::Rays:
+            if (!ray_tracing::g_available) break;
+            out.push_back(Switch("RAY TRACED SHADOWS", ray_tracing::g_shadows));
+            out.push_back(Switch("RAY TRACED OCCLUSION", ray_tracing::g_occlusion));
+            out.push_back(Switch("RAY TRACED ROAD", ray_tracing::g_road_reflections));
+            out.push_back(Switch("RAY TRACED CARS", ray_tracing::g_car_reflections));
+            break;
+        case Page::Effects:
+            out.push_back(Switch("GLOW", effects::g_glow));
+            out.push_back(Switch("SPEED BLUR", effects::g_speed_blur));
+            out.push_back(Switch("LIGHT TRAILS", effects::g_light_trails));
+            out.push_back(Switch("LIGHT GLOWS", effects::g_light_glows));
+            out.push_back(Switch("SUN GLARE", effects::g_sun_glare));
+            out.push_back(Switch("ROAD REFLECTIONS", effects::g_road_reflections));
+            out.push_back(Switch("CAR REFLECTIONS", effects::g_car_reflections));
+            out.push_back(Switch("HEADLIGHTS", effects::g_headlights));
+            out.push_back(Switch("HAZE", effects::g_haze));
+            out.push_back(Switch("SMOKE AND SPARKS", effects::g_particles));
+            out.push_back(Switch("RAIN", effects::g_rain));
+            out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
+            break;
+        case Page::Display:
+            out.push_back(Switch("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));
+            out.push_back(Switch("KEEP SHAPE", hud::g_keep_shape));
+            out.push_back(Switch("SHARP DISPLAY", hud::g_sharp));
+            out.push_back(Percent("DISPLAY SIZE", hud::g_size, hud::kSizes));
+            out.push_back(Percent("DISPLAY MARGIN", hud::g_margin, hud::kMargins));
+            out.push_back(Switch("MAP ALIGNED", hud::g_map_aligned));
+            out.push_back(Switch("GAUGES", hud::g_gauges));
+            out.push_back(Switch("TIME AND POSITION", hud::g_race_info));
+            out.push_back(Switch("NOTICE AT EDGE", hud::g_notice_at_edge));
+            break;
+        case Page::General:
+            AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
+            out.push_back(Steering());
+            out.push_back(Switch("KEYBOARD TYPING", typing::g_enabled));
+            out.push_back(Language());
+            out.push_back(Switch("LAUNCHER", launcher::g_show));
+            break;
+    }
+    return out;
+}
+
+}  // namespace option_list

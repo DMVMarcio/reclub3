@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 
 // The language of the game's texts, menus and voices. The game follows the console's (src/game/language.cpp) and has no
@@ -9,12 +10,19 @@ namespace language {
 enum Id : uint32_t { English = 1, Japanese, German, French, Spanish, Italian, Portuguese = 9 };  // XC_LANGUAGE
 
 inline uint32_t g_setting = English;
+inline std::atomic<bool> g_started = false;
 
 // the one this run started with, taken at the first question, after the settings load
 inline uint32_t Get() {
-    static const uint32_t started = g_setting;
+    static const uint32_t started = [] {
+        g_started = true;
+        return g_setting;
+    }();
     return started;
 }
+
+// the setting waits for the next start. Never while the game has not asked yet, as in the launcher
+inline bool Changed() { return g_started && g_setting != Get(); }
 
 inline bool Translated() { return Get() == Portuguese; }
 
