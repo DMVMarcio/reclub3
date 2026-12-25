@@ -50,6 +50,9 @@ the ground in a jump. Off, they have the console's, a thin flat outline.
 
 **Ambient Occlusion**, below it, darkens the corners of the city a little: the foot of walls, under awnings, doorways, kerbs.
 
+**Sharp Reflections**, below that, puts buildings, signs, lights and cars in the wet road, strongly in rain and faintly in dry
+weather. Off, the road has the console's streaks of light only. It needs **Road Reflections**, in the Effects page.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
 

@@ -73,7 +73,7 @@ Run from the repository root in PowerShell.
 | `./dev.ps1 -Exec "<cmd>"` | Run a command inside the toolchain environment |
 | `./tools/run.ps1 -Shots 10,30 [-Capture 20]` | Run the port, take window pictures, show the log, close it |
 | `./tools/scenarios.ps1 -Inputs @{name="12:start ..."} -Shots 42,50` | Several scripted runs at once in `out/test/<name>` |
-| `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$race`), without the opening movies |
+| `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$rain`, `$race`), without the opening movies |
 | `./tools/renderers.ps1 -Shots 60,64` | The same scripted input on D3D12, D3D11 and Vulkan |
 | `python tools/sheet.py out.png <name>...` | Contact sheet of the pictures in `out/shots/<name>` |
 | `python tools/xdis.py dis\|calls\|refs\|str <arg>` | Disassemble and search `default.xbe` |

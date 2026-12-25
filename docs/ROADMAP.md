@@ -64,7 +64,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   depth of the picture.
 - Done: ambient occlusion of the city, in PC Options > Graphics (`src/game/ambient_occlusion.cpp`). Not on cars and people, which
   the game draws after it.
-- Next: screen-space reflections on the wet road, then lights that reach walls and cars. On the console only the player's car (and
+- Done: buildings, signs, lights and cars in the wet road, in PC Options > Graphics (`src/game/wet_road.cpp`), over the console's own
+  streaks, by following rays over the picture.
+- Next: lights that reach walls and cars. On the console only the player's car (and
   the helicopter) lights the road; rivals and traffic have no more than the glow of their lamps.
 - Later: per-pixel lighting, shadows of buildings and by the sun, fog, depth of field, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.

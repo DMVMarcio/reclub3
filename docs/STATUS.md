@@ -53,6 +53,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Ambient occlusion: San Diego and Tokyo with it and without, rain at 21:9, a race against five cars on D3D12, on D3D11 with
   MSAA 4x and on Vulkan. The row changes it at once, read in English and Portuguese, and the choice is saved. Standing in San Diego, D3D12 at
   2560x1440 with MSAA 4x: 75 fps and the same processor's time with it and without; an RTX 5070 goes from 12% to 16% busy.
+- Sharp reflections: Tokyo in rain and dry, standing and driving, San Diego, rain at 21:9 with the bumper camera, a race against
+  five cars on D3D12, on D3D11 with MSAA 4x and on Vulkan. The row changes it at once, read in Portuguese, and the choice is saved.
+  Standing in rain, D3D12 at 2560x1440 with MSAA 4x: 75 fps, the same processor's time, an RTX 5070 from 18% to 21% busy.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -91,9 +94,12 @@ profile loads with three copies of the game running at once.
 - Draw distance in split screen (its lists keep the console's length there), in Atlanta and Detroit, and in the career's races.
 - Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
+- Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
+- Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
+  console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
 
 - The picture's shape is taken when the game starts: a window made wider later gets bars until the next start.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
