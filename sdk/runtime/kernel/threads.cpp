@@ -22,6 +22,16 @@ std::atomic<uint32_t> g_next_id{0x10};
 constexpr uint32_t kKpcrSize = 0x400;
 constexpr uint32_t kEthreadSize = 0x200;
 
+// The one process all threads belong to. XAPI's XSetProcessQuantumLength writes its quantum through the current thread
+uint32_t Process() {
+    static const uint32_t process = [] {
+        uint32_t p = mem::AllocSystem(0x20);
+        W32(p + 0x14, 60);  // KPROCESS.ThreadQuantum, 20 ms in thirds of one
+        return p;
+    }();
+    return process;
+}
+
 void SetupGuestBlocks(Thread& t, uint32_t stack_size, uint32_t tls_size) {
     stack_size = std::max<uint32_t>(stack_size, 0x10000);
     tls_size = (tls_size + 3) & ~3u;
@@ -46,6 +56,7 @@ void SetupGuestBlocks(Thread& t, uint32_t stack_size, uint32_t tls_size) {
     W32(e + 0x1C, t.stack_top);                 // KTHREAD.StackBase
     W32(e + 0x20, t.stack_top - stack_size);    // KTHREAD.StackLimit
     W32(e + 0x28, t.tls);                       // KTHREAD.TlsData
+    W32(e + 0x44, Process());                   // KTHREAD.ApcState.Process
     W32(e + 0x12C, t.id);                       // ETHREAD.UniqueThread
 }
 
