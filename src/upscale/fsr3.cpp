@@ -2,7 +2,7 @@
 
 #ifdef MC3_FSR3
 
-#include "upscale/library.h"
+#include "common/library.h"
 // the library's own headers want the two above
 #include <d3d12.h>
 #include <ffx_api/dx12/ffx_api_dx12.h>

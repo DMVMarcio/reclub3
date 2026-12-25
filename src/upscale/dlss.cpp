@@ -2,7 +2,7 @@
 
 #ifdef MC3_DLSS
 
-#include "upscale/library.h"
+#include "common/library.h"
 // NVIDIA's headers want Direct3D's
 #include <d3d12.h>
 #include <nvsdk_ngx.h>
