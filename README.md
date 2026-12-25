@@ -42,6 +42,9 @@ race against the side of the picture; off, it floats where a television's border
 PC Options > **Effects** turns each of the game's effects on or off at once: glow, speed blur, light trails, light glows, sun glare,
 road and car reflections, headlights, haze, smoke and sparks, rain and traffic shadows. All on is the original look.
 
+**Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
+console, to 400%. It starts at 200%.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German or
 Italian.
 

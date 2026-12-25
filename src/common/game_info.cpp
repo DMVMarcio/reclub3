@@ -1,5 +1,6 @@
 #include "app/app.h"
 #include "app/panel.h"
+#include "common/draw_distance.h"
 #include "common/effects.h"
 #include "common/frame_rate.h"
 #include "common/hud.h"
@@ -86,6 +87,7 @@ const app::GameInfo app::kGame = {
                 {"effect_particles", &effects::g_particles, nullptr},
                 {"effect_rain", &effects::g_rain, nullptr},
                 {"effect_shadows", &effects::g_shadows, nullptr},
+                {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it

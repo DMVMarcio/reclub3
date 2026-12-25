@@ -6,6 +6,7 @@
 
 #include "app/app.h"
 #include "app/panel.h"
+#include "common/draw_distance.h"
 #include "common/effects.h"
 #include "common/hud.h"
 #include "common/language.h"
@@ -74,6 +75,17 @@ Entry UltrawideEntry() {
     return {{text, false},
             [](int) {
                 picture_shape::g_ultrawide = !picture_shape::g_ultrawide;
+                app::Save();
+            },
+            nullptr};
+}
+
+Entry DrawDistanceEntry() {
+    return {{Translate("DRAW DISTANCE") + u": " + Translate(std::to_string(draw_distance::g_percent) + "%"), false},
+            [](int step) {
+                using draw_distance::g_percent, draw_distance::kChoices;
+                int at = int(std::ranges::lower_bound(kChoices, g_percent) - std::begin(kChoices));
+                g_percent = kChoices[app::panel::Wrap(at, step, int(std::size(kChoices)))];
                 app::Save();
             },
             nullptr};
@@ -149,6 +161,7 @@ std::vector<Entry> Entries() {
         case PageId::Graphics:
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
                                "COLOUR BLIND MODE", "RENDERER"});
+            out.push_back(DrawDistanceEntry());
             break;
         case PageId::Effects:
             AddEffects(out);  // twelve: the page is full

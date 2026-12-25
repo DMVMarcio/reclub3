@@ -39,6 +39,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The twelve settings of PC Options > Effects, in the pause menu: each row changes the picture at once, all off and on again and then
   driving. All off in Tokyo, San Diego, the main menu, the garage, in rain and at 21:9; a race on the three renderers. The page
   was read in English, German, French and Spanish.
+- Draw distance: at 400% the poles, traffic lights and signs that were missing far down a street are there, up to 1,464 objects in
+  Tokyo where the console's distance finds 221. Standing in San Diego, D3D12, processor's time per frame: 2.9 ms at 100%, 3.6 ms at
+  200%, 4.4 ms at 400%; driving in Tokyo at 400% on the three renderers and at 21:9, 75 fps. The row changes it at once, read in the five languages.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -72,6 +75,7 @@ profile loads with three copies of the game running at once.
 - Ultrawide in a full screen of that shape, in replays, cutscenes, results, photo mode, the customization shop and split screen.
 - Effects off in the career's races, split screen, replays and photo mode; sparks and traffic shadows were not compared side by
   side. What they save on a modest graphics card: here only the processor's time per frame was measured, and it hardly changes.
+- Draw distance in split screen (its lists keep the console's length there), in Atlanta and Detroit, and in the career's races.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations

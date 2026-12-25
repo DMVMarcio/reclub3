@@ -63,6 +63,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/wide_picture.cpp` | Ultrawide, see 6: `sub_002D2290` (video mode), hook `WideLayout` at 12 branches and `sub_000B8770` (layouts chosen by a width of 720), `sub_002D4F10` (viewports), `sub_000BD810` (the map's place), `sub_00154B20`, `sub_000AFA30`, `sub_00144E60`, `sub_00135B90` (drawn in the middle), `sub_00139730`, `sub_0001B9D0` (movies, loading) |
 | `src/game/hud_notice.cpp` | `sub_000D0E70`: the blue notice without the television's border |
 | `src/game/effects.cpp` | Leaves out each of the game's effects by its setting in `src/common/effects.h`, see 7 |
+| `src/game/draw_distance.cpp` | Objects and traffic from farther away, see 8: `sub_0019BF50`, `sub_00073490`, hooks at `0x19C1F7`, `0x19A741` and `0x19A766` |
 | `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
 | `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
@@ -146,5 +147,11 @@ The race's frame `0x2BE8E0` draws the city (`0x9B360`, `0x92960`) and then each 
 
 No setting: debris `0x34A40`, window glass `0x40CB0`, explosions `0x3A550`, picture interference from damage `0x336320`.
 
-## 8. Not Yet Mapped
+## 8. What Is Drawn from How Far
+- Blocks (parts 2, 3): no distance. A table for each 40 m cell of the camera lists what can be seen from it (`0xA0B60`, used by `0xA1140`); then the frustum and the occluders (`0x1A3440`). No simpler models either.
+- Props (part 4): phase 1 of `0x19BF50` walks the cells around the camera up to the longest distance, part `+0x303C` (800 m), and `0x19A730` adds a cell's props. Each kind has `cull_dist` at `+0x9C` (`tune/prop/*.propdata`), halved in split screen (byte `0x510019`), times `0x4B2680` where the fade starts and `0x4B2684` where it ends. Lists of the four views: length `+0x2C`, 512 pointers each at `+0x3C`, fades at `+0x203C` and `+0x283C`.
+- Traffic (part 5): `0x73490`, thiscall(view), gives a car's distance: `0x4AFD18` (250 m, more as the camera zooms in), plus the model's negative `DrawDistance`, plus up to 255 by how much it faces the camera. Cars exist within radii set by `0x6A680` (225 m times a scale, about 2.3 at the usual view); its shadow ends at 60 m (`0x4AFD20`).
+- People: made around the camera within `0x4B3290`–`0x4B3298` (10 to 70 m, by speed) and removed past 80 m (`0x4B2F00`, squared).
+
+## 9. Not Yet Mapped
 Camera and object matrices, vehicle display parts one by one, vehicle data in memory, the game's file layer, network session code.

@@ -46,6 +46,8 @@ const Word kWords[] = {
     {"MSAA", {u"MSAA", u"MSAA", u"MSAA", u"MSAA", u"MSAA"}},
     {"ANISOTROPIC FILTERING", {u"Anisotropic", u"Anisotrópico", u"Anisotrope", u"Anisotrop", u"Anisotropico"}},
     {"TEXTURE REPLACEMENT", {u"Custom Textures", u"Texturas", u"Textures", u"Eigene Texturen", u"Texture"}},
+    {"DRAW DISTANCE",
+     {u"Draw Distance", u"Distancia de visión", u"Distance d'affichage", u"Sichtweite", u"Distanza visiva"}},
     {"EFFECTS", {u"Effects", u"Efectos", u"Effets", u"Effekte", u"Effetti"}},
     {"GLOW", {u"Glow", u"Resplandor", u"Halo lumineux", u"Leuchten", u"Bagliore"}},
     {"SPEED BLUR", {u"Speed Blur", u"Desenfoque", u"Flou de vitesse", u"Tempo-Unschärfe", u"Sfocatura"}},
