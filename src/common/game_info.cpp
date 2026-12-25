@@ -13,11 +13,13 @@
 #include "common/test_volume.h"
 #include "common/upscaling.h"
 #include "core/input.h"
+#include "game/menu_mouse.h"
 #include "game/picture_hooks.h"
 #include "input/active_device.h"
 #include "input/controller.h"
 #include "input/keyboard.h"
 #include "input/look.h"
+#include "input/pointer.h"
 #include "input/rebind.h"
 #include "input/script.h"
 #include "input/typing.h"
@@ -39,6 +41,7 @@ void PadHook(int port, input::Pad& pad) {
             controller::Apply(pad);
             active_device::Seen(buttons, keyboard::Apply(pad));
         }
+        menu_mouse::Pad(pad);
         controls_screen::Pad(pad);
     } else {
         controller::Apply(pad);
@@ -77,6 +80,7 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
     if (app::panel::Message(window, msg, wp, lp, result)) return true;
     if (!app::panel::IsOpen()) {
         typing::Message(msg, wp, lp);
+        pointer::Message(window, msg, wp, lp);
     }
     return false;
 }
@@ -149,6 +153,7 @@ const app::GameInfo app::kGame = {
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
+                {"menu_mouse", &pointer::g_in_menus, nullptr},
                 {"overlay", nullptr, &overlay::g_level},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},

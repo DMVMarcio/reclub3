@@ -103,6 +103,15 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   a first start, which takes the profile for the card and the language of Windows; binding a key; the arrows, Page Down and Enter; no
   game in `assets`; the download of DLSS, whose file is the one the build uses, with its progress. Playing from it with Original, Light
   and Ultra, and driving.
+- Profiles of one's own in the launcher: made, opened again after a restart, copied, deleted after the question, and first in the row.
+  The settings changed by hand before there were any become one.
+- The pictures of the Race Display page, each option at two values; the controls page with the keyboard and with the controller.
+- Full screen with F11 and Alt+Enter by window messages, there and back to the same window on Direct3D 12, there on
+  Direct3D 11 and Vulkan; and the launcher's.
+- The overlay's two levels with F9 on Direct3D 12, and by its setting on Direct3D 11 and Vulkan.
+- The mouse in the game's menus, with scripted moves, clicks and wheel: from the title screen by the profile and the main menu to Camera
+  Options with nothing else; the pause menu down to PC Options and back, both halves of a value, the question before the garage, the
+  garage's pictures, the controls screen on the wall, and the pause menu at 21:9. On the three renderers. Off, nothing answers it.
 
 ## Performance
 
@@ -135,6 +144,9 @@ profile loads with three copies of the game running at once.
 
 ## Not Verified
 
+- A real mouse in the game's menus: how it feels, long lists that scroll, the car lists and shops of the garage, the race editor, the online
+  menus, and the menus of Atlanta, Detroit and Tokyo. The city's map has a cursor of its own and takes only the right button.
+- Full screen on a second monitor, and with HDR.
 - The launcher with a real mouse, keyboard and controller, dragged between monitors, on a computer without DLSS, FSR 3 or ray tracing, and
   its texts in French, Italian and Spanish on every page. The download of DLSS over a slow or broken connection, and cancelled.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.

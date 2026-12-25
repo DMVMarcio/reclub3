@@ -1,0 +1,217 @@
+// The game's lists still have the mouse of some other version: with a pointer object, each asks 0x34A4A0 where to move
+// to, but nothing on the console makes one. Here there is an object, and the answer is ours, as the game's own knows
+// nothing of a list written on a building. It is asked only by the list that takes the player's buttons, so a question
+// over a menu, or one on its way out, needs nothing here.
+#include "game/menu_mouse.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <mutex>
+#include <optional>
+#include <utility>
+
+#include "app/app.h"
+#include "common/picture_shape.h"
+#include "core/input.h"
+#include "game/menu_wall.h"
+#include "game/menus.h"
+#include "input/controls.h"
+#include "input/pointer.h"
+#include "input/rebind.h"
+#include "input/typing.h"
+#include "menu/controls_screen.h"
+
+using namespace kernel;
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+
+constexpr uint32_t kPointerObject = 0x568294;
+
+// of a list
+constexpr uint32_t kLeft = 0x4C, kTop = 0x50, kHeight = 0x5C, kRowHeight = 0x60;
+constexpr uint32_t kColumns = 0x58, kColumnSize = 0x18, kColumnWidth = 4, kColumnCount = 0x234;
+constexpr uint32_t kRowsAPage = 0x230, kRowCount = 0x238, kRows = 0x248, kRowSize = 0x10, kRowFlags = 0xC;
+constexpr uint32_t kNotSelectable = 1, kSteps = 2;  // kSteps: left and right change it
+constexpr uint32_t kPage = 0x25C, kSelected = 0x268, kPageSize = 0x10;
+constexpr uint32_t kMoving = 0x300, kStepsLeft = 0x334;
+constexpr uint32_t kShownRows = 0x349150;  // thiscall(page, selected, top, &first row's y, &first, &last)
+
+constexpr float kWallSize = 512, kScreenWidth = 720, kScreenHeight = 480;  // what the lists are laid out on
+constexpr uint32_t kTitleScreen = 0x29, kCityMap = 0x31;                   // of the screens without a list
+
+struct State {
+    std::mutex lock;
+    pointer::News news;                // clicks and notches not acted on yet
+    Clock::time_point asked;           // the last time a list asked
+    std::optional<uint32_t> goal;      // the row the selection is on its way to
+    bool pick = false;                 // and pick it there
+    size_t button = controls::kCount;  // pressed for the player
+    Clock::time_point pressed;
+    int polls = 0;  // since
+} g_state;
+
+void Read(State& s) {
+    pointer::News n = pointer::Take();
+    s.news.x = n.x;
+    s.news.y = n.y;
+    s.news.moved |= n.moved;
+    s.news.wheel += n.wheel;
+    for (int b = 0; b < pointer::kButtons; b++) s.news.clicks[b] = std::min(s.news.clicks[b] + n.clicks[b], 1);
+}
+
+void Press(State& s, const char* control) {
+    s.button = controls::Index(control);
+    s.pressed = Clock::now();
+    s.polls = 0;
+}
+
+// the pointer on what the menus are laid out on
+ImVec2 OnMenu(const pointer::News& news) {
+    ImVec2 window = ImGui::GetIO().DisplaySize, at(news.x * window.x, news.y * window.y);
+    if (menus::InFrontEnd()) {
+        ImVec2 part = menu_wall::OnWall(at);
+        return {part.x * kWallSize, part.y * kWallSize};
+    }
+    float shape = app::FrameAspect(), height = std::min(window.y, window.x / shape);
+    // the menus keep the middle of a picture wider than the console's
+    float width = height * (picture_shape::Wider() ? 16.0f / 9.0f : shape);
+    return {((at.x - window.x / 2) / width + 0.5f) * kScreenWidth,
+            ((at.y - window.y / 2) / height + 0.5f) * kScreenHeight};
+}
+
+uint32_t RowFlags(uint32_t list, uint32_t row) {
+    return R32(R32(list + kRows) + (R32(list + kPage) * R32(list + kRowsAPage) + row) * kRowSize + kRowFlags);
+}
+
+uint32_t Width(uint32_t list) {
+    uint32_t width = 0;
+    for (uint32_t c = 0; c < R32(list + kColumnCount); c++)
+        width += R32(R32(list + kColumns) + c * kColumnSize + kColumnWidth);
+    return width;
+}
+
+// the row at a place, if it can be selected
+std::optional<uint32_t> RowAt(X86Context& ctx, uint32_t list, uint32_t selected, ImVec2 at) {
+    uint32_t page = R32(list + kPage), top = R32(list + kTop);
+    float left = float(int32_t(R32(list + kLeft)));
+    if (at.x < left || at.x >= left + float(Width(list))) return std::nullopt;
+    if (at.y < float(int32_t(top)) || at.y >= float(int32_t(top + R32(list + kHeight)))) return std::nullopt;
+    ctx.esp -= 12;
+    uint32_t out = ctx.esp;
+    menus::ThisCall(ctx, kShownRows, list, {page, selected, top, out, out + 4, out + 8});
+    auto y = int32_t(R32(out)), first = int32_t(R32(out + 4)), last = int32_t(R32(out + 8));
+    ctx.esp += 12;
+    int32_t row = first + int32_t(std::floor((at.y - float(y)) / float(R32(list + kRowHeight))));
+    if (row < first || row > last || RowFlags(list, uint32_t(row)) & kNotSelectable) return std::nullopt;
+    return uint32_t(row);
+}
+
+// how far to move the selection
+int32_t Steps(X86Context& ctx, uint32_t list) {
+    State& s = g_state;
+    std::lock_guard lock(s.lock);
+    Read(s);
+    pointer::News news = s.news;
+    s.news.moved = false;
+    s.news.wheel = s.news.clicks[pointer::kLeft] = 0;
+    uint32_t selected = R32(list + kSelected + R32(list + kPage) * kPageSize);
+    if (controls_screen::Covers() || !R32(list + kRowCount + R32(list + kPage) * 4)) {
+        s.goal.reset();
+        return 0;
+    }
+    s.asked = Clock::now();
+    bool clicked = news.clicks[pointer::kLeft];
+    if (news.moved || clicked) {
+        std::optional<uint32_t> row = RowAt(ctx, list, selected, OnMenu(news));
+        if (row || clicked) s.goal = row;
+        s.pick = clicked && row;
+    }
+    if (news.wheel) {
+        s.goal.reset();
+        return -news.wheel;
+    }
+    if (!s.goal || R32(list + kMoving) || R32(list + kStepsLeft)) return 0;
+    if (*s.goal == selected) {
+        s.goal.reset();
+        if (!s.pick) return 0;
+        // on what is changed by left and right, the half that is clicked says which
+        float middle = float(int32_t(R32(list + kLeft))) + float(Width(list)) / 2;
+        Press(s, !(RowFlags(list, selected) & kSteps) ? "a" : OnMenu(news).x < middle ? "dpad_left" : "dpad_right");
+        return 0;
+    }
+    // the game counts the rows it stops at only
+    int32_t way = *s.goal > selected ? 1 : -1, steps = 0;
+    for (uint32_t row = selected; row != *s.goal;) {
+        row += uint32_t(way);
+        if (!(RowFlags(list, row) & kNotSelectable)) steps += way;
+    }
+    return steps;
+}
+
+bool InMenus() {
+    uint32_t game = R32(menus::kGameState), state = game ? R32(game + 4) : 0;
+    return state == menus::kFrontEnd || state == menus::kGarage || menus::InFront();
+}
+
+// What a click does on a screen that has no list to point at
+void WithoutList(State& s) {
+    bool clicked = std::exchange(s.news.clicks[pointer::kLeft], 0);
+    int wheel = std::exchange(s.news.wheel, 0);
+    uint32_t screen = menus::InFront();
+    if (R32(R32(menus::kGameState) + 4) == menus::kGarage) {
+        // the garage's pictures go around at the top: the one in the middle is picked, those beside it come to it
+        constexpr float kPictures = 0.3f, kMiddle = 0.16f;
+        float beside = s.news.y < kPictures ? s.news.x - 0.5f : 0;
+        if (wheel) return Press(s, wheel > 0 ? "dpad_left" : "dpad_right");
+        if (clicked && std::abs(beside) > kMiddle) return Press(s, beside < 0 ? "dpad_left" : "dpad_right");
+    }
+    // the others wait for one button, which any place is good for; but the city's map has a cursor of its own
+    if (clicked && screen != kCityMap) Press(s, screen == kTitleScreen ? "start" : "a");
+}
+
+}  // namespace
+
+namespace menu_mouse {
+
+void Pad(input::Pad& pad) {
+    // held as briefly as a thumb does, and for as many frames as the game needs, also where one takes long
+    constexpr auto kHeld = 100ms;
+    constexpr int kPolls = 4;
+    State& s = g_state;
+    std::lock_guard lock(s.lock);
+    Read(s);
+    if (!pointer::g_in_menus || !InMenus() || rebind::Active()) {
+        s.news = {.x = s.news.x, .y = s.news.y};
+        s.button = controls::kCount;
+        return;
+    }
+    pointer::Claim();
+    if (std::exchange(s.news.clicks[pointer::kRight], 0)) Press(s, "b");
+    if (Clock::now() - s.asked > 700ms && !controls_screen::Covers() && !typing::Active()) WithoutList(s);
+    if (s.button < controls::kCount && (Clock::now() - s.pressed < kHeld || s.polls < kPolls)) {
+        controls::Press(pad, s.button);
+        s.polls++;
+    }
+}
+
+}  // namespace menu_mouse
+
+// A list reads the player's buttons: thiscall()
+X86_EXTERN_FUNC(__imp__sub_0034BD50);
+X86_FUNC(sub_0034BD50) {
+    W32(kPointerObject, pointer::g_in_menus);
+    __imp__sub_0034BD50(ctx, base);
+}
+
+// How many rows a list moves for the mouse: thiscall(&whether it says)
+X86_FUNC(sub_0034A4A0) {
+    int32_t steps = Steps(ctx, ctx.ecx);
+    G<uint8_t>(R32(ctx.esp + 4)) = steps != 0;
+    Return(ctx, uint32_t(steps), 1);
+}

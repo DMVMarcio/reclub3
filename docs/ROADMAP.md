@@ -127,9 +127,17 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
 
 ## Beyond the List: Launcher
 
-- Done: a window before the game (`src/launcher/`) with five profiles, every option of PC Options with an explanation, the controls,
+- Done: a window before the game (`src/launcher/`) with five profiles and the player's own, every option of PC Options with an explanation, a picture
+  of what each option of the race's display does, the controls,
   the check of the player's copy, and the download of NVIDIA's DLSS library from its publisher, so that it is not redistributed.
 - Later: mods and texture packs, once there is a loader for them.
+
+## Beyond the List: Mouse in the Menus, Full Screen, Overlay
+
+Asked for by the user.
+- Done: the mouse in the game's own menus (`src/game/menu_mouse.cpp`, `src/input/pointer.cpp`; `menu_mouse`).
+- Done: F11 and Alt+Enter (`src/common/full_screen.cpp`), and F9 for the overlay (`src/menu/overlay.cpp`; `overlay`).
+- Missing: the mouse on the city's map, whose cursor the stick moves. Frame generation, which the overlay would then name.
 
 ## Beyond the List: Brazilian Portuguese
 

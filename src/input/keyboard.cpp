@@ -19,6 +19,7 @@
 #include "input/bindings.h"
 #include "input/key_names.h"
 #include "input/key_steering.h"
+#include "input/pointer.h"
 #include "input/script.h"
 #include "input/typing.h"
 
@@ -131,8 +132,9 @@ bool Apply(input::Pad& pad) {
     std::array<bool, controls::kCount> held{};
     bool any = false;
     if (KeyDown(VK_MENU) && KeyDown(VK_RETURN)) return false;  // Alt+Enter is Windows' own, for the full screen
+    auto down = [clicks = pointer::Claimed()](int vk) { return !(clicks && IsMouse(vk)) && KeyDown(vk); };
     for (size_t i = 0; i < controls::kCount; i++) {
-        held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), KeyDown);
+        held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), down);
         any |= held[i];
     }
     if (s.typing && any) return false;

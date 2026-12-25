@@ -10,15 +10,22 @@ No game files are part of the project; it uses those of your own copy, in the `a
 
 ## Playing
 
-Run `out\build\release\MC3.exe`. A **launcher** opens first, in the languages of the game: choose one of five profiles, from **Original**,
+Run `out\build\release\MC3.exe`. A **launcher** opens first, in the languages of the game: choose a profile, from **Original**,
 the console's picture and pace, to **Ultra**, with ray tracing, or set every option by hand, each with what it does and how much it asks of
-the graphics card. It suggests a profile for yours, takes it on the first start, and keeps your own settings while you try others. It also has the
-controls, says whether the game was found in `assets`, and downloads NVIDIA's DLSS on cards that run it. The mouse, the keyboard and the
+the graphics card. It suggests a profile for yours, takes it on the first start, and keeps your own settings while you try others. **New Profile** makes one of your own,
+shown before the others: name and colour it, and what you change while it is selected stays in it. It also has the controls, says whether the game was found in `assets`, and downloads NVIDIA's DLSS on cards that run it. The mouse, the keyboard and the
 controller all work there: Page Up and Page Down, or the shoulder buttons, change the page, and Start plays. **Launcher**, on the System
 page and in PC Options > General, turns it off; then hold Shift as the game starts to see it, or start with `--play` to skip it once.
 
 The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > PC Options**, and in a panel on **F10**.
 Xbox, PlayStation and Switch controllers are supported through SDL3.
+
+**F11** or Alt+Enter switches between the window and the full screen, in the game and in the launcher. **F9** shows the frame rate over the game, a
+second press adds the details (frame times, resolution, upscaling, graphics card, memory), and a third hides it.
+
+The **mouse** works in the game's own menus, on the buildings, in the pause menu and in the garage: point to select, click to choose, the right
+button goes back and the wheel moves the selection. On a value, the left half steps it back and the right half forward. In the garage, click the
+pictures at the top or turn the wheel. **Mouse in Menus** in PC Options > General turns it off.
 
 To change the controls, open **Options > PC Options > Controls**, or the game's own controller screen, which now leads to the same
 place. The row at the top switches between the controller and the keyboard and mouse. Choose a box with A or a click, then press the

@@ -202,6 +202,7 @@ void SetBlending(uint32_t mode) {
 }
 
 bool g_ours = false;  // the texture being drawn on the wall is
+Quad g_seen{};        // its corners, in the frame before
 
 }  // namespace
 
@@ -249,6 +250,11 @@ void MoveCloser(X86Context& ctx) {
     ctx.esp += 24;
 }
 
+ImVec2 OnWall(ImVec2 point) {
+    ImVec2 part = OnRectangle(g_seen, point);
+    return {kEdge + part.x * (1 - 2 * kEdge), kEdge + part.y * (1 - 2 * kEdge)};
+}
+
 bool IsTexture(uint32_t data) { return data && data == g_color; }
 
 float TargetScale(uint32_t data, uint32_t guest_height, float scale) {
@@ -294,7 +300,8 @@ X86_FUNC(sub_0005E340) {
         DrawList(ctx, list, size);
     }
     __imp__sub_0005E340(ctx, base);
+    g_seen = Seen();
     if (!g_ours) return;
     SetBlending(kAddition);
-    controls_screen::PlaceOnWall(Seen(), kEdge);
+    controls_screen::PlaceOnWall(g_seen, kEdge);
 }

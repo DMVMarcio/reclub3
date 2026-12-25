@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "input/controls.h"
 #include "input/key_names.h"
 #include "input/look.h"
+#include "input/pointer.h"
 #include "input/typing.h"
 
 namespace script {
@@ -25,8 +27,12 @@ struct Step {
     int vk;  // of a key, 0 for a control
     std::u16string text;
     bool typed = false;
-    float right = 0, up = 0;  // the mouse's way
-    double moved = 0;         // how much of it is done, to 1
+    float right = 0, up = 0;                         // the mouse's way
+    double moved = 0;                                // how much of it is done, to 1
+    std::optional<std::pair<float, float>> point{};  // where the pointer goes
+    std::optional<pointer::Button> click{};
+    int wheel = 0;
+    bool pointed = false;
 };
 
 // when each place was reached, in seconds since the first poll, below 0 before that
@@ -67,6 +73,21 @@ std::vector<Step>& Steps() {
                 out.push_back(step);
                 continue;
             }
+            if (id.starts_with("wheel_")) {
+                Step step{from, at, at + length, controls::kCount, 0, {}};
+                step.wheel = std::atoi(id.c_str() + 6);
+                out.push_back(step);
+                continue;
+            }
+            bool point = id.starts_with("point_"), click = id.starts_with("click_"), back = id.starts_with("back_");
+            if (point || click || back) {
+                size_t x = id.find('_') + 1, y = std::min(id.find('_', x), id.size() - 1) + 1;
+                Step step{from, at, at + length, controls::kCount, 0, {}};
+                step.point.emplace(float(std::atof(id.c_str() + x)) / 100, float(std::atof(id.c_str() + y)) / 100);
+                if (!point) step.click = click ? pointer::kLeft : pointer::kRight;
+                out.push_back(step);
+                continue;
+            }
             size_t control = controls::Index(id);
             int vk = id.starts_with("key_") ? keyboard::KeyCode(id.substr(4)) : 0;
             if (vk || control < controls::kCount) out.push_back({from, at, at + length, control, vk, {}});
@@ -94,6 +115,11 @@ void Press(input::Pad& pad) {
             look::Move(float(s.right * part), float(s.up * part));
             s.moved = done;
         }
+        if (s.point && !std::exchange(s.pointed, true)) {
+            pointer::MoveTo(s.point->first, s.point->second);
+            if (s.click) pointer::Click(*s.click);
+        }
+        if (s.wheel) pointer::Turn(std::exchange(s.wheel, 0));
         if (s.control < controls::kCount) controls::Press(pad, s.control);
     }
 }

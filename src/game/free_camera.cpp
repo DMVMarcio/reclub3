@@ -42,7 +42,6 @@ constexpr uint32_t kSpeed = 0xB0;                 // of the body, in metres a se
 constexpr uint32_t kWorld = 0x5580F0,
                    kFindWall = 0x58;  // [[[kWorld]] + kFindWall]: thiscall(ends, hit, but, what, -1, too)
 constexpr uint32_t kHitPlace = 4, kHitSize = 0x2C;
-constexpr uint32_t kPaused = 3;  // the game's state
 
 // what the buttons do, see src/game/controls_menu.cpp
 constexpr uint32_t kPlayerData = 0x2693D0, kLayout = 0x18, kLayouts = 0x558848, kLayoutSize = 0x140, kActions = 40;
@@ -187,7 +186,7 @@ bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     bool cut = scene::Dot(way, p.before) < 0.5f * Length(way) * Length(p.before);
     p.before = way;
     if (cut) p.Forget();
-    if (R32(R32(menus::kGameState) + 4) != kPaused) Steer(ctx, p, cameras, seconds);
+    if (!menus::InFront()) Steer(ctx, p, cameras, seconds);
     if (Length(way) < 0.5f || (std::abs(p.yaw) < 1e-4f && std::abs(p.pitch) < 1e-4f)) {
         p.reach = 1;
         return false;

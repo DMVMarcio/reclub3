@@ -17,6 +17,7 @@
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "input/keyboard.h"
+#include "input/pointer.h"
 #include "input/typing.h"
 #include "menu/overlay.h"
 
@@ -177,6 +178,7 @@ std::vector<Option> List(Page page) {
         case Page::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
             out.push_back(Overlay());
+            out.push_back(Switch("MENU MOUSE", pointer::g_in_menus));
             out.push_back(Switch("FREE CAMERA", free_camera::g_enabled));
             if (free_camera::g_enabled) {
                 out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));

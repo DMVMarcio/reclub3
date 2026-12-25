@@ -1,4 +1,6 @@
 #pragma once
+#include <imgui.h>
+
 #include "xdk/hle.h"
 
 // The wall the main menu is written on. The game draws its menu into a texture and the texture on a rectangle in the
@@ -6,6 +8,7 @@
 namespace menu_wall {
 
 void LoadTexture();                // once ImGui's texture has everything
+ImVec2 OnWall(ImVec2 point);       // where on the texture a point of the window is, 0 to 1 across and down
 void MoveCloser(X86Context& ctx);  // the camera, straight ahead, until the wall is as high as the picture
 
 // any thread: whether the data is that of the wall's texture
