@@ -54,6 +54,8 @@ private:
     double usual_ = 1.0 / 60, step_ = 1.0 / 60, behind_ = 0;
 };
 
+float g_console_step = float(kConsoleStep);  // what the game itself set for the screen it is on
+
 // two blanks hold the runtime to 30 fps, one leaves the rate to fps_cap
 uint32_t Interval() {
     uint32_t cap = app::Get().fps_cap;
@@ -104,6 +106,7 @@ void LogClock() {
 X86_EXTERN_FUNC(__imp__sub_0020B6F0);
 X86_FUNC(sub_0020B6F0) {
     static Stepper stepper;
+    static bool was_console = frame_rate::g_console;
     float step = stepper.Next();
     if (!frame_rate::g_console) {
         uint32_t interval = R32(kInterval);
@@ -111,11 +114,22 @@ X86_FUNC(sub_0020B6F0) {
         if ((interval == kOneBlank || interval == kTwoBlanks) && interval != Interval())
             CallGuest(ctx, kSetInterval, {Interval(), 0});
         G<float>(kFixedStep) = step;
+    } else if (!was_console) {  // turned on in play: back to what the game had set, which it does once a screen
+        if (R32(kInterval) == kOneBlank) CallGuest(ctx, kSetInterval, {kTwoBlanks, 0});
+        G<float>(kFixedStep) = g_console_step;
     }
+    was_console = frame_rate::g_console;
     float before = GF(kGameClock);
     __imp__sub_0020B6F0(ctx, base);
     if (!frame_rate::g_console) KeepClock(before);
     LogClock();
+}
+
+// a screen's fixed step, cdecl(rate, substeps)
+X86_EXTERN_FUNC(__imp__sub_0020BB00);
+X86_FUNC(sub_0020BB00) {
+    __imp__sub_0020BB00(ctx, base);
+    g_console_step = GF(kFixedStep);
 }
 
 // presentation interval, cdecl(index, unused): two blanks after every movie and at boot, whatever the screen's step

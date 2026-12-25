@@ -17,7 +17,7 @@ The game advances a **fixed step per presented frame**, written to `0x4B2D58` fo
 | `0x534774`–`0x534776` | Mode flags |
 | `0x534768`, `0x53475C` | Frame count, elapsed time |
 | `0x20880` | Applies a screen's frame mode, thiscall(object): `+0x4C` rate, `+0x48` divisor of it, `+0x54` substeps, `+0x58` 2 in play |
-| `0x20BB00` / `0x20BAB0` | Fixed step from cdecl(rate, substeps) / measured delta; both only called by `0x20880` |
+| `0x20BB00` / `0x20BAB0` | Fixed step from cdecl(rate, substeps) / measured delta; both only called by `0x20880`. The first is kept, to give the console's timing back when it is turned on in play |
 | `0x9BE00` | thiscall(fps): frame times above which the city drops detail (`0xA0A60`, 17 and 20 ms at 60) |
 | `0x4B13B0` | Frames per piece of tyre mark: 1 at 30 fps, 2 when `0x4B4E8C` is 1. Also tested at `0x12D946` and `0x355591`, for averages kept from frame to frame |
 | `0x2D27C0` | Sets the presentation interval from an index 0–6, kept in `0x4B4E8C`; callers `0x29123`, `0x2918F`, `0x1B5894` |
