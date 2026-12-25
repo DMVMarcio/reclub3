@@ -86,6 +86,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
   paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
   Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
+- The legal screen, with the logo and the black bands opaque: its fade now ends however soon the game has loaded. Seen at 16:10 and
+  21:9 on D3D12, and on D3D11.
 - Headlights on the road, pavement and grass as on walls: San Diego, Tokyo dry and in rain, the start of a race against five cars; with
   ray tracing and DLSS, and without either on D3D11 and Vulkan. Compared in one still scene with the light alone.
 - Ray traced ambient occlusion against the one without, in one still scene with the occlusion alone: the foot of walls, doorways and

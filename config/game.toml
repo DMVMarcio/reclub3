@@ -581,3 +581,8 @@ call = "DisplayPart"
 [[hook]]
 at = 0xB6F7C
 call = "DisplayPart"
+
+# by hand: the legal screen fades in before it may leave (src/game/startup.cpp)
+[[hook]]
+at = 0x1B9E9
+call = "LegalScreenLoaded"

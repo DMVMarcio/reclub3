@@ -75,7 +75,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/ray_scene.cpp` | Ray tracing: the render hooks collect the shapes of a view as they are drawn (`ray_mesh.cpp` reads their vertices), from the clear of the view to its glows. `ray_shadows.cpp` serves `city_lights.cpp`, `ray_occlusion.cpp` serves `ambient_occlusion.cpp`, `ray_reflections.cpp` serves `wet_road.cpp` and draws on cars |
 | `src/game/draw_distance.cpp` | Objects and traffic from farther away, see 8: `sub_0019BF50`, `sub_00073490`, hooks at `0x19C1F7`, `0x19A741` and `0x19A766` |
 | `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
-| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here |
+| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here. Hook at `0x1B9E9`, in the thread of the legal screen (`0x1B9D0`), holds back "loaded" (`+0x4004`) until its movie has faded in: the movie's script stops at once when `StartOfTransitionOut` is set, and here loading takes under a second |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
 
