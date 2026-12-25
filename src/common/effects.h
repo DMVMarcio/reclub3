@@ -3,18 +3,19 @@
 // The game's own effects, each with a setting: on, the picture is the console's (src/game/effects.cpp).
 namespace effects {
 
-inline bool g_glow = true;              // the soft halo around bright parts of the picture
-inline bool g_speed_blur = true;        // the edges of the picture blur as the car speeds up
-inline bool g_light_trails = true;      // lamps and signs leave streaks at speed
-inline bool g_light_glows = true;       // stars and cones of street lamps and car lights
-inline bool g_sun_glare = true;         // the glare around the sun or the moon
-inline bool g_road_reflections = true;  // the city in the wet road
-inline bool g_car_reflections = true;   // the city in the paint and windows of cars
-inline bool g_headlights = true;        // the light of the player's headlights on the road
-inline bool g_haze = true;              // the drifting haze between the buildings
-inline bool g_particles = true;         // smoke, spray and sparks
-inline bool g_rain = true;              // falling rain and its drops; the road stays wet
-inline bool g_shadows = true;           // under the cars of the traffic
-inline bool g_car_shadows = true;       // a soft one under the race's cars (src/game/car_shadow.cpp), or the console's
+inline bool g_glow = true;               // the soft halo around bright parts of the picture
+inline bool g_speed_blur = true;         // the edges of the picture blur as the car speeds up
+inline bool g_light_trails = true;       // lamps and signs leave streaks at speed
+inline bool g_light_glows = true;        // stars and cones of street lamps and car lights
+inline bool g_sun_glare = true;          // the glare around the sun or the moon
+inline bool g_road_reflections = true;   // the city in the wet road
+inline bool g_car_reflections = true;    // the city in the paint and windows of cars
+inline bool g_headlights = true;         // the light of the player's headlights on the road
+inline bool g_haze = true;               // the drifting haze between the buildings
+inline bool g_particles = true;          // smoke, spray and sparks
+inline bool g_rain = true;               // falling rain and its drops; the road stays wet
+inline bool g_shadows = true;            // under the cars of the traffic
+inline bool g_car_shadows = true;        // a soft one under the race's cars (src/game/car_shadow.cpp), or the console's
+inline bool g_ambient_occlusion = true;  // corners and the foot of walls darker (src/game/ambient_occlusion.cpp)
 
 }  // namespace effects

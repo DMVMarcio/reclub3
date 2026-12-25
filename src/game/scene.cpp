@@ -1,0 +1,48 @@
+// Sends our passes over the city to the renderer, once a frame and view.
+#include "game/scene.h"
+
+#include "game/ambient_occlusion.h"
+#include "game/car_shadow.h"
+#include "xdk/hle.h"
+
+using namespace kernel;
+
+namespace {
+
+// of the city's phases (0x92960): the first one after the ground's, and the one after the game's own shadows
+constexpr uint32_t kCarPhase = 0x10, kLastPhase = 0x800;
+constexpr uint32_t kMakeSpace = 0x416850;  // D3DDevice_MakeSpace, stdcall()
+
+// the camera: its projection, the viewport's matrix and its place in the world, matrices of rows
+constexpr uint32_t kCamera = 0x558BB4;
+constexpr uint32_t kProjection = 0x4, kViewport = 0x44, kCameraWorld = 0x84;
+
+scene::Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
+
+scene::Camera ReadCamera() {
+    uint32_t va = R32(kCamera);
+    uint32_t world = va + kCameraWorld, projection = va + kProjection, viewport = va + kViewport;
+    return {.right = Read(world),
+            .up = Read(world + 0x10),
+            .back = Read(world + 0x20),
+            .place = Read(world + 0x30),
+            .wide = 1 / G<float>(projection),
+            .high = 1 / G<float>(projection + 0x14),
+            .middle = {G<float>(viewport + 0x30), G<float>(viewport + 0x34)},
+            .scale = {G<float>(viewport), G<float>(viewport + 0x14)},
+            .depth_scale = -G<float>(projection + 0x28),
+            .depth_offset = -G<float>(projection + 0x38)};
+}
+
+}  // namespace
+
+// before each phase of the city, its bit in ebp
+void BeforeCityPhase(X86Context& ctx, uint8_t*) {
+    if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
+    if (ctx.ebp != kCarPhase || !(ambient_occlusion::Wanted() || car_shadow::Wanted())) return;
+    // the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
+    CallGuest(ctx, kMakeSpace, {});
+    scene::Camera camera = ReadCamera();
+    if (ambient_occlusion::Wanted()) ambient_occlusion::Send(camera);
+    if (car_shadow::Wanted()) car_shadow::Send(camera);
+}

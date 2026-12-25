@@ -18,12 +18,9 @@
 #include "xdk/hle.h"
 
 using namespace kernel;
+using namespace scene;
 
 namespace {
-
-// of the city's phases (0x92960): the first one after the ground's, and the one after the game's own shadows
-constexpr uint32_t kCarPhase = 0x10, kLastPhase = 0x800;
-constexpr uint32_t kMakeSpace = 0x416850;  // D3DDevice_MakeSpace, stdcall()
 
 // the race's cars, one of the parts of the city: a list of groups, each with a list of things to draw
 constexpr uint32_t kParts = 0x507104, kCarPart = 10;
@@ -34,20 +31,10 @@ constexpr uint32_t kCarDrawing = 0x454D1C;  // the vtable of a car's
 constexpr uint32_t kOwner = 0xFFFFFFFC, kModel = 0x10, kAxes = 0x98, kPlace = 0xBC;
 constexpr uint32_t kBoxLow = 0x8, kBoxHigh = 0x14;  // in what BoxOf returns
 
-// the camera: its projection, the viewport's matrix and its place in the world, matrices of rows
-constexpr uint32_t kCamera = 0x558BB4;
-constexpr uint32_t kProjection = 0x4, kViewport = 0x44, kCameraWorld = 0x84;
-
 constexpr float kFar = 90, kFadeFrom = 60;  // metres from the camera
 constexpr float kReach = 5;                 // below the car
 constexpr float kDarkest = 0.72f;
 
-using Vec3 = std::array<float, 3>;
-
-Vec3 operator+(const Vec3& a, const Vec3& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
-Vec3 operator-(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
-Vec3 operator*(const Vec3& a, float f) { return {a[0] * f, a[1] * f, a[2] * f}; }
-float Dot(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
 
 // what the shader takes for a car, and the part of the picture its shadow can be in
@@ -109,28 +96,6 @@ uint32_t BoxOf(uint32_t drawing) {
 }
 
 std::vector<uint32_t> g_models;  // of the cars that have the new shadow in this frame
-
-struct Camera {
-    Vec3 right, up, back, place;
-    float wide, high;           // the slopes of the view's edges
-    float middle[2], scale[2];  // of the picture, in pixels
-    float depth_scale, depth_offset;
-};
-
-Camera ReadCamera() {
-    uint32_t va = R32(kCamera);
-    uint32_t world = va + kCameraWorld, projection = va + kProjection, viewport = va + kViewport;
-    return {.right = Read(world),
-            .up = Read(world + 0x10),
-            .back = Read(world + 0x20),
-            .place = Read(world + 0x30),
-            .wide = 1 / G<float>(projection),
-            .high = 1 / G<float>(projection + 0x14),
-            .middle = {G<float>(viewport + 0x30), G<float>(viewport + 0x34)},
-            .scale = {G<float>(viewport), G<float>(viewport + 0x14)},
-            .depth_scale = -G<float>(projection + 0x28),
-            .depth_offset = -G<float>(projection + 0x38)};
-}
 
 // a car's box standing on the side that is down, be it on its wheels, a side or the roof
 struct Standing {
@@ -218,13 +183,20 @@ bool Make(const Camera& c, uint32_t drawing, Shadow& out) {
 
 }  // namespace
 
-// before each phase of the city, its bit in ebp
-void CarShadows(X86Context& ctx, uint8_t*) {
-    if (ctx.ebp == kLastPhase) g_models.clear();
-    if (ctx.ebp != kCarPhase || !effects::g_car_shadows) return;
+// the game's shadow of a car, thiscall of the car's model and two
+X86_EXTERN_FUNC(__imp__sub_00106E30);
+X86_FUNC(sub_00106E30) {
+    if (std::find(g_models.begin(), g_models.end(), ctx.ecx) != g_models.end()) return Return(ctx, 0, 2);
+    __imp__sub_00106E30(ctx, base);
+}
+
+namespace car_shadow {
+
+bool Wanted() { return effects::g_car_shadows; }
+
+void Send(const Camera& camera) {
     uint32_t cars = R32(R32(kParts) + kCarPart * 4);
     if (!cars || !G<uint8_t>(cars + kPartOn)) return;
-    Camera camera = ReadCamera();
     std::vector<Shadow> shadows;
     for (uint32_t group = R32(cars + kFirstGroup); group; group = R32(group + kNextGroup)) {
         for (uint32_t it = R32(group + kFirstDrawing); it; it = R32(it + kNextDrawing)) {
@@ -235,19 +207,10 @@ void CarShadows(X86Context& ctx, uint8_t*) {
         }
     }
     if (shadows.empty()) return;
-    // the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
-    CallGuest(ctx, kMakeSpace, {});
-    d3d::Post(car_shadow::kCommand, reinterpret_cast<const float*>(shadows.data()), uint32_t(shadows.size()) * kFloats);
+    d3d::Post(kCarShadows, reinterpret_cast<const float*>(shadows.data()), uint32_t(shadows.size()) * kFloats);
 }
 
-// the game's shadow of a car, thiscall of the car's model and two
-X86_EXTERN_FUNC(__imp__sub_00106E30);
-X86_FUNC(sub_00106E30) {
-    if (std::find(g_models.begin(), g_models.end(), ctx.ecx) != g_models.end()) return Return(ctx, 0, 2);
-    __imp__sub_00106E30(ctx, base);
-}
-
-namespace car_shadow {
+void EndFrame() { g_models.clear(); }
 
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
     gpu::TargetBase* picture = context.FindTarget(state.rt, false);

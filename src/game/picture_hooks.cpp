@@ -2,9 +2,11 @@
 
 #include <memory>
 
+#include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
+#include "game/scene.h"
 #include "game/wide_picture.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
@@ -13,6 +15,7 @@ namespace {
 
 class Hooks final : public gpu::RenderHooks {
 public:
+    void Reset(gpu::RenderContext&) override { ambient_occlusion::Reset(); }
     void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t&,
                     DXGI_FORMAT&) override {
         scale = menu_wall::TargetScale(surface.data, gh, scale);
@@ -24,7 +27,8 @@ public:
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
-        if (id == car_shadow::kCommand) car_shadow::Draw(context, state, values, count);
+        if (id == scene::kAmbientOcclusion) ambient_occlusion::Draw(context, state, values, count);
+        if (id == scene::kCarShadows) car_shadow::Draw(context, state, values, count);
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         bool kept = key_prompts::Draw(state, vertices, stride);

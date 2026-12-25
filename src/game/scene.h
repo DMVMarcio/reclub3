@@ -1,0 +1,27 @@
+#pragma once
+#include <array>
+#include <cstdint>
+
+// The race's picture at the point where passes of our own go into it: the city is drawn, with its depth, and no car,
+// headlight or glow is yet.
+namespace scene {
+
+// of the render hooks: what each pass is sent with (d3d::Post)
+enum Command : uint32_t { kAmbientOcclusion = 1, kCarShadows };
+
+using Vec3 = std::array<float, 3>;
+
+inline Vec3 operator+(const Vec3& a, const Vec3& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+inline Vec3 operator-(const Vec3& a, const Vec3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+inline Vec3 operator*(const Vec3& a, float f) { return {a[0] * f, a[1] * f, a[2] * f}; }
+inline float Dot(const Vec3& a, const Vec3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+struct Camera {
+    Vec3 right, up, back, place;
+    float wide, high;           // the slopes of the view's edges
+    float middle[2], scale[2];  // of the picture, in the console's pixels
+    // metres ahead of the camera: depth_offset / (depth_scale - 1 + r), r the renderer's depth, which is reversed
+    float depth_scale, depth_offset;
+};
+
+}  // namespace scene
