@@ -1,6 +1,7 @@
 #pragma once
 #include <imgui.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,7 @@ ImVec4 Mix(ImVec4 a, ImVec4 b, float t);
 float Ease(const char* id, float target, float speed = 14);
 float Ease(ImGuiID id, float target, float speed = 14);
 
+std::string Bytes(uint64_t bytes);  // 350 MB, 11.8 GB
 ImVec2 Measure(Face face, const std::string& text, float wrap = 0);
 void Write(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float wrap = 0);
 void WriteSized(ImDrawList* list, ImVec2 middle, float pixels, ImU32 color, const std::string& text);  // slanted

@@ -114,6 +114,20 @@ enum Word {
     PackFaultNone,
     PackFaultRoom,
     PackFaultWrite,
+    PackLink,
+    PackLinkText,
+    PackCopy,
+    PackCopyText,
+    PackLinked,
+    PackAway,
+    Unlist,
+    AddonFolders,
+    FoldersText,
+    FolderGame,
+    FolderAdd,
+    FolderInto,
+    FolderFree,
+    FolderAway,
     CountWords
 };
 

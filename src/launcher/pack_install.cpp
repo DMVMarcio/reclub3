@@ -22,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+#include "common/addon_folders.h"
+#include "common/paths.h"
 #include "common/texture_packs.h"
 #include "core/log.h"
 #include "gpu/texturedumper.h"
@@ -32,19 +34,18 @@ namespace launcher::pack_install {
 
 namespace {
 
+struct Job {
+    fs::path from, root;  // root: the folder of packs it goes into
+    Way way = Way::Copy;
+};
 struct Shared {
     std::mutex lock;
     State state;
-    std::deque<fs::path> waiting;
-    std::string installed;
+    std::deque<Job> waiting;
+    std::deque<Came> came;
     bool running = false, cancel = false;
 };
 Shared g;
-
-std::string Utf8(const fs::path& path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
 
 bool Went(uint64_t bytes) {  // false once the player gave up
     std::lock_guard lock(g.lock);
@@ -141,17 +142,19 @@ std::wstring Lower(std::wstring text) {
     return text;
 }
 
+bool IsPicture(const fs::path& file) { return !gpu::texturedumper::UsesOf(file).empty(); }
+
 // The name a file is kept under, empty for one that is left out. Only its own name counts, never its folders: an
 // archive cannot write anywhere else
 std::wstring Keeps(const fs::path& file) {
-    if (gpu::texturedumper::KeyOf(file)) return file.filename().wstring();
+    if (IsPicture(file)) return file.filename().wstring();
     const std::wstring name = Lower(file.filename().wstring()), ending = Lower(file.extension().wstring());
     if (name == L"pack.toml" || name == L"cover.png" || name == L"cover.jpg") return name;
     return ending == L".txt" || ending == L".md" ? file.filename().wstring() : L"";  // credits, a licence
 }
 
 // a folder's name that Windows takes, not there yet
-fs::path FreeFolder(const std::wstring& wanted) {
+fs::path FreeFolder(const fs::path& root, const std::wstring& wanted) {
     std::wstring name;
     for (wchar_t c : wanted)
         name += c < 32 || std::wstring_view(L"<>:\"/\\|?*").find(c) != std::wstring_view::npos ? L'_' : c;
@@ -160,14 +163,18 @@ fs::path FreeFolder(const std::wstring& wanted) {
     while (!name.empty() && (name.front() == L'.' || name.front() == L' ')) name.erase(0, 1);
     if (name.empty()) name = L"pack";
     std::error_code ec;
-    fs::path folder = texture_packs::Root() / name;
-    for (int i = 2; fs::exists(folder, ec); i++) folder = texture_packs::Root() / (name + L" " + std::to_wstring(i));
+    fs::path folder = root / name;
+    for (int i = 2; fs::exists(folder, ec); i++) folder = root / (name + L" " + std::to_wstring(i));
     return folder;
 }
 
 Fault Install(Source& source, const fs::path& part) {
     std::vector<Source::File> files = source.List();
     if (files.empty()) return Fault::Unreadable;
+    // PCSX2's packs keep other choices beside this folder, under the same names: the first one is taken
+    std::ranges::stable_partition(files, [](const Source::File& f) {
+        return std::ranges::any_of(f.name, [](const auto& part) { return Lower(part.wstring()) == L"replacements"; });
+    });
     std::vector<std::pair<Source::File, std::wstring>> taken;
     std::unordered_set<std::wstring> names;
     uint64_t whole = 0;
@@ -175,7 +182,7 @@ Fault Install(Source& source, const fs::path& part) {
     for (Source::File& file : files) {
         std::wstring name = Keeps(file.name);
         if (name.empty() || !names.insert(Lower(name)).second) continue;
-        pictures |= gpu::texturedumper::KeyOf(file.name) != 0;
+        pictures |= IsPicture(file.name);
         whole += file.size;
         taken.emplace_back(std::move(file), std::move(name));
     }
@@ -195,10 +202,20 @@ Fault Install(Source& source, const fs::path& part) {
     return Fault::None;
 }
 
-fs::path Part() { return texture_packs::Root() / L".installing"; }
+// one used where it is only has to be a pack
+Fault Check(const fs::path& folder) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(folder, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec))
+        if (!Went(0) || IsPicture(it->path())) return Fault::None;
+    return ec ? Fault::Unreadable : Fault::NoPictures;
+}
 
-void One(const fs::path& from) {
-    const fs::path part = Part();
+constexpr const wchar_t* kPart = L".installing";
+
+// a copy of the pack in a folder of its own, `to`
+Fault Copy(const Job& job, fs::path& to) {
+    const fs::path part = job.root / kPart, &from = job.from;
     std::error_code ec;
     std::unique_ptr<Source> source;
     const bool folder = fs::is_directory(from, ec);
@@ -208,27 +225,38 @@ void One(const fs::path& from) {
         source = std::make_unique<ZipSource>(from);
     Fault fault = Install(*source, part);
     source.reset();
-    const fs::path to = FreeFolder(folder ? from.filename().wstring() : from.stem().wstring());
+    to = FreeFolder(job.root, folder ? texture_packs::NameOf(from) : from.stem().wstring());
     if (fault == Fault::None && Went(0)) {
         fs::rename(part, to, ec);
         if (ec) fault = Fault::Write;
     }
+    if (fault != Fault::None || !Went(0)) fs::remove_all(part, ec);
+    return fault;
+}
+
+void One(const Job& job) {
+    fs::path to = job.from;
+    const Fault fault = job.way == Way::Link ? Check(job.from) : Copy(job, to);
     const bool given_up = !Went(0);
-    if (fault != Fault::None || given_up) fs::remove_all(part, ec);
-    LOGR("launcher: texture pack %s: %s", Utf8(from.filename()).c_str(),
+    LOGR("launcher: texture pack %s: %s", paths::Utf8(job.from.filename()).c_str(),
          given_up                     ? "given up"
-         : fault == Fault::None       ? "installed"
+         : fault == Fault::None       ? job.way == Way::Link ? "used from where it is" : "installed"
          : fault == Fault::NoPictures ? "no pictures of the game"
                                       : "not installed");
     std::lock_guard lock(g.lock);
     g.state.phase = given_up ? Phase::Idle : fault == Fault::None ? Phase::Done : Phase::Failed;
     g.state.fault = given_up ? Fault::None : fault;
-    if (g.state.phase == Phase::Done) g.installed = Utf8(to.filename());
+    if (g.state.phase == Phase::Done) g.came.push_back({to, job.way});
+}
+
+std::string NameOf(const fs::path& from) {
+    std::error_code ec;
+    return paths::Utf8(fs::is_directory(from, ec) ? fs::path(texture_packs::NameOf(from)) : from.stem());
 }
 
 void Work() {
     for (;;) {
-        fs::path from;
+        Job job;
         {
             std::lock_guard lock(g.lock);
             if (g.waiting.empty() || g.cancel || g.state.phase == Phase::Failed) {
@@ -236,11 +264,11 @@ void Work() {
                 g.running = false;
                 return;
             }
-            from = std::move(g.waiting.front());
+            job = std::move(g.waiting.front());
             g.waiting.pop_front();
-            g.state = {.phase = Phase::Reading, .name = Utf8(from.stem())};
+            g.state = {.phase = Phase::Reading, .name = NameOf(job.from)};
         }
-        One(from);
+        One(job);
     }
 }
 
@@ -248,15 +276,17 @@ void Work() {
 
 void CleanUp() {
     std::error_code ec;
-    if (!Busy()) fs::remove_all(Part(), ec);
+    if (Busy()) return;
+    for (const addon_folders::Folder& folder : addon_folders::All())
+        if (folder.there) fs::remove_all(folder.path / "textures" / kPart, ec);
 }
 
-void Add(const fs::path& from) {
+void Add(const fs::path& from, Way way) {
     std::lock_guard lock(g.lock);
-    g.waiting.push_back(from);
+    g.waiting.push_back({from, texture_packs::Into(), way});
     if (std::exchange(g.running, true)) return;
     g.cancel = false;
-    g.state = {.phase = Phase::Reading, .name = Utf8(from.stem())};
+    g.state = {.phase = Phase::Reading, .name = NameOf(from)};
     std::thread(Work).detach();
 }
 
@@ -280,9 +310,12 @@ bool Busy() {
     return g.running;
 }
 
-std::string TakeInstalled() {
+Came TakeInstalled() {
     std::lock_guard lock(g.lock);
-    return std::exchange(g.installed, {});
+    if (g.came.empty()) return {};
+    Came first = std::move(g.came.front());
+    g.came.pop_front();
+    return first;
 }
 
 }  // namespace launcher::pack_install

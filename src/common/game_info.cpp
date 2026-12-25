@@ -1,5 +1,6 @@
 #include "app/app.h"
 #include "app/panel.h"
+#include "common/addon_folders.h"
 #include "common/draw_distance.h"
 #include "common/effects.h"
 #include "common/frame_rate.h"
@@ -8,6 +9,7 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
+#include "common/pcsx2_names.h"
 #include "common/picture_shape.h"
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
@@ -18,6 +20,7 @@
 #include "game/menu_keys.h"
 #include "game/menu_mouse.h"
 #include "game/picture_hooks.h"
+#include "gpu/texturedumper.h"
 #include "input/active_device.h"
 #include "input/controller.h"
 #include "input/keyboard.h"
@@ -63,6 +66,7 @@ void LoadTables(const void* settings) {
     controller::Load(settings);
     pad_mapping::Load(settings);
     launcher::own_profiles::Load(settings);
+    addon_folders::Load(settings);
     texture_packs::Load(settings);
 }
 
@@ -71,6 +75,7 @@ void SaveTables(void* settings) {
     controller::Save(settings);
     pad_mapping::Save(settings);
     launcher::own_profiles::Save(settings);
+    addon_folders::Save(settings);
     texture_packs::Save(settings);
 }
 
@@ -100,6 +105,7 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
 void Init() {
     test_volume::Init();
     picture_hooks::Init();
+    gpu::texturedumper::SetNames(pcsx2_names::Find);
     texture_packs::Look();
     texture_packs::Apply();
 }

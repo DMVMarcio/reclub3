@@ -31,8 +31,8 @@ Held Read(const fs::path& folder) {
     std::error_code ec;
     for (fs::recursive_directory_iterator it(folder, ec); !ec && it != fs::recursive_directory_iterator();
          it.increment(ec))
-        if (uint64_t key = gpu::texturedumper::KeyOf(it->path())) {
-            held.keys.insert(key);
+        if (const auto uses = gpu::texturedumper::UsesOf(it->path()); !uses.empty()) {
+            for (const auto& use : uses) held.keys.insert(use.key);
             held.bytes += it->file_size(ec);
         }
     return held;

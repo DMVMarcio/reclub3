@@ -109,7 +109,12 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   the launcher; ordered, turned off, removed to the recycle bin. The order shows in the game. San Diego, Tokyo and a race hold 75 fps with
   them, with frame times as without; about 1.5 GB more of video memory. The three renderers; a limit of 48 MB, where unused ones are
   let go; a picture added to an installed pack while playing. Refused with a message: a cut or damaged `.zip`, one that is not a
-  `.zip`, a pack for PCSX2. A `.zip` whose names point outside its folder writes nothing there.
+  `.zip`, one without a texture of this game. A `.zip` whose names point outside its folder writes nothing there.
+- A pack made for PCSX2, 12 GB and 19954 pictures, used from its own folder: San Diego and a race with sharper signs, walls and cars than
+  the console's, at 75 fps, on the three renderers; the menus. DXT5, and DXT3, BC7 and PNG with the PS2's half alpha. A copy of it takes only what the
+  game has, 1.2 GB. Two pictures per texture in its folders: the one in `replacements` is used.
+- Folders of add-ons: one more, one on a drive that is out, whose packs stay in the list; new packs into the folder marked; packs taken off
+  the list, whose files stay.
 - A picture added to the texture pack while the game runs, in place of the logo, and the logo in HD again once it is removed.
 - The option for them: it changes live, for all or the photographs alone, and the Original profile turns
   it off. The movies' white letters are no longer cut off flat at their sides, seen on the pause menu, the map and the garage.
@@ -220,7 +225,7 @@ profile loads with three copies of the game running at once.
 - Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR and high resolutions with this game.
-- Texture packs of several GB, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
+- Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
 - Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop

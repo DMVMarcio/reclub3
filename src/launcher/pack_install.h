@@ -3,8 +3,9 @@
 #include <filesystem>
 #include <string>
 
-// Puts a texture pack, a folder or a .zip, into addons\textures, on a thread of its own. Of what is in it only the
-// pictures, its description, its cover and its texts are taken; one after another when several are asked for.
+// Takes in texture packs on a thread of its own, one after another. A copy of a folder or a .zip goes into a folder of
+// add-ons: only the pictures of this game, the description, the cover and the texts. Or a folder is used where it is,
+// after a look at whether it is one.
 namespace launcher::pack_install {
 
 enum class Phase { Idle, Reading, Copying, Done, Failed };
@@ -16,12 +17,18 @@ struct State {
     uint64_t done = 0, whole = 0;  // bytes
 };
 
+enum class Way { Copy, Link };
+struct Came {
+    std::filesystem::path folder;  // empty: none has
+    Way way = Way::Copy;
+};
+
 void CleanUp();  // what a run that ended in the middle of one left
-void Add(const std::filesystem::path& from);
+void Add(const std::filesystem::path& from, Way way);
 void Cancel();
 void Dismiss();  // of what went wrong
 State Now();
 bool Busy();
-std::string TakeInstalled();  // the folder of one that has come since the last call
+Came TakeInstalled();  // the first that has come since the last call
 
 }  // namespace launcher::pack_install

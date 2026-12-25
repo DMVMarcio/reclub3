@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "launcher/folders_section.h"
 #include "launcher/packs_section.h"
 #include "launcher/ui.h"
 #include "launcher/window.h"
@@ -19,9 +20,10 @@ namespace {
 struct Section {
     words::Word name;
     void (*draw)(ImVec2 from, ImVec2 size);
-    bool (*take)(const std::filesystem::path& dropped);  // false for what is not of its kind
+    bool (*take)(const std::filesystem::path& dropped);  // false for what is not of its kind; may be null
 };
-constexpr Section kSections[] = {{words::AddonTextures, packs_section::Draw, packs_section::Take}};
+constexpr Section kSections[] = {{words::AddonTextures, packs_section::Draw, packs_section::Take},
+                                 {words::AddonFolders, folders_section::Draw, nullptr}};
 int g_section = 0;
 
 }  // namespace
@@ -39,7 +41,7 @@ bool Take() {
     bool any = false;
     for (const std::filesystem::path& path : window::Dropped())
         for (int i = 0; i < int(std::size(kSections)); i++)
-            if (kSections[i].take(path)) {
+            if (kSections[i].take && kSections[i].take(path)) {
                 g_section = i;
                 any = true;
                 break;

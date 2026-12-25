@@ -36,7 +36,12 @@ FetchContent_Declare(stb_dxt
     URL https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_dxt.h
     URL_HASH SHA256=8f1a6cc3af7057679a36d32915aff15894521170bcdf95f47c101fdbb1f90500
     DOWNLOAD_NO_EXTRACT TRUE)
-FetchContent_MakeAvailable(zydis tomlplusplus imgui SDL3 vulkan_headers dxc stb_dxt)
+# and back out of them
+FetchContent_Declare(bcdec
+    URL https://raw.githubusercontent.com/iOrange/bcdec/80859ed3b7afb1c527a2a99d70c61457bea72d0c/bcdec.h
+    URL_HASH SHA256=134520764d96f70a27db814173616c89ad85db95fbd3328417c7a8c77e7ca189
+    DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_MakeAvailable(zydis tomlplusplus imgui SDL3 vulkan_headers dxc stb_dxt bcdec)
 # the shader compiler the Vulkan renderer runs, dxcompiler.dll and dxil.dll: the release's unless XBE_DXC_DIR says
 if(NOT XBE_DXC_DIR)
     set(XBE_DXC_DIR ${dxc_SOURCE_DIR}/bin/x64)
@@ -97,6 +102,7 @@ file(GLOB XBE_RUNTIME_SOURCES CONFIGURE_DEPENDS ${XBE_SDK_DIR}/runtime/*/*.cpp)
 # SDL's headers go to the input code alone (it is linked LINK_ONLY)
 set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
 set_source_files_properties(${XBE_SDK_DIR}/runtime/gpu/pack_memory.cpp PROPERTIES INCLUDE_DIRECTORIES "${stb_dxt_SOURCE_DIR}")
+set_source_files_properties(${XBE_SDK_DIR}/runtime/gpu/pack_alpha.cpp PROPERTIES INCLUDE_DIRECTORIES "${bcdec_SOURCE_DIR}")
 # a library for what only some games use, the rest never link it
 list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/app/(panel|focus_pause)\\.cpp$")
 add_library(xbe_optional STATIC ${XBE_SDK_DIR}/runtime/app/panel.cpp ${XBE_SDK_DIR}/runtime/app/focus_pause.cpp)

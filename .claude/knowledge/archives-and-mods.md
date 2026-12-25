@@ -30,7 +30,12 @@ Entries of `assets_x.dat` that matter for the roadmap:
 - `fonts/texture_x/<name>_0N.tex` (`assets_x.dat_1`), one a page, and the outline with an `s` at the end: 14-byte header with width, height and format (14 = 8-bit, 16 = 4-bit palette), BGRA palette, pixels.
 - `smallspace` is the menus' and has the controller's buttons among its characters; `bigstencil` is the titles'. Reader: `src/menu/game_font.cpp`.
 
-## 3. Mods (planned, roadmap item 8)
+## 3. Textures of the PS2 Version
+- PCSX2 names a texture `<hash of its data>-<hash of its palette>-<bits>`, without the middle part when it has no palette. In the bits: format 0-5, width 6-9 and height 10-13 as powers of two. `src/common/pcsx2_names.inc` maps the two hashes, folded into one number, to our keys (`tools/pcsx2_names.py`).
+- An `.xbck` holds D3D texture headers (20 bytes: common, data, lock, format, size) and pixels by address: the first texture's lie right after its header, aligned to 128, the others' at the same distance from their address.
+- An `.xbpf` (`resources/vehicle`) is a file of pages of one size, `pageno,offset,name,type,size` in the `.xbpmap` beside it; pixels follow each header, aligned to 128. `decal` and `decal_g` hold `gfxImage` instead, 8-bit with a palette.
+
+## 4. Mods (planned, roadmap item 8)
 - Goal: a `mods/` folder where a loose file with the same path wins over the archive, which is also the basis for `.hostfs`-style mods.
 - The place to intercept is the game's own file layer, above the kernel's file calls: compressed entries never reach the kernel by name. That layer is **not mapped yet**.
 - Models and textures made for the PS2 or PSP versions use other formats; only format-neutral files can be shared.

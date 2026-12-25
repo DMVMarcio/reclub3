@@ -32,8 +32,16 @@ enum class Lookup { None, Loading, Ready };
 // next. From any thread
 void SetPacks(std::vector<std::filesystem::path> folders);
 
-// the key in the name of a pack's picture, .dds or .png, such as 256x256_0123456789abcdef_DXT1.png; 0 for any other
-uint64_t KeyOf(const std::filesystem::path& file);
+// what a pack's picture stands for
+struct Use {
+    uint64_t key = 0;
+    uint32_t after = 0;       // of two pictures in a pack for one texture, the one with the lower number is used
+    bool half_alpha = false;  // 128 is opaque in it, as on the PS2
+};
+// by its name, .dds or .png, such as 256x256_0123456789abcdef_DXT1.png, or one the title knows; empty for any other
+std::vector<Use> UsesOf(const std::filesystem::path& file);
+// names of other makers' packs that the title can tell. Before any pack is listed; called on any thread
+void SetNames(void (*names)(const std::filesystem::path& file, std::vector<Use>& uses));
 
 // latches the texture settings, the render thread's, and lists the pack again once its files changed.
 // true then: every pack image loads anew, GPU copies made before are stale

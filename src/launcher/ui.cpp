@@ -72,6 +72,13 @@ float Ease(ImGuiID id, float target, float speed) {
 
 float Ease(const char* id, float target, float speed) { return Ease(ImGui::GetID(id), target, speed); }
 
+std::string Bytes(uint64_t bytes) {
+    char text[32];
+    const double mega = double(bytes) / (1 << 20);
+    std::snprintf(text, sizeof(text), mega < 1000 ? "%.0f MB" : "%.1f GB", mega < 1000 ? std::ceil(mega) : mega / 1024);
+    return text;
+}
+
 ImVec2 Measure(Face face, const std::string& text, float wrap) {
     ImFont* font = g_fonts[face];
     return font->CalcTextSizeA(font->FontSize, 1e9f, wrap, text.c_str());

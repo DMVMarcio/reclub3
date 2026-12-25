@@ -35,6 +35,7 @@
 #include "launcher/hud_preview.h"
 #include "launcher/option_page.h"
 #include "launcher/pack_install.h"
+#include "launcher/pack_question.h"
 #include "launcher/packs_section.h"
 #include "launcher/pad_setup_dialog.h"
 #include "launcher/profile_editor.h"
@@ -83,7 +84,9 @@ void Play() {
 }
 
 // something is over the pages
-bool Covered() { return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open(); }
+bool Covered() {
+    return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open() || pack_question::Open();
+}
 
 float Aside(float width) { return std::max((width - S(kWidest)) / 2, 0.0f); }
 
@@ -301,6 +304,7 @@ void DrawFrame() {
     dlss_panel::Dialog();
     profile_editor::Dialog();
     pad_setup_dialog::Dialog();
+    pack_question::Dialog();
     if (profile_editor::ToGraphics()) Go(kGraphics);
     ImGui::PopStyleVar();
     window::End();

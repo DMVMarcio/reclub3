@@ -31,6 +31,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "gpu/pack_alpha.h"
 #include "gpu/pack_memory.h"
 #include "gpu/shaders.h"
 
@@ -74,6 +75,13 @@ struct Loaded {
     Clock::time_point when;
 };
 
+struct File {
+    fs::path path;
+    uint32_t after = 0;
+    bool half_alpha = false;
+};
+using Files = std::unordered_map<uint64_t, File>;  // by key
+
 struct Pack {
     Latched set;
     uint32_t generation = 1;
@@ -81,7 +89,7 @@ struct Pack {
     std::vector<Folder> folders;  // pack_dir, then the installed ones
     size_t frame_bytes = 0;
     fs::path dump_dir;
-    std::unordered_map<uint64_t, fs::path> files;  // by the key in their names; written by Update alone
+    Files files;                                   // written by Update alone
     uint32_t watch_tries = 0;
     std::optional<Clock::time_point> changed;      // the last change seen, not listed yet
     std::once_flag worker;
@@ -94,9 +102,12 @@ struct Pack {
     std::unordered_set<uint64_t> dumped;
     std::vector<fs::path> installed;
     bool installed_new = false;
+    uint32_t listing = 0;         // the last one started; the ones before it are dropped
+    std::optional<Files> listed;  // for the next Update
 };
 
 Pack g;
+void (*g_names)(const fs::path&, std::vector<Use>&) = nullptr;
 
 // the title's own pictures, the render thread's
 std::optional<Maker> g_maker;
@@ -200,15 +211,20 @@ std::string Utf8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-void ListPack(const fs::path& dir) {
-    const size_t before = g.files.size();
+void ListPack(const fs::path& dir, Files& files) {
+    Files own;
     std::error_code ec;
     fs::recursive_directory_iterator it(dir, ec);
     for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path& p = it->path();
-        if (uint64_t key = KeyOf(p)) g.files.emplace(key, p);
+        for (const Use& use : UsesOf(p)) {
+            auto [at, fresh] = own.try_emplace(use.key, File{p, use.after, use.half_alpha});
+            if (!fresh && use.after < at->second.after) at->second = {p, use.after, use.half_alpha};
+        }
     }
-    LOGR("texture pack: %zu images from %s", g.files.size() - before, Utf8(dir).c_str());
+    const size_t before = files.size();
+    files.merge(own);  // what a pack before it has stays
+    LOGR("texture pack: %zu images from %s", files.size() - before, Utf8(dir).c_str());
 }
 
 // DDS files
@@ -483,13 +499,15 @@ void AddMipmaps(Image& img) {
 
 // Loading
 
-void Load(uint64_t key, const fs::path& path, uint32_t revision) {
+void Load(uint64_t key, const File& file, uint32_t revision) {
+    const fs::path& path = file.path;
     Image img;
     bool dds = _wcsicmp(path.extension().c_str(), L".dds") == 0;
     bool ok = dds ? ReadDds(path, img) : ReadPng(path, img);
     // a BC texture's top level is whole blocks
     if (ok && !Uncompressed(img.format) && ((img.width | img.height) & 3)) ok = false;
     if (ok) {
+        if (file.half_alpha) pack_alpha::Double(img);
         AddMipmaps(img);
         pack_memory::Compress(img);
     } else {
@@ -572,18 +590,34 @@ void NoteFolderChanges(Clock::time_point now) {
     }
 }
 
-// lists the pack once its folders are watched, then again once its files changed and settled; true when listed
+// lists the pack once its folders are watched, then again once its files changed and settled: on a worker, for a pack
+// may hold tens of thousands of files on a slow disk. True when a list has come
 bool UpdatePackFiles() {
     Clock::time_point now = Clock::now();
     if (LatchFolders()) g.changed = Clock::time_point{};
     EnsureWatches();
     NoteFolderChanges(now);
-    if (!g.changed || now - *g.changed < kSettle) return false;
-    g.changed.reset();
-    g.files.clear();
-    for (const Folder& f : g.folders)
-        if (f.watch != INVALID_HANDLE_VALUE) ListPack(f.path);
+    if (g.changed && now - *g.changed >= kSettle) {
+        g.changed.reset();
+        std::vector<fs::path> paths;
+        for (const Folder& f : g.folders)
+            if (f.watch != INVALID_HANDLE_VALUE) paths.push_back(f.path);
+        uint32_t listing = 0;
+        {
+            std::lock_guard l(g.lock);
+            listing = ++g.listing;
+        }
+        Post([paths = std::move(paths), listing] {
+            Files files;
+            for (const fs::path& path : paths) ListPack(path, files);
+            std::lock_guard l(g.lock);
+            if (listing == g.listing) g.listed = std::move(files);
+        });
+    }
     std::lock_guard l(g.lock);
+    if (!g.listed) return false;
+    g.files = std::move(*g.listed);
+    g.listed.reset();
     g.revision++;
     g.asked.clear();
     g.loaded.clear();
@@ -621,10 +655,19 @@ uint32_t Generation() { return g.generation; }
 
 bool Replacing() { return g_maker || (g.set.replacing && !g.files.empty()); }
 
-uint64_t KeyOf(const fs::path& file) {
-    bool image = _wcsicmp(file.extension().c_str(), L".dds") == 0 || _wcsicmp(file.extension().c_str(), L".png") == 0;
-    return image ? KeyInName(file.stem().wstring()) : 0;
+std::vector<Use> UsesOf(const fs::path& file) {
+    std::vector<Use> uses;
+    const std::wstring ending = file.extension().wstring();
+    if (_wcsicmp(ending.c_str(), L".dds") && _wcsicmp(ending.c_str(), L".png")) return uses;
+    if (uint64_t key = KeyInName(file.stem().wstring())) {
+        uses.push_back({key});
+    } else if (g_names) {
+        g_names(file, uses);
+    }
+    return uses;
 }
+
+void SetNames(void (*names)(const fs::path&, std::vector<Use>&)) { g_names = names; }
 
 void SetPacks(std::vector<fs::path> folders) {
     std::lock_guard l(g.lock);
@@ -696,7 +739,7 @@ Lookup Take(uint64_t key, uint64_t kept, Image& out) {
         if (!g.asked.insert(key).second) return Lookup::Loading;
         revision = g.revision;
     }
-    Post([key, path = file->second, revision] { Load(key, path, revision); });
+    Post([key, from = file->second, revision] { Load(key, from, revision); });
     return Lookup::Loading;
 }
 

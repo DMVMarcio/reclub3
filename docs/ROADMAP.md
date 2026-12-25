@@ -64,12 +64,11 @@ What is missing is in [STATUS.md](STATUS.md).
 
 - Done: dumping and replacement as PNG/DDS (`textures\dumps`, `textures\replacement`), also while the game runs; packs installed from the
   launcher's Add-ons tab, in an order of the player's; large images kept in blocks and within half of the card's memory.
-- Next, packs made for PCSX2 (`<texture hash>-<palette hash>-<bits>.dds`). The hashes are of the PS2 version's own data, so ours cannot be worked out from
-  them, but they are the same in every pack for one release of the game (SLUS-21355): one table from their names to our keys serves them all, and holds no
-  part of the game. The bits give the original's format and size (bits 6-9 and 10-13, powers of two). Measured with one pack of 19954
-  images against 1023 textures dumped from San Diego, Tokyo and a race: 926 are more than one flat colour, and 668 of them (72%) have a
-  picture alike at 0.97 or more, which by eye are the same; many of the rest are too, at another size or repainted. Missing: every texture of the
-  game rather than those of three drives, read from the archives; a second look at pairs of 0.8 to 0.97; the PS2's alpha, where 128 is opaque.
+- Done: packs made for PCSX2, read as they are (`src/common/pcsx2_names.cpp`). Their names are hashes of the PS2 version's own data, the same in every
+  pack; `tools/pcsx2_names.py` compares the pictures of one pack with every texture of the game and writes the table from their names to our keys.
+  Of 6013 textures that are more than one flat colour, 4900 have a picture.
+- Done: packs used from where they are, and folders of add-ons on other drives (`src/common/addon_folders.cpp`).
+- Missing: the cars' vinyls (`decal.xbpf`, `decal_g.xbpf`: 5394 pages of 8-bit pictures the game paints into the car's texture).
 - Missing: readable names taken from the game's files.
 
 ## 6. Graphics
