@@ -366,6 +366,11 @@ at = 0x19A766
 call = "RoomForObject"
 on_true = 0x19A76C
 
+# the race's cars keep their finer models farther away
+[[hook]]
+at = 0xFDE37
+call = "KeepCarDetail"
+
 # the Options menu leads to the Video Options screen, with the port's settings (src/game/options_menu.cpp)
 [[hook]]
 at = 0x18D9AF

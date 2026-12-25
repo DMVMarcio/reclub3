@@ -143,6 +143,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Upscaling());
             if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQuality());
             out.push_back(Percent("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
+            out.push_back(Percent("CAR DETAIL", draw_distance::g_car_percent, draw_distance::kChoices));
             break;
         case Page::Light:
             out.push_back(Switch("SOFT CAR SHADOW", effects::g_car_shadows));

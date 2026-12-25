@@ -162,6 +162,19 @@
   "Konsolenversion.",
   "Imposta la distanza a cui appaiono lampioni, alberi, cartelli e traffico. 100% equivale alla versione console.",
   "Define a distância em que postes, árvores, placas e trânsito aparecem. 100% equivale à versão de console."}},
+{"CAR DETAIL", 2,
+ {"Sets how far away the cars in a race keep their detailed models. Above 100% they also stay visible in the "
+  "distance. 100% matches the console version.",
+  "Define hasta qué distancia conservan su modelo detallado los coches de la carrera. Por encima de 100% también "
+  "siguen visibles a lo lejos. 100% equivale a la versión de consola.",
+  "Définit jusqu'à quelle distance les voitures de la course gardent leur modèle détaillé. Au-delà de 100 %, elles "
+  "restent aussi visibles au loin. 100 % correspond à la version console.",
+  "Legt fest, bis zu welcher Entfernung Rennwagen ihr detailliertes Modell behalten. Über 100 % bleiben sie auch in "
+  "der Ferne sichtbar. 100 % entspricht der Konsolenversion.",
+  "Imposta fino a quale distanza le auto in gara mantengono il modello dettagliato. Oltre il 100% restano visibili "
+  "anche in lontananza. 100% equivale alla versione console.",
+  "Define até que distância os carros da corrida mantêm o modelo detalhado. Acima de 100%, eles também continuam "
+  "visíveis ao longe. 100% equivale à versão de console."}},
 {"SOFT CAR SHADOW", 1,
  {"Adds soft shadows beneath the vehicles in a race, adapting to kerbs and ramps.",
   "Añade sombras suaves bajo los vehículos de la carrera, adaptadas a bordillos y rampas.",

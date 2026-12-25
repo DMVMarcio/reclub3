@@ -1,4 +1,4 @@
-// Shows the city's objects and the traffic from farther away. The buildings need nothing: the game knows which can be
+// Shows the city's objects and the traffic from farther away, and the race's cars in more detail. The buildings need nothing: the game knows which can be
 // seen from each place, whatever their distance.
 #include "common/draw_distance.h"
 
@@ -25,6 +25,11 @@ uint32_t Room() {
     if (G<uint8_t>(kSplitScreen)) return kPerView;
     return kPerView * (kViews - R32(R32(kRenderer) + kCurrentView));
 }
+
+// A race car's model has four distances, written to its drawing on every pass: up to the first the finest model shows,
+// up to the last the simplest. On the console 30, 50, 100 and 110 m, times the camera's zoom.
+constexpr uint32_t kCarLevels = 0x10, kLevels = 4;
+constexpr float kNever = 1e5f;  // m
 
 }  // namespace
 
@@ -53,4 +58,13 @@ X86_EXTERN_FUNC(__imp__sub_00073490);
 X86_FUNC(sub_00073490) {
     __imp__sub_00073490(ctx, base);
     X87_ST(0) *= draw_distance::Times();
+}
+
+// Hook where a race car is about to be drawn, its distances at ecx. Past the last one the console leaves the body out,
+// though its lamps still glow; here the simplest model stays.
+void KeepCarDetail(X86Context& ctx, uint8_t*) {
+    float times = draw_distance::CarTimes();
+    if (times <= 1) return;
+    for (uint32_t i = 0; i < kLevels - 1; i++) G<float>(ctx.ecx + kCarLevels + 4 * i) *= times;
+    G<float>(ctx.ecx + kCarLevels + 4 * (kLevels - 1)) = kNever;
 }

@@ -68,7 +68,8 @@ const std::vector<Number>& Numbers() {
     static const std::vector<Number> numbers = {{&app::Get().msaa, {0, 0, 2, 4, 0}},
                                                 {&app::Get().aniso, {0, 4, 8, 16, 16}},
                                                 {&app::Get().render_percent, {100, 100, 100, 100, 100}},
-                                                {&draw_distance::g_percent, {100, 100, 200, 200, 300}}};
+                                                {&draw_distance::g_percent, {100, 100, 200, 200, 300}},
+                                                {&draw_distance::g_car_percent, {100, 150, 300, 300, 400}}};
     return numbers;
 }
 

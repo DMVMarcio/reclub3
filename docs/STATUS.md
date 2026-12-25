@@ -55,6 +55,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The twelve settings of PC Options > Effects, in the pause menu: each row changes the picture at once, all off and on again and then
   driving. All off in Tokyo, San Diego, the main menu, the garage, in rain and at 21:9; a race on the three renderers. The page
   was read in English, German, French and Spanish.
+- Car detail: at a race's start, once the rivals are more than 110 m ahead, only their lamps are left at 100%, as on the console; at 300%
+  and 400% the cars are there. At 400% a frame takes up to about 1 ms more while the five rivals are near.
 - Draw distance: at 400% the poles, traffic lights and signs that were missing far down a street are there, up to 1,464 objects in
   Tokyo where the console's distance finds 221. Standing in San Diego, D3D12, processor's time per frame: 2.9 ms at 100%, 3.6 ms at
   200%, 4.4 ms at 400%; driving in Tokyo at 400% on the three renderers and at 21:9, 75 fps. The row changes it at once, read in the five languages.

@@ -158,6 +158,7 @@ const app::GameInfo app::kGame = {
                 {"ray_road_reflections", &ray_tracing::g_road_reflections, nullptr},
                 {"ray_car_reflections", &ray_tracing::g_car_reflections, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
+                {"car_detail", nullptr, &draw_distance::g_car_percent},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
                 {"menu_mouse", &pointer::g_in_menus, nullptr},

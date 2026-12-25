@@ -70,6 +70,8 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: draw distance of the city's objects and of the traffic, 100 to 400% of the console's, in PC Options > Graphics
   (`src/game/draw_distance.cpp`). People stay as they were: the game keeps a small number of them within about 80 m, and
   spreading them farther would only empty the pavements.
+- Done: the race's cars keep their finer models 1.5 to 4 times farther, and are not left out at 110 m as on the console: Car
+  Detail in PC Options > Graphics (`src/game/draw_distance.cpp`).
 - Done: a soft shadow under the player's car and the rivals', in PC Options > Lighting (`src/game/car_shadow.cpp`). It reads the
   depth of the picture.
 - Done: ambient occlusion of the city, in PC Options > Lighting (`src/game/ambient_occlusion.cpp`). Not on cars and people, which
