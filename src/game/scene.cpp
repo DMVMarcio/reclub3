@@ -5,6 +5,7 @@
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
+#include "game/paint_map.h"
 #include "game/wet_road.h"
 #include "xdk/hle.h"
 
@@ -41,6 +42,13 @@ scene::Camera ReadCamera() {
 void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 }  // namespace
+
+// the picture that cars reflect is made, and is still the one drawn to
+void AfterPaintMap(X86Context& ctx, uint8_t*) {
+    if (!paint_map::Wanted()) return;
+    SendDrawing(ctx);
+    paint_map::Send();
+}
 
 // the road is drawn, and on it the console's reflections, and no building is
 void AfterRoad(X86Context& ctx, uint8_t*) {

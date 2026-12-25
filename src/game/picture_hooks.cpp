@@ -8,6 +8,7 @@
 #include "game/distance_fog.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
+#include "game/paint_map.h"
 #include "game/scene.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
@@ -22,6 +23,7 @@ public:
         ambient_occlusion::Reset();
         wet_road::Reset();
         city_lights::Reset();
+        paint_map::Reset();
     }
     void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t&,
                     DXGI_FORMAT&) override {
@@ -55,6 +57,9 @@ public:
                 break;
             case scene::kFog:
                 distance_fog::Draw(context, state, values, count);
+                break;
+            case scene::kPaintMap:
+                paint_map::Draw(context, state);
                 break;
         }
     }

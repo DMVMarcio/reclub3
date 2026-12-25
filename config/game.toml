@@ -473,6 +473,11 @@ call = "WatchStage"
 at = 0x92AF0
 call = "AfterRoad"
 
+# once the picture that cars reflect is made, still the one drawn to (src/game/scene.cpp)
+[[hook]]
+at = 0x33340E
+call = "AfterPaintMap"
+
 # once the glows of lights are drawn, before smoke and rain (src/game/scene.cpp)
 [[hook]]
 at = 0x2BEE57

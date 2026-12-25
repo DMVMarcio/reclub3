@@ -94,6 +94,7 @@ const app::GameInfo app::kGame = {
                 {"effect_headlight_shadows", &effects::g_headlight_shadows, nullptr},
                 {"effect_lamp_shadows", &effects::g_lamp_shadows, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
+                {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
