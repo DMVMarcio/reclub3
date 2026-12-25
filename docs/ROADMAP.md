@@ -70,9 +70,12 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   console only the player's car (and the helicopter) lights the road; rivals and traffic have no more than the glow of their lamps.
 - Done: shadows of headlights and of the nearest street lamps, a row each, by following the way to the lamp over the picture (same
   file). A street lamp's also darkens the light the game painted on the city.
-- Later: shadows of buildings and by the sun, fog, depth of field, light trails.
+- Done: fog by distance and height, in PC Options > Lighting (`src/game/distance_fog.cpp`), in the colour the game sets for each city,
+  time and weather.
+- Later: shadows of buildings and by the sun, light of lamps in the fog, depth of field, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
+  It is one more level, with a setting of its own: the effects above stay as the choice of who has no card for it.
 
 ## 7. Multiplayer
 
