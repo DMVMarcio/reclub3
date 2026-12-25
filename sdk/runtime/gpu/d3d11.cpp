@@ -36,6 +36,7 @@
 #include "gpu/capture.h"
 #include "gpu/render_hooks.h"
 #include "gpu/shader_builds.h"
+#include "gpu/pack_memory.h"
 #include "gpu/texturedumper.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
@@ -192,9 +193,11 @@ struct Tex {
     uint64_t sig = 0;
     uint64_t frame = 0;
     uint64_t palette = 0;  // hash of the colours a P8 texture was decoded with
-    const Tex* swap = nullptr;  // the texture pack's image drawn in its place
+    Tex* swap = nullptr;  // the texture pack's image drawn in its place
     uint64_t pack_key = 0;      // its pack image is still loading
     uint32_t pack_gen = 0;      // texturedumper::Generation the key was taken at, 0 after new bytes
+    uint64_t bytes = 0;         // a pack image's
+    bool gone = false;          // a pack image about to be let go
     uint8_t flags = 0;          // RenderHooks::Decoded's
 };
 
@@ -494,7 +497,8 @@ private:
     uint32_t recent_used_next_ = 0;
     WriteLatch write_latch_;  // LatchTargetWrite's last look at a bound target
     std::unordered_map<uint64_t, Tex> textures_;  // by data address, a P8 texture's with its palette's above
-    std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key, kept for the run
+    std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key
+    uint64_t pack_bytes_ = 0;                      // all of them
     Target* bound_rt_ = nullptr;
     Target* bound_ds_ = nullptr;
     Target* draw_rt_ = nullptr;  // the draw's targets, the bound ones go when a texture's copy is drawn
@@ -1381,6 +1385,7 @@ ID3D11ShaderResourceView* D3D11Backend::BindGuestTexture(const State& s, int sta
     }
     if (tx.pack_gen != texturedumper::Generation()) LatchPackKey(tx, d, fi, colours);
     if (tx.pack_key) LatchPackImage(tx);
+    if (tx.swap) tx.swap->frame = presents_ + 1;
     const Tex& drawn = tx.swap ? *tx.swap : tx;
     stages.levels[stage] = drawn.levels;
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
@@ -1497,7 +1502,7 @@ void D3D11Backend::LatchPackImage(Tex& tx) {
     auto it = pack_textures_.find(tx.pack_key);
     if (it == pack_textures_.end()) {
         texturedumper::Image img;
-        texturedumper::Lookup got = texturedumper::Take(tx.pack_key, img);
+        texturedumper::Lookup got = texturedumper::Take(tx.pack_key, pack_bytes_, img);
         if (got == texturedumper::Lookup::Loading) return;
         if (got == texturedumper::Lookup::None) {
             tx.pack_key = 0;
@@ -1505,6 +1510,8 @@ void D3D11Backend::LatchPackImage(Tex& tx) {
         }
         it = pack_textures_.emplace(tx.pack_key, Tex{}).first;
         CreatePackTexture(it->second, img);
+        it->second.bytes = pack_memory::Bytes(img);
+        pack_bytes_ += it->second.bytes;
     }
     if (it->second.srv) tx.swap = &it->second;
     tx.pack_key = 0;
@@ -2385,6 +2392,8 @@ void D3D11Backend::DrawHdr10Frame(Pic* shown) {
 }
 
 void D3D11Backend::ReleaseOldTextures() {
+    pack_memory::ReleaseIdle(pack_textures_, textures_, pack_bytes_, presents_,
+                             [](Tex&) {});
     constexpr uint64_t kSweepEvery = 60;    // presents between sweeps
     constexpr size_t kTexturesKept = 2048;  // no sweep below this many
     constexpr uint64_t kIdleFrames = 600;
@@ -2461,7 +2470,10 @@ void D3D11Backend::Present(const Surface& front) {
 }
 
 void D3D11Backend::ApplySettings() {
-    if (texturedumper::Update()) pack_textures_.clear();
+    if (texturedumper::Update()) {
+        pack_textures_.clear();
+        pack_bytes_ = 0;
+    }
     float want = app::RenderScale(guest_h_);
     uint32_t msaa = app::Get().msaa;
     bool remake = hooks_ && hooks_->Settings();

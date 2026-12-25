@@ -27,9 +27,11 @@
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include "app/app.h"
 #include "core/log.h"
+#include "gpu/pack_memory.h"
 #include "gpu/shaders.h"
 
 using Microsoft::WRL::ComPtr;
@@ -45,6 +47,8 @@ constexpr uint32_t kMaxSide = 16384;  // D3D12's 2D texture limit
 constexpr uint32_t kDumpDds = 1;      // texture_dump_format
 constexpr size_t kPaletteBytes = 256 * 4;
 constexpr auto kSettle = std::chrono::milliseconds(500);  // files still being copied in
+constexpr size_t kFrameBytes = 24 << 20;                 // of images a frame takes in, past its first
+constexpr auto kUnused = std::chrono::seconds(15);        // a loaded image no draw came back for
 constexpr uint32_t kWatchRetry = 120;  // presents between tries while the pack folder is missing
 constexpr DWORD kPackChanges = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
                                FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE;
@@ -59,13 +63,25 @@ struct Latched {
     bool operator==(const Latched&) const = default;
 };
 
+// a folder of images, and the changes under it
+struct Folder {
+    fs::path path;
+    HANDLE watch = INVALID_HANDLE_VALUE;
+};
+
+struct Loaded {
+    std::optional<Image> image;  // empty: the file did not load
+    Clock::time_point when;
+};
+
 struct Pack {
     Latched set;
     uint32_t generation = 1;
     fs::path pack_dir;
+    std::vector<Folder> folders;  // pack_dir, then the installed ones
+    size_t frame_bytes = 0;
     fs::path dump_dir;
     std::unordered_map<uint64_t, fs::path> files;  // by the key in their names; written by Update alone
-    HANDLE watch = INVALID_HANDLE_VALUE;           // changes under pack_dir
     uint32_t watch_tries = 0;
     std::optional<Clock::time_point> changed;      // the last change seen, not listed yet
     std::once_flag worker;
@@ -74,8 +90,10 @@ struct Pack {
     std::condition_variable wake;
     std::deque<std::function<void()>> jobs;
     std::unordered_set<uint64_t> asked;
-    std::unordered_map<uint64_t, std::optional<Image>> loaded;  // empty: the file did not load
+    std::unordered_map<uint64_t, Loaded> loaded;
     std::unordered_set<uint64_t> dumped;
+    std::vector<fs::path> installed;
+    bool installed_new = false;
 };
 
 Pack g;
@@ -88,6 +106,7 @@ std::unordered_map<uint64_t, Image> g_sources;  // the textures it wants, by key
 // Worker
 
 void Work() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);  // the game goes first
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     for (;;) {
         std::function<void()> job;
@@ -102,7 +121,10 @@ void Work() {
 }
 
 void Post(std::function<void()> job) {
-    std::call_once(g.worker, [] { std::thread(Work).detach(); });
+    std::call_once(g.worker, [] {
+        const unsigned threads = std::clamp(std::thread::hardware_concurrency() / 3, 1u, 4u);
+        for (unsigned i = 0; i < threads; i++) std::thread(Work).detach();
+    });
     {
         std::lock_guard l(g.lock);
         g.jobs.push_back(std::move(job));
@@ -179,16 +201,14 @@ std::string Utf8(const fs::path& p) {
 }
 
 void ListPack(const fs::path& dir) {
-    g.files.clear();
+    const size_t before = g.files.size();
     std::error_code ec;
     fs::recursive_directory_iterator it(dir, ec);
     for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path& p = it->path();
-        bool image = _wcsicmp(p.extension().c_str(), L".dds") == 0 || _wcsicmp(p.extension().c_str(), L".png") == 0;
-        uint64_t key = image ? KeyInName(p.stem().wstring()) : 0;
-        if (key) g.files.emplace(key, p);
+        if (uint64_t key = KeyOf(p)) g.files.emplace(key, p);
     }
-    LOGR("texture pack: %zu images in %s", g.files.size(), Utf8(dir).c_str());
+    LOGR("texture pack: %zu images from %s", g.files.size() - before, Utf8(dir).c_str());
 }
 
 // DDS files
@@ -274,8 +294,11 @@ void MakeOpaque(Image& img) {
 }
 
 bool ReadDds(const fs::path& path, Image& img) {
-    std::ifstream in(path, std::ios::binary);
-    std::vector<uint8_t> f{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    std::vector<uint8_t> f(in ? size_t(in.tellg()) : 0);
+    in.seekg(0);
+    in.read(reinterpret_cast<char*>(f.data()), std::streamsize(f.size()));
+    if (!in) return false;
     if (f.size() < kDdsHeaderBytes || Read32(f, 0) != kDdsMagic) return false;
     size_t at = 0;
     img.format = DdsFormat(f, at);
@@ -343,7 +366,7 @@ void WriteDds(const fs::path& path, const Image& img) {
 // PNG and other WIC files
 
 IWICImagingFactory* Wic() {
-    static ComPtr<IWICImagingFactory> wic;  // the worker's
+    thread_local ComPtr<IWICImagingFactory> wic;
     if (!wic) CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
     return wic.Get();
 }
@@ -468,16 +491,15 @@ void Load(uint64_t key, const fs::path& path, uint32_t revision) {
     if (ok && !Uncompressed(img.format) && ((img.width | img.height) & 3)) ok = false;
     if (ok) {
         AddMipmaps(img);
+        pack_memory::Compress(img);
     } else {
         LOGE("texture pack: %s did not load", Utf8(path).c_str());
     }
     std::lock_guard l(g.lock);
     if (revision != g.revision) return;
-    if (ok) {
-        g.loaded[key] = std::move(img);
-    } else {
-        g.loaded[key] = std::nullopt;
-    }
+    Loaded& loaded = g.loaded[key];
+    loaded.when = Clock::now();
+    loaded.image = ok ? std::optional(std::move(img)) : std::nullopt;
 }
 
 Image Decode(const TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
@@ -514,30 +536,53 @@ bool LatchSettings() {
     return true;
 }
 
-// the pack folder's change handle, tried again now and then while the folder is missing; once made the pack is
-// listed at once
-void EnsureWatch() {
-    if (g.watch != INVALID_HANDLE_VALUE || g.watch_tries++ % kWatchRetry) return;
-    g.watch = FindFirstChangeNotificationW(g.pack_dir.c_str(), TRUE, kPackChanges);
-    if (g.watch != INVALID_HANDLE_VALUE) g.changed = Clock::time_point{};
+// the folders to list, made anew when the title changes its own; true then
+bool LatchFolders() {
+    std::vector<fs::path> paths{g.pack_dir};
+    {
+        std::lock_guard l(g.lock);
+        if (!std::exchange(g.installed_new, false) && !g.folders.empty()) return false;
+        paths.insert(paths.end(), g.installed.begin(), g.installed.end());
+    }
+    for (Folder& f : g.folders)
+        if (f.watch != INVALID_HANDLE_VALUE) FindCloseChangeNotification(f.watch);
+    g.folders.clear();
+    for (fs::path& p : paths) g.folders.push_back({std::move(p)});
+    g.watch_tries = 0;
+    return true;
 }
 
-void NoteFolderChange(Clock::time_point now) {
-    if (g.watch == INVALID_HANDLE_VALUE || WaitForSingleObject(g.watch, 0) != WAIT_OBJECT_0) return;
-    g.changed = now;
-    if (FindNextChangeNotification(g.watch)) return;
-    FindCloseChangeNotification(g.watch);  // the folder went away
-    g.watch = INVALID_HANDLE_VALUE;
+// the folders' change handles, tried again now and then while a folder is missing; once made the pack is listed at once
+void EnsureWatches() {
+    if (g.watch_tries++ % kWatchRetry) return;
+    for (Folder& f : g.folders) {
+        if (f.watch != INVALID_HANDLE_VALUE) continue;
+        f.watch = FindFirstChangeNotificationW(f.path.c_str(), TRUE, kPackChanges);
+        if (f.watch != INVALID_HANDLE_VALUE) g.changed = Clock::time_point{};
+    }
 }
 
-// lists the pack once its folder is watched, then again once its files changed and settled; true when listed
+void NoteFolderChanges(Clock::time_point now) {
+    for (Folder& f : g.folders) {
+        if (f.watch == INVALID_HANDLE_VALUE || WaitForSingleObject(f.watch, 0) != WAIT_OBJECT_0) continue;
+        g.changed = now;
+        if (FindNextChangeNotification(f.watch)) continue;
+        FindCloseChangeNotification(f.watch);  // the folder went away
+        f.watch = INVALID_HANDLE_VALUE;
+    }
+}
+
+// lists the pack once its folders are watched, then again once its files changed and settled; true when listed
 bool UpdatePackFiles() {
     Clock::time_point now = Clock::now();
-    EnsureWatch();
-    NoteFolderChange(now);
+    if (LatchFolders()) g.changed = Clock::time_point{};
+    EnsureWatches();
+    NoteFolderChanges(now);
     if (!g.changed || now - *g.changed < kSettle) return false;
     g.changed.reset();
-    ListPack(g.pack_dir);
+    g.files.clear();
+    for (const Folder& f : g.folders)
+        if (f.watch != INVALID_HANDLE_VALUE) ListPack(f.path);
     std::lock_guard l(g.lock);
     g.revision++;
     g.asked.clear();
@@ -545,9 +590,22 @@ bool UpdatePackFiles() {
     return true;
 }
 
+// images loaded for textures that went out of sight before they came
+void DropUnused() {
+    std::lock_guard l(g.lock);
+    const Clock::time_point now = Clock::now();
+    std::erase_if(g.loaded, [&](const auto& entry) {
+        if (!entry.second.image || now - entry.second.when < kUnused) return false;
+        g.asked.erase(entry.first);
+        return true;
+    });
+}
+
 }  // namespace
 
 bool Update() {
+    g.frame_bytes = 0;
+    DropUnused();
     bool changed = LatchSettings();
     bool reloaded = g.set.replacing && UpdatePackFiles();
     if (uint32_t now = g_maker ? g_maker->version() : 0; now != g_made_version) {
@@ -562,6 +620,17 @@ bool Update() {
 uint32_t Generation() { return g.generation; }
 
 bool Replacing() { return g_maker || (g.set.replacing && !g.files.empty()); }
+
+uint64_t KeyOf(const fs::path& file) {
+    bool image = _wcsicmp(file.extension().c_str(), L".dds") == 0 || _wcsicmp(file.extension().c_str(), L".png") == 0;
+    return image ? KeyInName(file.stem().wstring()) : 0;
+}
+
+void SetPacks(std::vector<fs::path> folders) {
+    std::lock_guard l(g.lock);
+    g.installed = std::move(folders);
+    g.installed_new = true;
+}
 
 void SetMaker(const Maker& maker) { g_maker = maker; }
 
@@ -599,7 +668,7 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
     });
 }
 
-Lookup Take(uint64_t key, Image& out) {
+Lookup Take(uint64_t key, uint64_t kept, Image& out) {
     auto file = g.files.find(key);
     if (!g.set.replacing || file == g.files.end()) {
         auto source = g_sources.find(key);
@@ -612,8 +681,13 @@ Lookup Take(uint64_t key, Image& out) {
         std::lock_guard l(g.lock);
         auto it = g.loaded.find(key);
         if (it != g.loaded.end()) {
-            if (!it->second) return Lookup::None;
-            out = std::move(*it->second);
+            if (!it->second.image) return Lookup::None;
+            it->second.when = Clock::now();
+            pack_memory::Fit(*it->second.image, kept);
+            const size_t bytes = pack_memory::Bytes(*it->second.image);
+            if (g.frame_bytes && g.frame_bytes + bytes > kFrameBytes) return Lookup::Loading;
+            g.frame_bytes += bytes;
+            out = std::move(*it->second.image);
             g.loaded.erase(it);
             // the next ask loads it again: a swapped in renderer or a texture made anew
             g.asked.erase(key);

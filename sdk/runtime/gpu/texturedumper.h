@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <vector>
 
 #include <dxgiformat.h>
@@ -27,6 +28,13 @@ struct Image {
 
 enum class Lookup { None, Loading, Ready };
 
+// More folders of images, of packs the player installed: textures\replacement\ goes before them, and each before the
+// next. From any thread
+void SetPacks(std::vector<std::filesystem::path> folders);
+
+// the key in the name of a pack's picture, .dds or .png, such as 256x256_0123456789abcdef_DXT1.png; 0 for any other
+uint64_t KeyOf(const std::filesystem::path& file);
+
 // latches the texture settings, the render thread's, and lists the pack again once its files changed.
 // true then: every pack image loads anew, GPU copies made before are stale
 bool Update();
@@ -42,8 +50,9 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
 void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32_t* palette);
 
 // Ready moves the image into out; the first ask starts loading it off the calling thread.
-// None: replacement off, no pack image for key, or its file did not load
-Lookup Take(uint64_t key, Image& out);
+// None: replacement off, no pack image for key, or its file did not load.
+// kept: bytes the pack's images take already, a new one is made to fit. A frame is given only so many: Loading then
+Lookup Take(uint64_t key, uint64_t kept, Image& out);
 
 // Pictures the title makes itself in place of some textures, whatever the settings; an image of the pack goes before
 // one. For the render thread. While the version stays, a picture is made once.
