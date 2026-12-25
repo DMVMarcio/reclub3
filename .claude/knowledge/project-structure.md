@@ -10,7 +10,7 @@ Verified reference for **where files live and how they are composed**. Read it b
 | `src/common/` | Host code shared by every image of the game: game info, language, the Portuguese texts and letters, archive reader, loader of libraries, the full screen, what the computer is busy with, settings that several folders read, the add-ons' folders and packs, the names of PCSX2's textures, later mods | One topic per file, flat |
 | `src/input/` | What the player presses: controls, bindings of the keyboard and the controller, rebinding, the setup of unknown controllers (`pad_setup`, `pad_mapping`), what is on their buttons (`pad_signs`), the mouse as a pointer (`pointer`) and as what turns the camera (`look`), scripted input. Knows nothing of the game or of menus | One topic per file, flat |
 | `src/menu/` | The port's own menus: rows, texts, fonts, screens and the overlay drawn with ImGui. No guest addresses; `src/game` puts them into the game | One screen or drawing topic per file, flat; letters in `fonts/`, embedded, for the launcher too |
-| `src/launcher/` | The window before the game: its own Direct3D 11 window, drawing and pages, the profiles, the add-ons (`addons_page` holds a section for each kind), the download of DLSS. Rows come from `src/menu/option_list`, texts from `words.inc` and `help.inc` in six languages. No guest state: nothing of the game is loaded yet | One page or service per file, flat |
+| `src/launcher/` | The window before the game: its own Direct3D 11 window, drawing and pages, the profiles, the add-ons, the download of DLSS. Rows come from `src/menu/option_list`, texts from `words.inc` and `help.inc` in six languages. No guest state: nothing of the game is loaded yet | One page or service per file; `addons/` holds the Add-ons tab, a section for each kind (`page.cpp`), and what installs them |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS behind one frame description (`temporal.h`). Knows nothing of the game; `src/game/scene_pass.cpp` feeds it | One library per file, flat |
 | `src/raytracing/` | DXR on Direct3D 12: device and shader compiler, the world rays walk through, the passes that follow them. Knows nothing of the game; `src/game/ray_scene.cpp` feeds it | One part per file, flat |
@@ -25,7 +25,7 @@ Verified reference for **where files live and how they are composed**. Read it b
 | `archives/` | The user's ISO, pristine SDK, reference ports; `archives/tools/` holds downloaded toolchains | Ignored by Git; only `archives/tools/` is ours to write |
 | `out/` | `build/release` (canonical build), `test/<name>` (copies for parallel runs), `shots/` | Ignored by Git |
 
-CMake globs `src/*/*.cpp`: a file two levels below `src/` is **not** compiled until `CMakeLists.txt` changes.
+CMake globs `src/*/*.cpp` and `src/*/*/*.cpp`, but `src/game/*.cpp` alone (`add_xbe_image` in the SDK): a folder inside `src/game` needs a CMake change.
 
 ---
 
@@ -78,5 +78,4 @@ Excluded: `sdk/` (upstream's layout wins, whatever the size), `generated/`, `con
 ## 6. Known Structure Debt
 - `src/game/menu_wall.cpp` is a few lines past its budget: its drawing into the wall's texture (`FlatState`, `DrawList`, `OwnList`) would make a unit of its own.
 - `src/game` has 53 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `fill_window`, `hud_notice`, `effects`, `scene`, `car_shadow`, `ambient_occlusion`, `wet_road`, `distance_fog`, `paint_map`, `view`, `city_lights`, `light_sources`, `race_cars`, `city_parts`, `scene_pass`, `motion`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/display/` (`race_display`, `gauges`, `display_shader`, `city_map`, `guest_texture`), `src/game/rays/` (`ray_mesh`, `ray_scene`, `ray_shadows`, `ray_occlusion`, `ray_reflections`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`, `menu_mouse`), `src/game/pictures/` (`made_pictures`, `redrawing`, `font_pages`, `letter_boxes`, `button_pictures`, `menu_pictures`) and `src/game/prompts/` (`key_prompts`, `key_textures`, `translation`, `text_entry`).
-- `src/launcher` is flat with six units on add-ons (`packs_section`, `pack_install`, `pack_count`, `pack_question`, `folders_section`, `cover`). Proposed, with the same CMake glob, once music joins them: `src/launcher/addons/`.
 - `config/game.toml` mixes generated symbols with hand edits; a regeneration would lose them. Proposed: a check script that lists the `# by hand` lines and hooks.

@@ -1,12 +1,12 @@
-#include "launcher/addons_page.h"
+#include "launcher/addons/page.h"
 
 #include <filesystem>
 #include <iterator>
 #include <string>
 #include <vector>
 
-#include "launcher/folders_section.h"
-#include "launcher/packs_section.h"
+#include "launcher/addons/folders_section.h"
+#include "launcher/addons/packs_section.h"
 #include "launcher/ui.h"
 #include "launcher/window.h"
 #include "launcher/words.h"

@@ -1,4 +1,4 @@
-#include "launcher/folders_section.h"
+#include "launcher/addons/folders_section.h"
 
 #include <algorithm>
 #include <filesystem>

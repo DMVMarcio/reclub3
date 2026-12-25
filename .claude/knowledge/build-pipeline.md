@@ -14,7 +14,7 @@ From the user's `assets/default.xbe` to a runnable `out/build/release/MC3.exe`.
 | `MC3_code` | `MC3.dll` | The recompiled code, no C runtime |
 | `code_is_current` | — | Touches the DLL after a build (see 3) |
 
-`src/<folder>/*.cpp` is globbed with `CONFIGURE_DEPENDS`: a new file one level below `src/` needs no CMake edit; **deeper folders are not picked up**.
+`src/<folder>/*.cpp` is globbed with `CONFIGURE_DEPENDS`: so is one folder deeper: a new file there needs no CMake edit. **`src/game` alone is taken flat**, by the SDK's `add_xbe_image`.
 
 ## 3. Constraints & Gotchas
 - **Stale DLL trap**: the exe treats a DLL older than itself as outdated and recompiles the game at startup. The `code_is_current` target exists to prevent it. When copying the port, copy exe and DLL together.

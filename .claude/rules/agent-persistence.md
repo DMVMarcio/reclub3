@@ -80,7 +80,7 @@ You are the technical maintainer and continuous architect of this project. Enfor
 - **Drift Prevention**: Regularly verify that subagent file paths and associated skills in `.claude/skills/` exist and stay aligned with codebase evolution. Keep the delegation list in `CLAUDE.md` in sync with `.claude/agents/`.
 
 ## 8. Structure, File Anatomy & Growth Guardrails
-- **Placement**: Before creating or moving a file, check the folder map in `.claude/knowledge/project-structure.md` and mirror existing siblings. CMake compiles only `src/<folder>/*.cpp`.
+- **Placement**: Before creating or moving a file, check the folder map in `.claude/knowledge/project-structure.md` and mirror existing siblings. CMake compiles `src/<folder>/*.cpp` and one folder deeper, except inside `src/game`.
 - **Anatomy**: Compose every file in the order recorded for its kind.
 - **Thin Edges**: `game_info.cpp` only connects features to the runtime. Overrides and hooks read guest state, call a named function, and write the result back; feature logic lives in its own unit.
 - **Growth**: Split or group past the budgets in `project-structure.md`. Small in-scope moves happen in the task; larger ones are proposed and committed separately as `refactor(structure)`.

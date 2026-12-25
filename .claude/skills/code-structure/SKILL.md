@@ -56,7 +56,7 @@ Flat folders are fine while small; they must be grouped as they grow. Check thes
 - **Same-unit siblings**: three or more files share a topic (`interpolation.cpp`, `interpolation_camera.cpp`, `interpolation_objects.cpp`) → give the topic its own folder directly under `src/` (`src/interpolation/`), which the CMake glob already compiles.
 - **Folder size**: a folder holds more than ~10–12 files belonging to different units → group them by game system, not by file type.
 - **Single consumer**: a helper used by one feature stays in that feature's file; it moves to `src/common/` when a second one needs it.
-- **CMake limits**: `src/<folder>/*.cpp` is globbed, and every folder except `src/game/` counts as shared by all images. Deeper folders need a `CMakeLists.txt` change in the same commit.
+- **CMake limits**: `src/<folder>/*.cpp` and one folder deeper are globbed, and every folder except `src/game/` counts as shared by all images. Folders inside `src/game/`, or deeper ones, need a `CMakeLists.txt` change in the same commit.
 
 **How to act when a trigger fires:**
 - **Small and in scope** (about 5 files or fewer, within the task's sector, imports updated mechanically): do it as part of the task.

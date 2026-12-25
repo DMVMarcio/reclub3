@@ -1,4 +1,4 @@
-#include "launcher/pack_question.h"
+#include "launcher/addons/pack_question.h"
 
 #include <imgui.h>
 
@@ -8,7 +8,7 @@
 
 #include "common/paths.h"
 #include "common/texture_packs.h"
-#include "launcher/pack_install.h"
+#include "launcher/addons/pack_install.h"
 #include "launcher/ui.h"
 #include "launcher/words.h"
 

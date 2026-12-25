@@ -1,4 +1,4 @@
-#include "launcher/pack_count.h"
+#include "launcher/addons/pack_count.h"
 
 #include <filesystem>
 #include <map>

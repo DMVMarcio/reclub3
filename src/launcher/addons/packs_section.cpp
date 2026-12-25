@@ -1,4 +1,4 @@
-#include "launcher/packs_section.h"
+#include "launcher/addons/packs_section.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,12 +11,12 @@
 #include "app/app.h"
 #include "common/paths.h"
 #include "common/texture_packs.h"
-#include "launcher/cover.h"
+#include "launcher/addons/cover.h"
 #include "launcher/files.h"
-#include "launcher/folders_section.h"
-#include "launcher/pack_count.h"
-#include "launcher/pack_install.h"
-#include "launcher/pack_question.h"
+#include "launcher/addons/folders_section.h"
+#include "launcher/addons/pack_count.h"
+#include "launcher/addons/pack_install.h"
+#include "launcher/addons/pack_question.h"
 #include "launcher/ui.h"
 #include "launcher/words.h"
 

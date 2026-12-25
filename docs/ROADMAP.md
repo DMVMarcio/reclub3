@@ -152,7 +152,7 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
 - Done: a window before the game (`src/launcher/`) with five profiles and the player's own, every option of PC Options with an explanation, a picture
   of what each option of the race's display does, the controls,
   the check of the player's copy, and the download of NVIDIA's DLSS library from its publisher, so that it is not redistributed.
-- Done: the Add-ons tab, a section for each kind (`src/launcher/addons_page.cpp`), texture packs the first.
+- Done: the Add-ons tab, a section for each kind (`src/launcher/addons/page.cpp`), texture packs the first.
 - Next there: a music library. The player imports MP3, WAV and OGG, and the tracks play in the game beside its own. To find out first: how the
   game builds its list of radio tracks and streams them. Then car mods, once the file layer of section 8 is mapped.
 
