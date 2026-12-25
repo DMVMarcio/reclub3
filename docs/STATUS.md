@@ -60,6 +60,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   on Vulkan. The strength of each lamp was followed frame by frame: what still changes at once are cuts of the camera and, it
   seems, lamps already out of the picture. The row changes it at once, read in Portuguese and German, and the choice is saved.
   Racing at 2560x1440 with MSAA 4x: 75 fps, the same processor's time, an RTX 5070 from 21% to 29% busy.
+- Headlight shadows: the same paused moment of a race with and without them on D3D12, on D3D11 with MSAA 4x and on Vulkan (they
+  fall on the road, the wall and the cars beside), San Diego, Tokyo dry, and in rain at 21:9. The row is read in the six languages,
+  and the choice is saved. Racing at 2560x1440 with MSAA 4x, two copies at once: 75 fps in both, an RTX 5070 from about 31% to 36% busy.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -99,11 +102,12 @@ profile loads with three copies of the game running at once.
 - Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
 - Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
-- Dynamic lights in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
+- Headlight shadows and dynamic lights in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
-- Dynamic lights cast no shadows: a headlight also lights what stands behind the car in front of it. They reach what is on the screen,
+- Only headlights cast shadows, and only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
+  the light. Street lamps, signs and tail lamps cast none. Dynamic lights reach what is on the screen,
   up to 130 m, from the 40 lamps that matter most. Traffic behind the camera, which the game does not draw, lights nothing.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.

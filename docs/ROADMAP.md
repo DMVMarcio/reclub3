@@ -66,10 +66,10 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   the game draws after it.
 - Done: buildings, signs, lights and cars in the wet road, in PC Options > Graphics (`src/game/wet_road.cpp`), over the console's own
   streaks, by following rays over the picture.
-- Done: lamps and headlights that light walls, cars and the road, in PC Options > Graphics (`src/game/city_lights.cpp`), without
-  shadows. On the console only the player's car (and
-  the helicopter) lights the road; rivals and traffic have no more than the glow of their lamps.
-- Later: shadows of headlights and lamps, of buildings and by the sun, fog, depth of field, light trails.
+- Done: lamps and headlights that light walls, cars and the road, in PC Options > Graphics (`src/game/city_lights.cpp`). On the
+  console only the player's car (and the helicopter) lights the road; rivals and traffic have no more than the glow of their lamps.
+- Done: shadows of headlights, with a row of their own, by following the way to the lamp over the picture (same file).
+- Later: shadows of street lamps, of buildings and by the sun, fog, depth of field, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
 
