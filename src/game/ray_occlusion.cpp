@@ -5,9 +5,9 @@
 namespace {
 
 const std::string kHlsl = RAY_VIEW_HLSL("") R"(
-static const float RADIUS = 6;  // metres
+static const float RADIUS = 4;  // metres
 static const float FAR = 160;   // where ambient_occlusion lets it go
-static const int RAYS = 4;
+static const int RAYS = 6;
 static const float PI = 3.14159265;
 
 void find(float4 p : SV_Position) {
@@ -29,6 +29,9 @@ void find(float4 p : SV_Position) {
             open += hit.away < 0 ? 1 : 1 - near_ * near_;
         }
         open /= RAYS;
+        // a corner hides half of the sky at most, and light that comes from all of it fades too gently for corners as
+        // dark as the city's are at night
+        open *= open;
     }
     drawn[uint2(p.xy)] = open;
 }

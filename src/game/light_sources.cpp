@@ -53,7 +53,7 @@ uint64_t Key(const Vec3& p) {
 }
 
 void AddLamp(uint32_t glow, float strength) {
-    Light light{.place = Read(glow + kPlace), .colour = Read(glow + kColour) * strength, .city = 0.5f, .ground = 1};
+    Light light{.place = Read(glow + kPlace), .colour = Read(glow + kColour) * strength, .city = 0.5f, .ground = 0.5f};
     float size = G<float>(glow + kSize);
     light.reach = std::clamp(4 + 5 * size, 8.0f, 22.0f);
     light.core = 4;
@@ -89,6 +89,10 @@ void AddCarLight(const Light& light) {
     g_cars.push_back(light);
 }
 
+// The road is dark, and headlights only graze it: at its true share it would stay black beside a bright wall. The game
+// lights it for the player's car alone, faintly and as a flat patch, which counts for a part of this
+constexpr float kRoadShare = 0.6f, kPlayerRoadShare = 1.5f;
+
 Light Headlights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
     Vec3 down = direction + Vec3{0, -0.05f, 0};
     return {.place = place,
@@ -97,7 +101,7 @@ Light Headlights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
             .city = 1,
             .direction = down,
             .cone = 0.55f,
-            .ground = 1,
+            .ground = kRoadShare,
             .core = 9,
             .casts = effects::g_headlight_shadows ? 1.0f : 0.0f,
             .follow = 45};
@@ -142,7 +146,7 @@ void AddRaceCars(const Camera& camera, std::vector<Light>& out) {
         Vec3 place = car.place;
         for (int i = 0; i < 3; i++) place = place + car.axes[i] * middle[i];
         Light light = Headlights(place, car.axes[2] * -1, {1, 0.93f, 0.84f});
-        if (&car == own && effects::g_headlights) light.ground = 0.1f;
+        if (&car == own && effects::g_headlights) light.ground = kPlayerRoadShare;
         out.push_back(light);
     }
 }
