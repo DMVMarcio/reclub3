@@ -7,6 +7,7 @@
 
 #include "common/accents.h"
 #include "common/language.h"
+#include "game/letter_boxes.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -133,7 +134,9 @@ X86_FUNC(sub_000EBDA0) {
     uint32_t font = ctx.ecx, name = R32(ctx.esp + 4);
     bool lacks = language::Translated() && ReadCString(name) == accents::kFont;
     __imp__sub_000EBDA0(ctx, base);
-    if (!lacks || !(ctx.eax & 0xFF)) return;
+    if (!(ctx.eax & 0xFF)) return;
+    letter_boxes::AddFont(font);
+    if (!lacks) return;
     for (auto [was, now] : accents::Letters()) {
         uint8_t glyph = G<uint8_t>(font + kGlyphOf + was);
         W32(R32(font + kGlyphs) + glyph * kGlyphBytes, now);
@@ -167,7 +170,6 @@ void MovieLetters(X86Context& ctx, uint8_t*) {
 }
 
 // one letter of a movie's text, thiscall(x, y, scale, number) on the font's size
-X86_EXTERN_FUNC(__imp__sub_00066CA0);
 X86_FUNC(sub_00066CA0) {
     uint32_t size = ctx.ecx, font = g_movie_font;
     int glyph = int(R32(ctx.esp + 16));
@@ -175,11 +177,11 @@ X86_FUNC(sub_00066CA0) {
     if (font && HasSize(font, size))
         for (const Composed& l : kMovieLetters)
             if (R16(R32(font + kMovieCodes) + uint32_t(glyph) * 2) == l.was) letter = &l;
-    if (!letter) return __imp__sub_00066CA0(ctx, base);
+    if (!letter) return letter_boxes::DrawMovieLetter(ctx, base);
     int plain = MovieGlyph(font, letter->letter), alone = MovieGlyph(font, letter->accent.alone),
         whole = MovieGlyph(font, letter->accent.letter), bare = MovieGlyph(font, letter->accent.plain);
     int accent = alone < 0 ? whole : alone;
-    if (plain < 0 || accent < 0 || bare < 0) return __imp__sub_00066CA0(ctx, base);
+    if (plain < 0 || accent < 0 || bare < 0) return letter_boxes::DrawMovieLetter(ctx, base);
     auto* boxes = static_cast<Box*>(HostPtr(R32(size + kSizeBoxes)));
     uint32_t x = R32(ctx.esp + 4), y = R32(ctx.esp + 8), scale = R32(ctx.esp + 12);
     Box kept = boxes[accent], &box = boxes[accent];
@@ -194,5 +196,5 @@ X86_FUNC(sub_00066CA0) {
     box = kept;
     ctx.ecx = size;
     W32(ctx.esp + 16, uint32_t(plain));
-    __imp__sub_00066CA0(ctx, base);
+    letter_boxes::DrawMovieLetter(ctx, base);
 }

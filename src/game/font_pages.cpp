@@ -2,14 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <condition_variable>
-#include <deque>
-#include <map>
-#include <mutex>
-#include <optional>
-#include <thread>
+#include <unordered_map>
+#include <vector>
 
-#include "app/app.h"
+#include "game/letter_boxes.h"
+#include "game/redrawing.h"
 #include "menu/fine_letters.h"
 
 using gpu::texturedumper::Image;
@@ -20,56 +17,10 @@ namespace {
 constexpr uint32_t kPalette = 0x0B;  // the console's format of every page, whose side is always the same
 constexpr uint32_t kSide = 128;
 
-fine_letters::Page PageOf(const Image& image) { return {image.levels[0].px, int(image.width), int(image.height)}; }
+// of the letters on each page, by its name: the renderer's thread only
+std::unordered_map<uint64_t, std::vector<planes::Box>> g_boxes;
 
-// The pages being drawn, one after the other, and those drawn that were not asked for since
-struct Drawing {
-    uint32_t finer;
-    std::optional<key_cap::Picture> done;
-};
-std::mutex g_lock;
-std::condition_variable g_wake;
-std::map<uint64_t, Drawing> g_drawings;
-struct Job {
-    uint64_t key;
-    Image page;
-    uint32_t finer;
-};
-std::deque<Job> g_jobs;
-
-void Work() {
-    for (;;) {
-        std::unique_lock lock(g_lock);
-        g_wake.wait(lock, [] { return !g_jobs.empty(); });
-        Job job = std::move(g_jobs.front());
-        g_jobs.pop_front();
-        lock.unlock();
-        const int n = int(job.finer);
-        key_cap::Picture picture{int(job.page.width) * n, int(job.page.height) * n,
-                                 fine_letters::Redraw(PageOf(job.page), n)};
-        lock.lock();
-        auto drawing = g_drawings.find(job.key);
-        if (drawing != g_drawings.end() && drawing->second.finer == job.finer)
-            drawing->second.done = std::move(picture);
-    }
-}
-
-bool Redrawn(uint64_t key, const Image& page, uint32_t finer, key_cap::Picture& out) {
-    static std::once_flag started;
-    std::call_once(started, [] { std::thread(Work).detach(); });
-    std::lock_guard lock(g_lock);
-    auto [drawing, first] = g_drawings.try_emplace(key, finer);
-    if (first || drawing->second.finer != finer) {
-        drawing->second = {finer, std::nullopt};
-        g_jobs.push_back({key, page, finer});
-        g_wake.notify_one();
-        return false;
-    }
-    if (!drawing->second.done) return false;
-    out = std::move(*drawing->second.done);
-    g_drawings.erase(drawing);
-    return true;
-}
+planes::Page PageOf(const Image& image) { return {image.levels[0].px, int(image.width), int(image.height)}; }
 
 key_cap::Picture Blurred(const Image& page, uint32_t finer) {
     const int w = int(page.width), h = int(page.height), n = int(finer);
@@ -99,35 +50,27 @@ key_cap::Picture Blurred(const Image& page, uint32_t finer) {
 
 namespace font_pages {
 
-bool Wants(const gpu::TextureDesc& d) {
-    return fine_letters::g_on && d.format == kPalette && d.width == kSide && d.height == kSide;
-}
-
-uint32_t Finer() {
-    constexpr uint32_t kGuestHeight = 480;
-    return uint32_t(std::clamp(std::ceil(app::RenderScale(kGuestHeight)), 2.0f, 6.0f));
-}
-
-bool Enlarge(uint64_t key, const Image& page, uint32_t finer, key_cap::Picture& out) {
-    if (fine_letters::g_on && fine_letters::IsLetters(PageOf(page))) return Redrawn(key, page, finer, out);
-    out = Blurred(page, finer);
+bool Wants(uint64_t key, const gpu::TextureDesc& d) {
+    if (!fine_letters::g_on || d.format != kPalette || d.width != kSide || d.height != kSide) return false;
+    if (std::vector<planes::Box> boxes = letter_boxes::Of(d.data); !boxes.empty()) g_boxes[key] = std::move(boxes);
     return true;
 }
 
-void Keep(Image& image, key_cap::Picture&& picture) {
-    image.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    image.width = uint32_t(picture.w), image.height = uint32_t(picture.h);
-    const auto* bytes = reinterpret_cast<const uint8_t*>(picture.pixels.data());
-    image.levels.resize(1);
-    image.levels[0].pitch = image.width * 4;
-    image.levels[0].px.assign(bytes, bytes + picture.pixels.size() * 4);
+bool Enlarge(uint64_t key, const Image& page, uint32_t finer, key_cap::Picture& out) {
+    // another picture than the whole page, which is asked for when the setting changes
+    constexpr uint64_t kWithoutSigns = 1;
+    if (fine_letters::g_on && fine_letters::IsLetters(PageOf(page)))
+        return redrawing::Done(key ^ kWithoutSigns, page, finer, fine_letters::Redraw, out, g_boxes[key]);
+    out = Blurred(page, finer);
+    return true;
 }
 
 Lookup Make(uint64_t key, Image& image) {
     key_cap::Picture picture;
     if (!fine_letters::IsLetters(PageOf(image))) return Lookup::None;
-    if (!Redrawn(key, image, Finer(), picture)) return Lookup::Loading;
-    Keep(image, std::move(picture));
+    if (!redrawing::Done(key, image, redrawing::Finer(), fine_letters::Redraw, picture, g_boxes[key]))
+        return Lookup::Loading;
+    redrawing::Keep(image, std::move(picture));
     return Lookup::Ready;
 }
 

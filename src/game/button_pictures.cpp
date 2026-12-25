@@ -6,6 +6,7 @@
 #include <string>
 
 #include "game/font_pages.h"
+#include "game/redrawing.h"
 #include "input/pad_signs.h"
 #include "menu/pad_button.h"
 
@@ -129,18 +130,18 @@ bool Wants(uint64_t key) {
 }
 
 Lookup Make(uint64_t key, Image& image) {
-    const uint32_t finer = font_pages::Finer();
+    const uint32_t finer = redrawing::Finer();
     if (const Alone* alone = FindAlone(key)) {
         const float n = float(finer);
         const std::string control = alone->control;
         if (control.ends_with("trigger")) {
-            font_pages::Keep(image, pad_button::Draw(control, int(kSide * finer)));
+            redrawing::Keep(image, pad_button::Draw(control, int(kSide * finer)));
             return Lookup::Ready;
         }
         const size_t side = kSide * finer;
         key_cap::Picture out{int(side), int(side), std::vector<uint32_t>(side * side)};
         pad_button::Round(out, control, {15 * n, 15.8f * n}, 11.7f * n, alone->ring ? 15 * n : 0);
-        font_pages::Keep(image, std::move(out));
+        redrawing::Keep(image, std::move(out));
         return Lookup::Ready;
     }
     if (image.format != DXGI_FORMAT_B8G8R8A8_UNORM) return Lookup::None;
@@ -155,11 +156,9 @@ Lookup Make(uint64_t key, Image& image) {
             std::fill_n(&image.levels[0].px[size_t(s.top + y) * image.levels[0].pitch + size_t(s.left) * 4], s.w * 4,
                         uint8_t(0));
     key_cap::Picture page;
-    // without its signs it is another picture than the whole page, which is asked for when the setting changes
-    constexpr uint64_t kWithoutSigns = 1;
-    if (!font_pages::Enlarge(key ^ kWithoutSigns, image, finer, page)) return Lookup::Loading;
+    if (!font_pages::Enlarge(key, image, finer, page)) return Lookup::Loading;
     for (const Sign& s : signs) shades ? PutShade(page, s, finer) : Put(page, s, finer);
-    font_pages::Keep(image, std::move(page));
+    redrawing::Keep(image, std::move(page));
     return Lookup::Ready;
 }
 
