@@ -11,6 +11,7 @@ inline bool g_sharp = true;       // finer gauges, signs and letters
 // the blue notice at the picture's edge, not a television's border in
 inline bool g_notice_at_edge = true;
 
+inline bool g_map_aligned = true;                 // the map's picture moved to where the city's streets are
 inline bool g_gauges = true, g_race_info = true;  // which parts are shown; the game asks for the others itself
 
 inline uint32_t g_size = 100;  // percent of the console's

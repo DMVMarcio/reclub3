@@ -231,6 +231,7 @@ std::vector<Entry> Entries() {
             out.push_back(SwitchEntry("SHARP DISPLAY", hud::g_sharp));
             out.push_back(PercentEntry("DISPLAY SIZE", hud::g_size, hud::kSizes));
             out.push_back(PercentEntry("DISPLAY MARGIN", hud::g_margin, hud::kMargins));
+            out.push_back(SwitchEntry("MAP ALIGNED", hud::g_map_aligned));
             out.push_back(SwitchEntry("GAUGES", hud::g_gauges));
             out.push_back(SwitchEntry("TIME AND POSITION", hud::g_race_info));
             out.push_back(SwitchEntry("NOTICE AT EDGE", hud::g_notice_at_edge));

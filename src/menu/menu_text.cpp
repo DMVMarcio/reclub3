@@ -51,6 +51,8 @@ const Word kWords[] = {
      {u"Sharp Display", u"Más nitidez", u"Plus net", u"Scharfe Anzeige", u"Più nitidezza", u"HUD nítida"}},
     {"DISPLAY SIZE", {u"Size", u"Tamaño", u"Taille", u"Größe", u"Dimensioni", u"Tamanho"}},
     {"DISPLAY MARGIN", {u"Margin", u"Margen", u"Marge", u"Rand", u"Margine", u"Margem"}},
+    {"MAP ALIGNED",
+     {u"Aligned Map", u"Mapa alineado", u"Carte alignée", u"Karte ausgerichtet", u"Mappa allineata", u"Mapa alinhado"}},
     {"GAUGES", {u"Gauges", u"Relojes", u"Compteurs", u"Instrumente", u"Strumenti", u"Mostradores"}},
     {"TIME AND POSITION",
      {u"Time & Position", u"Tiempo y puesto", u"Temps et place", u"Zeit & Platz", u"Tempo e posto",

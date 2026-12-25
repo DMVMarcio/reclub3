@@ -89,6 +89,7 @@ const app::GameInfo app::kGame = {
                 {"display_kmh", &hud::g_kmh, nullptr},
                 {"display_sharp", &hud::g_sharp, nullptr},
                 {"display_gauges", &hud::g_gauges, nullptr},
+                {"map_aligned", &hud::g_map_aligned, nullptr},
                 {"display_race_info", &hud::g_race_info, nullptr},
                 {"display_size", nullptr, &hud::g_size},
                 {"display_margin", nullptr, &hud::g_margin},
