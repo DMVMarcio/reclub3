@@ -508,6 +508,19 @@
   "cambiano.",
   "Redesenha as letras em baixa resolução do jogo com contornos limpos na sua resolução. O formato e o tamanho não "
   "mudam."}},
+{"SHARP PICTURES", -1,
+ {"Redraws the icons, arrows and frames of the menus and the map with clean edges at your resolution. Photos, logos and "
+  "brands stay as they are.",
+  "Redibuja los iconos, las flechas y los marcos de los menús y del mapa con bordes limpios a tu resolución. Las fotos, "
+  "los logotipos y las marcas no cambian.",
+  "Redessine les icônes, les flèches et les cadres des menus et de la carte avec des contours nets à votre résolution. "
+  "Les photos, les logos et les marques ne changent pas.",
+  "Zeichnet Symbole, Pfeile und Rahmen der Menüs und der Karte mit sauberen Kanten in deiner Auflösung neu. Fotos, Logos "
+  "und Marken bleiben unverändert.",
+  "Ridisegna le icone, le frecce e le cornici dei menu e della mappa con bordi puliti alla tua risoluzione. Foto, loghi e "
+  "marchi non cambiano.",
+  "Redesenha os ícones, as setas e as molduras dos menus e do mapa com contornos limpos na sua resolução. Fotos, logos e "
+  "marcas não mudam."}},
 {"OVERLAY", -1,
  {"Displays performance information during the game. FPS shows only the frame rate; Detailed adds frame times, "
   "resolution and hardware usage. Press F9 to switch.",

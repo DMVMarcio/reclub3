@@ -227,6 +227,8 @@ const Word kWords[] = {
     {"SHARP BUTTON ICONS",
      {u"HD Button Icons", u"Iconos en HD", u"Icônes en HD", u"HD-Tastensymbole", u"Icone in HD", u"Ícones em HD"}},
     {"SHARP TEXT", {u"HD Text", u"Textos en HD", u"Textes en HD", u"HD-Texte", u"Testi in HD", u"Textos em HD"}},
+    {"SHARP PICTURES",
+     {u"HD Menu Images", u"Imágenes en HD", u"Images en HD", u"HD-Menübilder", u"Immagini in HD", u"Imagens em HD"}},
     {"XBOX", {u"Xbox", u"Xbox", u"Xbox", u"Xbox", u"Xbox", u"Xbox"}},
     {"PLAYSTATION", {u"PlayStation", u"PlayStation", u"PlayStation", u"PlayStation", u"PlayStation", u"PlayStation"}},
     {"CROSS", {u"Cross", u"Cruz", u"Croix", u"Kreuz", u"Croce", u"Xis"}},

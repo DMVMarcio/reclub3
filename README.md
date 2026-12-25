@@ -56,6 +56,8 @@ The game's prompts show the keys while you play with the keyboard, and the butto
 those of a PlayStation controller when that is the first one. **Button Icons** in PC Options > General chooses by hand, and **Sharp Button Icons**
 brings back the console's own small pictures.
 The game's texts are redrawn at your resolution, in their own shapes; **HD Text** in PC Options > General brings back the console's.
+So are the icons, arrows and frames of the menus and the map; **HD Menu Images** in PC Options > Graphics brings back the console's.
+Photographs, the logo and the brands stay as they are.
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
 the pause menu. PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.
@@ -152,6 +154,7 @@ after a change, about 20 s.
 - `tools/xdis.py dis|calls|refs|str`: disassembles and searches `default.xbe`.
 - `tools/mem.py last 534770 4b2d48:12`: reads the game's memory from the last capture.
 - `tools/dave.py list|extract`: lists and extracts the `assets_x.dat*` archives.
+- `tools/pictures.py list|sheet`: names or lays out the menus' pictures, with the key each is known by.
 
 Environment variables: `MC3_INPUT="12:start 14.5:a 20:right_trigger:5"` (second:control[:duration]), `XBE_PERF=5` (frame
 times in the log every 5 s), `XBE_VERBOSE=1` (full log), `MC3_DEBUG=1` (the game's own debug messages),

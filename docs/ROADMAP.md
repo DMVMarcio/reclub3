@@ -22,7 +22,9 @@ What is missing is in [STATUS.md](STATUS.md).
 - Done: the prompts name a PlayStation controller's buttons, and all of them are drawn anew, sharp (`src/input/pad_signs.h`,
   `src/menu/pad_button.h`, `src/game/button_pictures.cpp`; `button_signs`, `button_sharp`).
 - Done: the letters of the game's texts and menus redrawn at the picture's resolution, in every language (`src/menu/fine_letters.h`,
-  `src/game/font_pages.cpp`; `text_sharp`). The pictures of the menus can follow the same way, by the runtime's `Maker`.
+  `src/game/font_pages.cpp`; `text_sharp`).
+- Done: 263 simple pictures of the menus and the map redrawn the same way: icons, arrows, frames (`src/menu/fine_pictures.h`,
+  `src/game/menu_pictures.cpp`; `picture_sharp`). Later: the logo, the countdown's digits, the brands and the photographs.
 - Missing: steering with the mouse (left out for now by the user's choice), bindings for each controller of its own, the names of a
   Switch controller's buttons.
 

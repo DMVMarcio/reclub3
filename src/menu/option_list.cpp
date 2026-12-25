@@ -22,6 +22,7 @@
 #include "input/pointer.h"
 #include "input/typing.h"
 #include "menu/fine_letters.h"
+#include "menu/fine_pictures.h"
 #include "menu/overlay.h"
 
 namespace option_list {
@@ -146,6 +147,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Percent("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
             out.push_back(Percent("CAR DETAIL", draw_distance::g_car_percent, draw_distance::kChoices));
             out.push_back(Percent("PEOPLE DISTANCE", draw_distance::g_people_percent, draw_distance::kChoices));
+            out.push_back(Switch("SHARP PICTURES", fine_pictures::g_on));
             break;
         case Page::Light:
             out.push_back(Switch("SOFT CAR SHADOW", effects::g_car_shadows));
