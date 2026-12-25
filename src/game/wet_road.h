@@ -8,12 +8,14 @@
 namespace wet_road {
 
 bool Wanted();
+bool Raining();
 void SendRoad(const scene::Camera& camera);  // the road is drawn, and nothing over it
 void SendScene();                            // all it reflects is
 
 // on the render thread
 void Mark(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);
 void Draw(gpu::RenderContext& context, const gpu::State& state);
-void Reset();  // the renderer dropped its pictures
+gpu::Picture* Road();  // how wet each pixel is and metres ahead, from the first to the second; null at other times
+void Reset();          // the renderer dropped its pictures
 
 }  // namespace wet_road

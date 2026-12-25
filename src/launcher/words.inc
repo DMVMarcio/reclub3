@@ -10,6 +10,7 @@
 {SubLight, {"Light and shadow", "Luces y sombras", "Lumières et ombres", "Licht und Schatten", "Luci e ombre",
             "Luzes e sombras"}},
 {SubColour, {"Light and colour", "Luz y color", "Lumière et couleur", "Licht und Farbe", "Luce e colore", "Luz e cor"}},
+{SubSurfaces, {"Surfaces", "Superficies", "Surfaces", "Oberflächen", "Superfici", "Superfícies"}},
 {SubEffects, {"Effects", "Efectos", "Effets", "Effekte", "Effetti", "Efeitos"}},
 {SubRays, {"Ray tracing", "Ray tracing", "Ray tracing", "Raytracing", "Ray tracing", "Ray tracing"}},
 {Tagline, {"Rule the streets of San Diego, Atlanta, Detroit and Tokyo.", "Domina las calles de San Diego, Atlanta, Detroit y Tokio.", "Règne sur les rues de San Diego, Atlanta, Detroit et Tokyo.", "Beherrsche die Straßen von San Diego, Atlanta, Detroit und Tokio.", "Domina le strade di San Diego, Atlanta, Detroit e Tokyo.", "Domine as ruas de San Diego, Atlanta, Detroit e Tóquio."}},

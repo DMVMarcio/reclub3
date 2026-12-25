@@ -21,6 +21,7 @@ enum Command : uint32_t {
     kSceneEnd,
     kRaysBegin,
     kRaysEnd,
+    kMaterials,
     kDisplayPart
 };
 

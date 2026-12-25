@@ -11,6 +11,7 @@
 #include "game/fill_window.h"
 #include "game/key_prompts.h"
 #include "game/made_pictures.h"
+#include "game/materials.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
 #include "game/race_display.h"
@@ -33,6 +34,7 @@ public:
     const gpu::ShaderHooks* Shaders() const override { return display_shader::Hooks(); }
     void Reset(gpu::RenderContext& context) override {
         ambient_occlusion::Reset();
+        materials::Reset();
         wet_road::Reset();
         city_lights::Reset();
         paint_map::Reset();
@@ -79,6 +81,9 @@ public:
             case scene::kAmbientOcclusion:
                 ambient_occlusion::Draw(context, state, values, count);
                 break;
+            case scene::kMaterials:
+                materials::Draw(context, state, values, count);
+                break;
             case scene::kCarShadows:
                 car_shadow::Draw(context, state, values, count);
                 break;
@@ -123,6 +128,7 @@ public:
     }
     gpu::Picture* Frame(gpu::RenderContext&, gpu::TargetBase&) override {
         fill_window::EndFrame();
+        materials::Forget();
         return nullptr;
     }
     const uint8_t* TitleClear(const gpu::State& state, uint32_t& count, const uint8_t* rects) override {

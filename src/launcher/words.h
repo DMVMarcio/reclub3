@@ -17,6 +17,7 @@ enum Word {
     SubQuality,
     SubLight,
     SubColour,
+    SubSurfaces,
     SubEffects,
     SubRays,
     Tagline,

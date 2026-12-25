@@ -1,16 +1,20 @@
 #include "game/ray_reflections.h"
 
 #include "common/ray_tracing.h"
+#include "game/materials.h"
 #include "game/ray_scene.h"
 
 namespace {
 
-const std::string kHlsl = RAY_VIEW_HLSL("") R"(
+const std::string kHlsl = RAY_VIEW_HLSL("") FACES_HLSL R"(
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> road : register(t2);  // how wet, and metres ahead
 
+Texture2D<float4> faces : register(t3);  // of materials.cpp
+
 static const float FAR = 180, REACH = 200;           // metres ahead, and that a ray goes
 static const float STRETCH = 0.022, SPREAD = 0.004;  // how rough the water is, along the view and across it
+static const float BENDS = 0.12;                      // how much of the relief a reflection follows
 static const float COVERS = 0.3;                      // how much a reflection takes the place of the console's
 static const float CARS = 80, CARS_FADE = 50;        // metres ahead, where cars no longer reflect
 
@@ -30,14 +34,17 @@ float3 Look(Hit hit, float3 from, float3 along) {
 void find(float4 p : SV_Position) {
     float4 found = 0;
     float2 kept = road.Load(int3(p.xy, 0)).rg;
+    float4 face = faces.Load(int3(p.xy, 0));
     float away = Ahead(p.xy);
-    if (kept.r > 0 && away < FAR && abs(kept.g - away) < 0.02 + 0.01 * away) {
+    if ((kept.r > 0 || face.w > 0) && away < FAR && abs(kept.g - away) < 0.02 + 0.01 * away) {
         float3 at = Place(p.xy), eye = normalize(at), normal = Normal(p.xy, at), up = Seen(float3(0, 1, 0));
         if (dot(normal, up) > 0.7) {
             // sixteen rays in each 4 x 4 pixels, which are averaged later: water draws lights out towards the viewer
             float3 side = normalize(cross(eye, normal)), along = cross(normal, side);
-            float3 bent = normalize(normal + along * (Turn(p.xy) * 2 - 0.94) * STRETCH +
-                                    side * (Begin(p.xy) * 2 - 1) * SPREAD);
+            float3 leans = face.z > 0 ? (Unpacked(face.xy) - normal) * BENDS : 0;
+            float rough = 1 - 0.9 * face.w;  // still water is a mirror
+            float3 bent = normalize(normal + leans + along * (Turn(p.xy) * 2 - 0.94) * STRETCH * rough +
+                                    side * (Begin(p.xy) * 2 - 1) * SPREAD * rough);
             float3 ray = reflect(eye, bent);
             if (dot(ray, up) > 0) {
                 float3 from = Above(at, normal), way = World(ray);
@@ -81,6 +88,7 @@ float4 copy(float4 p : SV_Position) : SV_Target { return found.Load(int3(p.xy, 0
 
 gpu::Picture* g_road = nullptr;
 gpu::Picture* g_cars = nullptr;
+gpu::Picture* g_none = nullptr;  // a black pixel: reads beyond it are 0
 
 bool Trace(gpu::RenderContext& context, const char* ps, const gpu::TargetBase& target,
            std::initializer_list<gpu::Picture*> in, gpu::Picture*& out, int32_t rect[4]) {
@@ -99,9 +107,10 @@ bool Trace(gpu::RenderContext& context, const char* ps, const gpu::TargetBase& t
 namespace ray_reflections {
 
 gpu::Picture* FindRoad(gpu::RenderContext& context, const gpu::TargetBase& target, gpu::Picture* depth,
-                       gpu::Picture* scene, gpu::Picture* road) {
+                       gpu::Picture* scene, gpu::Picture* road, gpu::Picture* faces) {
     int32_t rect[4];
-    return Trace(context, "find", target, {depth, scene, road}, g_road, rect) ? g_road : nullptr;
+    if (!faces && !(faces = view::Ensure(context, g_none, 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT))) return nullptr;
+    return Trace(context, "find", target, {depth, scene, road, faces}, g_road, rect) ? g_road : nullptr;
 }
 
 void DrawCars(gpu::RenderContext& context, const gpu::State& state) {
@@ -117,6 +126,6 @@ void DrawCars(gpu::RenderContext& context, const gpu::State& state) {
     context.RunPass(pass, *picture);
 }
 
-void Reset() { g_road = g_cars = nullptr; }
+void Reset() { g_road = g_cars = g_none = nullptr; }
 
 }  // namespace ray_reflections

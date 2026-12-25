@@ -8,6 +8,7 @@
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
+#include "game/materials.h"
 #include "game/paint_map.h"
 #include "game/ray_scene.h"
 #include "game/scene_pass.h"
@@ -116,9 +117,10 @@ void AfterLights(X86Context& ctx, uint8_t*) {
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
-    if (!ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
+    if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
+    if (materials::Wanted()) materials::Send(camera);
     if (ambient_occlusion::Wanted()) ambient_occlusion::Send(camera);
     if (car_shadow::Wanted()) car_shadow::Send(camera);
     if (city_lights::Wanted()) city_lights::SendCity(camera);

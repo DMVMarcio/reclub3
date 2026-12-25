@@ -257,6 +257,33 @@
   "Fügt entfernten Teilen der Stadt atmosphärischen Nebel hinzu.",
   "Aggiunge foschia atmosferica alle zone lontane della città.",
   "Adiciona neblina atmosférica às áreas distantes da cidade."}},
+{"SURFACE RELIEF", 1,
+ {"Gives depth to bricks, joints and cracks. Lights and reflections follow it.",
+  "Da profundidad a ladrillos, juntas y grietas. Las luces y los reflejos la siguen.",
+  "Donne de la profondeur aux briques, aux joints et aux fissures. Lumières et reflets en tiennent compte.",
+  "Verleiht Ziegeln, Fugen und Rissen Tiefe. Lichter und Spiegelungen richten sich danach.",
+  "Dà profondità a mattoni, giunti e crepe. Luci e riflessi ne tengono conto.",
+  "Dá profundidade a tijolos, juntas e rachaduras. As luzes e os reflexos acompanham."}},
+{"SURFACE DETAIL", 1,
+ {"Adds fine grain and stains to asphalt and walls, which look blurred up close without it.",
+  "Añade grano fino y manchas al asfalto y las paredes, que sin ello se ven borrosos de cerca.",
+  "Ajoute un grain fin et des taches à l'asphalte et aux murs, flous de près sans cela.",
+  "Ergänzt feine Körnung und Flecken auf Asphalt und Wänden, die sonst aus der Nähe unscharf wirken.",
+  "Aggiunge grana fine e macchie ad asfalto e muri, che senza appaiono sfocati da vicino.",
+  "Adiciona grão fino e manchas ao asfalto e às paredes, que sem isso ficam borrados de perto."}},
+{"PUDDLES", 0,
+ {"Water stands on the road: a few puddles on dry nights, many in rain. Needs Road Reflections, and Sharp Reflections or "
+  "their ray traced version.",
+  "El agua se acumula en la calle: pocos charcos en noches secas, muchos con lluvia. Necesita Reflejos en la calle y "
+  "Reflejos nítidos, o su versión con ray tracing.",
+  "L'eau stagne sur la route : quelques flaques par nuit sèche, beaucoup sous la pluie. Nécessite les reflets sur la "
+  "route et les reflets nets, ou leur version en ray tracing.",
+  "Wasser steht auf der Straße: wenige Pfützen in trockenen Nächten, viele bei Regen. Benötigt Straßenspiegelungen "
+  "und scharfe Spiegelungen oder deren Raytracing-Variante.",
+  "L'acqua ristagna sulla strada: poche pozzanghere nelle notti asciutte, molte con la pioggia. Richiede i riflessi "
+  "sulla strada e quelli nitidi, o la loro versione in ray tracing.",
+  "A água se acumula na rua: poucas poças em noites secas, muitas na chuva. Precisa dos reflexos na rua e dos "
+  "reflexos nítidos, ou da versão deles em ray tracing."}},
 {"HDR LIGHTING", 1,
  {"Keeps the detail of paint and walls where strong lights meet, instead of a white patch.",
   "Conserva el detalle de la pintura y las paredes donde se juntan luces fuertes, en lugar de una mancha blanca.",

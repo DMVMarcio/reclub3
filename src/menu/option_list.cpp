@@ -193,6 +193,11 @@ std::vector<Option> List(Page page) {
                 out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
             out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
             break;
+        case Page::Surfaces:
+            out.push_back(Switch("SURFACE RELIEF", effects::g_surface_relief));
+            out.push_back(Switch("SURFACE DETAIL", effects::g_surface_grain));
+            out.push_back(Switch("PUDDLES", effects::g_puddles));
+            break;
         case Page::Rays:
             if (!ray_tracing::g_available) break;
             out.push_back(Switch("RAY TRACED SHADOWS", ray_tracing::g_shadows));

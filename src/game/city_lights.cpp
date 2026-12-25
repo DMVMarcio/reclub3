@@ -14,6 +14,7 @@
 #include "common/ray_tracing.h"
 #include "game/light_hlsl.h"
 #include "game/light_sources.h"
+#include "game/materials.h"
 #include "game/ray_shadows.h"
 #include "game/view.h"
 #include "xdk/d3d8.h"
@@ -34,7 +35,7 @@ constexpr uint32_t kLightFloats = sizeof(Light) / sizeof(float);
 constexpr uint32_t kHeadFloats = kFloats - kLightFloats;
 static_assert(sizeof(Constants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
 
-const char* const kHlsl = VIEW_HLSL("float3 up; float shadows; float4 light_[4];") LIGHT_HLSL R"(
+const char* const kHlsl = VIEW_HLSL("float3 up; float shadows; float4 light_[4];") LIGHT_HLSL FACES_HLSL R"(
 Light Sent() {
     Light l = {light_[0].xyz, light_[0].w, light_[1].xyz, light_[1].w, light_[2].xyz, light_[2].w,
                light_[3].x, light_[3].y, light_[3].z, light_[3].w};
@@ -66,7 +67,9 @@ float4 surface(float4 p : SV_Position) : SV_Target {
     }
     float before = first_picture.Load(int3(p.xy, 0)).r;
     bool same = abs(before + at.z) < 0.03 + 0.01 * -at.z;
-    return float4(normalize(sum) * 0.5 + 0.5, same ? 0.5 : 1);
+    // in this pass alone, which has no light: whether the city's relief is known
+    float4 face = same && light_[0].x > 0 ? second_picture.Load(int3(p.xy, 0)) : 0;
+    return float4((face.z > 0 ? Unpacked(face.xy) : normalize(sum)) * 0.5 + 0.5, same ? 0.5 : 1);
 }
 
 float4 none(float4 p : SV_Position) : SV_Target { return 0; }
@@ -119,13 +122,15 @@ float3 Gathered(float4 p) {
     [branch] if (shadows > 0) {
         float away = Ahead(p.xy);
         if (away > FAR) return 0;
-        float3 normal = third_picture.Load(int3(p.xy, 0)).xyz * 2 - 1, sum = 0;
+        float4 kept = third_picture.Load(int3(p.xy, 0));
+        float3 normal = kept.xyz * 2 - 1, sum = 0;
+        float strict = kept.a < 0.75 ? 20 : 3;  // the city's relief would be smoothed away
         float weights = 1e-4;
         for (int y = -2; y < 2; y++) {
             for (int x = -2; x < 2; x++) {
                 int3 there = int3(clamp(p.xy + float2(x, y), first, last), 0);
                 float weight = saturate(1 - abs(Ahead(there.xy + 0.5) - away) / (0.03 * away));
-                weight *= saturate(dot(third_picture.Load(there).xyz * 2 - 1, normal) * 3 - 2);
+                weight *= saturate(dot(third_picture.Load(there).xyz * 2 - 1, normal) * strict + 1 - strict);
                 sum += second_picture.Load(there).rgb * weight;
                 weights += weight;
             }
@@ -274,8 +279,13 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
 
     Constants c{};
     std::memcpy(&c, values, kHeadFloats * sizeof(float));
-    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "surface", .in = {depth, g_city}, .constants = &c, .bytes = sizeof(c)};
+    gpu::Picture* faces = materials::Faces();
+    if (faces && (faces->w != w || faces->h != h)) faces = nullptr;
+    c.light.place[0] = faces ? 1.0f : 0.0f;
+    gpu::PassInfo pass{
+        .hlsl = kHlsl, .ps = "surface", .in = {depth, g_city, faces}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *t.picture, pass.rect) || !context.RunPass(pass, *g_surface)) return;
+    pass.in[2] = nullptr;
     pass.ps = "none";
     if (!context.RunPass(pass, *g_light)) return;
 
