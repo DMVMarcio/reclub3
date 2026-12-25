@@ -2,14 +2,13 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <string>
 #include <vector>
 
+#include "game/guest_texture.h"
 #include "input/controls.h"
 #include "input/keyboard.h"
 #include "kernel/kernel.h"
-#include "kernel/memory.h"
 #include "menu/key_cap.h"
 
 using namespace kernel;
@@ -17,44 +16,10 @@ using namespace kernel;
 namespace {
 
 struct Texture {
-    uint32_t header = 0, data = 0;
-    uint32_t w = 0, h = 0;
+    guest_texture::Texture on;
     std::string key;    // drawn on it
     uint32_t made = 0;  // for this version of the bindings
 };
-
-void Allocate(Texture& t, uint32_t w, uint32_t h) {
-    constexpr uint32_t kArgb = 6, kTwoDimensions = 2 << 4, kColorBorder = 1 << 3, kOneLevel = 1 << 16;
-    uint32_t bytes = w * h * 4;
-    t.w = w, t.h = h;
-    t.data = mem::AllocContiguous(bytes, 0, 0xFFFFFFFF, 0x1000);
-    if (!t.data) return;
-    mem::LeaveOut(bytes);
-    t.header = mem::AllocSystem(20);
-    W32(t.header, 0x00040001);  // a texture with one reference
-    W32(t.header + 4, mem::PhysicalFromVirtual(t.data));
-    W32(t.header + 8, 0);
-    W32(t.header + 12, uint32_t(std::countr_zero(w)) << 20 | uint32_t(std::countr_zero(h)) << 24 | kOneLevel |
-                           kArgb << 8 | kTwoDimensions | kColorBorder | 1);
-    W32(t.header + 16, 0);
-}
-
-// The console keeps such a texture with the bits of x and y taking turns, until the shorter side runs out of them
-uint32_t Place(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
-    uint32_t at = 0;
-    for (uint32_t bit = 1, out = 1; bit < std::max(w, h); bit <<= 1) {
-        if (bit < w) at |= x & bit ? out : 0, out <<= 1;
-        if (bit < h) at |= y & bit ? out : 0, out <<= 1;
-    }
-    return at;
-}
-
-void Write(const Texture& t, const std::vector<uint32_t>& pixels) {
-    auto* to = static_cast<uint32_t*>(HostPtr(t.data));
-    for (uint32_t y = 0; y < t.h; y++)
-        for (uint32_t x = 0; x < t.w; x++) to[Place(x, y, t.w, t.h)] = pixels[y * t.w + x];
-    gpu::MarkDirty(t.header);
-}
 
 // DXT1, without its transparent form, which these pictures use for their corners: those stay clear
 std::vector<uint32_t> Unpack(const uint8_t* blocks, uint32_t w, uint32_t h) {
@@ -117,10 +82,10 @@ uint32_t Cap(size_t control) {
         t.made = now;
         t.key = keyboard::MainKey(control);
         constexpr uint32_t kSize = 64;
-        if (!t.key.empty() && !t.data) Allocate(t, kSize, kSize);
-        if (!t.key.empty() && t.data) Write(t, key_cap::Draw(t.key, kSize, kSize).pixels);
+        if (!t.key.empty() && guest_texture::Fit(t.on, kSize, kSize))
+            guest_texture::Write(t.on, key_cap::Draw(t.key, kSize, kSize).pixels);
     }
-    return t.key.empty() ? 0 : t.header;
+    return t.key.empty() ? 0 : t.on.header;
 }
 
 bool IsMessageBox(uint64_t hash) { return FindBox(hash); }
@@ -135,8 +100,8 @@ uint32_t MessageBox(const gpu::TextureDesc& original, uint64_t hash) {
         t.made = now;
         from = hash;
         t.key = keyboard::MainKey(kBack);
-        if (!t.data) Allocate(t, original.width * kFiner, original.height * kFiner);
-        if (t.key.empty() || !t.data) return 0;
+        if (!guest_texture::Fit(t.on, original.width * kFiner, original.height * kFiner) || t.key.empty()) return 0;
+        const uint32_t wide = t.on.w, high = t.on.h;
         std::vector<uint32_t> small =
             Unpack(static_cast<const uint8_t*>(HostPtr(original.data)), original.width, original.height);
         // the box's own colour from both sides over the button
@@ -146,9 +111,9 @@ uint32_t MessageBox(const gpu::TextureDesc& original, uint64_t hash) {
                 row[x] = Mix(row[box->left - 1], row[box->right],
                              float(x - box->left + 1) / float(box->right - box->left + 1));
         }
-        std::vector<uint32_t> pixels(size_t(t.w) * t.h);
-        for (uint32_t y = 0; y < t.h; y++) {
-            for (uint32_t x = 0; x < t.w; x++) {
+        std::vector<uint32_t> pixels(size_t(wide) * high);
+        for (uint32_t y = 0; y < high; y++) {
+            for (uint32_t x = 0; x < wide; x++) {
                 // between the original's pixels, or its letters would turn into steps
                 float px = std::max(0.0f, (float(x) + 0.5f) / kFiner - 0.5f);
                 float py = std::max(0.0f, (float(y) + 0.5f) / kFiner - 0.5f);
@@ -156,7 +121,7 @@ uint32_t MessageBox(const gpu::TextureDesc& original, uint64_t hash) {
                 uint32_t x1 = std::min(x0 + 1, original.width - 1), y1 = std::min(y0 + 1, original.height - 1);
                 uint32_t above = Mix(small[y0 * original.width + x0], small[y0 * original.width + x1], px - float(x0));
                 uint32_t below = Mix(small[y1 * original.width + x0], small[y1 * original.width + x1], px - float(x0));
-                pixels[y * t.w + x] = Mix(above, below, py - float(y0));
+                pixels[y * wide + x] = Mix(above, below, py - float(y0));
             }
         }
         int h = (box->bottom - box->top - 5) * int(kFiner);
@@ -164,17 +129,17 @@ uint32_t MessageBox(const gpu::TextureDesc& original, uint64_t hash) {
         key_cap::Picture cap = key_cap::Draw(t.key, w, h);
         int left = (box->left + box->right) * int(kFiner) / 2 - w / 2,
             top = (box->top + box->bottom) * int(kFiner) / 2 - h / 2;
-        left = std::min(left, int(t.w - 14 * kFiner) - w);
+        left = std::min(left, int(wide - 14 * kFiner) - w);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 uint32_t c = cap.pixels[size_t(h - 1 - y) * size_t(w) + size_t(x)];
-                uint32_t& under = pixels[size_t(top + y) * t.w + size_t(left + x)];
+                uint32_t& under = pixels[size_t(top + y) * wide + size_t(left + x)];
                 under = Mix(under, c | 0xFF000000, float(c >> 24) / 255);
             }
         }
-        Write(t, pixels);
+        guest_texture::Write(t.on, pixels);
     }
-    return t.key.empty() ? 0 : t.header;
+    return t.key.empty() ? 0 : t.on.header;
 }
 
 }  // namespace key_textures
