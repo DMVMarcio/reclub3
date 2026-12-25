@@ -24,6 +24,8 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `app/main.cpp` | `XBE_PERF=<s>` logs work and frame times (median, 99%, max) | Measuring |
 | `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
 | `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |
+| `gpu/render_hooks.h`, `gpu/d3d12.cpp` | `RenderContext::Native`, `NativePicture`, `NativeDone`; pictures of R16G16B16A16_FLOAT can be written in any order | FSR 3 and DLSS record into the renderer's own command list |
+| `kernel/threads.cpp` | `KTHREAD.ApcState.Process` (`+0x44`) points to one process for all | `XSetProcessQuantumLength` (`0x1354A`) writes through it, from the network thread `0x1B15D0` |
 | `xdk/xnet.cpp` | `WSAStartup` returns the requested version | The game rejected the network stack |
 
 Keep this table complete: every change under `sdk/` adds or updates a row here.

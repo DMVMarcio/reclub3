@@ -76,7 +76,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   time and weather.
 - Done: what cars reflect is softened, in PC Options > Lighting (`src/game/paint_map.cpp`), against the stripes that ran over them.
 - Later: shadows of buildings and by the sun, light of lamps in the fog, depth of field, light trails.
-- DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
+- Done: FSR 1 on the three renderers, FSR 3.1 and DLSS on Direct3D 12, in PC Options > Graphics (`src/game/scene_pass.cpp`,
+  `src/upscale/`). Motion comes from the camera and the poses of cars, traffic and trains (`src/game/motion.cpp`).
+- Later, for upscaling: movement of people and wheels, and a history for each player in split screen, which uses FSR 1 now.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
   It is one more level, with a setting of its own: the effects above stay as the choice of who has no card for it.
 

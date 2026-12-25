@@ -94,6 +94,13 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 The last two were measured with four copies running at once. The budget is 16.7 ms at 60 fps. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
 profile loads with three copies of the game running at once.
 
+- Upscaling. Direct3D 12: FSR 1, FSR 3 and DLSS, driving in Tokyo, resizing the window meanwhile; FSR 3 also in a race and at 21:9,
+  DLSS also in a race and in rain. FSR 1 on Direct3D 11 with MSAA 4x and on Vulkan. The method and the renderer change at once from the
+  menu; without Direct3D 12, FSR 3 and DLSS become FSR 1. Rows read in English and Portuguese. Paused in San Diego at 2560x1440
+  without MSAA, four copies at once, 75 fps in all, how busy each keeps an RTX 5070: off 31%, FSR 1 21%, FSR 3 23%, DLSS 28% at
+  Quality; DLSS 25% at Performance. The first time a city shows, FSR 3 takes about a second longer to load.
+- A configure from scratch downloads both libraries and checks them; the executable also builds with both left out.
+
 ## Not Verified
 
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
@@ -118,6 +125,8 @@ profile loads with three copies of the game running at once.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
 - Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
 - Soft car reflections in split screen, replays and photo mode, and on a modest graphics card.
+- Upscaling in split screen (made to use FSR 1 there), replays, photo mode, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
+  on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
 - Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
@@ -129,6 +138,7 @@ profile loads with three copies of the game running at once.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
 
+- FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail.
 - The display and menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9,
   they are stretched with the picture, the city is not. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
@@ -145,6 +155,7 @@ profile loads with three copies of the game running at once.
 | People without skeletal animation | The library's copy of the vertex constants was not kept, so state blocks set the bone index scale to 0 | `runtime/xdk/d3d8.cpp`, `xdk/5849/signatures.toml` |
 | Game at twice its speed | Presentation interval of two blanks ignored | `runtime/xdk/d3d8.cpp`, `runtime/app/main.cpp` |
 | Crash at the start at 32:9 | The runtime's 4 MB vertex ring no longer fitted beside the wider surfaces in the console's 64 MB | `runtime/xdk/d3d8.cpp` |
+| Rare crash at the start on a busy computer | Threads had no process, whose quantum the network thread sets as it starts. The game suspends that thread at once, so it seldom got there | `runtime/kernel/threads.cpp` |
 | Network failed to start | Version returned by `WSAStartup` | `runtime/xdk/xnet.cpp` |
 
 Also `XBE_VERBOSE`, `XBE_PERF` and `XBE_CAPTURE_INPUTS`. On the game side: a hook on the sound counter in `config/game.toml` and the file position

@@ -47,6 +47,11 @@ road and car reflections, headlights, haze, smoke and sparks, rain and traffic s
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%.
 
+**Upscaling**, on that page too, draws the city smaller and enlarges it, for graphics cards that cannot keep up. **FSR 1** works on any
+card and renderer. **FSR 3** (any card) and **DLSS** (NVIDIA RTX) look better, as they gather several frames, which smooths edges too;
+they need the Direct3D 12 renderer, and only what your computer can run is offered. **Upscaling Quality** goes from Native, which only
+smooths, to Ultra Performance, a third of each side. The display and the menus stay at the full resolution.
+
 PC Options > **Lighting** has what this port adds to lights and shadows. **Soft Car Shadow** puts a soft shadow under your car and your rivals' that follows kerbs and ramps and stays on
 the ground in a jump. Off, they have the console's, a thin flat outline.
 
@@ -78,7 +83,8 @@ Needs Visual Studio 2022 Build Tools (C++ and CMake) and clang 20, found in `arc
 ./dev.ps1
 ```
 
-It generates the code in `generated/` and the exe in `out\build\release`. From scratch it took 265 s on a Ryzen 7 5700X3D;
+The first configure downloads AMD's FSR 3 and NVIDIA's DLSS from their publishers (see [THIRD_PARTY.md](THIRD_PARTY.md));
+`-DMC3_WITH_FSR3=OFF` and `-DMC3_WITH_DLSS=OFF` leave them out. It generates the code in `generated/` and the exe in `out\build\release`. From scratch it took 265 s on a Ryzen 7 5700X3D;
 after a change, about 20 s.
 
 ## Folders
@@ -91,6 +97,8 @@ after a change, about 20 s.
 | `src/input/` | keyboard, mouse and controller bindings, scripted input |
 | `src/menu/` | PC Options and the controls screen: rows, texts, drawing |
 | `src/game/` | replaced game functions |
+| `src/upscale/` | FSR 1, FSR 3 and DLSS |
+| `cmake/` | the download of FSR 3 and DLSS |
 | `sdk/` | our copy of XBE Recomp with the patches listed in [docs/STATUS.md](docs/STATUS.md) |
 | `tools/` | disassembler, archive reader, automated runs |
 | `generated/`, `out/` | build outputs (not in Git) |

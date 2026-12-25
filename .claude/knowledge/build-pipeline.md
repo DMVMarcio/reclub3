@@ -21,6 +21,7 @@ From the user's `assets/default.xbe` to a runnable `out/build/release/MC3.exe`.
 - **Restored source trap**: `Copy-Item` keeps the old date, so Ninja does not compile a source file put back from a copy, and the build still holds the version before it. Set its `LastWriteTime` to now.
 - `generated/` derives from the game: never edit, never commit. Change behavior with overrides or `[[hook]]`.
 - Partition count comes from `partitions` in the TOML.
+- `cmake/Upscalers.cmake` downloads FSR 3 and DLSS into `out/build/release/upscalers`, pinned and checked by SHA-256, and copies their DLLs beside the exe. A copy of the port needs those two DLLs as well, or it falls back to FSR 1.
 - Third-party code (Zydis, toml++, ImGui 1.91.0, SDL 3.4.16, Vulkan headers, DXC) is fetched by CMake at pinned versions into `out/build/release/_deps`; a from-scratch build needs the network.
 - A harmless "`vswhere.exe` is not recognized" line from `vcvars64.bat` may appear before the build output.
 - At run time the game files are found in an `assets/` folder beside the exe or up to five folders above, extracted or as an `.iso` (the ISO path is not verified with this game).
