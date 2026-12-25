@@ -30,6 +30,7 @@
 #include "launcher/launcher.h"
 #include "launcher/own_profiles.h"
 #include "menu/controls_screen.h"
+#include "menu/fine_letters.h"
 #include "menu/overlay.h"
 
 namespace {
@@ -168,6 +169,7 @@ const app::GameInfo app::kGame = {
                 {"overlay", nullptr, &overlay::g_level},
                 {"button_signs", nullptr, &pad_signs::g_setting},
                 {"button_sharp", &pad_signs::g_sharp, nullptr},
+                {"text_sharp", &fine_letters::g_on, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file

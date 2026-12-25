@@ -576,7 +576,7 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
     uint64_t key = Hash(guest, LevelSize(d, 0), Hash(shape, sizeof(shape)));
     if (palette) key = Hash(palette, kPaletteBytes, key);
     if (!key) key = 1;
-    if (made && g_maker->wants(key) && !(g.set.replacing && g.files.count(key)))
+    if (made && g_maker->wants(key, d) && !(g.set.replacing && g.files.count(key)))
         g_sources.try_emplace(key, Decode(d, guest, palette));
     // without a picture for it, no draw needs to ask again
     return pack || g_sources.count(key) ? key : 0;
@@ -602,7 +602,7 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 Lookup Take(uint64_t key, Image& out) {
     if (auto source = g_sources.find(key); source != g_sources.end()) {
         out = source->second;
-        return g_maker->make(key, out) ? Lookup::Ready : Lookup::None;
+        return g_maker->make(key, out);
     }
     auto file = g.files.find(key);
     if (!g.set.replacing || file == g.files.end()) return Lookup::None;

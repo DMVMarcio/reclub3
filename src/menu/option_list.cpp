@@ -21,6 +21,7 @@
 #include "input/pad_signs.h"
 #include "input/pointer.h"
 #include "input/typing.h"
+#include "menu/fine_letters.h"
 #include "menu/overlay.h"
 
 namespace option_list {
@@ -204,6 +205,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("MENU MOUSE", pointer::g_in_menus));
             out.push_back(ButtonSigns());
             out.push_back(Switch("SHARP BUTTON ICONS", pad_signs::g_sharp));
+            out.push_back(Switch("SHARP TEXT", fine_letters::g_on));
             out.push_back(Steering());
             out.push_back(Switch("KEYBOARD TYPING", typing::g_enabled));
             out.push_back(Language());

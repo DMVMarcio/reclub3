@@ -26,7 +26,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `app/main.cpp` (`ApplyNow`) | A window larger than the desktop's room is made smaller, in its shape | One of the screen's own size had its frame and part of the picture outside |
 | `app/app.h`, `app/game_files.cpp` | `LookForGame`, `AssetsFolder`; `FindGame` split into `Search` | The launcher says whether the game is there without a message box |
 | `core/input.{h,cpp}`, `app/game_info.h` | `Kind`, `KindOf`, `Device`, `Devices`, `Map`; `GameInfo::mapping`; SDL's DirectInput is on; every joystick is opened, one SDL has no mapping for asks the title for one and again at its first button press | Generic controllers, and prompts that name the buttons there are |
-| `gpu/texturedumper.{h,cpp}` | `Maker`, `SetMaker`: pictures of the title's own in place of textures it knows by key, up to a size; a texture with no picture keeps no key, so its draws look nothing up | The buttons drawn anew (`src/game/button_pictures.cpp`) |
+| `gpu/texturedumper.{h,cpp}` | `Maker`, `SetMaker`: pictures of the title's own in place of textures it knows by key or by their description, up to a size; `make` may answer `Loading` and is asked again; a texture with no picture keeps no key, so its draws look nothing up | The buttons and letters drawn anew (`src/game/made_pictures.cpp`) |
 | `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
 | `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |
 | `gpu/render_hooks.h`, `gpu/d3d12.cpp` | `RenderContext::Native`, `NativePicture`, `NativeDone`; pictures of R16G16B16A16_FLOAT can be written in any order | FSR 3 and DLSS record into the renderer's own command list |

@@ -497,6 +497,17 @@
   "Ersetzt die niedrig aufgelösten Tastensymbole des Spiels durch hochauflösende im gleichen Stil.",
   "Sostituisce le icone dei pulsanti a bassa risoluzione del gioco con versioni ad alta risoluzione dello stesso stile.",
   "Substitui os ícones de botões em baixa resolução do jogo por versões em alta resolução no mesmo estilo."}},
+{"SHARP TEXT", -1,
+ {"Redraws the game's low-resolution letters with clean edges at your resolution. Their shape and size stay the same.",
+  "Redibuja las letras de baja resolución del juego con bordes limpios a tu resolución. Su forma y tamaño no cambian.",
+  "Redessine les lettres basse résolution du jeu avec des contours nets à votre résolution. Leur forme et leur taille "
+  "ne changent pas.",
+  "Zeichnet die niedrig aufgelöste Schrift des Spiels mit sauberen Kanten in deiner Auflösung neu. Form und Größe "
+  "bleiben gleich.",
+  "Ridisegna le lettere a bassa risoluzione del gioco con bordi puliti alla tua risoluzione. Forma e dimensioni non "
+  "cambiano.",
+  "Redesenha as letras em baixa resolução do jogo com contornos limpos na sua resolução. O formato e o tamanho não "
+  "mudam."}},
 {"OVERLAY", -1,
  {"Displays performance information during the game. FPS shows only the frame rate; Detailed adds frame times, "
   "resolution and hardware usage. Press F9 to switch.",

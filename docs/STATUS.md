@@ -99,6 +99,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Button pictures, sharp and as on a PlayStation controller, beside the console's: the menus on the walls, the garage, the city's map and a
   race's introduction, on Direct3D 12, Direct3D 11 and Vulkan. The blue notice's button was checked outside the game, with SELECT, SHARE and
   CREATE. A race takes as long per frame as with the console's pictures.
+- The game's letters in HD, beside the console's: legal screen, menus on the walls and over the city, the city's map and the race's display,
+  with texts in Portuguese, French, German and Italian; the same on Direct3D 12, Direct3D 11 and Vulkan, at 75 fps. Switching the option while
+  playing, and the launcher's Original profile, which turns it and the sharp buttons off.
 - The legal screen again after half a minute at the title screen: as clear as the first time, and the opening movie after it too.
 - The legal screen, with the logo and the black bands opaque: its fade now ends however soon the game has loaded. Seen at 16:10 and
   21:9 on D3D12, and on D3D11.
@@ -174,6 +177,7 @@ profile loads with three copies of the game running at once.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
 - The free camera with a real mouse, whose movement and hidden pointer scripts leave out, how fast it feels, and in split screen.
 - A physical DualSense, DualShock or generic controller, its rumble, by Bluetooth, and two at once.
+- The letters in HD in the garage, the shops and the race editor, and with a render scale above the screen's resolution.
 - The button signs of the French, Spanish and Italian triggers in the game, and the three pictures of buttons the HUD keeps upside down.
 - Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
 - Typing with a real keyboard, Esc with one, and names of profiles, plates and races, which use the same on-screen keyboard.

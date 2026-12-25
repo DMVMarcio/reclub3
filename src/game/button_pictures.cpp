@@ -5,12 +5,12 @@
 #include <iterator>
 #include <string>
 
-#include "app/app.h"
-#include "gpu/texturedumper.h"
+#include "game/font_pages.h"
 #include "input/pad_signs.h"
 #include "menu/pad_button.h"
 
 using gpu::texturedumper::Image;
+using gpu::texturedumper::Lookup;
 
 namespace {
 
@@ -28,7 +28,7 @@ constexpr Alone kAlone[] = {
     {0xA43E41925BD3C263, "white", true},        {0x51553FEE7EF85CAA, "black", true},
     {0x293DC9635D217F30, "left_trigger", true}, {0xD791A69C35EF2478, "right_trigger", true},
 };
-constexpr uint32_t kSide = 32, kLargest = 128;  // the font's pages
+constexpr uint32_t kSide = 32;
 
 // A sign on a page of the menus' font, in the page's pixels. A round one is around x, y with the ring's radius across and
 // the ball's down, a trigger is the box from there; both in the glyph's own box on the page.
@@ -82,62 +82,14 @@ constexpr float kShade = 14.8f, kSoft = 1;  // radius with its soft edge, which 
 
 bool Wanted() { return pad_signs::g_sharp || pad_signs::PlayStation(); }
 
-// Ours have no smaller copies, which the game's draws would not ask for: as fine as the picture shows them, no finer
-uint32_t Finer() {
-    constexpr uint32_t kGuestHeight = 480;
-    return uint32_t(std::clamp(std::ceil(app::RenderScale(kGuestHeight)), 2.0f, 6.0f));
-}
-
-uint32_t Version() { return !Wanted() ? 1 : 2 + uint32_t(pad_signs::PlayStation()) + 2 * Finer(); }
-
 const Alone* FindAlone(uint64_t key) {
     auto found = std::ranges::find(kAlone, key, &Alone::key);
     return found == std::end(kAlone) ? nullptr : found;
 }
 
-bool Wants(uint64_t key) {
-    if (!Wanted()) return false;
-    return FindAlone(key) || std::ranges::count(kSigns, key, &Sign::page) ||
-           std::ranges::count(kShades, key, &Shade::page);
-}
-
-void Keep(Image& image, key_cap::Picture&& picture) {
-    image.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    image.width = uint32_t(picture.w), image.height = uint32_t(picture.h);
-    const auto* bytes = reinterpret_cast<const uint8_t*>(picture.pixels.data());
-    image.levels.resize(1);
-    image.levels[0].pitch = image.width * 4;
-    image.levels[0].px.assign(bytes, bytes + picture.pixels.size() * 4);
-}
-
 std::string NameOf(const Sign& s) {
     const bool left = std::string_view(s.control).starts_with("left");
     return pad_signs::PlayStation() ? left ? "L2" : "R2" : s.name;
-}
-
-// the page as a graphics card shows it larger, so its letters stay what they were
-key_cap::Picture Enlarged(const Image& page, uint32_t finer) {
-    const int w = int(page.width), h = int(page.height), n = int(finer);
-    key_cap::Picture out{w * n, h * n, std::vector<uint32_t>(size_t(w * n) * size_t(h * n))};
-    const uint8_t* px = page.levels[0].px.data();
-    const size_t pitch = page.levels[0].pitch;
-    for (int y = 0; y < h * n; y++) {
-        float at_y = std::clamp((float(y) + 0.5f) / float(n) - 0.5f, 0.0f, float(h - 1));
-        int y0 = int(at_y), y1 = std::min(y0 + 1, h - 1);
-        for (int x = 0; x < w * n; x++) {
-            float at_x = std::clamp((float(x) + 0.5f) / float(n) - 0.5f, 0.0f, float(w - 1));
-            int x0 = int(at_x), x1 = std::min(x0 + 1, w - 1);
-            uint32_t color = 0;
-            for (size_t c = 0; c < 4; c++) {
-                auto get = [&](int gx, int gy) { return float(px[size_t(gy) * pitch + size_t(gx) * 4 + c]); };
-                float above = std::lerp(get(x0, y0), get(x1, y0), at_x - float(x0));
-                float below = std::lerp(get(x0, y1), get(x1, y1), at_x - float(x0));
-                color |= uint32_t(std::lerp(above, below, at_y - float(y0)) + 0.5f) << (8 * c);
-            }
-            out.pixels[size_t(y) * size_t(out.w) + size_t(x)] = color;
-        }
-    }
-    return out;
 }
 
 void Put(key_cap::Picture& page, const Sign& s, uint32_t finer) {
@@ -164,19 +116,34 @@ void PutShade(key_cap::Picture& page, const Sign& s, uint32_t finer) {
         }
 }
 
-bool Make(uint64_t key, Image& image) {
-    const uint32_t finer = Finer();
+}  // namespace
+
+namespace button_pictures {
+
+uint32_t Version() { return uint32_t(Wanted()) + 2 * uint32_t(pad_signs::PlayStation()); }
+
+bool Wants(uint64_t key) {
+    if (!Wanted()) return false;
+    return FindAlone(key) || std::ranges::count(kSigns, key, &Sign::page) ||
+           std::ranges::count(kShades, key, &Shade::page);
+}
+
+Lookup Make(uint64_t key, Image& image) {
+    const uint32_t finer = font_pages::Finer();
     if (const Alone* alone = FindAlone(key)) {
         const float n = float(finer);
         const std::string control = alone->control;
-        if (control.ends_with("trigger")) return Keep(image, pad_button::Draw(control, int(kSide * finer))), true;
+        if (control.ends_with("trigger")) {
+            font_pages::Keep(image, pad_button::Draw(control, int(kSide * finer)));
+            return Lookup::Ready;
+        }
         const size_t side = kSide * finer;
         key_cap::Picture out{int(side), int(side), std::vector<uint32_t>(side * side)};
         pad_button::Round(out, control, {15 * n, 15.8f * n}, 11.7f * n, alone->ring ? 15 * n : 0);
-        Keep(image, std::move(out));
-        return true;
+        font_pages::Keep(image, std::move(out));
+        return Lookup::Ready;
     }
-    if (image.format != DXGI_FORMAT_B8G8R8A8_UNORM) return false;
+    if (image.format != DXGI_FORMAT_B8G8R8A8_UNORM) return Lookup::None;
     auto shade = std::ranges::find(kShades, key, &Shade::page);
     const bool shades = shade != std::end(kShades);
     std::vector<Sign> signs;
@@ -187,16 +154,13 @@ bool Make(uint64_t key, Image& image) {
         for (int y = 0; y < s.h; y++)
             std::fill_n(&image.levels[0].px[size_t(s.top + y) * image.levels[0].pitch + size_t(s.left) * 4], s.w * 4,
                         uint8_t(0));
-    key_cap::Picture page = Enlarged(image, finer);
+    key_cap::Picture page;
+    // without its signs it is another picture than the whole page, which is asked for when the setting changes
+    constexpr uint64_t kWithoutSigns = 1;
+    if (!font_pages::Enlarge(key ^ kWithoutSigns, image, finer, page)) return Lookup::Loading;
     for (const Sign& s : signs) shades ? PutShade(page, s, finer) : Put(page, s, finer);
-    Keep(image, std::move(page));
-    return true;
+    font_pages::Keep(image, std::move(page));
+    return Lookup::Ready;
 }
-
-}  // namespace
-
-namespace button_pictures {
-
-void Init() { gpu::texturedumper::SetMaker({kLargest, Version, Wants, Make}); }
 
 }  // namespace button_pictures

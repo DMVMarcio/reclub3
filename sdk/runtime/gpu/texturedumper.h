@@ -50,8 +50,9 @@ Lookup Take(uint64_t key, Image& out);
 struct Maker {
     uint32_t largest;  // side of a texture it may want: larger ones are not even read
     uint32_t (*version)();
-    bool (*wants)(uint64_t key);
-    bool (*make)(uint64_t key, Image& image);  // in: the texture, as the renderer has it. False leaves it
+    bool (*wants)(uint64_t key, const TextureDesc& d);
+    // in: the texture, as the renderer has it. None leaves it; Loading, for one made on another thread, asks again
+    Lookup (*make)(uint64_t key, Image& image);
 };
 void SetMaker(const Maker& maker);  // before the renderer starts
 

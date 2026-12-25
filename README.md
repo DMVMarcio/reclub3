@@ -55,6 +55,7 @@ console's pace back.
 The game's prompts show the keys while you play with the keyboard, and the buttons again as soon as you touch the controller:
 those of a PlayStation controller when that is the first one. **Button Icons** in PC Options > General chooses by hand, and **Sharp Button Icons**
 brings back the console's own small pictures.
+The game's texts are redrawn at your resolution, in their own shapes; **HD Text** in PC Options > General brings back the console's.
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
 the pause menu. PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.

@@ -14,8 +14,10 @@
 #include "common/picture_shape.h"
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
+#include "input/pad_signs.h"
 #include "launcher/hardware.h"
 #include "launcher/own_profiles.h"
+#include "menu/fine_letters.h"
 
 using launcher::own_profiles::Own;
 
@@ -75,11 +77,11 @@ const std::vector<Number>& Numbers() {
     return numbers;
 }
 
-// The shape of the picture and of the race's display: only the original has them as the console did. The others leave
-// them to the player, and turn them on again on the way back from it
-bool* const kScreen[] = {&hud::g_keep_shape,          &hud::g_sharp,
-                         &hud::g_notice_at_edge,      &hud::g_map_aligned,
-                         &picture_shape::g_ultrawide, &picture_shape::g_fill};
+// The shape of the picture and of the race's display, and the letters and buttons of the menus: only the original has
+// them as the console did. The others leave them to the player, and turn them on again on the way back from it
+bool* const kScreen[] = {
+    &hud::g_keep_shape,          &hud::g_sharp,          &hud::g_notice_at_edge, &hud::g_map_aligned,
+    &picture_shape::g_ultrawide, &picture_shape::g_fill, &fine_letters::g_on,    &pad_signs::g_sharp};
 
 uint32_t BestUpscaling() {
     using namespace upscaling;
