@@ -169,6 +169,7 @@ std::vector<Entry> Entries() {
             out.push_back(SwitchEntry("DYNAMIC LIGHTS", effects::g_city_lights));
             out.push_back(SwitchEntry("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
             out.push_back(SwitchEntry("LAMP SHADOWS", effects::g_lamp_shadows));
+            out.push_back(SwitchEntry("DISTANCE FOG", effects::g_distance_fog));
             break;
         case PageId::Effects:
             AddEffects(out);  // twelve: the page is full

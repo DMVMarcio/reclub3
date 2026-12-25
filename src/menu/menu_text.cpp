@@ -91,6 +91,8 @@ const Word kWords[] = {
     {"HEADLIGHT SHADOWS",
      {u"Headlight Shadows", u"Sombras de faros", u"Ombres : phares", u"Fahrlichtschatten", u"Ombre dei fari",
       u"Sombra: faróis"}},
+    {"DISTANCE FOG",
+     {u"Distance Fog", u"Niebla lejana", u"Brume lointaine", u"Fernnebel", u"Nebbia lontana", u"Neblina ao longe"}},
     {"LAMP SHADOWS",
      {u"Street Lamp Shadows", u"Sombras de farolas", u"Ombres : réverbères", u"Laternenschatten", u"Ombre dei lampioni",
       u"Sombra: postes"}},

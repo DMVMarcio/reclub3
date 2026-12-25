@@ -59,6 +59,9 @@ them. Off, only the player's headlights show, as a patch on the ground, as on th
 **Headlight Shadows** makes cars, poles and railings stop the light of headlights, and **Street Lamp Shadows** that of the nearest
 street lamps. Both need **Dynamic Lights**.
 
+**Distance Fog**, on that page too, makes the city fade with the distance, near the ground more than up high, faintly on a clear night
+and strongly in rain. Off, there is only the console's, which is hardly seen.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
 

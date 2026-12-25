@@ -5,6 +5,7 @@
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/distance_fog.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/scene.h"
@@ -51,6 +52,9 @@ public:
                 break;
             case scene::kLights:
                 city_lights::Draw(context, state, values, count);
+                break;
+            case scene::kFog:
+                distance_fog::Draw(context, state, values, count);
                 break;
         }
     }

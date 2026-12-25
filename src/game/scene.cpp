@@ -4,6 +4,7 @@
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/distance_fog.h"
 #include "game/wet_road.h"
 #include "xdk/hle.h"
 
@@ -50,9 +51,11 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
-    if (!city_lights::Wanted()) return;
+    if (!city_lights::Wanted() && !distance_fog::Wanted()) return;
     SendDrawing(ctx);
-    city_lights::SendLights(ReadCamera());
+    scene::Camera camera = ReadCamera();
+    if (city_lights::Wanted()) city_lights::SendLights(camera);
+    if (distance_fog::Wanted()) distance_fog::Send(camera);
 }
 
 // the city, its cars and the glows of its lights are drawn, and no smoke or rain is

@@ -21,5 +21,6 @@ inline bool g_sharp_reflections = true;  // buildings, signs and cars in the wet
 inline bool g_city_lights = true;        // lamps and headlights light walls and cars (src/game/city_lights.cpp)
 inline bool g_headlight_shadows = true;  // and what stands in the way of headlights casts a shadow
 inline bool g_lamp_shadows = true;       // the same for the nearest street lamps
+inline bool g_distance_fog = true;       // the city fades with the distance (src/game/distance_fog.cpp)
 
 }  // namespace effects

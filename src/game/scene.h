@@ -7,7 +7,7 @@
 namespace scene {
 
 // of the render hooks: what each pass is sent with (d3d::Post)
-enum Command : uint32_t { kAmbientOcclusion = 1, kCarShadows, kWetRoad, kReflections, kCityDrawn, kLights };
+enum Command : uint32_t { kAmbientOcclusion = 1, kCarShadows, kWetRoad, kReflections, kCityDrawn, kLights, kFog };
 
 using Vec3 = std::array<float, 3>;
 
