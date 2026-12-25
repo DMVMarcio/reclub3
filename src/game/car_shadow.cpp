@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "common/effects.h"
+#include "game/race_cars.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
@@ -22,20 +23,9 @@ using namespace scene;
 
 namespace {
 
-// the race's cars, one of the parts of the city: a list of groups, each with a list of things to draw
-constexpr uint32_t kParts = 0x507104, kCarPart = 10;
-constexpr uint32_t kPartOn = 0x10, kFirstGroup = 0xC, kNextGroup = 0x18;
-constexpr uint32_t kFirstDrawing = 0x1C, kNextDrawing = 0x8;
-constexpr uint32_t kCarDrawing = 0x454D1C;  // the vtable of a car's
-// a car's drawing: the car it is of at -4, its model, its axes across, up and along, and its place
-constexpr uint32_t kOwner = 0xFFFFFFFC, kModel = 0x10, kAxes = 0x98, kPlace = 0xBC;
-constexpr uint32_t kBoxLow = 0x8, kBoxHigh = 0x14;  // in what BoxOf returns
-
 constexpr float kFar = 90, kFadeFrom = 60;  // metres from the camera
 constexpr float kReach = 5;                 // below the car
 constexpr float kDarkest = 0.72f;
-
-Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
 
 // what the shader takes for a car, and the part of the picture its shadow can be in
 struct Shadow {
@@ -85,16 +75,6 @@ float4 psmain(float4 p : SV_Position) : SV_Target {
 }
 )";
 
-// the car's box in its own axes, as its neon takes it (0xFABAE), or 0
-uint32_t BoxOf(uint32_t drawing) {
-    uint32_t va = R32(drawing + kOwner);
-    for (uint32_t offset : {0x8, 0x4, 0x1C, 0x4, 0xC}) {
-        if (!va) return 0;
-        va = R32(va + offset);
-    }
-    return va;
-}
-
 std::vector<uint32_t> g_models;  // of the cars that have the new shadow in this frame
 
 // a car's box standing on the side that is down, be it on its wheels, a side or the roof
@@ -104,9 +84,9 @@ struct Standing {
     float half[2];
 };
 
-Standing Stand(uint32_t drawing, uint32_t box) {
-    Vec3 axes[3], low = Read(box + kBoxLow), high = Read(box + kBoxHigh);
-    for (uint32_t i = 0; i < 3; i++) axes[i] = Read(drawing + kAxes + i * 12);
+Standing Stand(const race_cars::Car& car) {
+    const auto& axes = car.axes;
+    Vec3 low = car.low, high = car.high;
     low[1] = 0;  // the box begins above the wheels
     int y = 1;
     for (int i : {0, 2})
@@ -115,7 +95,7 @@ Standing Stand(uint32_t drawing, uint32_t box) {
     Vec3 middle = (low + high) * 0.5f;
     bool turned = axes[y][1] < 0;
     middle[y] = turned ? high[y] : low[y];
-    Vec3 foot = Read(drawing + kPlace);
+    Vec3 foot = car.place;
     for (int i = 0; i < 3; i++) foot = foot + axes[i] * middle[i];
     return {.x = axes[x],
             .y = turned ? axes[y] * -1 : axes[y],
@@ -155,10 +135,8 @@ bool Bounds(const Camera& c, const Standing& s, float (&rect)[4]) {
     return rect[0] < rect[2] && rect[1] < rect[3];
 }
 
-bool Make(const Camera& c, uint32_t drawing, Shadow& out) {
-    uint32_t box = BoxOf(drawing);
-    if (!box) return false;
-    Standing s = Stand(drawing, box);
+bool Make(const Camera& c, const race_cars::Car& car, Shadow& out) {
+    Standing s = Stand(car);
     Vec3 from = c.place - s.foot;
     float distance = std::sqrt(Dot(from, from));
     if (!(distance < kFar) || s.y[1] < 0.3f || !Bounds(c, s, out.rect)) return false;
@@ -195,16 +173,12 @@ namespace car_shadow {
 bool Wanted() { return effects::g_car_shadows; }
 
 void Send(const Camera& camera) {
-    uint32_t cars = R32(R32(kParts) + kCarPart * 4);
-    if (!cars || !G<uint8_t>(cars + kPartOn)) return;
     std::vector<Shadow> shadows;
-    for (uint32_t group = R32(cars + kFirstGroup); group; group = R32(group + kNextGroup)) {
-        for (uint32_t it = R32(group + kFirstDrawing); it; it = R32(it + kNextDrawing)) {
-            Shadow s{};
-            if (R32(it) != kCarDrawing || !Make(camera, it, s)) continue;
-            shadows.push_back(s);
-            g_models.push_back(R32(it + kModel));
-        }
+    for (const race_cars::Car& car : race_cars::List()) {
+        Shadow s{};
+        if (!Make(camera, car, s)) continue;
+        shadows.push_back(s);
+        g_models.push_back(car.model);
     }
     if (shadows.empty()) return;
     d3d::Post(kCarShadows, reinterpret_cast<const float*>(shadows.data()), uint32_t(shadows.size()) * kFloats);
