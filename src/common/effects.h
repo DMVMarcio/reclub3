@@ -15,5 +15,6 @@ inline bool g_haze = true;              // the drifting haze between the buildin
 inline bool g_particles = true;         // smoke, spray and sparks
 inline bool g_rain = true;              // falling rain and its drops; the road stays wet
 inline bool g_shadows = true;           // under the cars of the traffic
+inline bool g_car_shadows = true;       // a soft one under the race's cars (src/game/car_shadow.cpp), or the console's
 
 }  // namespace effects

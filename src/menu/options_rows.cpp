@@ -160,6 +160,7 @@ std::vector<Entry> Entries() {
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
                                "COLOUR BLIND MODE", "RENDERER"});
             out.push_back(DrawDistanceEntry());
+            out.push_back(SwitchEntry("SOFT CAR SHADOW", effects::g_car_shadows));
             break;
         case PageId::Effects:
             AddEffects(out);  // twelve: the page is full

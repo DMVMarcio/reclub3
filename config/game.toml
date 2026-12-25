@@ -451,3 +451,8 @@ call = "MovieLetters"
 [[hook]]
 at = 0x26C44E
 call = "SubtitlesByDefault"
+
+# before each phase of the city's drawing, for the shadow of the race's cars (src/game/car_shadow.cpp)
+[[hook]]
+at = 0x92970
+call = "CarShadows"

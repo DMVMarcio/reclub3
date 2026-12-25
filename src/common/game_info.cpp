@@ -87,6 +87,7 @@ const app::GameInfo app::kGame = {
                 {"effect_particles", &effects::g_particles, nullptr},
                 {"effect_rain", &effects::g_rain, nullptr},
                 {"effect_shadows", &effects::g_shadows, nullptr},
+                {"effect_car_shadows", &effects::g_car_shadows, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table

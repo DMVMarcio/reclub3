@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "game/car_shadow.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/wide_picture.h"
@@ -20,6 +21,10 @@ public:
     // smaller. The wall's texture is 512 high and the picture 480, but it is a texture like others: spread, it blurs
     void Sample(uint32_t data, bool, int, uint64_t&, float&, bool& spread) override {
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
+    }
+    void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
+                 uint32_t count) override {
+        if (id == car_shadow::kCommand) car_shadow::Draw(context, state, values, count);
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         bool kept = key_prompts::Draw(state, vertices, stride);
