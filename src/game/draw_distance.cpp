@@ -36,6 +36,10 @@ constexpr float kPeopleDistance = 80;  // m, the console's
 constexpr uint32_t kCarLevels = 0x10, kLevels = 4;
 constexpr float kNever = 1e5f;  // m
 
+// Past this distance the traffic is drawn as bodies without wheels, unless a car was hit and rolls.
+constexpr uint32_t kTrafficWheels = 0x4AFD1C;  // a float
+constexpr float kWheelDistance = 75;           // m, the console's
+
 }  // namespace
 
 // Finds or draws the objects: thiscall(phase)
@@ -58,11 +62,13 @@ void ReachCell(X86Context& ctx, uint8_t*) { ctx.xmm[0].f[0] *= draw_distance::Ti
 bool RoomForObject(X86Context& ctx, uint8_t*) { return R32(ctx.esi) < Room(); }
 
 // How far a car of the traffic is drawn: thiscall(view), a float. On the console 250 m, less its model's DrawDistance,
-// more when it is seen from the front or behind. The cars exist up to 500 m away.
+// more when it is seen from the front or behind. The cars exist up to 500 m away. Farther than the console's they keep
+// their wheels as long as they show.
 X86_EXTERN_FUNC(__imp__sub_00073490);
 X86_FUNC(sub_00073490) {
     __imp__sub_00073490(ctx, base);
     X87_ST(0) *= draw_distance::Times();
+    G<float>(kTrafficWheels) = draw_distance::Times() > 1 ? kNever : kWheelDistance;
 }
 
 // Sorts a person by the distance from the camera, the last class being the one not drawn: thiscall()
