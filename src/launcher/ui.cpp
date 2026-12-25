@@ -225,6 +225,69 @@ void Arrow(ImDrawList* list, ImVec2 middle, float size, ImU32 color) {
     list->AddPolyline(points, 3, color, 0, S(2));
 }
 
+void Panel(ImDrawList* list, ImVec2 from, ImVec2 size) {
+    list->AddRectFilled(from, from + size, Paint(kPanel), S(10));
+    list->AddRect(from, from + size, Paint(kLine), S(10));
+}
+
+int Pills(ImVec2 from, const std::vector<std::string>& names, int at) {
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->ChannelsSplit(2);
+    float x = from.x + S(2), y = from.y + S(15);
+    float left = 0, right = 0;
+    int chosen = at;
+    for (int i = 0; i < int(names.size()); i++) {
+        float wide = Measure(kStrong, names[size_t(i)]).x + S(28);
+        ImGui::PushID(i);
+        Area a = Touch("##sub", {x, from.y}, {wide, S(30)});
+        ImGui::PopID();
+        float lit = Ease(a.id, i == at ? 1.0f : a.Lit() ? 0.6f : 0.0f);
+        if (i == at) left = a.from.x, right = a.to.x;
+        if (a.clicked) chosen = i;
+        // the pill below is drawn first, from where it slid to on the last frame
+        list->ChannelsSetCurrent(1);
+        WriteLine(list, kStrong, {x + S(14), y}, Paint(Mix(kDim, kText, lit)), names[size_t(i)]);
+        Focus(list, a, S(15));
+        x += wide + S(6);
+    }
+    list->ChannelsSetCurrent(0);
+    if (right > left) {
+        float scale = S(1);
+        float l = Ease("##pill-left", left / scale, 16) * scale, r = Ease("##pill-right", right / scale, 16) * scale;
+        list->AddRectFilled({l, from.y}, {r, from.y + S(30)}, Paint({1, 1, 1, 0.10f}), S(15));
+        list->AddRect({l, from.y}, {r, from.y + S(30)}, Paint(kAmber, 0.6f), S(15));
+    }
+    list->ChannelsMerge();
+    return chosen;
+}
+
+void Scroll(float most) {
+    static float target = -1;
+    static ImGuiID page = 0;
+    float at = ImGui::GetScrollY(), wheel = ImGui::GetIO().MouseWheel;
+    if (page != ImGui::GetID("##scroll")) {
+        page = ImGui::GetID("##scroll");
+        target = -1;
+    }
+    if (wheel && ImGui::IsWindowHovered()) target = std::clamp((target < 0 ? at : target) - wheel * S(110), 0.0f, most);
+    if (target < 0) return;
+    float left = target - at, go = left * std::min(ImGui::GetIO().DeltaTime * 14, 1.0f);
+    if (std::abs(left) <= 1) {
+        ImGui::SetScrollY(target);
+        target = -1;
+    } else {
+        ImGui::SetScrollY(at + (std::abs(go) < 1 ? std::copysign(1.0f, left) : go));
+    }
+}
+
+void ScrollBar(ImVec2 from, ImVec2 size, float whole) {
+    float most = whole - size.y;
+    if (most <= 0) return;
+    float bar = size.y * size.y / whole, at = ImGui::GetScrollY() / most * (size.y - bar), x = from.x + size.x - S(4);
+    ImGui::GetWindowDrawList()->AddRectFilled({x, from.y + at}, {x + S(3), from.y + at + bar}, Paint(kText, 0.22f),
+                                              S(2));
+}
+
 void Dial(ImDrawList* list, ImGuiID id, ImVec2 middle, float radius, float level, float lit) {
     constexpr float kFrom = kPi * 0.83f, kTurn = kPi * 1.34f, kRedLine = 0.8f;
     constexpr int kMarks = 10;

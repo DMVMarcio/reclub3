@@ -2,6 +2,7 @@
 #include <imgui.h>
 
 #include <string>
+#include <vector>
 
 // What the launcher's pages are drawn with. Places and sizes are pixels; S() makes them of the layout's units.
 namespace launcher::ui {
@@ -56,6 +57,13 @@ void Toggle(ImDrawList* list, ImGuiID id, ImVec2 right_middle, bool on, float li
 void Progress(ImDrawList* list, ImVec2 from, ImVec2 size, float part);
 void Check(ImDrawList* list, ImVec2 middle, float size, ImU32 color);
 void Arrow(ImDrawList* list, ImVec2 middle, float size, ImU32 color);  // a negative size points left
+void Panel(ImDrawList* list, ImVec2 from, ImVec2 size);
+// a row of names to choose one from, a pill around it; the one chosen
+constexpr float kPillsHeight = 46;
+int Pills(ImVec2 from, const std::vector<std::string>& names, int at);
+// in a window of its own, with this much out of its sight: the wheel moves it smoothly
+void Scroll(float most);
+void ScrollBar(ImVec2 from, ImVec2 size, float whole);  // for that window, which shows a part of whole
 // a rev counter that shows how much a profile asks of the computer, 0 to 1
 void Dial(ImDrawList* list, ImGuiID id, ImVec2 middle, float radius, float level, float lit);
 
