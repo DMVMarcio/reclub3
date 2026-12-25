@@ -93,7 +93,8 @@ Light Headlights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
             .direction = down,
             .cone = 0.55f,
             .ground = 1,
-            .core = 9};
+            .core = 9,
+            .casts = effects::g_headlight_shadows ? 1.0f : 0.0f};
 }
 
 Light Taillights(const Vec3& place, const Vec3& direction, const Vec3& colour) {

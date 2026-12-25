@@ -56,6 +56,8 @@ weather. Off, the road has the console's streaks of light only. It needs **Road 
 **Dynamic Lights**, below that, makes headlights, tail lamps, street lamps and signs light the walls, cars, trees and road around
 them. Off, only the player's headlights show, as a patch on the ground, as on the console.
 
+**Headlight Shadows**, the last one, makes cars, poles and railings stop the light of headlights. It needs **Dynamic Lights**.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
 

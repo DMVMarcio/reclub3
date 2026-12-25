@@ -21,8 +21,9 @@ namespace {
 
 struct Constants {
     view::View view;
-    float up[3], unused;  // of the world, as the camera sees it
-    Light light;          // places and directions as the camera sees them: right, up and back
+    float up[3];    // of the world, as the camera sees it
+    float shadows;  // 1 when any light casts them
+    Light light;    // places and directions as the camera sees them: right, up and back
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 constexpr uint32_t kLightFloats = sizeof(Light) / sizeof(float);
@@ -30,16 +31,20 @@ constexpr uint32_t kHeadFloats = kFloats - kLightFloats;
 static_assert(sizeof(Constants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
 
 const char* const kHlsl = VIEW_HLSL(R"(
-    float3 up; float unused;
+    float3 up; float shadows;
     float3 lamp; float reach;
     float3 colour; float city;
     float3 direction; float cone;
-    float ground; float core; float2 unused2;
+    float ground; float core; float casts; float unused;
 )") R"(
 Texture2D<float4> first_picture : register(t1);
 Texture2D<float4> second_picture : register(t2);
+Texture2D<float4> third_picture : register(t3);
 
 static const float FAR = 150;
+static const int STEPS = 18;
+static const float OWN = 1.8;    // metres around a headlight, where its own car is
+static const float WIDTH = 0.5;  // half of the distance between a car's two lamps, which makes the edges soft
 
 float4 mark(float4 p : SV_Position) : SV_Target { return min(Ahead(p.xy), 60000); }
 
@@ -61,10 +66,36 @@ float4 surface(float4 p : SV_Position) : SV_Target {
 
 float4 none(float4 p : SV_Position) : SV_Target { return 0; }
 
+// whether the lamp is seen from a place: the way to it is followed over the picture, and what the picture shows a
+// little closer than the way is in the way
+bool Hidden(float2 pixel, float3 at, float3 normal) {
+    float3 across = normalize(cross(direction, up));
+    float3 to = lamp + across * (Turn(pixel) * 2 - 0.94) * WIDTH;
+    float3 from = at + normal * (0.03 + 0.004 * -at.z);
+    float3 end = to + normalize(from - to) * min(OWN, length(from - to));
+    if (end.z > -0.5) end = lerp(from, end, (from.z + 0.5) / (from.z - end.z));
+    float2 begin = Pixel(from), by = Pixel(end) - begin;
+    by = abs(by) < 1e-3 ? 1e-3 : by;
+    float2 room = (by > 0 ? last - begin : first - begin) / by;
+    float whole = saturate(min(room.x, room.y));
+    float near = 1 / -from.z, far = 1 / -end.z, before = -from.z;
+    for (int i = 0; i < STEPS; i++) {
+        float t = whole * (i + Begin(pixel)) / STEPS;
+        float away = 1 / lerp(near, far, t);
+        float2 there = begin + by * t;
+        float gap = away - Ahead(there);
+        // the picture shows the near side only: cars are taken for deeper than poles and railings
+        float deep = first_picture.Load(int3(clamp(there, first, last), 0)).a > 0.75 ? 2 : 0.6;
+        if (gap > 0.05 + 0.006 * away && gap < deep + 1.2 * abs(away - before)) return true;
+        before = away;
+    }
+    return false;
+}
+
 float4 light(float4 p : SV_Position) : SV_Target {
     float4 kept = first_picture.Load(int3(p.xy, 0));
     if (kept.a == 0) return 0;
-    float3 to = lamp - Place(p.xy);
+    float3 at = Place(p.xy), to = lamp - at;
     float distance = length(to);
     if (distance > reach) return 0;
     to /= max(distance, 1e-3);
@@ -75,11 +106,34 @@ float4 light(float4 p : SV_Position) : SV_Target {
     float amount = faces * end * end / (1 + distance * distance / (core * core));
     if (cone > -1) amount *= smoothstep(cone, lerp(cone, 1, 0.75), dot(-to, normalize(direction)));
     if (kept.a < 0.75) amount *= city * lerp(1, ground, smoothstep(0.6, 0.9, dot(normal, up)));
+    // nested, as && works out both of its sides
+    [branch] if (casts > 0) {
+        [branch] if (amount > 0.01) {
+            if (Hidden(p.xy, at, normal)) amount = 0;
+        }
+    }
     return float4(colour * amount, 0);
 }
 
 float4 apply(float4 p : SV_Position) : SV_Target {
     float3 lit = second_picture.Load(int3(p.xy, 0)).rgb;
+    [branch] if (shadows > 0) {
+        // the edges of shadows, found in sixteen ways in each 4 x 4 pixels
+        float away = Ahead(p.xy);
+        if (away > FAR) return 0;
+        float3 normal = third_picture.Load(int3(p.xy, 0)).xyz * 2 - 1, sum = 0;
+        float weights = 1e-4;
+        for (int y = -2; y < 2; y++) {
+            for (int x = -2; x < 2; x++) {
+                int3 there = int3(clamp(p.xy + float2(x, y), first, last), 0);
+                float weight = saturate(1 - abs(Ahead(there.xy + 0.5) - away) / (0.03 * away));
+                weight *= saturate(dot(third_picture.Load(there).xyz * 2 - 1, normal) * 3 - 2);
+                sum += second_picture.Load(there).rgb * weight;
+                weights += weight;
+            }
+        }
+        lit = weights > 0.01 ? sum / weights : lit;
+    }
     float3 seen = first_picture.Load(int3(p.xy, 0)).rgb;
     // the surface's own colour, as far as a picture taken in the dark tells it
     float3 own = seen / (max(seen.r, max(seen.g, seen.b)) + 0.3);
@@ -105,7 +159,9 @@ bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
 }
 
 void PutHead(const scene::Camera& c, std::vector<float>& out) {
-    Constants values{.view = view::Of(c), .up = {c.right[1], c.up[1], c.back[1]}};
+    Constants values{.view = view::Of(c),
+                     .up = {c.right[1], c.up[1], c.back[1]},
+                     .shadows = effects::g_headlight_shadows ? 1.0f : 0.0f};
     const float* floats = reinterpret_cast<const float*>(&values);
     out.assign(floats, floats + kHeadFloats);
 }
@@ -208,6 +264,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     pass.ps = "apply";
     pass.in[1] = seen;
     pass.in[2] = g_light;
+    pass.in[3] = g_surface;
     pass.blend = gpu::PassBlend::Add;
     context.RunPass(pass, *t.picture);
 }

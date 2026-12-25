@@ -91,6 +91,7 @@ const app::GameInfo app::kGame = {
                 {"effect_ambient_occlusion", &effects::g_ambient_occlusion, nullptr},
                 {"effect_sharp_reflections", &effects::g_sharp_reflections, nullptr},
                 {"effect_city_lights", &effects::g_city_lights, nullptr},
+                {"effect_headlight_shadows", &effects::g_headlight_shadows, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
