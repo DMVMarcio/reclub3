@@ -48,6 +48,7 @@ const Flag kFlags[] = {
     {&effects::g_car_shadows, L | B | C | U},
     {&effects::g_soft_car_reflections, L | B | C | U},
     {&effects::g_distance_fog, L | B | C | U},
+    {&effects::g_sharp_car_lamps, L | B | C | U},
     {&effects::g_ambient_occlusion, B | C | U},
     {&effects::g_sharp_reflections, B | C | U},
     {&effects::g_city_lights, B | C | U},

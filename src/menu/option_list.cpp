@@ -154,6 +154,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
             out.push_back(Switch("LAMP SHADOWS", effects::g_lamp_shadows));
             out.push_back(Switch("DISTANCE FOG", effects::g_distance_fog));
+            out.push_back(Switch("SHARP CAR LAMPS", effects::g_sharp_car_lamps));
             break;
         case Page::Rays:
             if (!ray_tracing::g_available) break;

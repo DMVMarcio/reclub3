@@ -23,5 +23,6 @@ inline bool g_headlight_shadows = true;  // and what stands in the way of headli
 inline bool g_lamp_shadows = true;       // the same for the nearest street lamps
 inline bool g_distance_fog = true;       // the city fades with the distance (src/game/distance_fog.cpp)
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
+inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 
 }  // namespace effects

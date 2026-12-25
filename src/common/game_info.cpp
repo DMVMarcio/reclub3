@@ -152,6 +152,7 @@ const app::GameInfo app::kGame = {
                 {"effect_headlight_shadows", &effects::g_headlight_shadows, nullptr},
                 {"effect_lamp_shadows", &effects::g_lamp_shadows, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
+                {"effect_sharp_car_lamps", &effects::g_sharp_car_lamps, nullptr},
                 {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},
                 {"ray_shadows", &ray_tracing::g_shadows, nullptr},
                 {"ray_occlusion", &ray_tracing::g_occlusion, nullptr},

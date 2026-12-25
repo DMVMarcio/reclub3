@@ -74,6 +74,8 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   Detail in PC Options > Graphics (`src/game/draw_distance.cpp`).
 - Done: a soft shadow under the player's car and the rivals', in PC Options > Lighting (`src/game/car_shadow.cpp`). It reads the
   depth of the picture.
+- Done: the glow of cars' lamps stays the size of the lamp far away, instead of growing as on the console: Sharp Car Lamps in PC
+  Options > Lighting (`src/game/car_lamps.cpp`).
 - Done: ambient occlusion of the city, in PC Options > Lighting (`src/game/ambient_occlusion.cpp`). Not on cars and people, which
   the game draws after it.
 - Done: buildings, signs, lights and cars in the wet road, in PC Options > Lighting (`src/game/wet_road.cpp`), over the console's own

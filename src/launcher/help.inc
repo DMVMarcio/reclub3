@@ -224,6 +224,19 @@
   "Aktiviert Schatten durch nahe Straßenlaternen. Erfordert Dynamisches Licht.",
   "Attiva le ombre proiettate dai lampioni vicini. Richiede Luci dinamiche.",
   "Ativa as sombras projetadas pelos postes próximos. Requer Luzes dinâmicas."}},
+{"SHARP CAR LAMPS", 0,
+ {"Keeps the glow of headlights, tail lamps and indicators the size of the lamp when a car is far away. Off matches the "
+  "console version, where it grows into a blur.",
+  "Mantiene el resplandor de faros, luces traseras e intermitentes al tamaño de la luz cuando el coche está lejos. "
+  "Desactivado equivale a la versión de consola, donde crece hasta emborronarse.",
+  "Garde le halo des phares, feux arrière et clignotants à la taille du feu quand la voiture est loin. Désactivé, il "
+  "s'étale et devient flou, comme dans la version console.",
+  "Hält das Leuchten von Scheinwerfern, Rücklichtern und Blinkern auch in der Ferne so groß wie die Lampe. Aus "
+  "entspricht der Konsolenversion, in der es verschwimmt.",
+  "Mantiene l'alone di fari, luci posteriori e frecce grande quanto la luce anche quando l'auto è lontana. Disattivato "
+  "equivale alla versione console, dove si allarga e sfoca.",
+  "Mantém o brilho de faróis, lanternas e setas do tamanho da luz quando o carro está longe. Desligado equivale à "
+  "versão de console, em que ele cresce e vira um borrão."}},
 {"DISTANCE FOG", 1,
  {"Adds atmospheric fog to distant parts of the city.",
   "Añade niebla atmosférica a las zonas lejanas de la ciudad.",
