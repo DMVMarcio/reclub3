@@ -45,7 +45,7 @@ struct Phrase {
     std::u16string_view words;
     std::vector<const char*> controls;
 };
-// as fonts/mcstrings_x.strtbl has them. The words in capitals are in it only as the buttons' names
+// as fonts/mcstrings_x.strtbl and portuguese.inc have them. The words in capitals are in it only as the buttons' names
 const std::vector<Phrase>& Phrases() {
     static const std::vector<const char*> kPad = {"dpad_up", "dpad_down", "dpad_left", "dpad_right"};
     static const std::vector<Phrase> phrases = {
@@ -57,26 +57,31 @@ const std::vector<Phrase>& Phrases() {
         {u"Clic en stick anlg. izq.", {"left_thumb"}},
         {u"App. sur le stick analogique gauche", {"left_thumb"}},
         {u"premi la levetta sinistra", {"left_thumb"}},
+        {u"clique no analógico esquerdo", {"left_thumb"}},
         {u"click the right thumbstick", {"right_thumb"}},
         {u"Rechten Ministick klicken", {"right_thumb"}},
         {u"Clic en el stick anlg. der.", {"right_thumb"}},
         {u"App. sur le stick analogique droit", {"right_thumb"}},
         {u"premi la levetta destra", {"right_thumb"}},
+        {u"clique no analógico direito", {"right_thumb"}},
         {u"left trigger", {"left_trigger"}},
         {u"Schalter links", {"left_trigger"}},
         {u"disparador izquierdo", {"left_trigger"}},
         {u"gâchette gauche", {"left_trigger"}},
         {u"grilletto sinistro", {"left_trigger"}},
+        {u"gatilho esquerdo", {"left_trigger"}},
         {u"right trigger", {"right_trigger"}},
         {u"Schalter rechts", {"right_trigger"}},
         {u"disparador derecho", {"right_trigger"}},
         {u"Gâchette droite", {"right_trigger"}},
         {u"grilletto destro", {"right_trigger"}},
+        {u"gatilho direito", {"right_trigger"}},
         {u"directional pad", kPad},
         {u"Steuerkreuz", kPad},
         {u"mando de dirección", kPad},
         {u"BMD", kPad},
         {u"Tasto direzionale", kPad},
+        {u"direcional", kPad},
     };
     return phrases;
 }

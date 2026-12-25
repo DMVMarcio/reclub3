@@ -88,7 +88,7 @@ const app::GameInfo app::kGame = {
                 {"effect_rain", &effects::g_rain, nullptr},
                 {"effect_shadows", &effects::g_shadows, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
-                {"language", nullptr, &language::g_console}},  // game settings kept in the settings file
+                {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it
     .init = Init,                                              // after the settings load, before the window and boot
@@ -99,5 +99,5 @@ const app::GameInfo app::kGame = {
     .pad = PadHook,                                            // changes a polled pad
     .rumble = nullptr,                                         // changes a rumble before it is set
     .frame_aspect = picture_shape::Get,                        // how wide the picture is shown
-    .language = language::Get,                                 // what the console says its language is
+    .language = language::Console,                             // what the console says its language is
 };

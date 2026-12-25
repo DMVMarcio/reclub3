@@ -436,3 +436,18 @@ on_true = 0x1DB4B6
 at = 0xC46EF
 call = "WideLayout"
 on_true = 0xC46F1
+
+# the English text of a subtitle before its copy, for the Portuguese (src/game/translation.cpp)
+[[hook]]
+at = 0x361048
+call = "TranslateSubtitle"
+
+# the text of a movie's changing field, once found, for the letters its font lacks (src/game/translation.cpp)
+[[hook]]
+at = 0x6743C
+call = "MovieLetters"
+
+# the default of the movies' subtitles, on in any language but English (src/game/translation.cpp)
+[[hook]]
+at = 0x26C44E
+call = "SubtitlesByDefault"

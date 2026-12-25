@@ -7,7 +7,9 @@
 #include <unordered_map>
 #include <vector>
 
+#include "common/accents.h"
 #include "common/archive.h"
+#include "common/language.h"
 #include "core/log.h"
 
 namespace game_font {
@@ -56,6 +58,10 @@ bool ReadPicture(Archive& archive, const std::string& name, Picture& out) {
     size_t pixels = kTexHeader + colors * 4;
     if ((head[2] != kPalette8 && head[2] != kPalette4) || data.size() < pixels + count * (colors == 256 ? 2 : 1) / 2)
         return false;
+    if (language::Translated()) {
+        std::string_view page = std::string_view(name).substr(name.rfind('/') + 1);
+        accents::Compose(page.substr(0, page.rfind('.')), {&data[pixels], head[0], head[1], colors == 256 ? 8 : 4});
+    }
     out = {head[0], head[1], std::vector<uint32_t>(count)};
     for (size_t i = 0; i < count; i++) {
         uint8_t index = colors == 256 ? data[pixels + i] : data[pixels + i / 2] >> (i % 2 * 4) & 15;
@@ -104,6 +110,10 @@ void LoadFace(Loaded& face, const std::string& name, Archive& fonts, Archive& pi
             std::memcpy(&glyph, &data[glyphs + i * sizeof(glyph)], sizeof(glyph));
             char16_t code;
             std::memcpy(&code, glyph.code, sizeof(code));
+            if (language::Translated() && name == accents::kFont) {
+                for (auto [was, now] : accents::Letters())
+                    if (code == was) code = now;
+            }
             face.glyphs.try_emplace(code, Glyph{glyph, p});
         }
     }

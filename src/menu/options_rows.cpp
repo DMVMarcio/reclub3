@@ -32,28 +32,26 @@ struct Entry {
 };
 
 struct LanguageName {
-    uint32_t console;
+    uint32_t id;
     const char16_t* name;  // in the language itself
 };
-const LanguageName kLanguages[] = {{language::English, u"English"},
-                                   {language::Spanish, u"Español"},
-                                   {language::French, u"Français"},
-                                   {language::German, u"Deutsch"},
-                                   {language::Italian, u"Italiano"}};
+const LanguageName kLanguages[] = {{language::English, u"English"},  {language::Spanish, u"Español"},
+                                   {language::French, u"Français"},  {language::German, u"Deutsch"},
+                                   {language::Italian, u"Italiano"}, {language::Portuguese, u"Português (Brasil)"}};
 
 int LanguageIndex() {
     auto at = std::find_if(std::begin(kLanguages), std::end(kLanguages),
-                           [](const LanguageName& l) { return l.console == language::g_console; });
+                           [](const LanguageName& l) { return l.id == language::g_setting; });
     return at == std::end(kLanguages) ? 0 : int(at - std::begin(kLanguages));
 }
 
 Entry LanguageEntry() {
     std::u16string text = Translate("LANGUAGE") + u": " + kLanguages[LanguageIndex()].name;
-    if (kLanguages[LanguageIndex()].console != language::Get()) text += u" (" + Translate("RESTART") + u")";
+    if (kLanguages[LanguageIndex()].id != language::Get()) text += u" (" + Translate("RESTART") + u")";
     return {{text, false},
             [](int step) {
-                language::g_console =
-                    kLanguages[app::panel::Wrap(LanguageIndex(), step, int(std::size(kLanguages)))].console;
+                language::g_setting =
+                    kLanguages[app::panel::Wrap(LanguageIndex(), step, int(std::size(kLanguages)))].id;
                 app::Save();
             },
             nullptr};

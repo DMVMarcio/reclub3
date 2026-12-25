@@ -11,7 +11,7 @@ namespace {
 constexpr uint32_t kPalI = 3;      // XC_VIDEO_STANDARD_PAL_I
 constexpr uint32_t kPal60 = 0x40;  // XC_VIDEO_FLAGS_PAL_60Hz: without it the game steps at 50 Hz
 
-bool European() { return language::Get() != language::English; }
+bool European() { return language::Console() != language::English; }
 
 }  // namespace
 
