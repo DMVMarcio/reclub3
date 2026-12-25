@@ -1,0 +1,205 @@
+#include "launcher/ui.h"
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+#include "launcher/fonts.h"
+#include "launcher/window.h"
+
+namespace launcher::ui {
+
+namespace {
+
+bool g_focus_next = false;
+
+ImFont* g_fonts[kFaces] = {};
+constexpr float kPi = 3.14159265f;
+
+ImVec2 Around(ImVec2 middle, float radius, float angle) {
+    return {middle.x + std::cos(angle) * radius, middle.y + std::sin(angle) * radius};
+}
+
+}  // namespace
+
+void LoadFonts() {
+    struct {
+        std::span<const unsigned char> data;
+        float size;
+    } const kFonts[kFaces] = {{fonts::Medium(), 14.5f},
+                              {fonts::Medium(), 17},
+                              {fonts::SemiBold(), 17},
+                              {fonts::CondensedBoldItalic(), 22},
+                              {fonts::CondensedBoldItalic(), 32},
+                              {fonts::CondensedBoldItalic(), 104}};
+    static const ImWchar kLetters[] = {0x20, 0xFF, 0x2013, 0x2026, 0};
+    static const ImWchar kPlain[] = {0x20, 0x7E, 0};
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->Clear();
+    for (int i = 0; i < kFaces; i++) {
+        ImFontConfig config;
+        config.FontDataOwnedByAtlas = false;
+        const auto& f = kFonts[i];
+        g_fonts[i] = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(f.data.data()), int(f.data.size()),
+                                                    std::round(S(f.size)), &config, i == kHero ? kPlain : kLetters);
+    }
+    io.FontDefault = g_fonts[kBody];
+}
+
+float S(float units) { return units * window::Scale(); }
+ImVec2 S(float x, float y) { return {S(x), S(y)}; }
+ImVec2 operator+(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
+
+ImU32 Paint(ImVec4 color, float alpha) {
+    color.w *= std::clamp(alpha, 0.0f, 1.0f);
+    return ImGui::GetColorU32(color);
+}
+
+ImVec4 Mix(ImVec4 a, ImVec4 b, float t) {
+    auto mix = [t](float x, float y) { return x + (y - x) * t; };
+    return {mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.w, b.w)};
+}
+
+float Ease(ImGuiID id, float target, float speed) {
+    static ImGuiStorage values;
+    float* value = values.GetFloatRef(id, target);
+    *value += (target - *value) * (1 - std::exp(-speed * std::min(ImGui::GetIO().DeltaTime, 0.05f)));
+    if (std::abs(target - *value) < 0.0005f) *value = target;
+    return *value;
+}
+
+float Ease(const char* id, float target, float speed) { return Ease(ImGui::GetID(id), target, speed); }
+
+ImVec2 Measure(Face face, const std::string& text, float wrap) {
+    ImFont* font = g_fonts[face];
+    return font->CalcTextSizeA(font->FontSize, 1e9f, wrap, text.c_str());
+}
+
+void Write(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float wrap) {
+    list->AddText(g_fonts[face], g_fonts[face]->FontSize, at, color, text.c_str(), nullptr, wrap);
+}
+
+void WriteMiddle(ImDrawList* list, Face face, ImVec2 middle, ImU32 color, const std::string& text) {
+    ImVec2 size = Measure(face, text);
+    Write(list, face, {middle.x - size.x / 2, middle.y - size.y / 2}, color, text);
+}
+
+void WriteLine(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float room) {
+    ImVec2 size = Measure(face, text);
+    float fit = std::min(1.0f, room / std::max(size.x, 1.0f));
+    list->AddText(g_fonts[face], g_fonts[face]->FontSize * fit, {at.x, at.y - size.y * fit / 2}, color, text.c_str());
+}
+
+void FocusNext() { g_focus_next = true; }
+
+Area Touch(const char* id, ImVec2 from, ImVec2 size) {
+    ImGui::SetCursorScreenPos(from);
+    Area a{from, from + size};
+    a.clicked = ImGui::InvisibleButton(id, size);
+    a.id = ImGui::GetItemID();
+    if (std::exchange(g_focus_next, false)) {
+        ImGui::SetFocusID(a.id, ImGui::GetCurrentWindow());
+        ImGui::GetCurrentContext()->NavDisableHighlight = false;
+    }
+    a.over = ImGui::IsItemHovered();
+    a.held = ImGui::IsItemActive();
+    a.focused = ImGui::IsItemFocused() && ImGui::GetIO().NavVisible;
+    if (a.over) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return a;
+}
+
+void Focus(ImDrawList* list, const Area& area, float round) {
+    if (area.focused)
+        list->AddRect({area.from.x - S(2), area.from.y - S(2)}, {area.to.x + S(2), area.to.y + S(2)}, Paint(kAmber),
+                      round + S(2), 0, S(2));
+}
+
+bool Button(const char* id, ImVec2 from, ImVec2 size, const std::string& text, Look look, bool enabled) {
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    ImGui::BeginDisabled(!enabled);
+    Area a = Touch(id, from, size);
+    ImGui::EndDisabled();
+    float lit = Ease(a.id, enabled && a.Lit() ? 1.0f : 0.0f), fade = enabled ? 1 : 0.4f;
+    float push = a.held ? S(1) : 0;
+    ImVec2 to{a.to.x, a.to.y + push};
+    from.y += push;
+    float round = S(6);
+    if (look == Look::Main)
+        list->AddRectFilled(from, to, Paint(Mix(kAmber, {1, 0.82f, 0.36f, 1}, lit), fade), round);
+    else if (look == Look::Plain)
+        list->AddRectFilled(from, to, Paint({1, 1, 1, 0.07f + 0.09f * lit}, fade), round);
+    if (look == Look::Plain) list->AddRect(from, to, Paint({1, 1, 1, 0.14f + 0.2f * lit}, fade), round);
+    ImVec4 color =
+        look == Look::Main ? ImVec4{0.08f, 0.05f, 0, 1} : Mix(look == Look::Quiet ? kDim : kText, kText, lit);
+    ImVec2 middle{(from.x + to.x) / 2, (from.y + to.y) / 2};
+    float room = size.x - S(16);
+    WriteLine(list, kStrong, {middle.x - std::min(Measure(kStrong, text).x, room) / 2, middle.y}, Paint(color, fade),
+              text, room);
+    Focus(list, a, round);
+    return a.clicked && enabled;
+}
+
+void Toggle(ImDrawList* list, ImGuiID id, ImVec2 right_middle, bool on, float lit) {
+    float t = Ease(id + 1, on ? 1.0f : 0.0f, 16);
+    float w = S(44), h = S(24), r = h / 2;
+    ImVec2 from{right_middle.x - w, right_middle.y - r}, to{right_middle.x, right_middle.y + r};
+    list->AddRectFilled(from, to, Paint(Mix({1, 1, 1, 0.13f + 0.08f * lit}, kAmber, t)), r);
+    ImVec2 knob{from.x + r + (w - h) * t, right_middle.y};
+    list->AddCircleFilled(knob, r - S(3.5f), Paint(Mix({0.86f, 0.86f, 0.86f, 1}, {0.10f, 0.07f, 0.02f, 1}, t)), 24);
+}
+
+void Progress(ImDrawList* list, ImVec2 from, ImVec2 size, float part) {
+    float r = size.y / 2, done = std::clamp(part, 0.0f, 1.0f) * size.x;
+    list->AddRectFilled(from, from + size, Paint({1, 1, 1, 0.12f}), r);
+    if (done < size.y) return;
+    ImVec2 to{from.x + done, from.y + size.y};
+    list->AddRectFilled(from, to, Paint(kAmber), r);
+    // a glint that runs along it, so that a slow line does not look like a stopped one
+    float run = float(std::fmod(ImGui::GetTime() * 0.7, 1.4)) * done, width = S(60);
+    list->PushClipRect(from, to, true);
+    ImU32 clear = Paint({1, 1, 1, 0}), white = Paint({1, 1, 1, 0.55f});
+    list->AddRectFilledMultiColor({from.x + run - width, from.y}, {from.x + run, to.y}, clear, white, white, clear);
+    list->PopClipRect();
+}
+
+void Check(ImDrawList* list, ImVec2 middle, float size, ImU32 color) {
+    ImVec2 points[] = {{middle.x - size * 0.5f, middle.y + size * 0.02f},
+                       {middle.x - size * 0.12f, middle.y + size * 0.4f},
+                       {middle.x + size * 0.55f, middle.y - size * 0.38f}};
+    list->AddPolyline(points, 3, color, 0, std::max(size * 0.2f, 1.5f));
+}
+
+void Arrow(ImDrawList* list, ImVec2 middle, float size, ImU32 color) {
+    ImVec2 points[] = {{middle.x - size * 0.3f, middle.y - std::abs(size) * 0.6f},
+                       {middle.x + size * 0.3f, middle.y},
+                       {middle.x - size * 0.3f, middle.y + std::abs(size) * 0.6f}};
+    list->AddPolyline(points, 3, color, 0, S(2));
+}
+
+void Dial(ImDrawList* list, ImGuiID id, ImVec2 middle, float radius, float level, float lit) {
+    constexpr float kFrom = kPi * 0.83f, kTurn = kPi * 1.34f, kRedLine = 0.8f;
+    constexpr int kMarks = 10;
+    auto angle = [&](float t) { return kFrom + kTurn * t; };
+    list->PathArcTo(middle, radius, angle(0), angle(1), 40);
+    list->PathStroke(Paint({1, 1, 1, 0.16f}), 0, S(3));
+    list->PathArcTo(middle, radius, angle(kRedLine), angle(1), 12);
+    list->PathStroke(Paint(kRed, 0.9f), 0, S(3));
+    // the needle trembles as over an engine that is being revved
+    float shake = lit * 0.02f * std::sin(float(ImGui::GetTime()) * 31) * std::sin(float(ImGui::GetTime()) * 17);
+    float t = Ease(id + 2, std::min(level + 0.07f * lit, 1.0f), 7) + shake;
+    list->PathArcTo(middle, radius, angle(0), angle(std::min(t, kRedLine)), 40);
+    list->PathStroke(Paint(kAmber), 0, S(3));
+    for (int i = 0; i <= kMarks; i++) {
+        float a = angle(float(i) / kMarks);
+        bool red = float(i) / kMarks >= kRedLine;
+        list->AddLine(Around(middle, radius * 0.86f, a), Around(middle, radius * (i % 2 ? 0.80f : 0.73f), a),
+                      Paint(red ? kRed : kText, 0.75f), S(1.5f));
+    }
+    list->AddLine(Around(middle, -radius * 0.14f, angle(t)), Around(middle, radius * 0.70f, angle(t)), Paint(kRed),
+                  S(2.5f));
+    list->AddCircleFilled(middle, S(5), Paint({0.75f, 0.75f, 0.75f, 1}), 16);
+}
+
+}  // namespace launcher::ui

@@ -351,6 +351,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else if (capture.empty()) app::LogSystem();
 
+    if (!relaunched && capture.empty() && app::kGame.start && !app::kGame.start()) return 0;
+
     app::GameFiles game;
     if (!app::FindGame(game)) return 1;
     if (!capture.empty()) return MixDropped(capture, game);

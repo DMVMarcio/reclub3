@@ -10,7 +10,14 @@ No game files are part of the project; it uses those of your own copy, in the `a
 
 ## Playing
 
-Run `out\build\release\MC3.exe`. The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > PC Options**, and in a panel on **F10**.
+Run `out\build\release\MC3.exe`. A **launcher** opens first, in the languages of the game: choose one of five profiles, from **Original**,
+the console's picture and pace, to **Ultra**, with ray tracing, or set every option by hand, each with what it does and how much it asks of
+the graphics card. It suggests a profile for yours, takes it on the first start, and keeps your own settings while you try others. It also has the
+controls, says whether the game was found in `assets`, and downloads NVIDIA's DLSS on cards that run it. The mouse, the keyboard and the
+controller all work there: Page Up and Page Down, or the shoulder buttons, change the page, and Start plays. **Launcher**, on the System
+page and in PC Options > General, turns it off; then hold Shift as the game starts to see it, or start with `--play` to skip it once.
+
+The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > PC Options**, and in a panel on **F10**.
 Xbox, PlayStation and Switch controllers are supported through SDL3.
 
 To change the controls, open **Options > PC Options > Controls**, or the game's own controller screen, which now leads to the same
@@ -34,7 +41,7 @@ On a screen that asks for a text (a name, a code) just type: Enter accepts, Esc 
 A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
 
 The game runs at 60 frames per second. **Max FPS** in PC Options > Video Settings (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
-rate, or more. `console_frame_rate = true` in `settings.toml` restores the console's exact timing, with menus at half speed.
+rate, or more. **Console Timing**, there too, restores the console's exact timing, with menus at half speed.
 
 On a wide screen (21:9, up to 32:9) the game shows more of the city at the sides; loading screens and movies stay 16:9.
 **Ultrawide** in PC Options > Video Settings turns it off at the next start. **Fill Window**, there too, lets the game take the whole
@@ -106,6 +113,7 @@ after a change, about 20 s.
 | `src/common/` | game information, archive reader, settings shared by the rest |
 | `src/input/` | keyboard, mouse and controller bindings, scripted input |
 | `src/menu/` | PC Options and the controls screen: rows, texts, drawing |
+| `src/launcher/` | the window before the game: profiles, options, controls, the download of DLSS |
 | `src/game/` | replaced game functions |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS |
 | `src/raytracing/` | the city as rays see it, and the shaders that follow them |
@@ -125,4 +133,5 @@ after a change, about 20 s.
 
 Environment variables: `MC3_INPUT="12:start 14.5:a 20:right_trigger:5"` (second:control[:duration]), `XBE_PERF=5` (frame
 times in the log every 5 s), `XBE_VERBOSE=1` (full log), `MC3_DEBUG=1` (the game's own debug messages),
-`MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=5` (sound at that percentage; the test scripts set it).
+`MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=5` (sound at that percentage; the test scripts set it), `MC3_LAUNCHER=0` (no launcher) or
+`MC3_LAUNCHER="2:600,300 5:play"` (clicks in it, second:x,y, then plays).

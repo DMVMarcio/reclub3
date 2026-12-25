@@ -27,6 +27,9 @@ void RestoreDefaults();
 bool GradualSteering();
 void SetGradualSteering(bool on);
 
+// whose keys count, an HWND: null for the game's window, the only one but for the launcher's
+void Follow(void* window);
+
 // a key that can be bound and is down, empty for none. Shift, Ctrl and Alt come as either side's
 std::string PressedKey();
 

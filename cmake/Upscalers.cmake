@@ -66,7 +66,12 @@ function(add_upscalers target)
             lib/Windows_x86_64/x64/nvsdk_ngx_d.lib bc43df9ec032004fde681d3e3afd01cde239e03a0125b822e88674c84287f99c
             lib/Windows_x86_64/rel/nvngx_dlss.dll d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e)
         if(ok)
-            target_compile_definitions(${target} PRIVATE MC3_DLSS)
+            # the launcher's download is this same file (src/launcher/download.cpp)
+            target_compile_definitions(${target} PRIVATE MC3_DLSS
+                MC3_DLSS_HOST="github.com" MC3_DLSS_PATH="/NVIDIA/DLSS/raw/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlss.dll"
+                MC3_DLSS_SHA256="d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e"
+                MC3_DLSS_LICENSE="https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt")
+            target_link_libraries(${target} PRIVATE winhttp bcrypt)
             target_include_directories(${target} SYSTEM PRIVATE ${UPSCALERS}/dlss/include)
             target_link_libraries(${target} PRIVATE ${UPSCALERS}/dlss/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib)
             add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different

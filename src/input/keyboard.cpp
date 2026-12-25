@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <mutex>
 #include <toml++/toml.hpp>
@@ -80,9 +81,12 @@ void Resolve(State& s) {
 
 bool IsMouse(int vk) { return vk >= VK_LBUTTON && vk <= VK_XBUTTON2 && vk != VK_CANCEL; }
 
+std::atomic<void*> g_window = nullptr;
+
 bool KeyDown(int vk) {
     if (script::KeyDown(vk)) return true;
-    HWND window = static_cast<HWND>(app::Window());
+    void* followed = g_window;
+    HWND window = static_cast<HWND>(followed ? followed : app::Window());
     if (!(GetAsyncKeyState(vk) & 0x8000) || GetForegroundWindow() != window) return false;
     if (!IsMouse(vk)) return true;
     // a click beside the window goes to another one, and one on its frame moves it
@@ -182,6 +186,8 @@ void RestoreDefaults() {
     std::lock_guard lock(s.lock);
     s.bindings.Restore();
 }
+
+void Follow(void* window) { g_window = window; }
 
 std::string PressedKey() {
     for (const KeyName& k : KeyNames())

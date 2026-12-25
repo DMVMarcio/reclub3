@@ -10,6 +10,7 @@ Verified reference for **where files live and how they are composed**. Read it b
 | `src/common/` | Host code shared by every image of the game: game info, language, the Portuguese texts and letters, archive reader, loader of libraries, settings that several folders read, later mods | One topic per file, flat |
 | `src/input/` | What the player presses: controls, bindings of the keyboard and the controller, rebinding, scripted input. Knows nothing of the game or of menus | One topic per file, flat |
 | `src/menu/` | The port's own menus: rows, texts, fonts, screens drawn with ImGui. No guest addresses; `src/game` puts them into the game | One screen or drawing topic per file, flat |
+| `src/launcher/` | The window before the game: its own Direct3D 11 window, drawing and pages, the profiles, the download of DLSS. Rows come from `src/menu/option_list`, texts from `words.inc` and `help.inc` in six languages. No guest state: nothing of the game is loaded yet | One page or service per file, flat; letters in `fonts/`, embedded |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS behind one frame description (`temporal.h`). Knows nothing of the game; `src/game/scene_pass.cpp` feeds it | One library per file, flat |
 | `src/raytracing/` | DXR on Direct3D 12: device and shader compiler, the world rays walk through, the passes that follow them. Knows nothing of the game; `src/game/ray_scene.cpp` feeds it | One part per file, flat |
@@ -56,7 +57,7 @@ Usage in the header comment or docstring, parameters, functions, then the comman
 ---
 
 ## 4. Layer Boundaries
-- `src/game` → `src/menu` → `src/input` → `src/common` → `sdk/runtime`; only `game_info.cpp`, which connects everything, looks up. The SDK never includes from `src/`; it reaches the game only through `app::GameInfo`, `RenderHooks`, and named hooks.
+- `src/game` → `src/menu` → `src/input` → `src/common` → `sdk/runtime`, and `src/launcher` above `src/menu`; only `game_info.cpp`, which connects everything, looks up. The SDK never includes from `src/`; it reaches the game only through `app::GameInfo`, `RenderHooks`, and named hooks.
 - A behavior of the **console** belongs in `sdk/runtime`; a behavior of **this game** belongs in `src/`. A game address never appears in `sdk/`.
 - `generated/` is consumed only through `X86_FUNC` / `__imp__` and `image_symbols.h`.
 
@@ -66,7 +67,7 @@ Usage in the header comment or docstring, parameters, functions, then the comman
 | Kind | Split when | Group when |
 | :--- | :--- | :--- |
 | Override file (`src/game`) | > 300 lines, or 2+ game topics | > 12 files: propose subfolders together with the CMake glob change |
-| Host feature (`src/common`, `src/input`, `src/menu`) | > 400 lines, or 2+ responsibilities | 3+ files on one topic |
+| Host feature (`src/common`, `src/input`, `src/menu`, `src/launcher`) | > 400 lines, or 2+ responsibilities | 3+ files on one topic |
 | Tool script | > 150 lines, or 2+ unrelated commands | > 12 files |
 | Docs, knowledge, skills | > 300 lines, or 2+ independent topics | — |
 

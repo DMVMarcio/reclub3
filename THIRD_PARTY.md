@@ -25,7 +25,15 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The build downloads the DLSS SDK, release v310.9.16, from NVIDIA's repository, https://github.com/NVIDIA/DLSS. It is under NVIDIA's
 own licence, `LICENSE.txt` there, and none of its files are in this repository. `release.bat` leaves `nvngx_dlss.dll` out of the
-package: a player who wants DLSS puts that file, taken from the same place (`lib/Windows_x86_64/rel/`), beside `MC3.exe`. Without it
-the option does not appear. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it.
+package: a player who wants DLSS lets the launcher download that file, which it does from the same place
+(`lib/Windows_x86_64/rel/`) once the player has accepted NVIDIA's licence, or puts it beside `MC3.exe` by hand. Without it the option
+does not appear. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it.
+
+## Barlow
+
+The launcher's letters (`src/launcher/fonts/`, built into `MC3.exe`): Barlow and Barlow Condensed, Copyright 2017 The Barlow Project
+Authors (https://github.com/jpt/barlow), under the SIL Open Font License 1.1, `OFL-Barlow.txt` beside them and in the package.
+
+---
 
 NVIDIA and DLSS are trademarks of NVIDIA Corporation. AMD and FidelityFX are trademarks of Advanced Micro Devices, Inc.

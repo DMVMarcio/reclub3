@@ -29,6 +29,7 @@ struct GameInfo {
     void (*load)(const void* table);
     void (*save)(void* table);
     void (*init)();                // after the settings load, before the window and boot
+    bool (*start)();               // then, before the game is looked for: a window of its own; false leaves
     void (*loaded)();              // image in memory, before its entry runs
     void (*window)(void* hwnd);    // the game window is up, before boot
     // window thread, each message after ImGui's; true returns result instead of the host's handling

@@ -76,6 +76,9 @@ struct GameFiles {
     std::vector<uint8_t> xbe;
 };
 bool FindGame(GameFiles& game);
+enum class GameThere { No, OtherRelease, Yes };
+GameThere LookForGame();  // what FindGame would find, without mounting or telling the player. Any thread
+std::filesystem::path AssetsFolder();  // empty when there is none
 std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet

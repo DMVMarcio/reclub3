@@ -5,6 +5,7 @@
 #include "common/frame_rate.h"
 #include "common/hud.h"
 #include "common/language.h"
+#include "common/launcher_setting.h"
 #include "common/picture_shape.h"
 #include "common/ray_tracing.h"
 #include "common/test_volume.h"
@@ -17,6 +18,7 @@
 #include "input/rebind.h"
 #include "input/script.h"
 #include "input/typing.h"
+#include "launcher/launcher.h"
 #include "menu/controls_screen.h"
 
 namespace {
@@ -121,10 +123,15 @@ const app::GameInfo app::kGame = {
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
+                {"launcher", &launcher::g_show, nullptr},
+                {"custom_profile_flags", nullptr, &launcher::g_custom_flags},
+                {"custom_profile_picture", nullptr, &launcher::g_custom_picture},
+                {"custom_profile_rest", nullptr, &launcher::g_custom_rest},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it
     .init = Init,                                              // after the settings load, before the window and boot
+    .start = launcher::Run,                                    // a window before the game; false leaves
     .loaded = nullptr,                                         // image in memory, before its entry point runs
     .window = WarmSettings,                                    // the game window is up
     .message = Message,                                        // window messages first; true takes one

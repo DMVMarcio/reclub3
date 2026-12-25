@@ -21,6 +21,7 @@ public static class Win { [StructLayout(LayoutKind.Sequential)] public struct R 
 $bin = (Resolve-Path $Bin).Path
 if (-not $env:MC3_VOLUME) { $env:MC3_VOLUME = 5 }  # percent: test runs are heard by whoever is at the computer
 New-Item -ItemType Directory -Force $Out | Out-Null; Remove-Item "$Out\shot_*.png"
+if (-not $env:MC3_LAUNCHER -and -not $env:MC3_INPUT) { $env:MC3_LAUNCHER = 0 }  # straight to the game
 $p = Start-Process "$bin\MC3.exe" -WorkingDirectory $bin -PassThru
 $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = 0
 foreach ($s in ($Shots + $Capture | Where-Object { $_ } | Sort-Object -Unique)) {

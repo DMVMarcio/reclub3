@@ -20,7 +20,7 @@ In Claude Code, the main session is the lead architect and project orchestrator;
    - **Delegate only when**: a full subsystem or module is built from scratch, or heavy exploration of large files ($>500$ lines) / many files would bloat the main context. For read-only exploration prefer the built-in `Explore` agent.
    - **Domain Specialists** (keep this list in sync with `.claude/agents/`):
      - `runtime-architect`: whole features in `sdk/runtime/` (Direct3D, renderers, shaders, sound, kernel, network).
-     - `game-architect`: whole features in `src/` (interpolation, in-game menus, mods, ultrawide, key prompts).
+     - `game-architect`: whole features in `src/` (interpolation, in-game menus, launcher, mods, ultrawide, key prompts).
      - `reverse-engineer`: read-only mapping of large parts of the original game code.
 3. **Architectural Guardrails**: Enforce `.claude/skills/canonical-design/SKILL.md` (reuse, right layer) and `.claude/skills/code-structure/SKILL.md` (right folder, anatomy, budgets). Keep `sdk/` diffs minimal and recorded.
 4. **Knowledge Synchronization**: Keep `.claude/knowledge.md` a compact architecture index plus explicit standing user rules, under the central memory policy.

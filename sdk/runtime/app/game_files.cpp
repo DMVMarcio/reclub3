@@ -71,7 +71,17 @@ std::string Sha1(const std::vector<uint8_t>& data) {
     return hex;
 }
 
-bool FindGame(GameFiles& game) {
+namespace {
+
+struct Found {
+    GameFiles files;
+    std::unique_ptr<kernel::Disc> disc;
+    fs::path name;  // of what it is in, empty when there is no copy
+    bool match = false;
+};
+
+// the first copy with this xbe wins, the extracted files before any image; another release is kept to offer
+Found Search() {
     fs::path assets = FindAssets();
     std::vector<fs::path> isos;
     std::error_code ec;
@@ -83,29 +93,17 @@ bool FindGame(GameFiles& game) {
         }
     std::sort(isos.begin(), isos.end());
 
-    // the first copy with this xbe wins, the extracted files before any image; another release is kept to offer
-    GameFiles other;
-    std::unique_ptr<kernel::Disc> other_disc;
-    fs::path other_name;
+    Found found;
     auto consider = [&](const fs::path& name, std::vector<uint8_t> xbe, std::unique_ptr<kernel::Disc> disc) {
         std::string sha = Sha1(xbe);
         bool match = Runs(sha);
         LOGR("Game: %s in %s, sha1 %s%s", IMAGE_XBE, name.string().c_str(), sha.c_str(), match ? "" : ", another release");
-        if (match) {
-            game = {assets, std::move(xbe)};
-            kernel::MountDisc(std::move(disc));
-            return true;
-        }
-        if (other_name.empty()) {
-            other = {assets, std::move(xbe)};
-            other_disc = std::move(disc);
-            other_name = name;
-        }
-        return false;
+        if (match || found.name.empty()) found = {{assets, std::move(xbe)}, std::move(disc), name, match};
+        return match;
     };
 
     std::vector<uint8_t> xbe;
-    if (!assets.empty() && ReadHostFile(assets / IMAGE_XBE, xbe) && consider(assets, std::move(xbe), nullptr)) return true;
+    if (!assets.empty() && ReadHostFile(assets / IMAGE_XBE, xbe) && consider(assets, std::move(xbe), nullptr)) return found;
     for (const fs::path& iso : isos) {
         auto disc = std::make_unique<kernel::Disc>();
         std::string error;
@@ -117,19 +115,35 @@ bool FindGame(GameFiles& game) {
             LOGW("game: %s has no %s", iso.string().c_str(), IMAGE_XBE);
             continue;
         }
-        if (consider(iso, std::move(xbe), std::move(disc))) return true;
+        if (consider(iso, std::move(xbe), std::move(disc))) return found;
     }
+    return found;
+}
 
-    if (other_name.empty()) {
+}  // namespace
+
+fs::path AssetsFolder() { return FindAssets(); }
+
+GameThere LookForGame() {
+    Found found = Search();
+    if (found.name.empty()) return GameThere::No;
+    return found.match ? GameThere::Yes : GameThere::OtherRelease;
+}
+
+bool FindGame(GameFiles& game) {
+    Found found = Search();
+    if (found.name.empty()) {
         MessageBoxW(nullptr, kGame.missing, kGame.short_title, MB_ICONERROR);
         return false;
     }
-    std::wstring text = other_name.filename().wstring() +
+    std::wstring text = found.name.filename().wstring() +
                         L" is a different release of the game than this build was made from, and will most likely "
                         L"crash.\n\nStart it anyway?";
-    if (MessageBoxW(nullptr, text.c_str(), kGame.short_title, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES) return false;
-    game = std::move(other);
-    kernel::MountDisc(std::move(other_disc));
+    if (!found.match &&
+        MessageBoxW(nullptr, text.c_str(), kGame.short_title, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+        return false;
+    game = std::move(found.files);
+    kernel::MountDisc(std::move(found.disc));
     return true;
 }
 

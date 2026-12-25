@@ -23,7 +23,7 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 | :--- | :--- | :--- | :--- |
 | Orchestration, build, docs, Git | Main session (`CLAUDE.md`) | `project-audit`, `agent-management`, `git-workflow`, `port-testing` | Whole repository |
 | Guest code analysis | `reverse-engineer` | `guest-overrides` | `assets/default.xbe`, `generated/game/`, `tools/xdis.py`, `config/game.toml` (reads only) |
-| Game behavior & features | `game-architect` | `guest-overrides`, `canonical-design`, `code-structure` | `src/game/`, `src/menu/`, `src/input/`, `src/common/`, `config/game.toml` |
+| Game behavior & features | `game-architect` | `guest-overrides`, `canonical-design`, `code-structure` | `src/game/`, `src/menu/`, `src/launcher/`, `src/input/`, `src/common/`, `config/game.toml` |
 | Runtime: D3D8, GPU, audio, kernel, input | `runtime-architect` | `sdk-runtime`, `canonical-design`, `code-structure` | `sdk/runtime/`, `sdk/tools/` |
 
 ---
@@ -81,6 +81,6 @@ Run from the repository root in PowerShell.
 | `python tools/translation.py sheet\|pack\|check` | Edit and check the Portuguese (`src/common/portuguese.inc`) as a table |
 | `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 
-Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

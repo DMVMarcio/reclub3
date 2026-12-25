@@ -119,10 +119,9 @@ Asked for by the user. PC Options > Race Display has a row for each; off, the di
 
 ## Beyond the List: Launcher
 
-- Planned: a window before the game that sets it up (picture, controls, language) with ready profiles, from a modest computer to
-  everything on, and that still lets every option be changed one by one.
-- It is also the place for a button that downloads NVIDIA's DLSS library (about 59 MB) from its publisher, so that it need not be
-  redistributed; its licence asks for attribution and NVIDIA's mark.
+- Done: a window before the game (`src/launcher/`) with five profiles, every option of PC Options with an explanation, the controls,
+  the check of the player's copy, and the download of NVIDIA's DLSS library from its publisher, so that it is not redistributed.
+- Later: mods and texture packs, once there is a loader for them.
 
 ## Beyond the List: Brazilian Portuguese
 

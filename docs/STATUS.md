@@ -16,7 +16,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   stability, not coverage of the map.
 - People move their limbs: the starter girl on the three renderers, pedestrians in San Diego and Tokyo.
 - Menus run at the speed they were drawn for: 15 pictures a second in the Flash menus. The original code makes them run at half
-  speed, since it advances 1/60 s per frame and asks for 30 frames a second; `console_frame_rate = true` keeps that.
+  speed, since it advances 1/60 s per frame and asks for 30 frames a second; Console Timing keeps that. Turned on and off in the
+  pause menu: 30 fps with 5.0 s of game in 5.0 s, then 75 fps with the same.
 - Options > PC Options in the main menu and in the pause menu, in five languages: its pages, going back with B, changing the frame
   rate, MSAA, the renderer and the pause in the background, and `settings.toml` written each time. Opening it does not stall.
 - The controls screen, from PC Options and in place of the game's controller screen, on the three renderers, in five languages, in
@@ -93,6 +94,11 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Ray traced ambient occlusion against the one without, in one still scene with the occlusion alone: the foot of walls, doorways and
   awnings are as dark or darker, with DLSS and without. Driving with all rays and DLSS at 1280x768: 75 fps.
 - A build from scratch in a separate folder.
+- The launcher, with scripted clicks and window messages: its pages in Portuguese, German and at Windows' scale of 125% and 150%; each row
+  of Screen, Quality, Race Display and System changes its line in `settings.toml`; the profiles and the way back to one's own settings;
+  a first start, which takes the profile for the card and the language of Windows; binding a key; the arrows, Page Down and Enter; no
+  game in `assets`; the download of DLSS, whose file is the one the build uses, with its progress. Playing from it with Original, Light
+  and Ultra, and driving.
 
 ## Performance
 
@@ -125,6 +131,8 @@ profile loads with three copies of the game running at once.
 
 ## Not Verified
 
+- The launcher with a real mouse, keyboard and controller, dragged between monitors, on a computer without DLSS, FSR 3 or ray tracing, and
+  its texts in French, Italian and Spanish on every page. The download of DLSS over a slow or broken connection, and cancelled.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
 - Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
 - Typing with a real keyboard, Esc with one, and names of profiles, plates and races, which use the same on-screen keyboard.
