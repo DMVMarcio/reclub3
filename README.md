@@ -43,6 +43,11 @@ Default keyboard:
 | E / Q | X / Y | F / R | L3 / R3 |
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
+In the game's menus some keys do what they do in other programs, whatever they are bound to: **Enter** chooses, **Esc** goes back (and
+closes the pause menu), **W A S D** work as the arrows, and Page Up / Page Down are the triggers, F1 is Start. Menus take every press at once,
+also while the list still moves, and the mouse goes straight to what it points at; **Quick Menus** in PC Options > General brings the
+console's pace back.
+
 The game's prompts show the keys while you play with the keyboard, and the Xbox buttons again as soon as you touch the controller.
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in

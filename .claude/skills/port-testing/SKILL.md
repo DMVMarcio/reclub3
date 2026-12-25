@@ -12,7 +12,7 @@ description: How to run the port with scripted input, take pictures, measure fra
 
 The launcher is skipped with `MC3_INPUT` set. `MC3_LAUNCHER="2:200,34 4:640,430:hover 6:play"` scripts it: clicks and pointing at places of its 1180x720 layout, seconds from its opening, `3:144:dpi` for a monitor of 150%; `MC3_INPUT` then goes on in the game. Its pages at y 34: Home 155, Graphics 230, Race Display 304, Controls 380, System 474 (Portuguese).
 
-The prompts show keys or buttons by the device of the last press, so a path made of `key_` steps shows keys: Enter for `start`, Space for `a`, Backspace for `b`, Tab for `back` with the default bindings. One harmless `key_` step at the end of a controller path switches too.
+The prompts show keys or buttons by the device of the last press, so a path made of `key_` steps shows keys: Enter for `start`, Space for `a`, Backspace for `b`, Tab for `back` with the default bindings; in the menus Enter is `a`, Escape `b` and W A S D the arrows. One harmless `key_` step at the end of a controller path switches too.
 
 Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - **Start from `tools/paths.ps1`** (`$mainmenu`, `$career`, `$arcade`, `$rain`, `$race`): driving at about 34 s, a race's start at 46 s, against 55 to 72 s with the paths below. Steps written `menu+2:start` or `city+3:x` count from when the front end or the driving was first reached, so slow loading does not break them, and a script with any of them leaves out the opening movies. In a race `city` begins with the camera's flight over the start. To use a path below with them, take 14 to 15 s off its times and write them as `menu+`, which begins at about 11 s

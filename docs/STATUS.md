@@ -112,6 +112,12 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The mouse in the game's menus, with scripted moves, clicks and wheel: from the title screen by the profile and the main menu to Camera
   Options with nothing else; the pause menu down to PC Options and back, both halves of a value, the question before the garage, the
   garage's pictures, the controls screen on the wall, and the pause menu at 21:9. On the three renderers. Off, nothing answers it.
+- Quick Menus, with scripted presses 0.1 s apart: six times down and A at once, by the controller and by keys, on a building and in the pause
+  menu: six rows, and the sixth is chosen, 0.6 s after the first press (the console's pace, still there with the option off, takes three of the
+  six). The mouse goes from row 6 to row 2 and picks there in a frame, and three notches of the wheel are three rows.
+- The menus' own keys: Enter, Esc and W A S D from the title screen to a career, in Options, PC Options, the controls screen, the codes
+  (where they write), the question before the garage and the garage, on the city's map with Page Up and Down for the city, and in a race's
+  pause menu. Esc opens and closes that one, held or not, and W drives on at once.
 
 ## Performance
 

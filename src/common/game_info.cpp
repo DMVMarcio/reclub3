@@ -9,10 +9,12 @@
 #include "common/language.h"
 #include "common/launcher_setting.h"
 #include "common/picture_shape.h"
+#include "common/quick_menus.h"
 #include "common/ray_tracing.h"
 #include "common/test_volume.h"
 #include "common/upscaling.h"
 #include "core/input.h"
+#include "game/menu_keys.h"
 #include "game/menu_mouse.h"
 #include "game/picture_hooks.h"
 #include "input/active_device.h"
@@ -33,6 +35,7 @@ namespace {
 // each controller by its bindings; the keyboard joins the first one, and what is open on the screen then takes both
 void PadHook(int port, input::Pad& pad) {
     if (port == 0) {
+        keyboard::SetPlace(menu_keys::Where());
         script::Press(pad);
         if (rebind::Poll(pad)) {
             pad = input::Pad{.connected = true};
@@ -154,6 +157,7 @@ const app::GameInfo app::kGame = {
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
                 {"menu_mouse", &pointer::g_in_menus, nullptr},
+                {"menu_quick", &quick_menus::g_enabled, nullptr},
                 {"overlay", nullptr, &overlay::g_level},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},

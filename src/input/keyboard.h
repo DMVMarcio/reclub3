@@ -16,6 +16,11 @@ void Load(const void* settings);  // toml::table
 void Save(void* settings);        // toml::table
 bool Apply(input::Pad& pad);      // true when a key presses something
 
+// In a menu some keys do what they do in every other program, whatever they drive with: Enter picks, Escape goes back,
+// W A S D are the arrows, and Page Up and Down stand in for the triggers under W and S. The title waits for Start.
+enum class Place { Driving, Title, Menu };
+void SetPlace(Place place);
+
 std::vector<std::string> Keys(size_t control);  // names of the keys that press it
 // the one to show for it: the first of them, empty for none. While the player types a text, what does its work there
 std::string MainKey(size_t control);

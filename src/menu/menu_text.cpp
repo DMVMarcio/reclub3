@@ -210,6 +210,8 @@ const Word kWords[] = {
      {u"Performance Overlay", u"Datos de rendimiento", u"Suivi des performances", u"Leistungsanzeige",
       u"Dati prestazioni", u"Desempenho na tela"}},
     {"DETAILED", {u"Detailed", u"Detallado", u"Détaillé", u"Detailliert", u"Dettagliato", u"Detalhado"}},
+    {"QUICK MENUS",
+     {u"Quick Menus", u"Menús rápidos", u"Menus rapides", u"Schnelle Menüs", u"Menu rapidi", u"Menus rápidos"}},
     {"MENU MOUSE",
      {u"Mouse in Menus", u"Ratón en menús", u"Souris dans les menus", u"Maus in Menüs", u"Mouse nei menu",
       u"Mouse nos menus"}},

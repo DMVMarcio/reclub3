@@ -12,6 +12,8 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <optional>
+#include <string_view>
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
@@ -43,6 +45,25 @@ int EitherSide(const std::string& name) {
     }
 }
 
+struct MenuKey {
+    int vk;
+    const char* name;
+    const char* control;
+    bool always;  // also where the player gave the key to a button of the menus
+};
+constexpr MenuKey kMenuKeys[] = {
+    {VK_RETURN, "enter", "a", true},
+    {VK_ESCAPE, "escape", "b", true},
+    {'W', "w", "dpad_up", false},
+    {'S', "s", "dpad_down", false},
+    {'A', "a", "dpad_left", false},
+    {'D', "d", "dpad_right", false},
+    {VK_PRIOR, "pageup", "right_trigger", false},
+    {VK_NEXT, "pagedown", "left_trigger", false},
+    {VK_F1, "f1", "start", false},  // Enter and Escape were its keys
+};
+constexpr size_t kMenuKeyCount = std::size(kMenuKeys);
+
 struct State {
     std::mutex lock;
     bool enabled = true;
@@ -57,8 +78,11 @@ struct State {
                       [](const std::string& a, const std::string& b) { return EitherSide(a) == EitherSide(b); },
                       "escape"};
     std::array<std::vector<int>, controls::kCount> codes;  // of the bindings of this version
+    std::array<bool, kMenuKeyCount> menu_key{};            // whether each does its work of the menus there
     uint32_t version = 0;
-    bool typing = false;  // a text, and until the last key of it is let go
+    Place place = Place::Driving;
+    std::array<bool, kMenuKeyCount> spent{};  // held since another place, where it did its work
+    bool typing = false;                      // a text, and until the last key of it is let go
 };
 
 State& Get() {
@@ -78,6 +102,27 @@ void Resolve(State& s) {
                 LOGR("keyboard: %s has an unknown key, %s", controls::kAll[i].id, name.c_str());
         }
     }
+    auto of_menus = [](const controls::Control& c) {
+        return c.kind == controls::Digital ||
+               (c.kind == controls::Analog && !std::string_view(c.id).ends_with("trigger"));
+    };
+    for (size_t k = 0; k < kMenuKeyCount; k++) {
+        s.menu_key[k] = true;
+        for (size_t i = 0; i < controls::kCount && !kMenuKeys[k].always; i++)
+            if (of_menus(controls::kAll[i]) && std::ranges::count(s.codes[i], kMenuKeys[k].vk)) s.menu_key[k] = false;
+    }
+}
+
+const char* MenuControl(const State& s, const MenuKey& key) {
+    return key.vk == VK_RETURN && s.place == Place::Title ? "start" : key.control;
+}
+
+// the place in the table of a key that does its work of the menus now
+std::optional<size_t> InMenu(const State& s, int vk) {
+    if (s.place == Place::Driving) return std::nullopt;
+    for (size_t k = 0; k < kMenuKeyCount; k++)
+        if (kMenuKeys[k].vk == vk && s.menu_key[k]) return k;
+    return std::nullopt;
 }
 
 bool IsMouse(int vk) { return vk >= VK_LBUTTON && vk <= VK_XBUTTON2 && vk != VK_CANCEL; }
@@ -97,6 +142,17 @@ bool KeyDown(int vk) {
 }
 
 }  // namespace
+
+void SetPlace(Place place) {
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    if (s.place == place) return;
+    s.place = place;
+    // The press that opened a menu must not pick or leave there, nor one that closed it start something in the race.
+    // Those to drive with count at once
+    for (size_t k = 0; k < kMenuKeyCount; k++)
+        s.spent[k] = (place != Place::Driving || kMenuKeys[k].always) && KeyDown(kMenuKeys[k].vk);
+}
 
 void Load(const void* settings) {
     State& s = Get();
@@ -132,11 +188,21 @@ bool Apply(input::Pad& pad) {
     std::array<bool, controls::kCount> held{};
     bool any = false;
     if (KeyDown(VK_MENU) && KeyDown(VK_RETURN)) return false;  // Alt+Enter is Windows' own, for the full screen
-    auto down = [clicks = pointer::Claimed()](int vk) { return !(clicks && IsMouse(vk)) && KeyDown(vk); };
-    for (size_t i = 0; i < controls::kCount; i++) {
-        held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), down);
-        any |= held[i];
+    std::array<bool, kMenuKeyCount> menu_down{};
+    for (size_t k = 0; k < kMenuKeyCount; k++) {
+        menu_down[k] = KeyDown(kMenuKeys[k].vk);
+        s.spent[k] &= menu_down[k];
     }
+    auto down = [&, clicks = pointer::Claimed()](int vk) {
+        for (size_t k = 0; k < kMenuKeyCount; k++)
+            if (kMenuKeys[k].vk == vk && s.spent[k]) return false;
+        return !(clicks && IsMouse(vk)) && !InMenu(s, vk) && KeyDown(vk);
+    };
+    for (size_t i = 0; i < controls::kCount; i++) held[i] = std::any_of(s.codes[i].begin(), s.codes[i].end(), down);
+    for (size_t k = 0; k < kMenuKeyCount; k++)
+        if (InMenu(s, kMenuKeys[k].vk) && menu_down[k] && !s.spent[k])
+            held[controls::Index(MenuControl(s, kMenuKeys[k]))] = true;
+    any = std::any_of(held.begin(), held.end(), [](bool h) { return h; });
     if (s.typing && any) return false;
     s.typing = false;
     float wheel = float(held[kRight]) - float(held[kLeft]);
@@ -156,14 +222,25 @@ std::vector<std::string> Keys(size_t control) {
 std::string MainKey(size_t control) {
     if (typing::Active())
         return control == controls::Index("a") ? "enter" : control == controls::Index("b") ? "escape" : std::string();
-    std::vector<std::string> keys = Keys(control);
-    return keys.empty() ? std::string() : keys.front();
+    State& s = Get();
+    std::lock_guard lock(s.lock);
+    Resolve(s);
+    auto menu_name = [&](bool always) -> std::string {
+        for (const MenuKey& key : kMenuKeys)
+            if (key.always == always && InMenu(s, key.vk) && controls::Index(MenuControl(s, key)) == control)
+                return key.name;
+        return {};
+    };
+    if (std::string name = menu_name(true); !name.empty()) return name;
+    for (const std::string& name : s.bindings.Names(control))
+        if (!InMenu(s, KeyCode(name))) return name;
+    return menu_name(false);
 }
 
 uint32_t Version() {
     State& s = Get();
     std::lock_guard lock(s.lock);
-    return s.bindings.Version() * 2 + typing::Active();
+    return (s.bindings.Version() * 4 + uint32_t(s.place)) * 2 + typing::Active();
 }
 
 bool GradualSteering() {

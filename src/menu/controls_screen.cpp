@@ -227,11 +227,9 @@ void Pad(input::Pad& pad) {
         Move(s, 0, dy);
     else if (dx)
         Move(s, dx, 0);
-    // Enter and Escape are both Start: here they do what they do everywhere else on a PC
-    std::string key = pressed("start") ? keyboard::PressedKey() : "";
-    if (pressed("a") || key == "enter")
+    if (pressed("a"))
         Do(s, Command::Select);
-    else if (pressed("b") || key == "escape")
+    else if (pressed("b"))
         Do(s, Command::Back);
     else if (pressed("x"))
         Do(s, Command::Reset);
