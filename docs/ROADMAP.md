@@ -137,7 +137,8 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
 Asked for by the user.
 - Done: the mouse in the game's own menus (`src/game/menu_mouse.cpp`, `src/input/pointer.cpp`; `menu_mouse`).
 - Done: F11 and Alt+Enter (`src/common/full_screen.cpp`), and F9 for the overlay (`src/menu/overlay.cpp`; `overlay`).
-- Missing: the mouse on the city's map, whose cursor the stick moves. Frame generation, which the overlay would then name.
+- Done: the mouse on the city's map (`src/game/map_mouse.cpp`): its marks, questions, cities and tutorials.
+- Missing: frame generation, which the overlay would then name.
 
 ## Beyond the List: Brazilian Portuguese
 

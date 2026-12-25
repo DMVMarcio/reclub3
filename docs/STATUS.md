@@ -118,6 +118,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The menus' own keys: Enter, Esc and W A S D from the title screen to a career, in Options, PC Options, the controls screen, the codes
   (where they write), the question before the garage and the garage, on the city's map with Page Up and Down for the city, and in a race's
   pause menu. Esc opens and closes that one, held or not, and W drives on at once.
+- The mouse on San Diego's map, with scripted moves and clicks at 16:9, 4:3, 21:9 and 32:9: a mark is chosen as it is pointed at, a click
+  opens its question, and Yes sets it as the destination, also after answering by keys; No, the right button and the words Back and OK; the
+  wheel and the words at the top change the city, closed ones included; the tutorials' arrows and their question. Off with the option.
 
 ## Performance
 
@@ -150,7 +153,7 @@ profile loads with three copies of the game running at once.
 
 ## Not Verified
 
-- A real mouse in the game's menus: how it feels, long lists that scroll, the car lists and shops of the garage, the race editor, the online
+- A real mouse in the game's menus: how it feels, the map of the other cities, long lists that scroll, the car lists and shops of the garage, the race editor, the online
   menus, and the menus of Atlanta, Detroit and Tokyo. The city's map has a cursor of its own and takes only the right button.
 - Full screen on a second monitor, and with HDR.
 - The launcher with a real mouse, keyboard and controller, dragged between monitors, on a computer without DLSS, FSR 3 or ray tracing, and

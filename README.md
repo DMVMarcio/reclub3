@@ -25,7 +25,9 @@ second press adds the details (frame times, resolution, upscaling, graphics card
 
 The **mouse** works in the game's own menus, on the buildings, in the pause menu and in the garage: point to select, click to choose, the right
 button goes back and the wheel moves the selection. On a value, the left half steps it back and the right half forward. In the garage, click the
-pictures at the top or turn the wheel. **Mouse in Menus** in PC Options > General turns it off.
+pictures at the top or turn the wheel. On the city's map, point at a race, a rival or the garage to see what it is and click to
+set it as the destination; the wheel, or a click on the words at the top, changes the city.
+**Mouse in Menus** in PC Options > General turns it off.
 
 To change the controls, open **Options > PC Options > Controls**, or the game's own controller screen, which now leads to the same
 place. The row at the top switches between the controller and the keyboard and mouse. Choose a box with A or a click, then press the

@@ -36,8 +36,14 @@ using namespace std::chrono_literals;
 
 constexpr uint32_t kShownRows = 0x349150;  // thiscall(page, selected, top, &first row's y, &first, &last)
 
-constexpr float kWallSize = 512, kScreenWidth = 720, kScreenHeight = 480;  // what the lists are laid out on
-constexpr uint32_t kCityMap = 0x31;                                        // it has no list, but a cursor of its own
+// What the lists are laid out on: 720 wide in 16:9 and in the middle of anything wider, 640 in 4:3
+constexpr float kWallSize = 512, kScreenHeight = 480;
+constexpr uint32_t kPictureWidth = 0x4B4D60;
+float ScreenWidth() { return picture_shape::Wider() ? 720.0f : float(R32(kPictureWidth)); }
+
+// a button is held as briefly as a thumb does, and for as many frames as the game needs, also where one takes long
+constexpr auto kHeld = 100ms, kLetGo = 60ms;
+constexpr int kPolls = 4;
 
 struct State {
     std::mutex lock;
@@ -75,7 +81,7 @@ ImVec2 OnMenu(const pointer::News& news) {
     float shape = app::FrameAspect(), height = std::min(window.y, window.x / shape);
     // the menus keep the middle of a picture wider than the console's
     float width = height * (picture_shape::Wider() ? 16.0f / 9.0f : shape);
-    return {((at.x - window.x / 2) / width + 0.5f) * kScreenWidth,
+    return {((at.x - window.x / 2) / width + 0.5f) * ScreenWidth(),
             ((at.y - window.y / 2) / height + 0.5f) * kScreenHeight};
 }
 
@@ -176,7 +182,7 @@ int32_t Steps(X86Context& ctx, uint32_t list) {
     return steps;
 }
 
-// What a click does on a screen that has no list to point at
+// What a click does on a screen that has nothing to point at
 void WithoutList(State& s) {
     bool clicked = std::exchange(s.news.clicks[pointer::kLeft], 0);
     int wheel = std::exchange(s.news.wheel, 0);
@@ -188,8 +194,8 @@ void WithoutList(State& s) {
         if (wheel) return Press(s, wheel > 0 ? "dpad_left" : "dpad_right");
         if (clicked && std::abs(beside) > kMiddle) return Press(s, beside < 0 ? "dpad_left" : "dpad_right");
     }
-    // the others wait for one button, which any place is good for; but the city's map has a cursor of its own
-    if (clicked && screen != kCityMap) Press(s, screen == menus::kTitleScreen ? "start" : "a");
+    // the others wait for one button, which any place is good for; the city's map only does not ask while it opens
+    if (clicked && screen != menus::kCityMap) Press(s, screen == menus::kTitleScreen ? "start" : "a");
 }
 
 }  // namespace
@@ -197,9 +203,6 @@ void WithoutList(State& s) {
 namespace menu_mouse {
 
 void Pad(input::Pad& pad) {
-    // held as briefly as a thumb does, and for as many frames as the game needs, also where one takes long
-    constexpr auto kHeld = 100ms;
-    constexpr int kPolls = 4;
     State& s = g_state;
     std::lock_guard lock(s.lock);
     Read(s);
@@ -216,6 +219,28 @@ void Pad(input::Pad& pad) {
         s.polls++;
     }
 }
+
+Pointer Take() {
+    State& s = g_state;
+    std::lock_guard lock(s.lock);
+    Read(s);
+    s.asked = Clock::now();
+    ImVec2 at = OnMenu(s.news);
+    return {at.x / ScreenWidth(), at.y / kScreenHeight, std::exchange(s.news.moved, false),
+            std::exchange(s.news.clicks[pointer::kLeft], 0) != 0, std::exchange(s.news.wheel, 0)};
+}
+
+void Press(const char* control) {
+    std::lock_guard lock(g_state.lock);
+    ::Press(g_state, control);
+}
+
+bool Pressing() {
+    std::lock_guard lock(g_state.lock);
+    return Clock::now() - g_state.pressed < kHeld + kLetGo;
+}
+
+float Width() { return ScreenWidth(); }
 
 }  // namespace menu_mouse
 

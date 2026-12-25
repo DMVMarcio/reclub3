@@ -11,7 +11,7 @@ constexpr uint32_t kMenus = 0x50F148;
 constexpr uint32_t kScreenStack = 0x0C;
 constexpr uint32_t kScreenId = 0xD8;        // on the screen stack, the one in front
 constexpr uint32_t kOpenScreen = 0x163830;  // thiscall(screen id) on the screen stack
-constexpr uint32_t kControllerScreenId = 0xC, kTitleScreen = 0x29;
+constexpr uint32_t kControllerScreenId = 0xC, kTitleScreen = 0x29, kCityMap = 0x31;
 
 constexpr uint32_t kFlags = 0x44, kVisible = 1;  // of a screen
 

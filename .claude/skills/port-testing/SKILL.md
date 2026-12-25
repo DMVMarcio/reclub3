@@ -35,7 +35,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - Race editor, at about 52 s: append `38:dpad_down:0.1` to `41:dpad_down:0.1`, then `43:a 45:dpad_up:0.1 47:a`; its help with `60:back`. The title screen shows at 29 s, the HUD's blue box at 64 s of the career path without `55:start`, and the map with `65:back`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
-- The menus by mouse: `menu+3:click_50_50` (the title), `menu+9:click_47_44` (the first profile), then the main menu from `menu+13`, Options at `click_42_59.7`; in the pause menu Options is at `click_68_42` and its PC Options at `click_69_60`. `point_x_y`, `back_x_y` and `wheel_n` are the others, in hundredths of the window
+- The menus by mouse: `menu+3:click_50_50` (the title), `menu+9:click_47_44` (the first profile), then the main menu from `menu+13`, Options at `click_42_59.7`; on San Diego's map (`city+5:back`, then from `city+6.5`) a race is at `click_62.9_73.9` and Yes at `click_60_77`; in the pause menu Options is at `click_68_42` and its PC Options at `click_69_60`. `point_x_y`, `back_x_y` and `wheel_n` are the others, in hundredths of the window
 
 ## 2. Run
 - Build with plain `./dev.ps1` before copies of the game run: `-Target MC3` leaves `MC3.dll` older than the exe, and a copy then stops at a message about the compiler folder.

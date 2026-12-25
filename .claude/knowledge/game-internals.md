@@ -60,6 +60,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/menu_wall.cpp` | `sub_0005E340` puts the port's drawing into the main menu's texture before the wall is drawn with it; hook at `0x5E403` makes that draw cover the wall instead of adding light to it; `sub_0005E770` and `sub_0005E8A0` (the wall is made, goes) keep its texture's address |
 | `src/game/menu_mouse.cpp` | `sub_0034A4A0`: the mouse in every list, see 5 |
 | `src/game/menu_list.cpp` | `sub_0034BD50` and `sub_003488B0`: lists that take each press at once, see 5 |
+| `src/game/map_mouse.cpp` | `sub_000B2520`: the mouse on the city's map, see 6 |
 | `src/game/picture_hooks.cpp` | The one set of `gpu::RenderHooks`: the wall's texture is made 1.85 times finer than the picture and is read without the spread taps |
 | `src/game/key_prompts.cpp` | Keys in place of buttons: `sub_000EAE40` (every text), `sub_00066F60`, `sub_00067310` and `sub_00063D40` (texts of the movies), and the pictures of buttons, known by the hash of their pixels, swapped in the render hooks for those of `key_textures.cpp` |
 | `src/game/fill_window.cpp` | The picture takes the whole window, see 6: `sub_002BD990`, `sub_002D5380` |
@@ -165,6 +166,8 @@ The game believes it is in English (`language::Console`); `src/game/translation.
 - Gauges: speedometer drawn by `0xDA500`, set up by `0xDA300`, needle's way for a mile an hour `+0x3C`; revs `0xD3C20`, `0xD3A50`; nitro bar `0xD29E0`; the player's colour goes into their palettes in `0xDC040`. `0x182660` writes speeds and distances with a unit, only in the statistics of Xbox Live.
 - The arrow to the next checkpoint is a model before a camera of its own, moved aside for a wide screen (`[0x53F2E0] + 0x50` is how many play).
 - Maps: small `0xC3660` (vtable `0x450850`), large `0xC3E70` (`0x450900`). Matrix `0xB9310`, city's picture `0xBAC30`, icons `0xBFFB0`, the player's triangle `0xBB680`; city `+0x90` (0 San Diego, 1 Atlanta, 2 Detroit, 3 Tokyo). The picture is laid between bounds at `0x507380` + city * 32 (least and greatest x, then z at `+0x10`), written by `0xBC800` from constants. The pictures (`resources/city/hudmap.xbpf`, 256x256, 9 to 13 m a texel) do not match these bounds: their streets are 7 to 15 m off the pavements of `city/*/*.graph`. Cars and marks are right.
+- The map's screen, the navigator, also owns the race's display: opened by `0xB2F80`, its frame `0xB2830`, its buttons `0xB2520`; map `+0x1F0`, city shown `+0x320` (`0xB2480` changes it). Marks of a city at `+0x1E0` + city * 4: count `+0x10`, list `+0x18`, chosen `+0x1C`; a mark has its title `+4`, race `+0xC`, place on the menu `+0x28`, `+0x2C` and kind `+0x30`. `0xB1B70` shows the one chosen. The labels are a Flash movie, `+0x2B4`, whose variables are listed at `0x4B0580` (24 bytes each, name `+0xC`): ShowRace `+0x70` (0 marks, 1 a race's box with its question, 2 tutorials), ViewMovie `+0x74`. Its questions open at No, and up and down both go to the other answer.
+- Menus are laid out on `[0x4B4D60]` by 480: 720 wide in 16:9 and in the middle of anything wider, 640 in 4:3.
 - Memory: the game takes a fixed heap of 47 MB, and three surfaces of width * 480 * 4 beside it. Free of the console's 64 MB: 1.9 MB at 16:9 with the runtime's ring of 4 MB.
 
 ## 7. Effects of a Frame
