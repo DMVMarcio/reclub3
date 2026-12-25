@@ -18,6 +18,7 @@ From the user's `assets/default.xbe` to a runnable `out/build/release/MC3.exe`.
 
 ## 3. Constraints & Gotchas
 - **Stale DLL trap**: the exe treats a DLL older than itself as outdated and recompiles the game at startup. The `code_is_current` target exists to prevent it. When copying the port, copy exe and DLL together.
+- **Restored source trap**: `Copy-Item` keeps the old date, so Ninja does not compile a source file put back from a copy, and the build still holds the version before it. Set its `LastWriteTime` to now.
 - `generated/` derives from the game: never edit, never commit. Change behavior with overrides or `[[hook]]`.
 - Partition count comes from `partitions` in the TOML.
 - Third-party code (Zydis, toml++, ImGui 1.91.0, SDL 3.4.16, Vulkan headers, DXC) is fetched by CMake at pinned versions into `out/build/release/_deps`; a from-scratch build needs the network.

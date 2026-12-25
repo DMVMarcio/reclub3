@@ -60,16 +60,17 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: draw distance of the city's objects and of the traffic, 100 to 400% of the console's, in PC Options > Graphics
   (`src/game/draw_distance.cpp`). People stay as they were: the game keeps a small number of them within about 80 m, and
   spreading them farther would only empty the pavements.
-- Done: a soft shadow under the player's car and the rivals', in PC Options > Graphics (`src/game/car_shadow.cpp`). It reads the
+- Done: a soft shadow under the player's car and the rivals', in PC Options > Lighting (`src/game/car_shadow.cpp`). It reads the
   depth of the picture.
-- Done: ambient occlusion of the city, in PC Options > Graphics (`src/game/ambient_occlusion.cpp`). Not on cars and people, which
+- Done: ambient occlusion of the city, in PC Options > Lighting (`src/game/ambient_occlusion.cpp`). Not on cars and people, which
   the game draws after it.
-- Done: buildings, signs, lights and cars in the wet road, in PC Options > Graphics (`src/game/wet_road.cpp`), over the console's own
+- Done: buildings, signs, lights and cars in the wet road, in PC Options > Lighting (`src/game/wet_road.cpp`), over the console's own
   streaks, by following rays over the picture.
-- Done: lamps and headlights that light walls, cars and the road, in PC Options > Graphics (`src/game/city_lights.cpp`). On the
+- Done: lamps and headlights that light walls, cars and the road, in PC Options > Lighting (`src/game/city_lights.cpp`). On the
   console only the player's car (and the helicopter) lights the road; rivals and traffic have no more than the glow of their lamps.
-- Done: shadows of headlights, with a row of their own, by following the way to the lamp over the picture (same file).
-- Later: shadows of street lamps, of buildings and by the sun, fog, depth of field, light trails.
+- Done: shadows of headlights and of the nearest street lamps, a row each, by following the way to the lamp over the picture (same
+  file). A street lamp's also darkens the light the game painted on the city.
+- Later: shadows of buildings and by the sun, fog, depth of field, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
 

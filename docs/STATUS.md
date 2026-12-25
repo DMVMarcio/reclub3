@@ -63,6 +63,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Headlight shadows: the same paused moment of a race with and without them on D3D12, on D3D11 with MSAA 4x and on Vulkan (they
   fall on the road, the wall and the cars beside), San Diego, Tokyo dry, and in rain at 21:9. The row is read in the six languages,
   and the choice is saved. Racing at 2560x1440 with MSAA 4x, two copies at once: 75 fps in both, an RTX 5070 from about 31% to 36% busy.
+- Street lamp shadows: the same paused moment with and without them in Tokyo, dry and in rain, on D3D12, and at the start of a race on
+  D3D11 with MSAA 4x; driving in San Diego, in a race, and in rain at 21:9 on Vulkan. The Lighting page is read in English, Portuguese,
+  French and Spanish; the row changes at once and is saved. Paused by street lamps in rain at 2560x1440 with MSAA 4x, two copies at
+  once: 75 fps and the same processor's time in both, an RTX 5070 from about 31% to 37% busy.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -102,12 +106,13 @@ profile loads with three copies of the game running at once.
 - Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
 - Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
-- Headlight shadows and dynamic lights in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
+- Shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
-- Only headlights cast shadows, and only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
-  the light. Street lamps, signs and tail lamps cast none. Dynamic lights reach what is on the screen,
+- Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
+  the light. Of street lamps, the six nearest do, up to 45 m, and only those with a cone of light: the game does not tell round and
+  wall lamps from those of signs. Signs and tail lamps cast none. Dynamic lights reach what is on the screen,
   up to 130 m, from the 40 lamps that matter most. Traffic behind the camera, which the game does not draw, lights nothing.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
