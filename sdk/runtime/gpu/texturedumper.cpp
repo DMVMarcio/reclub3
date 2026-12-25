@@ -600,12 +600,13 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 }
 
 Lookup Take(uint64_t key, Image& out) {
-    if (auto source = g_sources.find(key); source != g_sources.end()) {
+    auto file = g.files.find(key);
+    if (!g.set.replacing || file == g.files.end()) {
+        auto source = g_sources.find(key);
+        if (source == g_sources.end()) return Lookup::None;
         out = source->second;
         return g_maker->make(key, out);
     }
-    auto file = g.files.find(key);
-    if (!g.set.replacing || file == g.files.end()) return Lookup::None;
     uint32_t revision = 0;
     {
         std::lock_guard l(g.lock);
