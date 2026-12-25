@@ -34,7 +34,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - The title screen left alone goes back to the legal screen after 30 s, by 52 s: `menu+900:a` (without the movies)
 - A new game, with the copy's `hdd` emptied (never the user's): the main menu at 41 s with `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a 37:start`, the car shop at 56 s with `40:a 43:a 46:a 49:a`
 - Race editor, at about 52 s: append `38:dpad_down:0.1` to `41:dpad_down:0.1`, then `43:a 45:dpad_up:0.1 47:a`; its help with `60:back`. The title screen shows at 29 s, the HUD's blue box at 64 s of the career path without `55:start`, and the map with `65:back`
-- Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
+- Garage, at about 46 s: `"$mainmenu menu+10.5:a menu+13.5:dpad_down:0.1 menu+14.5:dpad_down:0.1 menu+15.5:dpad_down:0.1 menu+16.5:dpad_down:0.1 menu+17.5:dpad_down:0.1 menu+19:a menu+21.5:dpad_up:0.1 menu+23.5:a"`. With four copies at once a step may be missed.
 
 - The menus by mouse: `menu+3:click_50_50` (the title), `menu+9:click_47_44` (the first profile), then the main menu from `menu+13`, Options at `click_42_59.7`; on San Diego's map (`city+5:back`, then from `city+6.5`) a race is at `click_62.9_73.9` and Yes at `click_60_77`; in the pause menu Options is at `click_68_42` and its PC Options at `click_69_60`. `point_x_y`, `back_x_y` and `wheel_n` are the others, in hundredths of the window
 

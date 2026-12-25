@@ -154,6 +154,14 @@ One object for every text: `[[0x50F148] + 0xC] + 0x130`, vtable `0x4A3A38`; chea
 ### Language
 `0x53F2CC` is the index into the string tables: 0 English, 1 Spanish, 2 French, 3 German, 4 Italian (6 Japanese, never picked). `0x268C90` keeps it at 0 on a console with NTSC-M video, and `0x559960`, set for PAL video (`0x2D2477`), is needed for the other tables to load. `XGetVideoStandard` is `0x3262C9`, `XGetVideoFlags` `0x3262F2`; without the PAL-60 flag the game steps at 50 Hz. The defaults of the settings (`0x26C320`) turn the movies' subtitles (`0x53F5DA`) on in any language but English.
 
+### Car damage
+Read from the code and checked by forcing values on one car, an Eclipse; nothing of it is changed by the port.
+- A car has 16 zones (`tune/vehicle/customdata/<car>/<car>.damage`, read at `0xF4D86`, count at `+0x1828` of the custom car `[car + 0x2F0]`), and windows apart (`+0x264C`). A zone is `0x34` bytes: how dented `+0x2304`, how scratched `+0x2308`, both held to 0..1, then its middle and radius.
+- Every vertex of the body carries a displacement (`v3.xyz`) and its zone (`v3.w`). `0xF9D00`, thiscall, sends 16 constants from register 118 on, `w = min(1, 1.25 * dented)`, and the vertex programs add `w * displacement`: the metal bends by geometry. A copy of all zeros follows for the wheels.
+- `0xEF6E0`, thiscall(zone, dent, scratch, .), adds to a zone, half of what it is given, and some to its neighbours. `0xF28A0` fills every zone when the car is wrecked; `0xF2900` copies the scratched paint into the car's texture, zone by zone.
+- A hit (`0x1027D0`, force in `0x102380`) moves a zone it touches only part of the way to the car's whole damage over `MaxDamage` (`.vehdamage`: 250000 to 700000), so a car is never more dented than it is near its end. Below `FatalBlow` such a hit stops at `MaxDamage - 1`.
+- The displacements still look right at 1, and at 2 on that car.
+
 ### Portuguese
 The game believes it is in English (`language::Console`); `src/game/translation.cpp` swaps the texts by a code of the English one.
 - Text table: `0xEA320`, thiscall(stream, group mask, keep its id), reads one record; its text, 16 bits a character, is allocated at `+8` (`0x1B3B90` allocates, `0x1B3C00` frees). A text's id is a hash of its key (`0xEA710`), `0xEA750` finds the record.
