@@ -48,6 +48,8 @@ console, to 400%. It starts at 200%.
 **Soft Car Shadow**, on the same page, puts a soft shadow under your car and your rivals' that follows kerbs and ramps and stays on
 the ground in a jump. Off, they have the console's, a thin flat outline.
 
+**Ambient Occlusion**, below it, darkens the corners of the city a little: the foot of walls, under awnings, doorways, kerbs.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
 

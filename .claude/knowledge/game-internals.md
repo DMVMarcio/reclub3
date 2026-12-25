@@ -63,7 +63,8 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/wide_picture.cpp` | Ultrawide, see 6: `sub_002D2290` (video mode), hook `WideLayout` at 12 branches and `sub_000B8770` (layouts chosen by a width of 720), `sub_002D4F10` (viewports), `sub_000BD810` (the map's place), `sub_00154B20`, `sub_000AFA30`, `sub_00144E60`, `sub_00135B90` (drawn in the middle), `sub_00139730`, `sub_0001B9D0` (movies, loading) |
 | `src/game/hud_notice.cpp` | `sub_000D0E70`: the blue notice without the television's border |
 | `src/game/effects.cpp` | Leaves out each of the game's effects by its setting in `src/common/effects.h`, see 7 |
-| `src/game/car_shadow.cpp` | Soft shadow of the race's cars, see 7: hook at `0x92970`, `sub_00106E30`, drawn by the render hooks' `Command` from the depth |
+| `src/game/car_shadow.cpp` | Soft shadow of the race's cars, see 7: `sub_00106E30`, drawn by the render hooks' `Command` from the depth |
+| `src/game/scene.cpp` | Hook at `0x92970`, before each phase of the city: reads the camera and sends `ambient_occlusion.cpp` and `car_shadow.cpp` ahead of the cars (phase 0x10) |
 | `src/game/draw_distance.cpp` | Objects and traffic from farther away, see 8: `sub_0019BF50`, `sub_00073490`, hooks at `0x19C1F7`, `0x19A741` and `0x19A766` |
 | `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
 | `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here |
@@ -149,7 +150,7 @@ The race's frame `0x2BE8E0` draws the city (`0x9B360`, `0x92960`) and then each 
 | Light trails | `0x32220` | Skipped; strength from the speed, `0x2BF080` |
 | Light glows | `0x99BB0` | Byte `+0x128` of the list, which then empties without drawing |
 | Sun glare | `0x992C0` | Skipped |
-| Headlights | `0x3D9D0` | Its linked list `0x4EA730` emptied; left as it is, it would go in circles |
+| Headlights | `0x3D9D0` | Its linked list `0x4EA730` emptied; left as it is, it would go in circles. `0x3C430` adds one to it: called for the race's cars (`0xFDFE7`, light at the drawing's `+0x2EC`) and the helicopter (`0x1E813C`). `0xFBA90` makes a car's only when its fifth argument says so: `0x2CB63F` for the player, never `0x1FAC08` for a rival |
 | Haze | `0x32A40` | Skipped |
 | Smoke, sparks | `0x337D0`, `0x382A0` | Skipped |
 | Rain | `0x337820` streaks, `0x335430` drops | Skipped |
