@@ -23,8 +23,9 @@ What is missing is in [STATUS.md](STATUS.md).
   `src/menu/pad_button.h`, `src/game/button_pictures.cpp`; `button_signs`, `button_sharp`).
 - Done: the letters of the game's texts and menus redrawn at the picture's resolution, in every language (`src/menu/fine_letters.h`,
   `src/game/font_pages.cpp`; `text_sharp`).
-- Done: 263 simple pictures of the menus and the map redrawn the same way: icons, arrows, frames (`src/menu/fine_pictures.h`,
-  `src/game/menu_pictures.cpp`; `picture_sharp`). Later: the logo, the countdown's digits, the brands and the photographs.
+- Done: the pictures of the menus and the map redrawn the same way: 550 drawings (icons, frames, the logo, brands, maps, the count before a
+  race) and 479 photographs (`src/menu/fine_pictures.h`, `src/game/menu_pictures.cpp`; `picture_sharp`, `picture_photos`). Left out: the
+  small dark film behind the Arcade pages (`bg_arcade`, 224 frames of 64x64).
 - Missing: steering with the mouse (left out for now by the user's choice), bindings for each controller of its own, the names of a
   Switch controller's buttons.
 

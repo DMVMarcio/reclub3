@@ -108,6 +108,19 @@ Option ButtonSigns() {
             }};
 }
 
+Option Pictures() {
+    static constexpr const char* kNames[] = {"OFF", "NO PHOTOS", "ON"};
+    int at = fine_pictures::g_on ? 1 + int(fine_pictures::g_photos) : 0;
+    return {"SHARP PICTURES", kNames[at],
+            [at](int step) {
+                int next = app::panel::Wrap(at, step, int(std::size(kNames)));
+                fine_pictures::g_on = next > 0;
+                fine_pictures::g_photos = next != 1;
+                app::Save();
+            },
+            false, true};
+}
+
 // one that is on or off, and changes at once
 Option Switch(const char* label, bool& on, const char* yes = "ON", const char* no = "OFF") {
     return {label, on ? yes : no, [&on](int) {
@@ -147,7 +160,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Percent("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
             out.push_back(Percent("CAR DETAIL", draw_distance::g_car_percent, draw_distance::kChoices));
             out.push_back(Percent("PEOPLE DISTANCE", draw_distance::g_people_percent, draw_distance::kChoices));
-            out.push_back(Switch("SHARP PICTURES", fine_pictures::g_on));
+            out.push_back(Pictures());
             break;
         case Page::Light:
             out.push_back(Switch("SOFT CAR SHADOW", effects::g_car_shadows));

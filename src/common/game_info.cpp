@@ -172,6 +172,7 @@ const app::GameInfo app::kGame = {
                 {"button_sharp", &pad_signs::g_sharp, nullptr},
                 {"text_sharp", &fine_letters::g_on, nullptr},
                 {"picture_sharp", &fine_pictures::g_on, nullptr},
+                {"picture_photos", &fine_pictures::g_photos, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file

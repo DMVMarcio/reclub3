@@ -3,7 +3,7 @@
 
 #include "gpu/texturedumper.h"
 
-// The icons, arrows and frames of the game's menus and map, as large as the picture asks for.
+// The icons, frames, logos and photographs of the game's menus and map, as large as the picture asks for.
 namespace menu_pictures {
 
 bool Wants(uint64_t key);

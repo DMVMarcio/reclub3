@@ -13,12 +13,12 @@ using gpu::texturedumper::Lookup;
 
 namespace {
 
-constexpr uint32_t kLargest = 128;  // side of the fonts' pages, and of the largest of the menus' pictures
+constexpr uint32_t kLargest = 512;  // side of the largest of the menus' pictures, the logo
 
 uint32_t Version() {
-    const uint32_t what =
-        button_pictures::Version() + 4 * uint32_t(fine_letters::g_on) + 8 * uint32_t(fine_pictures::g_on);
-    return 1 + what + (what ? 16 * redrawing::Finer() : 0);
+    const uint32_t what = button_pictures::Version() + 4 * uint32_t(fine_letters::g_on) +
+                          8 * uint32_t(fine_pictures::g_on) + 16 * uint32_t(fine_pictures::Photos());
+    return 1 + what + (what ? 32 * redrawing::Finer() : 0);
 }
 
 bool Wants(uint64_t key, const gpu::TextureDesc& d) {

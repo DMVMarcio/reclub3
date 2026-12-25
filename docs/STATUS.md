@@ -102,8 +102,11 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - The game's letters in HD, beside the console's: legal screen, menus on the walls and over the city, the city's map and the race's display,
   with texts in Portuguese, French, German and Italian; the same on Direct3D 12, Direct3D 11 and Vulkan, at 75 fps. Switching the option while
   playing, and the launcher's Original profile, which turns it and the sharp buttons off.
-- The menus' simple pictures in HD, beside the console's: garage, loading screen, Arcade's lists and the city's map, alike on the three
-  renderers but for the map's moving tiles; 75 fps in a race with and without them. The option changes live and the Original profile turns
+- The menus' pictures in HD, beside the console's: the logo, the garage with its makes, the city's map, a race's count and the loading screens,
+  whose two halves meet without a seam; seen on the three renderers. A race takes as long per frame, and has the same pauses, without them.
+  The brands in the shops, the rewards and the films' covers were only seen outside the game.
+- A picture added to the texture pack while the game runs, in place of the logo, and the logo in HD again once it is removed.
+- The option for them: it changes live, for all or the photographs alone, and the Original profile turns
   it off. The movies' white letters are no longer cut off flat at their sides, seen on the pause menu, the map and the garage.
 - The legal screen again after half a minute at the title screen: as clear as the first time, and the opening movie after it too.
 - The legal screen, with the logo and the black bands opaque: its fade now ends however soon the game has loaded. Seen at 16:10 and

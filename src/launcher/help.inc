@@ -509,18 +509,18 @@
   "Redesenha as letras em baixa resolução do jogo com contornos limpos na sua resolução. O formato e o tamanho não "
   "mudam."}},
 {"SHARP PICTURES", -1,
- {"Redraws the icons, arrows and frames of the menus and the map with clean edges at your resolution. Photos, logos and "
-  "brands stay as they are.",
-  "Redibuja los iconos, las flechas y los marcos de los menús y del mapa con bordes limpios a tu resolución. Las fotos, "
-  "los logotipos y las marcas no cambian.",
-  "Redessine les icônes, les flèches et les cadres des menus et de la carte avec des contours nets à votre résolution. "
-  "Les photos, les logos et les marques ne changent pas.",
-  "Zeichnet Symbole, Pfeile und Rahmen der Menüs und der Karte mit sauberen Kanten in deiner Auflösung neu. Fotos, Logos "
-  "und Marken bleiben unverändert.",
-  "Ridisegna le icone, le frecce e le cornici dei menu e della mappa con bordi puliti alla tua risoluzione. Foto, loghi e "
-  "marchi non cambiano.",
-  "Redesenha os ícones, as setas e as molduras dos menus e do mapa com contornos limpos na sua resolução. Fotos, logos e "
-  "marcas não mudam."}},
+ {"Redraws the icons, logos, maps and photos of the menus with clean edges at your resolution. No Photos leaves the "
+  "loading screens' photos as they are.",
+  "Redibuja los iconos, logotipos, mapas y fotos de los menús con bordes limpios a tu resolución. Sin fotos deja como "
+  "están las fotos de las pantallas de carga.",
+  "Redessine les icônes, les logos, les cartes et les photos des menus avec des contours nets à votre résolution. Sans "
+  "photos laisse telles quelles les photos des écrans de chargement.",
+  "Zeichnet Symbole, Logos, Karten und Fotos der Menüs mit sauberen Kanten in deiner Auflösung neu. Ohne Fotos lässt die "
+  "Fotos der Ladebildschirme unverändert.",
+  "Ridisegna icone, loghi, mappe e foto dei menu con bordi puliti alla tua risoluzione. Senza foto lascia come sono le "
+  "foto delle schermate di caricamento.",
+  "Redesenha os ícones, logos, mapas e fotos dos menus com contornos limpos na sua resolução. Sem fotos mantém como são "
+  "as fotos das telas de carregamento."}},
 {"OVERLAY", -1,
  {"Displays performance information during the game. FPS shows only the frame rate; Detailed adds frame times, "
   "resolution and hardware usage. Press F9 to switch.",
