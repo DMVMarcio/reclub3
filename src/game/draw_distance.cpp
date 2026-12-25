@@ -1,5 +1,5 @@
-// Shows the city's objects and the traffic from farther away, and the race's cars in more detail. The buildings need nothing: the game knows which can be
-// seen from each place, whatever their distance.
+// Shows the city's objects, the traffic and the people from farther away, and the race's cars in more detail. The
+// buildings need nothing: the game knows which can be seen from each place, whatever their distance.
 #include "common/draw_distance.h"
 
 #include "xdk/hle.h"
@@ -25,6 +25,11 @@ uint32_t Room() {
     if (G<uint8_t>(kSplitScreen)) return kPerView;
     return kPerView * (kViews - R32(R32(kRenderer) + kCurrentView));
 }
+
+// The game keeps up to 50 people walking around the player, as far as about 250 m, but leaves out those farther from the
+// camera than this: metres, squared.
+constexpr uint32_t kPeopleLimit = 0x4B2F00;
+constexpr float kPeopleDistance = 80;  // m, the console's
 
 // A race car's model has four distances, written to its drawing on every pass: up to the first the finest model shows,
 // up to the last the simplest. On the console 30, 50, 100 and 110 m, times the camera's zoom.
@@ -58,6 +63,14 @@ X86_EXTERN_FUNC(__imp__sub_00073490);
 X86_FUNC(sub_00073490) {
     __imp__sub_00073490(ctx, base);
     X87_ST(0) *= draw_distance::Times();
+}
+
+// Sorts a person by the distance from the camera, the last class being the one not drawn: thiscall()
+X86_EXTERN_FUNC(__imp__sub_00223A30);
+X86_FUNC(sub_00223A30) {
+    float distance = kPeopleDistance * draw_distance::PeopleTimes();
+    G<float>(kPeopleLimit) = distance * distance;
+    __imp__sub_00223A30(ctx, base);
 }
 
 // Hook where a race car is about to be drawn, its distances at ecx. Past the last one the console leaves the body out,

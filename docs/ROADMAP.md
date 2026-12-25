@@ -68,8 +68,10 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: twelve of the game's own effects have a setting each, in PC Options > Effects, applied at once (`src/game/effects.cpp`).
   They are mapped in [game-internals.md](../.claude/knowledge/game-internals.md), section 7, which is where to improve them.
 - Done: draw distance of the city's objects and of the traffic, 100 to 400% of the console's, in PC Options > Graphics
-  (`src/game/draw_distance.cpp`). People stay as they were: the game keeps a small number of them within about 80 m, and
-  spreading them farther would only empty the pavements.
+  (`src/game/draw_distance.cpp`).
+- Done: people show up to about 250 m away, as far as the game keeps them, where the console leaves them out at 80 m: Pedestrian
+  Distance in PC Options > Graphics (`src/game/draw_distance.cpp`). There are still at most 50 of them; more would need room in
+  the game's own tables.
 - Done: the race's cars keep their finer models 1.5 to 4 times farther, and are not left out at 110 m as on the console: Car
   Detail in PC Options > Graphics (`src/game/draw_distance.cpp`).
 - Done: a soft shadow under the player's car and the rivals', in PC Options > Lighting (`src/game/car_shadow.cpp`). It reads the

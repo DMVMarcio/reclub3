@@ -175,6 +175,19 @@
   "anche in lontananza. 100% equivale alla versione console.",
   "Define até que distância os carros da corrida mantêm o modelo detalhado. Acima de 100%, eles também continuam "
   "visíveis ao longe. 100% equivale à versão de console."}},
+{"PEOPLE DISTANCE", 1,
+ {"Sets how far away pedestrians appear. The number of people in the city does not change. 100% matches the console "
+  "version.",
+  "Define a qué distancia aparecen los peatones. El número de personas en la ciudad no cambia. 100% equivale a la "
+  "versión de consola.",
+  "Définit la distance d'affichage des piétons. Leur nombre dans la ville ne change pas. 100 % correspond à la "
+  "version console.",
+  "Legt fest, ab welcher Entfernung Fußgänger zu sehen sind. Ihre Anzahl in der Stadt bleibt gleich. 100 % entspricht "
+  "der Konsolenversion.",
+  "Imposta la distanza a cui appaiono i pedoni. Il numero di persone in città non cambia. 100% equivale alla versione "
+  "console.",
+  "Define a distância em que os pedestres aparecem. A quantidade de pessoas na cidade não muda. 100% equivale à "
+  "versão de console."}},
 {"SOFT CAR SHADOW", 1,
  {"Adds soft shadows beneath the vehicles in a race, adapting to kerbs and ramps.",
   "Añade sombras suaves bajo los vehículos de la carrera, adaptadas a bordillos y rampas.",

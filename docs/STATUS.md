@@ -59,6 +59,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   and 400% the cars are there. At 400% a frame takes up to about 1 ms more while the five rivals are near.
 - Sharp car lamps: rivals driving away at a race's start and San Diego's traffic, beside the console's glow: two lamps on each car, still lit
   far down the street. Brake lamps, tail lamps and headlights were seen; indicators and the night of Atlanta, Detroit and Tokyo not.
+- Pedestrian distance: standing in San Diego, 4 people are drawn at 100% and 22 at 400%, the farthest at 250 m; in Tokyo 9 and
+  10. About 0.3 to 0.9 ms more of processor's time per frame.
 - Draw distance: at 400% the poles, traffic lights and signs that were missing far down a street are there, up to 1,464 objects in
   Tokyo where the console's distance finds 221. Standing in San Diego, D3D12, processor's time per frame: 2.9 ms at 100%, 3.6 ms at
   200%, 4.4 ms at 400%; driving in Tokyo at 400% on the three renderers and at 21:9, 75 fps. The row changes it at once, read in the five languages.
