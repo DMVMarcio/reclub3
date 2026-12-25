@@ -50,8 +50,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   and a race against five cars on the three renderers, D3D11 with MSAA 4x. The row changes it at once. Processor's time per frame,
   standing, D3D11 with MSAA 4x: 3.9 to 4.4 ms with it and without. A jump and a car on its side were only imitated, by moving the
   box the shadow is made from.
-- Ambient occlusion: San Diego and Tokyo with it and without, rain at 21:9, a race against five cars on D3D11 with MSAA 4x and on
-  Vulkan. The row changes it at once, read in English and Portuguese, and the choice is saved. Standing in San Diego, D3D12 at
+- Ambient occlusion: San Diego and Tokyo with it and without, rain at 21:9, a race against five cars on D3D12, on D3D11 with
+  MSAA 4x and on Vulkan. The row changes it at once, read in English and Portuguese, and the choice is saved. Standing in San Diego, D3D12 at
   2560x1440 with MSAA 4x: 75 fps and the same processor's time with it and without; an RTX 5070 goes from 12% to 16% busy.
 - A build from scratch in a separate folder.
 

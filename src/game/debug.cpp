@@ -1,9 +1,11 @@
 // The game's own diagnostics, compiled out of the retail build but still called: its fatal error always goes to the
-// log, its debug prints with MC3_DEBUG set.
+// log, its debug prints with MC3_DEBUG set. And what test runs need to know of it.
 #include <cstdlib>
 #include <mutex>
+#include <string_view>
 #include <unordered_map>
 
+#include "input/script.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -13,6 +15,11 @@ namespace {
 // .rdata and .data, where format strings are
 constexpr uint32_t kStringsStart = 0x4476E0;
 constexpr uint32_t kStringsEnd = 0x56DE60;
+
+// what the game is doing, and the name of the movie it plays
+constexpr uint32_t kGameState = 0x53F2E4, kMovieName = 0xE8;
+constexpr uint32_t kStage = 0x557ED0;  // +4: one of these, 4 while it loads
+constexpr uint32_t kMenuStage = 7, kCityStage = 2;
 
 bool IsFormat(uint32_t va) {
     if (va < kStringsStart || va >= kStringsEnd) return false;
@@ -50,4 +57,18 @@ X86_FUNC(sub_001E2D40) {
     if (on && IsFormat(R32(ctx.esp + 4)) && Fresh(R32(ctx.esp + 4)))
         LOGR("game: %s", FormatGuest(ctx, R32(ctx.esp + 4), ctx.esp + 8).c_str());
     ctx.esp += 4;  // ret
+}
+
+// The movies before the title, ended as a press of A would, for the test runs that start from the menu
+bool SkipOpening(X86Context&, uint8_t*) {
+    if (!script::StartsAtMenu()) return false;
+    std::string_view movie = static_cast<const char*>(HostPtr(R32(kGameState) + kMovieName));
+    return movie == "rockstar" || movie == "sdlogo" || movie == "mc3intro";
+}
+
+// each turn of the game's main loop, for the steps of a test run that wait for the menu or the city
+void WatchStage(X86Context&, uint8_t*) {
+    uint32_t stage = R32(R32(kStage) + 4);
+    if (stage == kMenuStage) script::Reached(script::kMenu);
+    if (stage == kCityStage) script::Reached(script::kCity);
 }

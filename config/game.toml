@@ -456,3 +456,14 @@ call = "SubtitlesByDefault"
 [[hook]]
 at = 0x92970
 call = "BeforeCityPhase"
+
+# a movie being played, before it looks at the buttons that end it (src/game/debug.cpp)
+[[hook]]
+at = 0x15ACFD
+call = "SkipOpening"
+on_true = 0x15AE42
+
+# each turn of the main loop (src/game/debug.cpp)
+[[hook]]
+at = 0x1FA3F
+call = "WatchStage"
