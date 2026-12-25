@@ -3,6 +3,7 @@
 
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
+#include "game/wet_road.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -34,14 +35,30 @@ scene::Camera ReadCamera() {
             .depth_offset = -G<float>(projection + 0x38)};
 }
 
+// the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
+void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
+
 }  // namespace
+
+// the road is drawn, and on it the console's reflections, and no building is
+void AfterRoad(X86Context& ctx, uint8_t*) {
+    if (!wet_road::Wanted()) return;
+    SendDrawing(ctx);
+    wet_road::SendRoad(ReadCamera());
+}
+
+// the city, its cars and the glows of its lights are drawn, and no smoke or rain is
+void AfterLights(X86Context& ctx, uint8_t*) {
+    if (!wet_road::Wanted()) return;
+    SendDrawing(ctx);
+    wet_road::SendScene();
+}
 
 // before each phase of the city, its bit in ebp
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase || !(ambient_occlusion::Wanted() || car_shadow::Wanted())) return;
-    // the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
-    CallGuest(ctx, kMakeSpace, {});
+    SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
     if (ambient_occlusion::Wanted()) ambient_occlusion::Send(camera);
     if (car_shadow::Wanted()) car_shadow::Send(camera);

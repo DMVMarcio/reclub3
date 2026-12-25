@@ -1,0 +1,187 @@
+// Reflections in the wet road. The console adds to it a picture of 256 x 256 with the sky and a streak for each lamp,
+// placed by hand: no building, sign or car is in it. That stays, and this adds what the screen itself shows: from each
+// wet pixel, the ray that the road reflects is followed over the picture until it goes behind something.
+//
+// How wet each pixel is, the game writes in the picture's alpha as it draws the road, and other things write over it
+// later. So the alpha and the depth are kept as soon as the road is there, and tell afterwards where it is still seen.
+#include "game/wet_road.h"
+
+#include <cstring>
+#include <utility>
+
+#include "common/effects.h"
+#include "game/view.h"
+#include "xdk/d3d8.h"
+#include "xdk/hle.h"
+
+namespace {
+
+struct Constants {
+    view::View view;
+    float up[3];     // of the world, as the camera sees it
+    float strength;  // of the reflections, by the weather
+};
+constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
+
+constexpr uint32_t kConditions = 0x53F2E0, kWeather = 8, kRainy = 2;  // 0 clear, 1 cloudy
+constexpr float kInRain = 1, kInDry = 0.5f;
+
+const char* const kHlsl = VIEW_HLSL("float3 up; float strength;") R"(
+Texture2D<float4> scene : register(t1);
+Texture2D<float4> road : register(t2);   // how wet, and metres ahead
+Texture2D<float4> found : register(t3);
+
+static const float FADE = 90, FAR = 180;   // metres ahead, where it begins to go and is gone
+static const float REACH = 150;            // metres a ray goes
+static const int STEPS = 32, HALVINGS = 5;
+static const float STRETCH = 0.022, SPREAD = 0.004;  // how rough the water is, along the view and across it
+static const float WETNESS = 8;             // makes the console's faint alpha a share of the light
+
+float4 mark(float4 p : SV_Position) : SV_Target { return float4(scene.Load(int3(p.xy, 0)).a, Ahead(p.xy), 0, 1); }
+
+bool IsRoad(float2 kept, float away) { return kept.r > 0 && away < FAR && abs(kept.g - away) < 0.02 + 0.01 * away; }
+
+float4 find(float4 p : SV_Position) : SV_Target {
+    float away = Ahead(p.xy);
+    if (!IsRoad(road.Load(int3(p.xy, 0)).rg, away)) return 0;
+    float3 at = Place(p.xy), eye = normalize(at), normal = Normal(p.xy, at);
+    if (dot(normal, up) < 0.7) return 0;
+
+    // sixteen rays in each 4 x 4 pixels, which `apply` averages: water on asphalt draws lights out towards the viewer
+    float turn = Turn(p.xy), begin = Begin(p.xy);
+    float3 side = normalize(cross(eye, normal)), along = cross(normal, side);
+    normal = normalize(normal + along * (turn * 2 - 0.94) * STRETCH + side * (begin * 2 - 1) * SPREAD);
+    float3 ray = reflect(eye, normal);
+    if (dot(ray, up) <= 0) return 0;
+
+    // over the picture, where one over the distance goes evenly
+    float reach = ray.z > 0 ? min(REACH, (away - 0.5) / ray.z) : REACH;
+    float3 end = at + ray * reach;
+    float2 from = p.xy, by = Pixel(end) - from;
+    by = abs(by) < 1e-3 ? 1e-3 : by;
+    float2 room = (by > 0 ? last - from : first - from) / by;
+    float whole = saturate(min(room.x, room.y));
+    float near = 1 / away, far = 1 / -end.z;
+    float before = 0;
+    for (int i = 0; i < STEPS; i++) {
+        float t = whole * (i + begin) / STEPS;
+        if (1 / lerp(near, far, t) > Ahead(from + by * t)) {
+            float low = before, high = t;
+            for (int j = 0; j < HALVINGS; j++) {
+                float mid = (low + high) / 2;
+                if (1 / lerp(near, far, mid) > Ahead(from + by * mid)) high = mid; else low = mid;
+            }
+            float2 hit = from + by * high;
+            float distance = 1 / lerp(near, far, high);
+            // else it went behind something that stands closer
+            if (distance - Ahead(hit) < 0.4 + 0.02 * distance) {
+                float2 margin = min(hit - first, last - hit) / (0.08 * (last - first));
+                float seen = saturate(min(margin.x, margin.y)) * saturate(2 - 2 * length(Place(hit) - at) / REACH);
+                return float4(scene.Load(int3(hit, 0)).rgb, 1) * seen;
+            }
+        }
+        before = t;
+    }
+    return 0;
+}
+
+float4 apply(float4 p : SV_Position) : SV_Target {
+    float away = Ahead(p.xy);
+    float2 kept = road.Load(int3(p.xy, 0)).rg;
+    if (!IsRoad(kept, away)) return 0;
+    float4 sum = 0;
+    float wet = 0, places = 1e-3, weights = 0;
+    float grain = (last.y - first.y) / 110;
+    for (int y = -2; y < 2; y++) {
+        for (int x = -2; x < 2; x++) {
+            int3 at = int3(clamp(p.xy + float2(x, y), first, last), 0);
+            float2 there = road.Load(at).rg;
+            float weight = IsRoad(there, away) ? 1 : 1e-3;
+            sum += found.Load(at) * weight;
+            weights += weight;
+            // the water over a wider place, for shapes to hold together over the asphalt's grain
+            float2 around = road.Load(int3(clamp(p.xy + float2(x + 0.5, y + 0.5) * grain, first, last), 0)).rg;
+            float same = IsRoad(around, around.g) ? 1 : 0;
+            wet += around.r * same;
+            places += same;
+        }
+    }
+    // more at a slant, as water does. It takes the place of the asphalt's own light, and lamps and signs stand out
+    float slant = 1 - saturate(dot(-normalize(Place(p.xy)), up));
+    float share = saturate(lerp(wet / places, kept.r, 0.3) * WETNESS) * strength * (0.25 + 0.75 * slant * slant * slant);
+    share *= saturate((FAR - away) / (FAR - FADE));
+    float4 light = sum / weights;
+    float bright = max(light.r, max(light.g, light.b));
+    return float4(light.rgb * (0.8 + 0.8 * bright), light.a * 0.8) * share;
+}
+)";
+
+gpu::Picture* g_road = nullptr;
+gpu::Picture* g_found = nullptr;
+Constants g_view;
+bool g_marked = false;  // the road of the view being drawn is kept
+
+struct Targets {
+    gpu::TargetBase* picture;
+    gpu::TargetBase* depth;
+};
+
+bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
+    t = {context.FindTarget(state.rt, false), context.FindTarget(state.zs, true)};
+    return t.picture && t.depth && t.picture->w == t.depth->w && t.picture->h == t.depth->h;
+}
+
+}  // namespace
+
+namespace wet_road {
+
+bool Wanted() { return effects::g_road_reflections && effects::g_sharp_reflections; }
+
+void SendRoad(const scene::Camera& c) {
+    bool rain = kernel::R32(kernel::R32(kConditions) + kWeather) == kRainy;
+    Constants values{.view = view::Of(c), .up = {c.right[1], c.up[1], c.back[1]}, .strength = rain ? kInRain : kInDry};
+    d3d::Post(scene::kWetRoad, reinterpret_cast<const float*>(&values), kFloats);
+}
+
+void SendScene() { d3d::Post(scene::kReflections); }
+
+void Mark(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    g_marked = false;
+    Targets t;
+    if (count != kFloats || !Find(context, state, t)) return;
+    gpu::Picture* depth = context.ReadTarget(*t.depth);
+    gpu::Picture* picture = context.ReadTarget(*t.picture);
+    if (!depth || !picture) return;
+    if (!view::Ensure(context, g_road, t.picture->w, t.picture->h, DXGI_FORMAT_R16G16_FLOAT)) return;
+    std::memcpy(&g_view, values, sizeof(g_view));
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "mark", .in = {depth, picture}, .constants = &g_view, .bytes = kFloats * 4};
+    g_marked = view::Fit(g_view.view, *t.picture, pass.rect) && context.RunPass(pass, *g_road);
+}
+
+void Draw(gpu::RenderContext& context, const gpu::State& state) {
+    Targets t;
+    if (!std::exchange(g_marked, false) || !Find(context, state, t)) return;
+    if (t.picture->w != g_road->w || t.picture->h != g_road->h) return;
+    gpu::Picture* depth = context.ReadTarget(*t.depth);
+    gpu::Picture* picture = context.CopyTarget(*t.picture);
+    if (!depth || !picture) return;
+    if (!view::Ensure(context, g_found, t.picture->w, t.picture->h, DXGI_FORMAT_R8G8B8A8_UNORM)) return;
+    gpu::PassInfo pass{
+        .hlsl = kHlsl, .ps = "find", .in = {depth, picture, g_road}, .constants = &g_view, .bytes = kFloats * 4};
+    for (int i = 0; i < 2; i++) {
+        pass.rect[i] = int32_t(g_view.view.first[i]);
+        pass.rect[i + 2] = int32_t(g_view.view.last[i]) + 1;
+    }
+    if (!context.RunPass(pass, *g_found)) return;
+    pass.ps = "apply";
+    pass.in[3] = g_found;
+    pass.blend = gpu::PassBlend::Over;
+    context.RunPass(pass, *t.picture);
+}
+
+void Reset() {
+    g_road = g_found = nullptr;
+    g_marked = false;
+}
+
+}  // namespace wet_road

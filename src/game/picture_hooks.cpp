@@ -7,6 +7,7 @@
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/scene.h"
+#include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
@@ -15,7 +16,10 @@ namespace {
 
 class Hooks final : public gpu::RenderHooks {
 public:
-    void Reset(gpu::RenderContext&) override { ambient_occlusion::Reset(); }
+    void Reset(gpu::RenderContext&) override {
+        ambient_occlusion::Reset();
+        wet_road::Reset();
+    }
     void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t&,
                     DXGI_FORMAT&) override {
         scale = menu_wall::TargetScale(surface.data, gh, scale);
@@ -27,8 +31,20 @@ public:
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
-        if (id == scene::kAmbientOcclusion) ambient_occlusion::Draw(context, state, values, count);
-        if (id == scene::kCarShadows) car_shadow::Draw(context, state, values, count);
+        switch (id) {
+            case scene::kAmbientOcclusion:
+                ambient_occlusion::Draw(context, state, values, count);
+                break;
+            case scene::kCarShadows:
+                car_shadow::Draw(context, state, values, count);
+                break;
+            case scene::kWetRoad:
+                wet_road::Mark(context, state, values, count);
+                break;
+            case scene::kReflections:
+                wet_road::Draw(context, state);
+                break;
+        }
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         bool kept = key_prompts::Draw(state, vertices, stride);

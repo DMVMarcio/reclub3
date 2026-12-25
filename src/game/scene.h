@@ -2,12 +2,12 @@
 #include <array>
 #include <cstdint>
 
-// The race's picture at the point where passes of our own go into it: the city is drawn, with its depth, and no car,
-// headlight or glow is yet.
+// The race's picture at the points where passes of our own go into it: over the city, before any car, headlight or
+// glow, and at the end, before smoke and rain.
 namespace scene {
 
 // of the render hooks: what each pass is sent with (d3d::Post)
-enum Command : uint32_t { kAmbientOcclusion = 1, kCarShadows };
+enum Command : uint32_t { kAmbientOcclusion = 1, kCarShadows, kWetRoad, kReflections };
 
 using Vec3 = std::array<float, 3>;
 

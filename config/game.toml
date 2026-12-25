@@ -467,3 +467,13 @@ on_true = 0x15AE42
 [[hook]]
 at = 0x1FA3F
 call = "WatchStage"
+
+# once the wet road and the console's reflections on it are drawn (src/game/scene.cpp)
+[[hook]]
+at = 0x92AF0
+call = "AfterRoad"
+
+# once the glows of lights are drawn, before smoke and rain (src/game/scene.cpp)
+[[hook]]
+at = 0x2BEE57
+call = "AfterLights"

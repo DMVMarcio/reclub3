@@ -17,5 +17,6 @@ inline bool g_rain = true;               // falling rain and its drops; the road
 inline bool g_shadows = true;            // under the cars of the traffic
 inline bool g_car_shadows = true;        // a soft one under the race's cars (src/game/car_shadow.cpp), or the console's
 inline bool g_ambient_occlusion = true;  // corners and the foot of walls darker (src/game/ambient_occlusion.cpp)
+inline bool g_sharp_reflections = true;  // buildings, signs and cars in the wet road (src/game/wet_road.cpp)
 
 }  // namespace effects

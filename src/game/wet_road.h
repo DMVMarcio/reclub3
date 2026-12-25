@@ -1,0 +1,19 @@
+#pragma once
+#include <cstdint>
+
+#include "game/scene.h"
+#include "gpu/render_hooks.h"
+
+// What stands along the road, its signs, lights and cars, in the wet road.
+namespace wet_road {
+
+bool Wanted();
+void SendRoad(const scene::Camera& camera);  // the road is drawn, and nothing over it
+void SendScene();                            // all it reflects is
+
+// on the render thread
+void Mark(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);
+void Draw(gpu::RenderContext& context, const gpu::State& state);
+void Reset();  // the renderer dropped its pictures
+
+}  // namespace wet_road
