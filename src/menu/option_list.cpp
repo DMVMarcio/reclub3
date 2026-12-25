@@ -13,6 +13,7 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
+#include "common/picture_look.h"
 #include "common/picture_shape.h"
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
@@ -121,6 +122,15 @@ Option Pictures() {
             false, true};
 }
 
+Option ColourStyle() {
+    using namespace picture_look;
+    uint32_t at = std::min(g_style, uint32_t(kStyles) - 1);
+    return {"COLOUR STYLE", kStyleNames[at], [at](int step) {
+                g_style = uint32_t(app::panel::Wrap(int(at), step, int(kStyles)));
+                app::Save();
+            }};
+}
+
 // one that is on or off, and changes at once
 Option Switch(const char* label, bool& on, const char* yes = "ON", const char* no = "OFF") {
     return {label, on ? yes : no, [&on](int) {
@@ -172,6 +182,16 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("LAMP SHADOWS", effects::g_lamp_shadows));
             out.push_back(Switch("DISTANCE FOG", effects::g_distance_fog));
             out.push_back(Switch("SHARP CAR LAMPS", effects::g_sharp_car_lamps));
+            break;
+        case Page::Colour:
+            out.push_back(Switch("HDR LIGHTING", picture_look::g_hdr));
+            out.push_back(Switch("NATURAL GLOW", picture_look::g_natural_glow));
+            if (picture_look::g_natural_glow)
+                out.push_back(Percent("GLOW STRENGTH", picture_look::g_glow, picture_look::kGlows));
+            out.push_back(ColourStyle());
+            if (picture_look::g_style != picture_look::kOriginal)
+                out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
+            out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
             break;
         case Page::Rays:
             if (!ray_tracing::g_available) break;

@@ -11,6 +11,7 @@
 #include "common/launcher_setting.h"
 #include "common/music/library.h"
 #include "common/pcsx2_names.h"
+#include "common/picture_look.h"
 #include "common/picture_shape.h"
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
@@ -175,6 +176,12 @@ const app::GameInfo app::kGame = {
                 {"ray_occlusion", &ray_tracing::g_occlusion, nullptr},
                 {"ray_road_reflections", &ray_tracing::g_road_reflections, nullptr},
                 {"ray_car_reflections", &ray_tracing::g_car_reflections, nullptr},
+                {"hdr_lighting", &picture_look::g_hdr, nullptr},
+                {"natural_glow", &picture_look::g_natural_glow, nullptr},
+                {"natural_glow_percent", nullptr, &picture_look::g_glow},
+                {"colour_style", nullptr, &picture_look::g_style},
+                {"colour_style_percent", nullptr, &picture_look::g_strength},
+                {"exposure", nullptr, &picture_look::g_exposure},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
                 {"car_detail", nullptr, &draw_distance::g_car_percent},
                 {"people_distance", nullptr, &draw_distance::g_people_percent},

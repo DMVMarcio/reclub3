@@ -31,11 +31,9 @@ struct Sub {
     words::Word name;
     Page page;
 };
-constexpr Sub kSubs[] = {{words::SubScreen, Page::Video},
-                         {words::SubQuality, Page::Graphics},
-                         {words::SubLight, Page::Light},
-                         {words::SubEffects, Page::Effects},
-                         {words::SubRays, Page::Rays}};
+constexpr Sub kSubs[] = {{words::SubScreen, Page::Video},    {words::SubQuality, Page::Graphics},
+                         {words::SubLight, Page::Light},     {words::SubColour, Page::Colour},
+                         {words::SubEffects, Page::Effects}, {words::SubRays, Page::Rays}};
 int g_sub = 0;
 std::string g_about;  // the row the pointer or the keyboard was last on
 

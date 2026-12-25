@@ -11,6 +11,7 @@
 #include "common/frame_rate.h"
 #include "common/free_camera.h"
 #include "common/hud.h"
+#include "common/picture_look.h"
 #include "common/picture_shape.h"
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
@@ -55,6 +56,8 @@ const Flag kFlags[] = {
     {&effects::g_ambient_occlusion, B | C | U},
     {&effects::g_sharp_reflections, B | C | U},
     {&effects::g_city_lights, B | C | U},
+    {&picture_look::g_hdr, B | C | U},
+    {&picture_look::g_natural_glow, B | C | U},
     {&effects::g_headlight_shadows, C | U},
     {&effects::g_lamp_shadows, C | U},
     {&ray_tracing::g_shadows, U},
@@ -72,6 +75,8 @@ const std::vector<Number>& Numbers() {
     static const std::vector<Number> numbers = {{&app::Get().msaa, {0, 0, 2, 4, 0}},
                                                 {&app::Get().aniso, {0, 4, 8, 16, 16}},
                                                 {&app::Get().render_percent, {100, 100, 100, 100, 100}},
+                                                {&picture_look::g_style, {0, 1, 1, 1, 1}},
+                                                {&picture_look::g_exposure, {100, 100, 100, 100, 100}},
                                                 {&draw_distance::g_percent, {100, 100, 200, 200, 300}},
                                                 {&draw_distance::g_car_percent, {100, 150, 300, 300, 400}},
                                                 {&draw_distance::g_people_percent, {100, 150, 300, 300, 400}}};
@@ -123,6 +128,8 @@ float Estimate(const own_profiles::Values& values) {
                                                         {"effect_headlight_shadows", 0.06f},
                                                         {"effect_lamp_shadows", 0.06f},
                                                         {"effect_distance_fog", 0.02f},
+                                                        {"hdr_lighting", 0.03f},
+                                                        {"natural_glow", 0.03f},
                                                         {"effect_car_shadows", 0.02f},
                                                         {"msaa", 0.02f},
                                                         {"anisotropic_filtering", 0.004f}};

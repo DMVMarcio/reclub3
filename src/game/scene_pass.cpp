@@ -1,6 +1,7 @@
 // Between the two hooks of src/game/scene.cpp everything the game draws into its picture and its depth goes into smaller
 // copies of them, which the render hooks pick: the city, its cars, our own passes, smoke and rain. Then the smaller
 // picture is enlarged over the game's own one, and the display and the menus are drawn at the full size as ever.
+// picture_look.cpp works on that copy too, at the full size where nothing is enlarged.
 //
 // FSR 3 and DLSS gather the detail of several frames. Each is drawn moved by a part of a pixel, always another, and they
 // are told by how much, how far each pixel is and where what it shows was in the last frame.
@@ -14,8 +15,10 @@
 #include <iterator>
 #include <utility>
 
+#include "common/picture_look.h"
 #include "common/upscaling.h"
 #include "game/motion.h"
+#include "game/picture_look.h"
 #include "game/view.h"
 #include "gpu/state.h"
 #include "upscale/dlss.h"
@@ -37,6 +40,7 @@ float4 vs(uint id : SV_VertexID, out float2 at : TEXCOORD0) : SV_Position {
     return float4(at * float2(2, -2) + float2(-1, 1), 0, 1);
 }
 float4 shrink(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target { return picture.SampleLevel(smooth, at, 0); }
+float4 copy(float4 p : SV_Position) : SV_Target { return saturate(picture.Load(int3(p.xy, 0))); }
 float depth(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)).r; }
 // the game keeps how wet the road is, and how much glows, in alpha
 float4 show(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target {
@@ -52,18 +56,20 @@ struct Open {
 };
 Open g_open;
 uint32_t g_method = upscaling::kOff, g_quality = 0;  // the targets are made for
+bool g_hdr = false;                                  // the same: with room past white
 
 gpu::Picture *g_depth = nullptr, *g_motion = nullptr, *g_large = nullptr;
 uint64_t g_last = 0;  // the present the last frame gathered went to
 uint32_t g_phase = 0;
 std::chrono::steady_clock::time_point g_time;
 
-thread_local bool g_drawing = false;  // the scene, on the game's thread
+thread_local bool g_drawing = false;   // the scene, on the game's thread
+thread_local bool g_enlarged = false;  // the draw under way will be
 thread_local std::array<uint32_t, 4> g_bias{};
 thread_local scene::Camera g_camera;  // at its end the game may have another in use
 
 bool Gathers() { return g_method == upscaling::kFsr3 || g_method == upscaling::kDlss; }
-float Fraction() { return upscaling::kFractions[g_quality]; }
+float Fraction() { return g_method == upscaling::kOff ? 1 : upscaling::kFractions[g_quality]; }
 
 bool Place(const gpu::TargetBase& target, view::View& view, fsr1::Rect& rect) {
     int32_t r[4];
@@ -135,7 +141,9 @@ bool Gather(gpu::RenderContext& context, gpu::TargetBase& smaller, gpu::Picture&
 
 namespace scene_pass {
 
-bool Wanted() { return upscaling::Usable() != upscaling::kOff; }
+bool Wanted() { return upscaling::Usable() != upscaling::kOff || picture_look::Wanted(); }
+
+bool Drawing() { return g_drawing; }
 
 void SendBegin(const scene::Camera& camera) {
     d3d::Post(scene::kSceneBegin, reinterpret_cast<const float*>(&camera), kFloats);
@@ -150,7 +158,8 @@ void SendEnd() {
 }
 
 void BeforeDraw(gpu::State& state) {
-    if (!g_drawing) return;
+    g_enlarged = g_drawing && upscaling::Usable() != upscaling::kOff;
+    if (!g_enlarged) return;
     // smoothed over several frames there is room for a level more, as AMD and NVIDIA ask for
     bool gathers = upscaling::Usable() > upscaling::kFsr1;
     uint32_t quality = std::min(upscaling::g_quality, uint32_t(std::size(upscaling::kFractions)) - 1);
@@ -166,12 +175,12 @@ void BeforeDraw(gpu::State& state) {
 }
 
 void AfterDraw(gpu::State& state) {
-    if (!g_drawing) return;
+    if (!g_enlarged) return;
     for (size_t i = 0; i < g_bias.size(); i++) state.tss[i][gpu::kTssMipLodBias] = g_bias[i];
 }
 
 void Begin(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
-    if (count != kFloats || g_method == upscaling::kOff) return;
+    if (count != kFloats) return;
     gpu::TargetBase* whole = context.FindTarget(state.rt, false);
     gpu::Picture* picture = whole ? context.ReadTarget(*whole) : nullptr;
     if (!picture) return;
@@ -212,18 +221,31 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
     if (fits && whole && Place(*whole, unused, place)) {
         bool same = depth && depth->w == smaller->w && depth->h == smaller->h;
         const auto* bodies = reinterpret_cast<const motion::Body*>(values + kHead);
+        // before it is enlarged: what does that expects colours that end at white
+        if (gpu::Picture* finished =
+                picture_look::Wanted() ? picture_look::Finish(context, *picture, &part.left) : nullptr)
+            picture = finished;
         bool sent = count == kHead + uint32_t(movement.bodies) * kBody;
         bool gathered = g_open.gathers && far_near && same && sent &&
                         Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement, bodies);
-        if (!gathered) fsr1::Draw(context, *picture, part, *whole, place);
+        if (g_method == upscaling::kOff && smaller->w == whole->w && smaller->h == whole->h) {
+            context.RunPass({.hlsl = kHlsl,
+                             .ps = "copy",
+                             .in = {picture},
+                             .rect = {place.left, place.top, place.right, place.bottom}},
+                            *whole);
+        } else if (!gathered) {
+            fsr1::Draw(context, *picture, part, *whole, place);
+        }
     }
     g_open = {};
 }
 
 bool Mine(uint32_t data) { return g_open.picture && (data == g_open.picture || data == g_open.depth); }
 
-void MakeTarget(float& scale, uint32_t& samples) {
+void MakeTarget(bool depth, float& scale, uint32_t& samples, DXGI_FORMAT& format) {
     scale *= Fraction();
+    if (g_hdr && !depth) format = DXGI_FORMAT_R16G16B16A16_FLOAT;
     if (Gathers()) samples = 1;  // the frames gathered smooth the edges
 }
 
@@ -237,8 +259,10 @@ bool Changed() {
     uint32_t method = upscaling::Usable();
     uint32_t quality = std::min(upscaling::g_quality, uint32_t(std::size(upscaling::kFractions)) - 1);
     bool changed = g_method != method || (g_quality != quality && method != upscaling::kOff);
+    changed |= g_hdr != picture_look::g_hdr;
     g_method = method;
     g_quality = quality;
+    g_hdr = picture_look::g_hdr;
     return changed;
 }
 
@@ -246,6 +270,7 @@ void Reset(gpu::RenderContext& context) {
     g_open = {};
     g_depth = g_motion = g_large = nullptr;
     g_last = 0;
+    picture_look::Reset();
     fsr1::Reset();
     fsr3::Reset();
     dlss::Reset();

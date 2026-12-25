@@ -98,7 +98,8 @@ PC Options > **Effects** turns each of the game's effects on or off at once: glo
 road and car reflections, headlights, haze, smoke and sparks, rain and traffic shadows. All on is the original look.
 
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
-console, to 400%. It starts at 200%.
+console, to 400%. It starts at 200%. Above 100% the cars of the traffic keep their wheels as far as they show; the console leaves them out
+from 75 m on.
 
 **Ray tracing** (its own page) follows light through the city: shadows of headlights and street lamps, darker corners, and reflections in the
 wet road and in cars of what is out of the picture too. It needs the Direct3D 12 renderer and a card made for it, starts off, and each
@@ -128,6 +129,11 @@ street lamps. Both need **Dynamic Lights**.
 
 **Distance Fog**, on that page too, makes the city fade with the distance, near the ground more than up high, faintly on a clear night
 and strongly in rain. Off, there is only the console's, which is hardly seen.
+
+PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
+off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
+console's glow, and needs **Glow**, in the Effects page. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
+the city brighter or darker. The garage and the menus keep the console's look.
 
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).

@@ -5,6 +5,8 @@
 
 #include <bit>
 
+#include "game/picture_look.h"
+#include "game/scene_pass.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -62,7 +64,7 @@ LEAVE_OUT_WHEN_OFF(00335430, g_rain, 0)
 // on it: with the ones of the last car part drawn, it would be painted white
 X86_EXTERN_FUNC(__imp__sub_00043520);
 X86_FUNC(sub_00043520) {
-    if (effects::g_glow) return __imp__sub_00043520(ctx, base);
+    if (effects::g_glow && !(picture_look::Glows() && scene_pass::Drawing())) return __imp__sub_00043520(ctx, base);
     CallGuest(ctx, kSetDrawColor, {kNoDrawColor});
     for (int i = 0; i < 2; i++) {
         W32(kSecondStageSet[i], kStageOff);

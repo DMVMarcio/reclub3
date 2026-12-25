@@ -64,6 +64,12 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Draw distance: at 400% the poles, traffic lights and signs that were missing far down a street are there, up to 1,464 objects in
   Tokyo where the console's distance finds 221. Standing in San Diego, D3D12, processor's time per frame: 2.9 ms at 100%, 3.6 ms at
   200%, 4.4 ms at 400%; driving in Tokyo at 400% on the three renderers and at 21:9, 75 fps. The row changes it at once, read in the five languages.
+- Wheels of the traffic: standing at the same spot in San Diego, cars far down the street are bodies with dark arches at 100%, as on the
+  console, and have their wheels at 300%.
+- Light and colour: a race's start, driving in San Diego and rain in Tokyo, with MSAA 4x; rain on the three renderers, with FSR 3 and
+  with DLSS; a race at 21:9. The four styles, HDR and the glow were changed one after the other over one standing scene. Rows read in
+  Portuguese in the game and the launcher. San Diego at 2560x1440 with MSAA 4x, all off and all on: 75 fps in both, an RTX 5070 as busy with
+  it (44%) as without (46%), and about 320 MB more on the card.
 - Soft car shadow, on and off: San Diego, Tokyo, rain at 21:9, the garage (which keeps its own), three cameras, driving over kerbs,
   and a race against five cars on the three renderers, D3D11 with MSAA 4x. The row changes it at once. Processor's time per frame,
   standing, D3D11 with MSAA 4x: 3.9 to 4.4 ms with it and without. A jump and a car on its side were only imitated, by moving the
@@ -221,6 +227,8 @@ profile loads with three copies of the game running at once.
 - Ultrawide in a full screen of that shape, in replays, cutscenes, results, photo mode, the customization shop and split screen.
 - Effects off in the career's races, split screen, replays and photo mode; sparks and traffic shadows were not compared side by
   side. What they save on a modest graphics card: here only the processor's time per frame was measured, and it hardly changes.
+- Light and colour in split screen, replays, photo mode, Atlanta and Detroit, with FSR 1, on a monitor in HDR, on a modest graphics card, and its rows in
+  languages other than Portuguese.
 - Draw distance in split screen (its lists keep the console's length there), in Atlanta and Detroit, and in the career's races.
 - Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
@@ -250,6 +258,8 @@ profile loads with three copies of the game running at once.
 - Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are
   stretched with the picture; the city is not, nor the race's display unless `display_keep_shape = false`. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
 - The notice of a song and the menu write what the game's fonts can: a letter outside the Latin ones is a question mark there.
+- In Tokyo's rain the game sometimes asks for more memory than the console has (`contiguous allocation ... failed` in the log, up to three
+  times as the city loads). It goes on without; nothing missing was seen.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
 - In Portuguese the voices and the words painted in pictures stay in English: the map's NAV SYSTEM, PRESS in the blue notice,
   LOADING, the gauges of the garage.

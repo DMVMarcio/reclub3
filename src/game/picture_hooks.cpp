@@ -46,10 +46,10 @@ public:
         if (scene_pass::Mine(surface.data)) key |= kSceneCopy;
         return true;
     }
-    void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t& samples,
-                    DXGI_FORMAT&) override {
+    void MakeTarget(const gpu::Surface& surface, bool depth, uint32_t, uint32_t gh, float& scale, uint32_t& samples,
+                    DXGI_FORMAT& format) override {
         scale = menu_wall::TargetScale(surface.data, gh, scale);
-        if (scene_pass::Mine(surface.data)) scene_pass::MakeTarget(scale, samples);
+        if (scene_pass::Mine(surface.data)) scene_pass::MakeTarget(depth, scale, samples, format);
     }
     // The runtime spreads the reading of a target larger than the one drawn to, as glows need when they are made
     // smaller. The wall's texture is 512 high and the picture 480, but it is a texture like others: spread, it blurs

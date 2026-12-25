@@ -48,6 +48,7 @@ Texture2D<float4> third_picture : register(t3);
 static const float FAR = 150;
 static const int STEPS = 18;
 static const float OWN = 1.8;    // metres around a lamp, where its own car or arm is
+static const float MOST = 0.5;   // a headlight's this close to a car still leaves its shape to be seen
 static const float PAINTED = 0.55;  // the most a street lamp's shadow takes of the light painted on the city
 
 float4 mark(float4 p : SV_Position) : SV_Target { return min(Ahead(p.xy), 60000); }
@@ -150,7 +151,7 @@ float4 apply(float4 p : SV_Position) : SV_Target {
     float dark = lerp(0.3, 0.14, smoothstep(0.6, 0.9, faces_up));
     float3 own = seen / (max(seen.r, max(seen.g, seen.b)) + dark);
     float3 more = own * lit * 1.4;
-    more /= 1 + max(more.r, max(more.g, more.b));  // all three alike, for red paint to stay red
+    more /= 1 + max(more.r, max(more.g, more.b)) / MOST;  // all three alike, for red paint to stay red
     return float4((1 - seen) * more, 0);
 }
 )";
