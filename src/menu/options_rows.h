@@ -14,6 +14,7 @@ struct Row {
 void Open();  // on its first page
 std::u16string Title();
 std::vector<Row> Rows();
+bool Stale();  // what they said last changed by itself
 
 enum class Then { Stay, NewPage, Controls };  // Controls: the caller opens that screen
 Then Pick(size_t row);

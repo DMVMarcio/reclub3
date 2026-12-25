@@ -37,6 +37,8 @@ endif()
 
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
 add_xbe_image(MC3 default.xbe game.toml ${GAME_PARTITIONS} game)
+include(cmake/Upscalers.cmake)
+add_upscalers(MC3)
 
 # The executable takes a DLL older than itself for out of date and builds the game's code again at its start. A build
 # here that relinks the executable alone leaves the DLL as it is, still current: give it the newer time.

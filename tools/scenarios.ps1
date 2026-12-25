@@ -8,6 +8,7 @@ $Inputs.GetEnumerator() | ForEach-Object -ThrottleLimit 4 -Parallel {
     $n = $_.Key; $script = $_.Value; $from = "$using:root\out\build\release"; $to = "$using:root\out\test\$n"
     New-Item -ItemType Directory -Force "$to\hdd" | Out-Null
     Copy-Item "$from\MC3.exe", "$from\MC3.dll", "$from\dxcompiler.dll", "$from\dxil.dll", "$from\settings.toml" $to -Force
+    Copy-Item "$from\amd_fidelityfx_dx12.dll", "$from\nvngx_dlss.dll" $to -Force -ErrorAction SilentlyContinue
     Copy-Item "$from\hdd\*" "$to\hdd" -Recurse -Force
     foreach ($line in ($using:Settings)[$n]) {
         $key = ($line -split "=")[0].Trim()

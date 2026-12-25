@@ -1,0 +1,31 @@
+# Third-Party Software of the Port
+
+What `sdk/` brings has its own list, `sdk/THIRD_PARTY.txt`. This one covers what `src/` and `cmake/Upscalers.cmake` add.
+
+## AMD FidelityFX (FSR 1 and FSR 3.1)
+
+`src/upscale/fsr1.cpp` is a port of FSR 1 to this renderer. The build downloads `amd_fidelityfx_dx12.dll` and its headers from
+AMD's repository, https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, release v1.1.4.
+
+Copyright (C) 2024 Advanced Micro Devices, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files
+(the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## NVIDIA DLSS
+
+The build downloads the DLSS SDK, release v310.9.16, from NVIDIA's repository, https://github.com/NVIDIA/DLSS. It is under NVIDIA's
+own licence, `LICENSE.txt` there, and none of its files are in this repository. `release.bat` leaves `nvngx_dlss.dll` out of the
+package: a player who wants DLSS puts that file, taken from the same place (`lib/Windows_x86_64/rel/`), beside `MC3.exe`. Without it
+the option does not appear. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it.
+
+NVIDIA and DLSS are trademarks of NVIDIA Corporation. AMD and FidelityFX are trademarks of Advanced Micro Devices, Inc.

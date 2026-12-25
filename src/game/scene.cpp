@@ -1,11 +1,14 @@
 // Sends our passes over the city to the renderer, once a frame and view.
 #include "game/scene.h"
 
+#include <bit>
+
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
 #include "game/paint_map.h"
+#include "game/scene_pass.h"
 #include "game/wet_road.h"
 #include "xdk/hle.h"
 
@@ -16,6 +19,9 @@ namespace {
 // of the city's phases (0x92960): the first one after the ground's, and the one after the game's own shadows
 constexpr uint32_t kCarPhase = 0x10, kLastPhase = 0x800;
 constexpr uint32_t kMakeSpace = 0x416850;  // D3DDevice_MakeSpace, stdcall()
+
+constexpr uint32_t kClear = 0x2D1850;  // cdecl(what, color, depth, stencil)
+constexpr uint32_t kClearDepth = 3;    // and stencil
 
 // the camera: its projection, the viewport's matrix and its place in the world, matrices of rows
 constexpr uint32_t kCamera = 0x558BB4;
@@ -42,6 +48,21 @@ scene::Camera ReadCamera() {
 void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 }  // namespace
+
+// a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use
+void BeginScene(X86Context& ctx, uint8_t*) {
+    if (!scene_pass::Wanted()) return;
+    SendDrawing(ctx);
+    scene_pass::SendBegin(ReadCamera());
+    CallGuest(ctx, kClear, {kClearDepth, 0, std::bit_cast<uint32_t>(1.0f), 0});
+}
+
+// all of the view is drawn but the display that goes over it
+void EndScene(X86Context& ctx, uint8_t*) {
+    if (!scene_pass::Wanted()) return;
+    SendDrawing(ctx);
+    scene_pass::SendEnd();
+}
 
 // the picture that cars reflect is made, and is still the one drawn to
 void AfterPaintMap(X86Context& ctx, uint8_t*) {

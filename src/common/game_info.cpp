@@ -7,6 +7,7 @@
 #include "common/language.h"
 #include "common/picture_shape.h"
 #include "common/test_volume.h"
+#include "common/upscaling.h"
 #include "core/input.h"
 #include "game/picture_hooks.h"
 #include "input/active_device.h"
@@ -97,6 +98,8 @@ const app::GameInfo app::kGame = {
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
                 {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},
                 {"draw_distance", nullptr, &draw_distance::g_percent},
+                {"upscaling", nullptr, &upscaling::g_method},
+                {"upscaling_quality", nullptr, &upscaling::g_quality},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadBindings,                                      // reads more from the settings file's toml::table
     .save = SaveBindings,                                      // writes more into it

@@ -11,6 +11,7 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/picture_shape.h"
+#include "common/upscaling.h"
 #include "input/keyboard.h"
 #include "menu/menu_text.h"
 
@@ -24,6 +25,7 @@ enum class PageId { First, Video, Graphics, Light, Effects, General };
 PageId g_page = PageId::First;
 enum FirstRow : size_t { kVideo, kGraphics, kLight, kEffects, kControls, kGeneral };  // where the player comes back to
 size_t g_selected = 0;
+uint32_t g_upscaling = 0;  // the method the rows were made with
 
 struct Entry {
     Row row;
@@ -84,6 +86,32 @@ Entry DrawDistanceEntry() {
                 using draw_distance::g_percent, draw_distance::kChoices;
                 int at = int(std::ranges::lower_bound(kChoices, g_percent) - std::begin(kChoices));
                 g_percent = kChoices[app::panel::Wrap(at, step, int(std::size(kChoices)))];
+                app::Save();
+            },
+            nullptr};
+}
+
+// "FSR 3" when the renderer or the graphics card in use does not have it is left out, not shown and refused
+Entry UpscalingEntry() {
+    constexpr const char* kNames[] = {"OFF", "FSR 1", "FSR 3", "DLSS"};
+    return {{Translate("UPSCALING") + u": " + Translate(kNames[upscaling::Usable()]), false},
+            [](int step) {
+                using namespace upscaling;
+                uint32_t at = Usable();
+                do at = uint32_t(app::panel::Wrap(int(at), step, int(kMethods)));
+                while (!g_available[at]);
+                g_method = at;
+                app::Save();
+            },
+            nullptr};
+}
+
+Entry UpscalingQualityEntry() {
+    using namespace upscaling;
+    uint32_t at = std::min(g_quality, uint32_t(std::size(kQualities)) - 1);
+    return {{Translate("UPSCALING QUALITY") + u": " + Translate(kQualities[at]), false},
+            [at](int step) {
+                g_quality = uint32_t(app::panel::Wrap(int(at), step, int(std::size(kQualities))));
                 app::Save();
             },
             nullptr};
@@ -161,6 +189,8 @@ std::vector<Entry> Entries() {
         case PageId::Graphics:
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
                                "COLOUR BLIND MODE", "RENDERER"});
+            out.push_back(UpscalingEntry());
+            if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQualityEntry());
             out.push_back(DrawDistanceEntry());
             break;
         case PageId::Light:
@@ -210,10 +240,14 @@ std::u16string Title() {
 }
 
 std::vector<Row> Rows() {
+    g_upscaling = upscaling::Usable();
     std::vector<Row> out;
     for (const Entry& e : Entries()) out.push_back(e.row);
     return out;
 }
+
+// a new renderer starts some frames after it is chosen, and only then it is known what it can run
+bool Stale() { return g_upscaling != upscaling::Usable(); }
 
 Then Pick(size_t row) {
     std::vector<Entry> entries = Entries();

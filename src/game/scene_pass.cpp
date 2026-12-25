@@ -1,0 +1,257 @@
+// Between the two hooks of src/game/scene.cpp everything the game draws into its picture and its depth goes into smaller
+// copies of them, which the render hooks pick: the city, its cars, our own passes, smoke and rain. Then the smaller
+// picture is enlarged over the game's own one, and the display and the menus are drawn at the full size as ever.
+//
+// FSR 3 and DLSS gather the detail of several frames. Each is drawn moved by a part of a pixel, always another, and they
+// are told by how much, how far each pixel is and where what it shows was in the last frame.
+#include "game/scene_pass.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <iterator>
+#include <utility>
+
+#include "common/upscaling.h"
+#include "game/motion.h"
+#include "game/view.h"
+#include "gpu/state.h"
+#include "upscale/dlss.h"
+#include "upscale/fsr1.h"
+#include "upscale/fsr3.h"
+#include "xdk/d3d8.h"
+
+namespace {
+
+constexpr uint32_t kFloats = sizeof(scene::Camera) / sizeof(float);
+constexpr float kPhases = 8;  // places in a pixel a frame is moved to, for each pixel of the whole picture in it
+
+const char* const kHlsl = R"(
+Texture2D<float4> picture : register(t0);
+Texture2D<float4> scene : register(t1);
+SamplerState smooth : register(s0);
+float4 vs(uint id : SV_VertexID, out float2 at : TEXCOORD0) : SV_Position {
+    at = float2((id << 1) & 2, id & 2);
+    return float4(at * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+float4 shrink(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target { return picture.SampleLevel(smooth, at, 0); }
+float depth(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)).r; }
+// the game keeps how wet the road is, and how much glows, in alpha
+float4 show(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target {
+    return float4(saturate(picture.Load(int3(p.xy, 0)).rgb), scene.SampleLevel(smooth, at, 0).a);
+}
+)";
+
+struct Open {
+    uint32_t picture = 0, depth = 0;  // the game's surfaces, 0 while the scene is not being drawn
+    view::View view;
+    float jitter[2] = {};
+    bool gathers = false;  // for FSR 3 or DLSS
+};
+Open g_open;
+uint32_t g_method = upscaling::kOff, g_quality = 0;  // the targets are made for
+
+gpu::Picture *g_depth = nullptr, *g_motion = nullptr, *g_large = nullptr;
+uint64_t g_last = 0;  // the present the last frame gathered went to
+uint32_t g_phase = 0;
+std::chrono::steady_clock::time_point g_time;
+
+thread_local bool g_drawing = false;  // the scene, on the game's thread
+thread_local std::array<uint32_t, 4> g_bias{};
+thread_local scene::Camera g_camera;  // at its end the game may have another in use
+
+bool Gathers() { return g_method == upscaling::kFsr3 || g_method == upscaling::kDlss; }
+float Fraction() { return upscaling::kFractions[g_quality]; }
+
+bool Place(const gpu::TargetBase& target, view::View& view, fsr1::Rect& rect) {
+    int32_t r[4];
+    if (!view::Fit(view, target, r)) return false;
+    rect = {r[0], r[1], r[2], r[3]};
+    return true;
+}
+
+// in 0 to 1, evenly spread whatever the count
+float Halton(uint32_t i, uint32_t base) {
+    float f = 1, r = 0;
+    for (; i; i /= base) {
+        f /= float(base);
+        r += f * float(i % base);
+    }
+    return r;
+}
+
+float Milliseconds() {
+    auto now = std::chrono::steady_clock::now();
+    std::chrono::duration<float, std::milli> since = now - std::exchange(g_time, now);
+    return std::clamp(since.count(), 1.0f, 200.0f);
+}
+
+// false when the picture is to be enlarged by itself after all
+bool Gather(gpu::RenderContext& context, gpu::TargetBase& smaller, gpu::Picture& picture, gpu::Picture& far_near,
+            const view::View& fitted, gpu::TargetBase& whole, const fsr1::Rect& place, const motion::Movement& movement,
+            const motion::Body* bodies) {
+    uint32_t w = smaller.w, h = smaller.h;
+    if (!view::Ensure(context, g_depth, w, h, DXGI_FORMAT_R32_FLOAT) ||
+        !view::Ensure(context, g_motion, w, h, DXGI_FORMAT_R16G16_FLOAT) ||
+        !view::Ensure(context, g_large, whole.w, whole.h, DXGI_FORMAT_R16G16B16A16_FLOAT)) {
+        return false;
+    }
+    if (!context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {&far_near}}, *g_depth)) return false;
+    if (!motion::Draw(context, *g_depth, fitted, g_open.jitter, movement, bodies, *g_motion)) return false;
+
+    auto native = context.Native();
+    if (!native.list) return false;
+    uint64_t present = context.Presents();
+    auto resource = [&](gpu::Picture& p, bool write) {
+        return static_cast<ID3D12Resource*>(context.NativePicture(p, write));
+    };
+    temporal::Frame frame{.device = static_cast<ID3D12Device*>(native.device),
+                          .list = static_cast<ID3D12GraphicsCommandList*>(native.list),
+                          .colour = resource(picture, false),
+                          .depth = resource(*g_depth, false),
+                          .motion = resource(*g_motion, false),
+                          .output = resource(*g_large, true),
+                          .from = {w, h},
+                          .to = {whole.w, whole.h},
+                          .jitter = {g_open.jitter[0], g_open.jitter[1]},
+                          .nearest = fitted.depth_offset / fitted.depth_scale,
+                          .farthest = fitted.depth_offset / (fitted.depth_scale - 1),
+                          .fov = 2 * std::atan(fitted.high),
+                          .milliseconds = Milliseconds(),
+                          .reset = movement.cut != 0 || std::exchange(g_last, present) + 1 != present};
+    bool done = g_method == upscaling::kDlss ? dlss::Upscale(frame) : fsr3::Upscale(frame);
+    context.NativeDone();
+    if (!done) return false;
+    return context.RunPass({.hlsl = kHlsl,
+                            .ps = "show",
+                            .in = {g_large, &picture},
+                            .rect = {place.left, place.top, place.right, place.bottom}},
+                           whole);
+}
+
+}  // namespace
+
+namespace scene_pass {
+
+bool Wanted() { return upscaling::Usable() != upscaling::kOff; }
+
+void SendBegin(const scene::Camera& camera) {
+    d3d::Post(scene::kSceneBegin, reinterpret_cast<const float*>(&camera), kFloats);
+    g_drawing = true;
+    g_camera = camera;
+}
+
+void SendEnd() {
+    g_drawing = false;
+    std::vector<float> movement = motion::Of(g_camera);
+    d3d::Post(scene::kSceneEnd, movement.data(), uint32_t(movement.size()));
+}
+
+void BeforeDraw(gpu::State& state) {
+    if (!g_drawing) return;
+    // smoothed over several frames there is room for a level more, as AMD and NVIDIA ask for
+    bool gathers = upscaling::Usable() > upscaling::kFsr1;
+    uint32_t quality = std::min(upscaling::g_quality, uint32_t(std::size(upscaling::kFractions)) - 1);
+    float bias = std::log2(upscaling::kFractions[quality]) - (gathers ? 1.0f : 0.0f);
+    for (size_t i = 0; i < g_bias.size(); i++) {
+        uint32_t& kept = state.tss[i][gpu::kTssMipLodBias];
+        g_bias[i] = kept;
+        float value;
+        std::memcpy(&value, &kept, sizeof(value));
+        value += bias;
+        std::memcpy(&kept, &value, sizeof(value));
+    }
+}
+
+void AfterDraw(gpu::State& state) {
+    if (!g_drawing) return;
+    for (size_t i = 0; i < g_bias.size(); i++) state.tss[i][gpu::kTssMipLodBias] = g_bias[i];
+}
+
+void Begin(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    if (count != kFloats || g_method == upscaling::kOff) return;
+    gpu::TargetBase* whole = context.FindTarget(state.rt, false);
+    gpu::Picture* picture = whole ? context.ReadTarget(*whole) : nullptr;
+    if (!picture) return;
+    scene::Camera camera;
+    std::memcpy(&camera, values, sizeof(camera));
+    g_open = {.picture = state.rt.data, .depth = state.zs.data, .view = view::Of(camera)};
+    // two players have half of the picture each, and one history would hold them both
+    view::View fitted = g_open.view;
+    fsr1::Rect place{};
+    bool all = Place(*whole, fitted, place) && place.right - place.left + 2 >= int32_t(whole->w) &&
+               place.bottom - place.top + 2 >= int32_t(whole->h);
+    g_open.gathers = Gathers() && all;
+    if (g_open.gathers) {
+        uint32_t phases = uint32_t(std::ceil(kPhases / (Fraction() * Fraction())));
+        g_phase = g_phase % phases + 1;
+        g_open.jitter[0] = Halton(g_phase, 2) - 0.5f;
+        g_open.jitter[1] = Halton(g_phase, 3) - 0.5f;
+    }
+    // what was cleared, or left for the sky to cover
+    gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
+    if (smaller) context.RunPass({.hlsl = kHlsl, .ps = "shrink", .in = {picture}}, *smaller);
+}
+
+void End(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    motion::Movement movement;
+    constexpr uint32_t kHead = sizeof(movement) / sizeof(float), kBody = sizeof(motion::Body) / sizeof(float);
+    if (!g_open.picture || count < kHead) return;
+    std::memcpy(&movement, values, sizeof(movement));
+    gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
+    gpu::TargetBase* depth = context.FindTarget(state.zs, true);
+    gpu::Picture* picture = smaller ? context.ReadTarget(*smaller) : nullptr;
+    gpu::Picture* far_near = depth ? context.ReadTarget(*depth) : nullptr;
+    view::View fitted = g_open.view, unused = g_open.view;
+    fsr1::Rect part{}, place{};
+    bool fits = picture && Place(*smaller, fitted, part);
+    g_open.picture = 0;  // the whole one from here on
+    gpu::TargetBase* whole = context.FindTarget(state.rt, false);
+    if (fits && whole && Place(*whole, unused, place)) {
+        bool same = depth && depth->w == smaller->w && depth->h == smaller->h;
+        const auto* bodies = reinterpret_cast<const motion::Body*>(values + kHead);
+        bool sent = count == kHead + uint32_t(movement.bodies) * kBody;
+        bool gathered = g_open.gathers && far_near && same && sent &&
+                        Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement, bodies);
+        if (!gathered) fsr1::Draw(context, *picture, part, *whole, place);
+    }
+    g_open = {};
+}
+
+bool Mine(uint32_t data) { return g_open.picture && (data == g_open.picture || data == g_open.depth); }
+
+void MakeTarget(float& scale, uint32_t& samples) {
+    scale *= Fraction();
+    if (Gathers()) samples = 1;  // the frames gathered smooth the edges
+}
+
+void Shift(float view[4], bool flat) {
+    if (flat) return;
+    view[0] += g_open.jitter[0];
+    view[1] += g_open.jitter[1];
+}
+
+bool Changed() {
+    uint32_t method = upscaling::Usable();
+    uint32_t quality = std::min(upscaling::g_quality, uint32_t(std::size(upscaling::kFractions)) - 1);
+    bool changed = g_method != method || (g_quality != quality && method != upscaling::kOff);
+    g_method = method;
+    g_quality = quality;
+    return changed;
+}
+
+void Reset(gpu::RenderContext& context) {
+    g_open = {};
+    g_depth = g_motion = g_large = nullptr;
+    g_last = 0;
+    fsr1::Reset();
+    fsr3::Reset();
+    dlss::Reset();
+    auto* device = static_cast<ID3D12Device*>(context.Native().device);
+    upscaling::g_available[upscaling::kFsr3] = fsr3::Available(device);
+    upscaling::g_available[upscaling::kDlss] = dlss::Available(device);
+}
+
+}  // namespace scene_pass

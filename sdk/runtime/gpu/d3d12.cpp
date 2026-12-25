@@ -286,6 +286,9 @@ public:
     bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) override;
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
+    NativeList Native() override { return {dev_.Get(), cl_.Get()}; }
+    void* NativePicture(Picture& p, bool write) override;
+    void NativeDone() override { Begin(); }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -1372,6 +1375,7 @@ Picture* D3D12Backend::MakePicture(uint32_t w, uint32_t h, DXGI_FORMAT fmt, cons
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td = Texture2DDesc(fmt, w, h);
     td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    if (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT) td.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, p->own_state, nullptr,
                                              IID_PPV_ARGS(&p->own)))) {
         return nullptr;
@@ -1383,6 +1387,14 @@ Picture* D3D12Backend::MakePicture(uint32_t w, uint32_t h, DXGI_FORMAT fmt, cons
     FillPicture(*p, pixels, pitch);
     pictures_.push_back(std::move(p));
     return pictures_.back().get();
+}
+
+void* D3D12Backend::NativePicture(Picture& picture, bool write) {
+    Pic& p = static_cast<Pic&>(picture);
+    Transition(p.res, *p.state,
+               write ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+                     : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    return p.res;
 }
 
 // pixels, or black without any

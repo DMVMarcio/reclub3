@@ -8,6 +8,7 @@ $Renderers | ForEach-Object -ThrottleLimit 3 -Parallel {
     $r = $_; $from = "$using:root\out\build\release"; $to = "$using:root\out\test\$r"
     New-Item -ItemType Directory -Force "$to\hdd" | Out-Null
     Copy-Item "$from\MC3.exe", "$from\MC3.dll", "$from\dxcompiler.dll", "$from\dxil.dll" $to -Force
+    Copy-Item "$from\amd_fidelityfx_dx12.dll", "$from\nvngx_dlss.dll" $to -Force -ErrorAction SilentlyContinue
     Copy-Item "$from\hdd\*" "$to\hdd" -Recurse -Force
     @("renderer = `"$r`"", 'display_mode = "windowed"', 'width = 1280', 'height = 720', 'pause_on_focus_loss = false') | Set-Content "$to\settings.toml"
     $o = & "$using:root\tools\run.ps1" -Bin $to -Shots $using:Shots -Out "$using:root\out\shots\$r" -LogLines 1

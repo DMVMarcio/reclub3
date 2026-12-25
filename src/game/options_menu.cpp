@@ -153,6 +153,7 @@ X86_FUNC(sub_0018B620) {
         ShowPage(ctx);
         ShowButtons(ctx);
     }
+    if (!g_under_controls && menus::Visible(ctx.ecx) && options_rows::Stale()) CallGuest(ctx, kFillVideo, {});
     __imp__sub_0018B620(ctx, base);
 }
 

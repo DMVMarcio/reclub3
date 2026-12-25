@@ -98,6 +98,16 @@ public:
     virtual bool Redraw(const std::string& pixel_hlsl, Picture& out) = 0;
     // starts reading one texel of a MakePicture picture; true when texel got one asked for some frames before
     virtual bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) = 0;
+    // for libraries that record into the renderer's own command list, on Direct3D 12 alone: the device and the list, null
+    // elsewhere; a picture's resource, ready for shaders to read or, a R16G16B16A16_FLOAT one, to write in any order; and
+    // after such a library, which leaves its own state bound, NativeDone
+    struct NativeList {
+        void* device = nullptr;
+        void* list = nullptr;
+    };
+    virtual NativeList Native() { return {}; }
+    virtual void* NativePicture(Picture& /*p*/, bool /*write*/) { return nullptr; }
+    virtual void NativeDone() {}
     virtual void Capture(TargetBase& t, const char* tag, float mul) = 0;  // F3: saves t as NNNN_tag_data
     virtual float Scale() const = 0;                                      // render scale
     virtual void GuestSize(uint32_t& w, uint32_t& h) const = 0;           // the title's back buffer

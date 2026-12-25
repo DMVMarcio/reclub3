@@ -11,6 +11,7 @@
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
 #include "game/scene.h"
+#include "game/scene_pass.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "gpu/render_hooks.h"
@@ -18,22 +19,40 @@
 
 namespace {
 
+constexpr uint64_t kSceneCopy = 1ull << 62;  // of a target's key: above the sizes the runtime puts there
+
 class Hooks final : public gpu::RenderHooks {
 public:
-    void Reset(gpu::RenderContext&) override {
+    void Reset(gpu::RenderContext& context) override {
         ambient_occlusion::Reset();
         wet_road::Reset();
         city_lights::Reset();
         paint_map::Reset();
+        scene_pass::Reset(context);
     }
-    void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t&,
+    bool Settings() override { return scene_pass::Changed(); }
+    bool TargetKey(const gpu::Surface& surface, bool, uint64_t& key) override {
+        if (scene_pass::Mine(surface.data)) key |= kSceneCopy;
+        return true;
+    }
+    void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t& samples,
                     DXGI_FORMAT&) override {
         scale = menu_wall::TargetScale(surface.data, gh, scale);
+        if (scene_pass::Mine(surface.data)) scene_pass::MakeTarget(scale, samples);
     }
     // The runtime spreads the reading of a target larger than the one drawn to, as glows need when they are made
     // smaller. The wall's texture is 512 high and the picture 480, but it is a texture like others: spread, it blurs
-    void Sample(uint32_t data, bool, int, uint64_t&, float&, bool& spread) override {
+    void Sample(uint32_t data, bool, int, uint64_t& key, float&, bool& spread) override {
+        if (scene_pass::Mine(mem::PhysicalFromVirtual(data))) key |= kSceneCopy;
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
+    }
+    bool Bound(gpu::RenderContext&, const gpu::State&, gpu::TargetBase*, gpu::TargetBase*,
+               bool pretransformed) override {
+        flat_ = pretransformed;
+        return false;
+    }
+    void Viewport(const gpu::State& state, const gpu::TargetBase&, float view[4], tagRECT&) override {
+        if (scene_pass::Mine(state.rt.data)) scene_pass::Shift(view, flat_);
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
@@ -65,6 +84,12 @@ public:
             case scene::kShape:
                 fill_window::Shown(values, count);
                 break;
+            case scene::kSceneBegin:
+                scene_pass::Begin(context, state, values, count);
+                break;
+            case scene::kSceneEnd:
+                scene_pass::End(context, state, values, count);
+                break;
         }
     }
     gpu::Picture* Frame(gpu::RenderContext&, gpu::TargetBase&) override {
@@ -74,12 +99,17 @@ public:
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         bool kept = key_prompts::Draw(state, vertices, stride);
         wide_picture::Draw(state, vertices, stride);
+        scene_pass::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
+        scene_pass::AfterDraw(state);
         key_prompts::Drawn(state);
         wide_picture::Drawn(state);
     }
+
+private:
+    bool flat_ = false;  // the draw's vertices are in the picture's pixels, not in the world
 };
 
 }  // namespace

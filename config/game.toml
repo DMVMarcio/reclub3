@@ -478,6 +478,15 @@ call = "AfterRoad"
 at = 0x33340E
 call = "AfterPaintMap"
 
+# a view of the race, cleared, and drawn but for its display (src/game/scene.cpp)
+[[hook]]
+at = 0x2BEA5E
+call = "BeginScene"
+
+[[hook]]
+at = 0x2BEFAE
+call = "EndScene"
+
 # once the glows of lights are drawn, before smoke and rain (src/game/scene.cpp)
 [[hook]]
 at = 0x2BEE57
