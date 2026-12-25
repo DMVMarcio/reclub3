@@ -23,6 +23,12 @@ float3 Shining(Light l, float3 up, float2 pixel) {
     return l.lamp + across * (Turn(pixel) * 2 - 0.94) * (hangs ? LAMP : WIDTH);
 }
 
+// what is left of a light where something is in its way. A street lamp's is painted on the city too: what is taken from
+// there is kept as less than nothing. Cars have none of it painted on them
+float Shaded(Light l, float3 up, float4 kept) {
+    return Hangs(l, up) ? 1 - l.casts * (kept.a < 0.75 ? 2 : 1) : 1 - l.casts;
+}
+
 // kept: which way the surface at a place faces, and in alpha 0 for no surface, 0.5 for the city's, 1 for others
 float Amount(Light l, float3 up, float3 at, float4 kept) {
     float3 to = l.lamp - at;

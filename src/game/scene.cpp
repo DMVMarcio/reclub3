@@ -26,25 +26,36 @@ constexpr uint32_t kMakeSpace = 0x416850;  // D3DDevice_MakeSpace, stdcall()
 constexpr uint32_t kClear = 0x2D1850;  // cdecl(what, color, depth, stencil)
 constexpr uint32_t kClearDepth = 3;    // and stencil
 
-// the camera: its projection, the viewport's matrix and its place in the world, matrices of rows
+// the viewport in use: the projection and its own matrix, of rows. The camera's place it holds is that of the last time
+// another took its turn, often a frame ago
 constexpr uint32_t kCamera = 0x558BB4;
-constexpr uint32_t kProjection = 0x4, kViewport = 0x44, kCameraWorld = 0x84;
+constexpr uint32_t kProjection = 0x4, kViewport = 0x44;
+constexpr uint32_t kCameraWorld = 0x559860;  // the place of the camera drawn with now, rows of four
+// The views made at the start of the frame, with the camera and what it sees, two for each player. A view's camera is
+// drawn with only after the first clear: rows of three
+constexpr uint32_t kViews = 0x510E1C, kFirstView = 0x1D8, kViewSize = 0x214;
+constexpr uint32_t kCity = 0x50715C, kPlayerDrawn = 0x454;
 
 scene::Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
 
-scene::Camera ReadCamera() {
-    uint32_t va = R32(kCamera);
-    uint32_t world = va + kCameraWorld, projection = va + kProjection, viewport = va + kViewport;
+scene::Camera ReadCamera(uint32_t world = kCameraWorld, uint32_t row = 16) {
+    uint32_t va = R32(kCamera), projection = va + kProjection, viewport = va + kViewport;
     return {.right = Read(world),
-            .up = Read(world + 0x10),
-            .back = Read(world + 0x20),
-            .place = Read(world + 0x30),
+            .up = Read(world + row),
+            .back = Read(world + row * 2),
+            .place = Read(world + row * 3),
             .wide = 1 / G<float>(projection),
             .high = 1 / G<float>(projection + 0x14),
             .middle = {G<float>(viewport + 0x30), G<float>(viewport + 0x34)},
             .scale = {G<float>(viewport), G<float>(viewport + 0x14)},
             .depth_scale = -G<float>(projection + 0x28),
             .depth_offset = -G<float>(projection + 0x38)};
+}
+
+// the one the view about to be drawn was made with
+scene::Camera CameraToCome() {
+    uint32_t view = R32(R32(kCity) + kPlayerDrawn) * 2;
+    return ReadCamera(R32(kViews) + kFirstView + view * kViewSize, 12);
 }
 
 // the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
@@ -56,9 +67,10 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 void BeginScene(X86Context& ctx, uint8_t*) {
     if (!scene_pass::Wanted() && !ray_tracing::Any()) return;
     SendDrawing(ctx);
-    if (ray_tracing::Any()) ray_scene::SendBegin(ReadCamera());
+    scene::Camera camera = CameraToCome();
+    if (ray_tracing::Any()) ray_scene::SendBegin(camera);
     if (!scene_pass::Wanted()) return;
-    scene_pass::SendBegin(ReadCamera());
+    scene_pass::SendBegin(camera);
     CallGuest(ctx, kClear, {kClearDepth, 0, std::bit_cast<uint32_t>(1.0f), 0});
 }
 

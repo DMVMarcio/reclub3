@@ -106,9 +106,7 @@ float4 light(float4 p : SV_Position) : SV_Target {
     // nested, as && works out both of its sides
     [branch] if (l.casts > 0) {
         [branch] if (amount > 0.01) {
-            // a street lamp's light is painted on the city too: what is taken from there is kept as less than nothing
-            if (Hidden(l, p.xy, at, normalize(kept.xyz * 2 - 1)))
-                amount *= Hangs(l, up) ? 1 - 2 * l.casts : 1 - l.casts;
+            if (Hidden(l, p.xy, at, normalize(kept.xyz * 2 - 1))) amount *= Shaded(l, up, kept);
         }
     }
     return float4(l.colour * amount, 0);

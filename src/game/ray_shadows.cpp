@@ -32,10 +32,10 @@ void light(float4 p : SV_Position) {
             if (amount * max(l.colour.r, max(l.colour.g, l.colour.b)) < 0.008) continue;
             float3 way = eye_place + World(Shining(l, up, p.xy)) - from;
             float distance = length(way), end = distance - OWN;
-            // where a street lamp's light is painted on the city too, what is taken from there is kept as less than
-            // nothing
-            if (end > 0 && Blocked(from, way / distance, end))
-                amount *= Hangs(l, up) ? -l.casts : 0;
+            // light that only grazes a surface is stopped by its own flat faces here and there: it goes little by little
+            amount *= smoothstep(0, 0.12, dot(World(normal), way) / distance);
+            if (amount > 0 && end > 0 && Blocked(from, way / distance, end))
+                amount *= Hangs(l, up) && kept.a < 0.75 ? -l.casts : 0;
             sum += l.colour * amount;
         }
     }
