@@ -6,7 +6,7 @@ description: How to run the port with scripted input, take pictures, measure fra
 # Skill: Testing the Port
 
 ## 1. Scripted Input
-`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/input/controls.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, `key_mouse_left`, names in `src/input/key_names.cpp`), for bindings. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
+`MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/input/controls.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, `key_mouse_left`, names in `src/input/key_names.cpp`), for bindings. `type_<letters>` writes letters on a text screen, as a real keyboard would; `key_enter` does not accept there, for the window's own messages do that. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
 
 The prompts show keys or buttons by the device of the last press, so a path made of `key_` steps shows keys: Enter for `start`, Space for `a`, Backspace for `b`, Tab for `back` with the default bindings. One harmless `key_` step at the end of a controller path switches too.
 
@@ -20,6 +20,9 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - A race against five cars, its introduction at 62 s and the start at about 71 s: `38:dpad_down 39:dpad_down 41:a 45.5:dpad_down:0.1 46.5:dpad_right:0.1 48:a 52:a 56:a 60:a 64:a 68:a 69.5:right_trigger:3`. `black` changes the camera, the third one in front of the car
 - Rain in arcade: the arcade path with `47.2:dpad_down:0.1 47.6:dpad_right:0.1 47.9:dpad_right:0.1 48.2:dpad_right:0.1` before `49:a`
 - The Effects page in the pause menu, at 64 s: its PC Options, then `63.2:dpad_down:0.1 63.5:dpad_down:0.1 64:a`
+- PC Options over the city: `$career city+5:start city+6:dpad_down:0.1 city+7:dpad_down:0.1 city+8:a city+10:dpad_up:0.1 city+12:a`; its Race Display page with `dpad_down:0.1` at 14, 14.5, 15 and 15.5 and `a` at 16.5, seen at 54 s; General with `dpad_up:0.1` and `a`
+- Tokyo, in the city by 43 s: `$mainmenu menu+10.5:dpad_down:0.1`, then `a` at `menu+12`, 14.5, 17 and every 3 s to 32
+- Cheat codes, a text screen, by 38 s: `$mainmenu`, `dpad_up:0.1` at `menu+10.5` and 11.2, `a` at 12, `dpad_up:0.1` at 16.5 and 17.1, `a` at 18
 - The map over a race, by 67 s: the career path up to `57:b`, then `59:right_trigger:4 62:back`. The blue notice hides at 60 s and is out at 63 s with `59:right_trigger:9` instead
 - The main menu's walls are those of the profile's last city, so look at the building before naming it: a dome with a blue line beside Options is Tokyo, a black grid San Diego
 - The menus with San Diego's walls, at about 73 s: the career path up to `55:start`, then `58:dpad_up:0.1 60:a 62:dpad_up:0.1 63:a 72:b`; its controls screen at 90 s with `76:dpad_up:0.1 77:dpad_up:0.1 80:a 84:a`
@@ -29,7 +32,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
 ## 2. Run
-- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array; 9 is Portuguese). Renderers: `tools/renderers.ps1`.
+- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array; 9 is Portuguese). Renderers: `tools/renderers.ps1`, whose bare settings may leave a path in another menu: look at its pictures, or give `scenarios.ps1` `renderer = "d3d11"` or `"vulkan"`.
 - Wide pictures need a window of that shape, on any monitor: `-Settings @{ <name> = "width = 1720", "height = 720" }` for 21:9, 1920 by 540 for 32:9.
 - In temporary traces use `LOGR`: `LOGI` and `LOGW` need `XBE_VERBOSE=1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background.

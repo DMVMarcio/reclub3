@@ -43,6 +43,14 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   bars; resized while driving on D3D12, on D3D11 with MSAA 4x and in rain on Vulkan. Loading screens keep 16:9. With
   `fill_window = false` the bars are back. The row is read in Portuguese and French, changes and is saved.
 - The blue notice hides whole and touches the side at 16:9, 21:9 and 32:9, and is where the console has it with `notice_at_edge = false`.
+- Race display: sharper gauges, map, time and position at 1280x720 and 1920x1080; its shape kept at 21:9 and in a window resized while
+  driving to 976x759 and 1084x721; sizes 60 and 150, margin 10, gauges or time and position hidden; km/h on the dial, its picture
+  ready in the first frame. A race on the three renderers. With its settings off it looks as before. In Tokyo at 1920x1080 a frame takes
+  4.0 ms of the processor with all on and 3.9 ms with all off. The page is read in the six languages.
+- The maps' streets against the pavements in the city's files, at 291 to 1,088 places a city: the original's are 6.8 m (San Diego), 7.0
+  (Atlanta), 9.3 (Detroit) and 14.5 m (Tokyo) beside, in the middle case, and 2.0, 0.9, 2.4 and 2.5 m with `map_aligned`. Seen in the game in San Diego and Tokyo.
+- Typing on the cheat codes' screen, by window messages to a test copy: letters, backspace, and Enter, which gives the same "Invalid Code"
+  as Accept with the controller. The prompts show Enter and Esc. With `keyboard_typing = false` letters do nothing there.
 - The twelve settings of PC Options > Effects, in the pause menu: each row changes the picture at once, all off and on again and then
   driving. All off in Tokyo, San Diego, the main menu, the garage, in rain and at 21:9; a race on the three renderers. The page
   was read in English, German, French and Spanish.
@@ -113,6 +121,9 @@ profile loads with three copies of the game running at once.
 
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
 - Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
+- Typing with a real keyboard, Esc with one, and names of profiles, plates and races, which use the same on-screen keyboard.
+- The race display in split screen, on the large map, with police and in the career's races; the speed in km/h against the distance
+  covered; the maps of Atlanta and Detroit, corrected by the same measure but not seen in the game.
 - How gradual steering feels; its speeds were chosen by calculation.
 - Key prompts in the photo mode, the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
@@ -151,11 +162,12 @@ profile loads with three copies of the game running at once.
   of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
 - FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail.
-- The display and menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9,
-  they are stretched with the picture, the city is not. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
+- Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are
+  stretched with the picture; the city is not, nor the race's display unless `display_keep_shape = false`. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
 - In Portuguese the voices and the words painted in pictures stay in English: the map's NAV SYSTEM, PRESS in the blue notice,
-  LOADING, the gauges of the garage. Speeds are in miles per hour.
+  LOADING, the gauges of the garage.
+- The statistics of Xbox Live give speeds in miles per hour, whatever the display shows.
 - `tools/dave.py`: one unknown character (code 48) in 6 names of three cutscenes.
 
 ## SDK Fixes (`sdk/`, base in `sdk/UPSTREAM_COMMIT`)

@@ -30,6 +30,7 @@ Default keyboard:
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
 The game's prompts show the keys while you play with the keyboard, and the Xbox buttons again as soon as you touch the controller.
+On a screen that asks for a text (a name, a code) just type: Enter accepts, Esc leaves. **Keyboard Typing** in PC Options > General turns it off.
 A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
 
 The game runs at 60 frames per second. **Max FPS** in PC Options > Video Settings (MAX FRAME RATE in the F10 panel) changes it: 30 as on the console, the monitor's refresh
@@ -37,9 +38,14 @@ rate, or more. `console_frame_rate = true` in `settings.toml` restores the conso
 
 On a wide screen (21:9, up to 32:9) the game shows more of the city at the sides; loading screens and movies stay 16:9.
 **Ultrawide** in PC Options > Video Settings turns it off at the next start. **Fill Window**, there too, lets the game take the whole
-window, without black bars, and follow it as you resize it: the city keeps its proportions, and the display and menus are stretched a
-little. Off, the picture keeps its shape between bars. Loading screens and movies always do. **Notice at Edge**, there too, puts the blue notice of a
-race against the side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
+window, without black bars, and follow it as you resize it: the city and the race's display keep their proportions, and menus are stretched a
+little. Off, the picture keeps its shape between bars. Loading screens and movies always do.
+
+PC Options > **Race Display** is about what is drawn over a race. **Speed Unit** chooses mph or km/h. **Keep Shape** never stretches it, and
+**Sharp Display** draws it finely at high resolutions. **Display Size** and **Display Margin** set how large it is and how far from the sides;
+**Gauges** and **Time and Position** hide parts of it. **Map Aligned** puts the map's streets where the city has them: on the console
+they are a few metres beside, so that your car seems to be off the road. **Notice at Edge** puts the blue notice of a race against the
+side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
 
 PC Options > **Effects** turns each of the game's effects on or off at once: glow, speed blur, light trails, light glows, sun glare,
 road and car reflections, headlights, haze, smoke and sparks, rain and traffic shadows. All on is the original look.

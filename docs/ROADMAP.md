@@ -15,6 +15,8 @@ What is missing is in [STATUS.md](STATUS.md).
 - Done: a key turns the wheel little by little (`src/input/key_steering.h`; General > Key Steering, or `gradual_steering`, brings
   back the whole turn at once), and the game's prompts show keys while the keyboard is the device used last
   (`src/game/key_prompts.cpp`).
+- Done: letters typed on the text screens (`src/input/typing.h`, `src/game/text_entry.cpp`; General > Keyboard Typing,
+  `keyboard_typing`). Enter accepts, Esc leaves, and no key plays the game meanwhile.
 - Missing: steering with the mouse (left out for now by the user's choice), bindings for each controller of its own.
 
 ## 2. Settings Embedded in the Game
@@ -44,8 +46,8 @@ What is missing is in [STATUS.md](STATUS.md).
   Video Settings (`ultrawide`) brings 16:9 with bars back, at the next start.
 - Done: the blue notice of a race at the edge of the picture (`src/game/hud_notice.cpp`; **Notice at Edge**, `notice_at_edge`).
 - Done: the picture takes the whole window and follows it as it is resized (`src/game/fill_window.cpp`; **Fill Window**,
-  `fill_window`). The view to the sides follows the shape; the display and menus are stretched, by a quarter at most, then bars.
-- Missing: a window made much wider gets a display laid out for it only at the next start; the effect targets keep the console's fixed sizes (for
+  `fill_window`). The view to the sides follows the shape, and so does the race's display; menus are stretched, by a quarter at most, then bars.
+- Missing: menus laid out for a window resized later; the effect targets keep the console's fixed sizes (for
   example 360x240).
 
 ## 5. Custom Textures
@@ -105,12 +107,15 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 
 ## Beyond the List: Race Display (HUD)
 
-Asked for by the user, each with a setting of its own; off, the display stays the console's.
-- Planned: a sharper display. The gauges, the map and the signs are small textures, enlarged with the picture.
-- Planned: a display that is never stretched and lays itself out for the shape of the window, also as it is resized. Today
-  `src/game/wide_picture.cpp` lays it out once, as the game starts, and `src/game/fill_window.cpp` stretches it from then on.
-- Planned: speed in km/h, with the gauge's scale, its needle and the unit's name, and wherever else the game writes miles.
-- To think of with it: the size of the display, its distance from the sides, and parts shown one by one.
+Asked for by the user. PC Options > Race Display has a row for each; off, the display is the console's.
+- Done: never stretched, at any shape of the window, also as it is resized (`src/game/race_display.cpp`; `display_keep_shape`).
+- Done: sharper. The gauges are drawn again for the size of the picture (`src/menu/gauge_art.cpp`, `src/game/gauges.cpp`), everything
+  else is enlarged with a filter that keeps edges (`src/game/display_shader.cpp`; `display_sharp`).
+- Done: speed in km/h, with the scale, the needle and the unit's name (`display_kmh`). The statistics of Xbox Live stay in miles.
+- Done: size, distance from the sides, and the gauges and the time and position shown or not (`display_size`, `display_margin`,
+  `display_gauges`, `display_race_info`).
+- Done: the maps' pictures over the streets they show (`src/game/city_map.cpp`; `map_aligned`). The original draws them 7 to 15 m
+  beside, so a car on the right of a street shows left of it.
 
 ## Beyond the List: Launcher
 

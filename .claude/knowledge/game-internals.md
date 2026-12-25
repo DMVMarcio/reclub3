@@ -63,6 +63,11 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/fill_window.cpp` | The picture takes the whole window, see 6: `sub_002BD990`, `sub_002D5380` |
 | `src/game/wide_picture.cpp` | Ultrawide, see 6: `sub_002D2290` (video mode), hook `WideLayout` at 12 branches and `sub_000B8770` (layouts chosen by a width of 720), `sub_002D4F10` (viewports), `sub_000BD810` (the map's place), `sub_00154B20`, `sub_000AFA30`, `sub_00144E60`, `sub_00135B90` (drawn in the middle), `sub_00139730`, `sub_0001B9D0` (movies, loading) |
 | `src/game/hud_notice.cpp` | `sub_000D0E70`: the blue notice without the television's border |
+| `src/game/race_display.cpp` | The race's display without stretching, by size and margin, see 6: hook `DisplayPart` at the 21 places in `0xB6D00` that draw a part, `sub_000B6D00`, `sub_000D14D0` (the arrow), `sub_000B4720` (messages in the middle); the render hooks move viewport and clears |
+| `src/game/gauges.cpp` | Our pictures of the gauges (`src/menu/gauge_art.cpp`), known by the hash of the game's; `sub_000DA300` (speedometer set up) has them drawn, `sub_000DA500` (drawn) moves the needle for km/h |
+| `src/game/display_shader.cpp` | Shader hooks: textures of the display read with a filter that keeps edges |
+| `src/game/city_map.cpp` | `sub_000BAC30`: the city's picture on both maps moved over its streets, see 6 |
+| `src/game/text_entry.cpp` | `sub_00131100`: the letters typed, for the on-screen keyboard, see 5 |
 | `src/game/effects.cpp` | Leaves out each of the game's effects by its setting in `src/common/effects.h`, see 7 |
 | `src/game/car_shadow.cpp` | Soft shadow of the race's cars, see 7: `sub_00106E30`, drawn by the render hooks' `Command` from the depth |
 | `src/game/scene.cpp` | Hook at `0x92970`, before each phase of the city: reads the camera and sends `ambient_occlusion.cpp` and `car_shadow.cpp` ahead of the cars (phase 0x10). Hooks at `0x92AF0` (road and its console reflections drawn) and `0x2BEE57` (glows of lights drawn) send `wet_road.cpp` its two halves; `0x2BEA5E` (a view is cleared) and `0x2BEFAE` (drawn but for its display) open and close `scene_pass.cpp`; `0x33340E` (the picture cars reflect is made) sends `paint_map.cpp` |
@@ -116,6 +121,11 @@ Buttons shown under a front end menu: `0x139520`, thiscall("MenuOptionScreen", s
 - A movie's symbols are at `[[0x501418] + 0x10]`. Font: `+0x10` codes, `+0x14` widths, `+0x18` a glyph for each ASCII code, 0 for none. It draws 24-byte vertices (position, colour, u, v), four for a picture.
 - The map's buttons are one 16x16 disc in the button's colour (A `90BC00`, B `F89880`, X `0064CC`; other colours are its legend) with a letter over it; its triggers are drawn frames with `L` and `r`. The garage's Back is the word with an untextured disc and triangle after it. The HUD's box is one picture for each language, `texture_x/hud_messageon_*`, kept upside down.
 
+### On-screen keyboard
+One object for every text: `[[0x50F148] + 0xC] + 0x130`, vtable `0x4A3A38`; cheats (`0x192940`), names and races use it.
+- Of it: shown `+0x44` bit 0, done `+0x4B`, left `+0x4C`, capitals `+0x4A`, has capitals `+0x52`, without signs `+0x54`, empty allowed `+0x50`, space `+0x51`, selected key `+0x5B`, longest text `+0x74`, text `+0x23C`, 100 keys from `+0xAC` (kind `+2`, 5 is a sign; what it writes `+8`, as a capital `+0xC`).
+- `0x3504C0` updates it and asks `0x131100`, cdecl(buffer, size), for letters typed on a real keyboard: a function left empty in the game, which returns 0 and is shared by many, so tell this call by its return address, `0x3505BD`. 8 is backspace, 10 done, 32 space, the rest is looked for among its keys. `0x34FB40` presses one, `0x350120` reads the buttons.
+
 ### Controller layouts
 `0x4731B8` lists {action, key of its name}, `[0x4732F8]` of them; `0x190010`(action) says which stay out of the list. The layout in use is `[0x2693D0(player) + 0x18]`, and `0x558848 + layout * 0x140 + action * 8` holds {device, key}: 6 buttons by a PlayStation mask, 8 triggers (8, 9), 9 sticks. The table of keys is in `src/game/controls_menu.cpp`.
 
@@ -138,6 +148,10 @@ The game believes it is in English (`language::Console`); `src/game/translation.
 - A frame, `0x1F510`: state `[[0x557ED0] + 4]` is 7 in the front end, 5 in the garage (`0x144E60`), 3 paused. `0x154B20` draws the menus over a race, `0x2BE8E0` calls the race editor's (`0x135B90`) and the race's display (`0xB6D00`), and `0xAFA30` in it the open map. Loading screens are drawn by a thread, `0x1B9D0`.
 - Texts go to the graphics chip as commands which the runtime reads at the next Direct3D call: to know who drew them, make it read them with `D3DDevice_MakeSpace` (`0x416850`).
 - Anchors: `0xB7080`, thiscall(anchor, x, y), places the display's parts a twentieth of the picture away from its sides, the border televisions cut. Blue notice (`hudIndicator`, vtable `0x451DE0`): state `+0x54` (0 hidden, 1 waits, 2 comes, 3 shown, 4 goes), hidden middle `+0x10`, shown `+0x58`, shown from its anchor `+0x60`, size `+0x4C`; `0xD0E70` gives its middle now, `0xD1010` draws it.
+- The race's display, `0xB6D00`, called at `0x2BF051`, draws each part by its vtable `+0x28`. Of a part: place `+0x10`, `+0x14`, anchors `+0x18`, number of its own `+0x1C`, shown `+0x28`, texture `+0x38`. Anchors: 0 gauges, 1 small map, 2 large map, 3 mirror, 4 time and position, 5 the right's, 8 blue notice.
+- Gauges: speedometer drawn by `0xDA500`, set up by `0xDA300`, needle's way for a mile an hour `+0x3C`; revs `0xD3C20`, `0xD3A50`; nitro bar `0xD29E0`; the player's colour goes into their palettes in `0xDC040`. `0x182660` writes speeds and distances with a unit, only in the statistics of Xbox Live.
+- The arrow to the next checkpoint is a model before a camera of its own, moved aside for a wide screen (`[0x53F2E0] + 0x50` is how many play).
+- Maps: small `0xC3660` (vtable `0x450850`), large `0xC3E70` (`0x450900`). Matrix `0xB9310`, city's picture `0xBAC30`, icons `0xBFFB0`, the player's triangle `0xBB680`; city `+0x90` (0 San Diego, 1 Atlanta, 2 Detroit, 3 Tokyo). The picture is laid between bounds at `0x507380` + city * 32 (least and greatest x, then z at `+0x10`), written by `0xBC800` from constants. The pictures (`resources/city/hudmap.xbpf`, 256x256, 9 to 13 m a texel) do not match these bounds: their streets are 7 to 15 m off the pavements of `city/*/*.graph`. Cars and marks are right.
 - Memory: the game takes a fixed heap of 47 MB, and three surfaces of width * 480 * 4 beside it. Free of the console's 64 MB: 1.9 MB at 16:9 with the runtime's ring of 4 MB.
 
 ## 7. Effects of a Frame
@@ -183,4 +197,4 @@ No setting: debris `0x34A40`, window glass `0x40CB0`, explosions `0x3A550`, pict
 - People: made around the camera within `0x4B3290`–`0x4B3298` (10 to 70 m, by speed) and removed past 80 m (`0x4B2F00`, squared).
 
 ## 9. Not Yet Mapped
-Object matrices, vehicle display parts one by one, vehicle data in memory, the game's file layer, network session code.
+Object matrices, vehicle data in memory, the game's file layer, network session code.
