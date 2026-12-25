@@ -35,7 +35,7 @@ const char* const kHlsl = VIEW_HLSL(R"(
     float3 lamp; float reach;
     float3 colour; float city;
     float3 direction; float cone;
-    float ground; float core; float casts; float unused;
+    float ground; float core; float casts; float follow;
 )") R"(
 Texture2D<float4> first_picture : register(t1);
 Texture2D<float4> second_picture : register(t2);
@@ -43,8 +43,10 @@ Texture2D<float4> third_picture : register(t3);
 
 static const float FAR = 150;
 static const int STEPS = 18;
-static const float OWN = 1.8;    // metres around a headlight, where its own car is
+static const float OWN = 1.8;    // metres around a lamp, where its own car or arm is
 static const float WIDTH = 0.5;  // half of the distance between a car's two lamps, which makes the edges soft
+static const float LAMP = 0.25;  // the same for a street lamp
+static const float PAINTED = 0.55;  // the most a street lamp's shadow takes of the light painted on the city
 
 float4 mark(float4 p : SV_Position) : SV_Target { return min(Ahead(p.xy), 60000); }
 
@@ -66,13 +68,18 @@ float4 surface(float4 p : SV_Position) : SV_Target {
 
 float4 none(float4 p : SV_Position) : SV_Target { return 0; }
 
+// a street lamp, as opposed to a headlight
+bool Hangs() { return dot(direction, up) < -0.9; }
+
 // whether the lamp is seen from a place: the way to it is followed over the picture, and what the picture shows a
 // little closer than the way is in the way
 bool Hidden(float2 pixel, float3 at, float3 normal) {
-    float3 across = normalize(cross(direction, up));
-    float3 to = lamp + across * (Turn(pixel) * 2 - 0.94) * WIDTH;
+    bool hangs = Hangs();
+    float3 across = normalize(cross(direction, hangs ? float3(0, 0, 1) : up));
+    float3 to = lamp + across * (Turn(pixel) * 2 - 0.94) * (hangs ? LAMP : WIDTH);
     float3 from = at + normal * (0.03 + 0.004 * -at.z);
     float3 end = to + normalize(from - to) * min(OWN, length(from - to));
+    end = from + (end - from) * min(1, follow / max(length(end - from), 1e-3));
     if (end.z > -0.5) end = lerp(from, end, (from.z + 0.5) / (from.z - end.z));
     float2 begin = Pixel(from), by = Pixel(end) - begin;
     by = abs(by) < 1e-3 ? 1e-3 : by;
@@ -85,7 +92,7 @@ bool Hidden(float2 pixel, float3 at, float3 normal) {
         float2 there = begin + by * t;
         float gap = away - Ahead(there);
         // the picture shows the near side only: cars are taken for deeper than poles and railings
-        float deep = first_picture.Load(int3(clamp(there, first, last), 0)).a > 0.75 ? 2 : 0.6;
+        float deep = first_picture.Load(int3(clamp(there, first, last), 0)).a > 0.75 ? (hangs ? 3 : 2) : 0.6;
         if (gap > 0.05 + 0.006 * away && gap < deep + 1.2 * abs(away - before)) return true;
         before = away;
     }
@@ -109,16 +116,17 @@ float4 light(float4 p : SV_Position) : SV_Target {
     // nested, as && works out both of its sides
     [branch] if (casts > 0) {
         [branch] if (amount > 0.01) {
-            if (Hidden(p.xy, at, normal)) amount = 0;
+            // a street lamp's light is painted on the city too: what is taken from there is kept as less than nothing
+            if (Hidden(p.xy, at, normal)) amount *= Hangs() ? 1 - 2 * casts : 1 - casts;
         }
     }
     return float4(colour * amount, 0);
 }
 
-float4 apply(float4 p : SV_Position) : SV_Target {
+// the light gathered at a pixel: the edges of shadows are found in sixteen ways in each 4 x 4 pixels
+float3 Gathered(float4 p) {
     float3 lit = second_picture.Load(int3(p.xy, 0)).rgb;
     [branch] if (shadows > 0) {
-        // the edges of shadows, found in sixteen ways in each 4 x 4 pixels
         float away = Ahead(p.xy);
         if (away > FAR) return 0;
         float3 normal = third_picture.Load(int3(p.xy, 0)).xyz * 2 - 1, sum = 0;
@@ -134,6 +142,18 @@ float4 apply(float4 p : SV_Position) : SV_Target {
         }
         lit = weights > 0.01 ? sum / weights : lit;
     }
+    return lit;
+}
+
+// how much is left of the light painted on the city where a street lamp's does not come
+float4 shade(float4 p : SV_Position) : SV_Target {
+    float3 lit = Gathered(p);
+    float less = max(-min(lit.r, min(lit.g, lit.b)), 0);
+    return float4((1 - PAINTED * (1 - exp(-14 * less))).xxx, 1);
+}
+
+float4 apply(float4 p : SV_Position) : SV_Target {
+    float3 lit = max(Gathered(p), 0);
     float3 seen = first_picture.Load(int3(p.xy, 0)).rgb;
     // the surface's own colour, as far as a picture taken in the dark tells it
     float3 own = seen / (max(seen.r, max(seen.g, seen.b)) + 0.3);
@@ -161,7 +181,7 @@ bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
 void PutHead(const scene::Camera& c, std::vector<float>& out) {
     Constants values{.view = view::Of(c),
                      .up = {c.right[1], c.up[1], c.back[1]},
-                     .shadows = effects::g_headlight_shadows ? 1.0f : 0.0f};
+                     .shadows = effects::g_headlight_shadows || effects::g_lamp_shadows ? 1.0f : 0.0f};
     const float* floats = reinterpret_cast<const float*>(&values);
     out.assign(floats, floats + kHeadFloats);
 }
@@ -255,12 +275,21 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     add.ps = "light";
     add.in[1] = g_surface;
     add.blend = gpu::PassBlend::Add;
+    bool lamps = false;  // any whose shadow falls on the light painted on the city
     for (uint32_t i = kHeadFloats; i + kLightFloats <= count; i += kLightFloats) {
         std::memcpy(&c.light, values + i, sizeof(c.light));
         std::copy(pass.rect, pass.rect + 4, add.rect);
         if (Bounds(c.view, c.light, add.rect)) context.RunPass(add, *g_light);
+        lamps |= c.light.casts > 0 && Dot(c.light.direction, {c.up[0], c.up[1], c.up[2]}) < -0.9f;
     }
 
+    if (lamps) {
+        pass.ps = "shade";
+        pass.in[2] = g_light;
+        pass.in[3] = g_surface;
+        pass.blend = gpu::PassBlend::Multiply;
+        context.RunPass(pass, *t.picture);
+    }
     pass.ps = "apply";
     pass.in[1] = seen;
     pass.in[2] = g_light;

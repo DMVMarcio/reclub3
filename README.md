@@ -45,7 +45,7 @@ road and car reflections, headlights, haze, smoke and sparks, rain and traffic s
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%.
 
-**Soft Car Shadow**, on the same page, puts a soft shadow under your car and your rivals' that follows kerbs and ramps and stays on
+PC Options > **Lighting** has what this port adds to lights and shadows. **Soft Car Shadow** puts a soft shadow under your car and your rivals' that follows kerbs and ramps and stays on
 the ground in a jump. Off, they have the console's, a thin flat outline.
 
 **Ambient Occlusion**, below it, darkens the corners of the city a little: the foot of walls, under awnings, doorways, kerbs.
@@ -56,7 +56,8 @@ weather. Off, the road has the console's streaks of light only. It needs **Road 
 **Dynamic Lights**, below that, makes headlights, tail lamps, street lamps and signs light the walls, cars, trees and road around
 them. Off, only the player's headlights show, as a patch on the ground, as on the console.
 
-**Headlight Shadows**, the last one, makes cars, poles and railings stop the light of headlights. It needs **Dynamic Lights**.
+**Headlight Shadows** makes cars, poles and railings stop the light of headlights, and **Street Lamp Shadows** that of the nearest
+street lamps. Both need **Dynamic Lights**.
 
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).

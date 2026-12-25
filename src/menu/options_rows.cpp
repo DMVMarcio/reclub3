@@ -20,9 +20,9 @@ namespace options_rows {
 
 namespace {
 
-enum class PageId { First, Video, Graphics, Effects, General };
+enum class PageId { First, Video, Graphics, Light, Effects, General };
 PageId g_page = PageId::First;
-enum FirstRow : size_t { kVideo, kGraphics, kEffects, kControls, kGeneral };  // where the player comes back to
+enum FirstRow : size_t { kVideo, kGraphics, kLight, kEffects, kControls, kGeneral };  // where the player comes back to
 size_t g_selected = 0;
 
 struct Entry {
@@ -142,6 +142,7 @@ std::vector<Entry> Entries() {
         case PageId::First:
             out.push_back(PageEntry("VIDEO SETTINGS", PageId::Video));
             out.push_back(PageEntry("GRAPHICS", PageId::Graphics));
+            out.push_back(PageEntry("LIGHTING", PageId::Light));
             out.push_back(PageEntry("EFFECTS", PageId::Effects));
             out.push_back({{Translate("CONTROLS"), true}, nullptr, [] {
                                g_selected = kControls;
@@ -160,11 +161,14 @@ std::vector<Entry> Entries() {
             AddPanelRows(out, {"RENDER RESOLUTION", "MSAA", "ANISOTROPIC FILTERING", "TEXTURE REPLACEMENT",
                                "COLOUR BLIND MODE", "RENDERER"});
             out.push_back(DrawDistanceEntry());
+            break;
+        case PageId::Light:
             out.push_back(SwitchEntry("SOFT CAR SHADOW", effects::g_car_shadows));
             out.push_back(SwitchEntry("AMBIENT OCCLUSION", effects::g_ambient_occlusion));
             out.push_back(SwitchEntry("SHARP REFLECTIONS", effects::g_sharp_reflections));
             out.push_back(SwitchEntry("DYNAMIC LIGHTS", effects::g_city_lights));
             out.push_back(SwitchEntry("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
+            out.push_back(SwitchEntry("LAMP SHADOWS", effects::g_lamp_shadows));
             break;
         case PageId::Effects:
             AddEffects(out);  // twelve: the page is full
@@ -191,6 +195,8 @@ std::u16string Title() {
             return Translate("VIDEO SETTINGS");
         case PageId::Graphics:
             return Translate("GRAPHICS");
+        case PageId::Light:
+            return Translate("LIGHTING");
         case PageId::Effects:
             return Translate("EFFECTS");
         case PageId::General:
@@ -224,6 +230,9 @@ bool Back() {
             break;
         case PageId::Graphics:
             g_selected = kGraphics;
+            break;
+        case PageId::Light:
+            g_selected = kLight;
             break;
         case PageId::Effects:
             g_selected = kEffects;

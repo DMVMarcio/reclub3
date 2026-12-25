@@ -15,8 +15,8 @@ struct Light {
     float cone;    // cosine of its edge around the direction, kAllAround when it has none
     float ground;  // share the ground takes, on which the game lights the player's headlights itself
     float core;    // metres over which it stays strong
-    float casts;   // 1: what stands in its way casts a shadow
-    float unused;
+    float casts;   // how dark the shadow is of what stands in its way, 0 to 1
+    float follow;  // metres of that way, from the lit place, in which it is looked for
 };
 constexpr float kAllAround = -2;
 

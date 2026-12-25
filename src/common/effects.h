@@ -20,5 +20,6 @@ inline bool g_ambient_occlusion = true;  // corners and the foot of walls darker
 inline bool g_sharp_reflections = true;  // buildings, signs and cars in the wet road (src/game/wet_road.cpp)
 inline bool g_city_lights = true;        // lamps and headlights light walls and cars (src/game/city_lights.cpp)
 inline bool g_headlight_shadows = true;  // and what stands in the way of headlights casts a shadow
+inline bool g_lamp_shadows = true;       // the same for the nearest street lamps
 
 }  // namespace effects

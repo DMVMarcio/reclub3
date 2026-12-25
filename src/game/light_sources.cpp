@@ -30,7 +30,10 @@ constexpr uint32_t kTrafficTail = 0x9781B, kTrafficBrake = 0x979EB, kRaceTail = 
 constexpr float kFar = 130, kFadeFrom = 90;  // metres from the camera
 constexpr float kRemembered = 50;            // a lamp behind the camera, which the game leaves out
 constexpr size_t kMost = 40;
-constexpr float kPair = 2.4f;  // metres between the two lamps of a car, which make one light
+constexpr float kLampFollow = 9;                    // see Light::follow; what stands on the street
+constexpr size_t kMostShadows = 6;                  // street lamps that cast them, the nearest
+constexpr float kShadowFar = 45, kShadowFade = 15;  // metres from the camera, and over which they come
+constexpr float kPair = 2.4f;                       // metres between the two lamps of a car, which make one light
 
 struct Lamp {
     Light light;
@@ -59,6 +62,7 @@ void AddLamp(uint32_t glow, float strength) {
         light.cone = 0.2f;
         light.reach = 26;
         light.core = 9;
+        light.follow = kLampFollow;
     } else if (G<uint8_t>(glow + kOneWay)) {
         light.direction = Read(glow + kForward) * -1;
         light.cone = 0.1f;
@@ -94,7 +98,8 @@ Light Headlights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
             .cone = 0.55f,
             .ground = 1,
             .core = 9,
-            .casts = effects::g_headlight_shadows ? 1.0f : 0.0f};
+            .casts = effects::g_headlight_shadows ? 1.0f : 0.0f,
+            .follow = 45};
 }
 
 Light Taillights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
@@ -153,6 +158,20 @@ float Weight(const Camera& c, Light& light) {
     return bright * light.reach / std::max(distance, light.reach * 0.5f);
 }
 
+// the nearest street lamps cast shadows, which come and go little by little
+void CastShadows(const Camera& c, std::vector<Light>& lights) {
+    if (!effects::g_lamp_shadows) return;
+    std::vector<std::pair<float, Light*>> lamps;
+    for (Light& light : lights) {
+        if (light.follow != kLampFollow) continue;
+        Vec3 to = light.place - c.place;
+        lamps.push_back({std::sqrt(Dot(to, to)), &light});
+    }
+    std::sort(lamps.begin(), lamps.end());
+    float far = lamps.size() > kMostShadows ? std::min(lamps[kMostShadows].first, kShadowFar) : kShadowFar;
+    for (auto [distance, light] : lamps) light->casts = std::clamp((far - distance) / kShadowFade, 0.0f, 1.0f);
+}
+
 }  // namespace
 
 // how strong a glow is from where the camera stands, thiscall(glow)
@@ -202,6 +221,7 @@ std::vector<Light> Take(const Camera& camera) {
     }
     std::vector<Light> out;
     for (auto [weight, i] : order) out.push_back(all[i]);
+    CastShadows(camera, out);
     return out;
 }
 
