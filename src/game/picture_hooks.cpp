@@ -4,6 +4,7 @@
 
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
+#include "game/city_lights.h"
 #include "game/key_prompts.h"
 #include "game/menu_wall.h"
 #include "game/scene.h"
@@ -19,6 +20,7 @@ public:
     void Reset(gpu::RenderContext&) override {
         ambient_occlusion::Reset();
         wet_road::Reset();
+        city_lights::Reset();
     }
     void MakeTarget(const gpu::Surface& surface, bool, uint32_t, uint32_t gh, float& scale, uint32_t&,
                     DXGI_FORMAT&) override {
@@ -43,6 +45,12 @@ public:
                 break;
             case scene::kReflections:
                 wet_road::Draw(context, state);
+                break;
+            case scene::kCityDrawn:
+                city_lights::Mark(context, state, values, count);
+                break;
+            case scene::kLights:
+                city_lights::Draw(context, state, values, count);
                 break;
         }
     }

@@ -1,0 +1,220 @@
+// Light of lamps and headlights on what the picture shows. On the console the city's light is painted in its textures
+// and no lamp reaches a car or a wall: only the player's headlights show, as a patch on the ground.
+//
+// Each pixel's depth tells the place it shows and which way the surface faces. The light of every lamp that reaches it
+// is added up in a picture of its own, and then goes over the scene in the colours the surface already has.
+#include "game/city_lights.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "common/effects.h"
+#include "game/light_sources.h"
+#include "game/view.h"
+#include "xdk/d3d8.h"
+
+using namespace scene;
+using light_sources::Light;
+
+namespace {
+
+struct Constants {
+    view::View view;
+    float up[3], unused;  // of the world, as the camera sees it
+    Light light;          // places and directions as the camera sees them: right, up and back
+};
+constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
+constexpr uint32_t kLightFloats = sizeof(Light) / sizeof(float);
+constexpr uint32_t kHeadFloats = kFloats - kLightFloats;
+static_assert(sizeof(Constants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
+
+const char* const kHlsl = VIEW_HLSL(R"(
+    float3 up; float unused;
+    float3 lamp; float reach;
+    float3 colour; float city;
+    float3 direction; float cone;
+    float ground; float core; float2 unused2;
+)") R"(
+Texture2D<float4> first_picture : register(t1);
+Texture2D<float4> second_picture : register(t2);
+
+static const float FAR = 150;
+
+float4 mark(float4 p : SV_Position) : SV_Target { return min(Ahead(p.xy), 60000); }
+
+// which way the surface faces, over a few pixels so that the flat faces of cars blend, and whether it is of the city
+float4 surface(float4 p : SV_Position) : SV_Target {
+    float3 at = Place(p.xy);
+    if (-at.z > FAR) return 0;
+    float3 sum = Normal(p.xy, at);
+    float2 steps[4] = {float2(3, 1), float2(-1, 3), float2(-3, -1), float2(1, -3)};
+    for (int i = 0; i < 4; i++) {
+        float2 there = clamp(p.xy + steps[i], first, last);
+        float3 place = Place(there);
+        if (abs(place.z - at.z) < 0.02 * -at.z) sum += Normal(there, place);
+    }
+    float before = first_picture.Load(int3(p.xy, 0)).r;
+    bool same = abs(before + at.z) < 0.03 + 0.01 * -at.z;
+    return float4(normalize(sum) * 0.5 + 0.5, same ? 0.5 : 1);
+}
+
+float4 none(float4 p : SV_Position) : SV_Target { return 0; }
+
+float4 light(float4 p : SV_Position) : SV_Target {
+    float4 kept = first_picture.Load(int3(p.xy, 0));
+    if (kept.a == 0) return 0;
+    float3 to = lamp - Place(p.xy);
+    float distance = length(to);
+    if (distance > reach) return 0;
+    to /= max(distance, 1e-3);
+    float3 normal = normalize(kept.xyz * 2 - 1);
+    float faces = saturate((dot(normal, to) + 0.15) / 1.15);
+    float end = distance / reach;
+    end = saturate(1 - end * end * end * end);
+    float amount = faces * end * end / (1 + distance * distance / (core * core));
+    if (cone > -1) amount *= smoothstep(cone, lerp(cone, 1, 0.75), dot(-to, normalize(direction)));
+    if (kept.a < 0.75) amount *= city * lerp(1, ground, smoothstep(0.6, 0.9, dot(normal, up)));
+    return float4(colour * amount, 0);
+}
+
+float4 apply(float4 p : SV_Position) : SV_Target {
+    float3 lit = second_picture.Load(int3(p.xy, 0)).rgb;
+    float3 seen = first_picture.Load(int3(p.xy, 0)).rgb;
+    // the surface's own colour, as far as a picture taken in the dark tells it
+    float3 own = seen / (max(seen.r, max(seen.g, seen.b)) + 0.3);
+    float3 more = own * lit * 1.4;
+    more /= 1 + max(more.r, max(more.g, more.b));  // all three alike, for red paint to stay red
+    return float4((1 - seen) * more, 0);
+}
+)";
+
+gpu::Picture* g_city = nullptr;     // metres ahead, before any car is drawn
+gpu::Picture* g_surface = nullptr;  // see `surface`
+gpu::Picture* g_light = nullptr;
+bool g_marked = false;
+
+struct Targets {
+    gpu::TargetBase* picture;
+    gpu::TargetBase* depth;
+};
+
+bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
+    t = {context.FindTarget(state.rt, false), context.FindTarget(state.zs, true)};
+    return t.picture && t.depth && t.picture->w == t.depth->w && t.picture->h == t.depth->h;
+}
+
+void PutHead(const scene::Camera& c, std::vector<float>& out) {
+    Constants values{.view = view::Of(c), .up = {c.right[1], c.up[1], c.back[1]}};
+    const float* floats = reinterpret_cast<const float*>(&values);
+    out.assign(floats, floats + kHeadFloats);
+}
+
+Vec3 Seen(const scene::Camera& c, const Vec3& v) { return {Dot(v, c.right), Dot(v, c.up), Dot(v, c.back)}; }
+
+// the pixels a light can reach, inside `rect`; false when none
+bool Bounds(const view::View& v, const Light& light, int32_t rect[4]) {
+    float low[2] = {1e9f, 1e9f}, high[2] = {-1e9f, -1e9f};
+    int behind = 0;
+    for (int i = 0; i < 8; i++) {
+        float at[3];
+        for (int j = 0; j < 3; j++) at[j] = light.place[j] + (i >> j & 1 ? light.reach : -light.reach);
+        float away = -at[2];
+        if (away < 0.2f) {
+            behind++;
+            continue;
+        }
+        float slopes[2] = {v.wide, v.high};
+        for (int j = 0; j < 2; j++) {
+            float pixel = v.middle[j] + at[j] / away / slopes[j] * v.scale[j];
+            low[j] = std::min(low[j], pixel), high[j] = std::max(high[j], pixel);
+        }
+    }
+    if (behind) return behind < 8;
+    for (int j = 0; j < 2; j++) {
+        rect[j] = int32_t(std::clamp(std::floor(low[j]), float(rect[j]), float(rect[j + 2])));
+        rect[j + 2] = int32_t(std::clamp(std::ceil(high[j]), float(rect[j]), float(rect[j + 2])));
+    }
+    return rect[0] < rect[2] && rect[1] < rect[3];
+}
+
+}  // namespace
+
+namespace city_lights {
+
+bool Wanted() { return effects::g_city_lights; }
+
+void SendCity(const scene::Camera& c) {
+    std::vector<float> values;
+    PutHead(c, values);
+    d3d::Post(scene::kCityDrawn, values.data(), uint32_t(values.size()));
+}
+
+void SendLights(const scene::Camera& c) {
+    std::vector<Light> lights = light_sources::Take(c);
+    if (lights.empty()) return;
+    std::vector<float> values;
+    PutHead(c, values);
+    for (Light& light : lights) {
+        light.place = Seen(c, light.place - c.place);
+        light.direction = Seen(c, light.direction);
+        const float* floats = reinterpret_cast<const float*>(&light);
+        values.insert(values.end(), floats, floats + kLightFloats);
+    }
+    d3d::Post(scene::kLights, values.data(), uint32_t(values.size()));
+}
+
+void Mark(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    g_marked = false;
+    Targets t;
+    if (count != kHeadFloats || !Find(context, state, t)) return;
+    gpu::Picture* depth = context.ReadTarget(*t.depth);
+    if (!depth || !view::Ensure(context, g_city, t.depth->w, t.depth->h, DXGI_FORMAT_R16_FLOAT)) return;
+    Constants c{};
+    std::memcpy(&c, values, count * sizeof(float));
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "mark", .in = {depth}, .constants = &c, .bytes = sizeof(c)};
+    g_marked = view::Fit(c.view, *t.picture, pass.rect) && context.RunPass(pass, *g_city);
+}
+
+void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    Targets t;
+    if (!g_marked || count < kFloats || !Find(context, state, t)) return;
+    g_marked = false;
+    uint32_t w = t.picture->w, h = t.picture->h;
+    if (g_city->w != w || g_city->h != h) return;
+    gpu::Picture* depth = context.ReadTarget(*t.depth);
+    gpu::Picture* seen = context.CopyTarget(*t.picture);
+    if (!depth || !seen || !view::Ensure(context, g_surface, w, h, DXGI_FORMAT_R8G8B8A8_UNORM) ||
+        !view::Ensure(context, g_light, w, h, DXGI_FORMAT_R16G16B16A16_FLOAT))
+        return;
+
+    Constants c{};
+    std::memcpy(&c, values, kHeadFloats * sizeof(float));
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "surface", .in = {depth, g_city}, .constants = &c, .bytes = sizeof(c)};
+    if (!view::Fit(c.view, *t.picture, pass.rect) || !context.RunPass(pass, *g_surface)) return;
+    pass.ps = "none";
+    if (!context.RunPass(pass, *g_light)) return;
+
+    gpu::PassInfo add = pass;
+    add.ps = "light";
+    add.in[1] = g_surface;
+    add.blend = gpu::PassBlend::Add;
+    for (uint32_t i = kHeadFloats; i + kLightFloats <= count; i += kLightFloats) {
+        std::memcpy(&c.light, values + i, sizeof(c.light));
+        std::copy(pass.rect, pass.rect + 4, add.rect);
+        if (Bounds(c.view, c.light, add.rect)) context.RunPass(add, *g_light);
+    }
+
+    pass.ps = "apply";
+    pass.in[1] = seen;
+    pass.in[2] = g_light;
+    pass.blend = gpu::PassBlend::Add;
+    context.RunPass(pass, *t.picture);
+}
+
+void Reset() {
+    g_city = g_surface = g_light = nullptr;
+    g_marked = false;
+}
+
+}  // namespace city_lights

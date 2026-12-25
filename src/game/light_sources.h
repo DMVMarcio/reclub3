@@ -1,0 +1,25 @@
+#pragma once
+#include <vector>
+
+#include "game/scene.h"
+
+// The lights around the camera: street lamps and signs, the lamps of the traffic and of the race's cars.
+namespace light_sources {
+
+struct Light {
+    scene::Vec3 place;
+    float reach;  // metres
+    scene::Vec3 colour;
+    float city;  // share the city takes, whose textures already have some lamps' light in them
+    scene::Vec3 direction;
+    float cone;    // cosine of its edge around the direction, kAllAround when it has none
+    float ground;  // share the ground takes, on which the game lights the player's headlights itself
+    float core;    // metres over which it stays strong
+    float unused[2];
+};
+constexpr float kAllAround = -2;
+
+// those of the view just drawn, the ones that matter most; forgets what the game has offered since the last call
+std::vector<Light> Take(const scene::Camera& camera);
+
+}  // namespace light_sources

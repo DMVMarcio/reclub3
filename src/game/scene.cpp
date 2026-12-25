@@ -3,6 +3,7 @@
 
 #include "game/ambient_occlusion.h"
 #include "game/car_shadow.h"
+#include "game/city_lights.h"
 #include "game/wet_road.h"
 #include "xdk/hle.h"
 
@@ -47,6 +48,13 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
     wet_road::SendRoad(ReadCamera());
 }
 
+// the city and its cars are drawn, and no glow, haze or glass of theirs is
+void AfterCity(X86Context& ctx, uint8_t*) {
+    if (!city_lights::Wanted()) return;
+    SendDrawing(ctx);
+    city_lights::SendLights(ReadCamera());
+}
+
 // the city, its cars and the glows of its lights are drawn, and no smoke or rain is
 void AfterLights(X86Context& ctx, uint8_t*) {
     if (!wet_road::Wanted()) return;
@@ -57,9 +65,11 @@ void AfterLights(X86Context& ctx, uint8_t*) {
 // before each phase of the city, its bit in ebp
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
-    if (ctx.ebp != kCarPhase || !(ambient_occlusion::Wanted() || car_shadow::Wanted())) return;
+    if (ctx.ebp != kCarPhase) return;
+    if (!ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
     if (ambient_occlusion::Wanted()) ambient_occlusion::Send(camera);
     if (car_shadow::Wanted()) car_shadow::Send(camera);
+    if (city_lights::Wanted()) city_lights::SendCity(camera);
 }

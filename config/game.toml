@@ -477,3 +477,8 @@ call = "AfterRoad"
 [[hook]]
 at = 0x2BEE57
 call = "AfterLights"
+
+# once the city and its cars are drawn, before glows and haze (src/game/scene.cpp)
+[[hook]]
+at = 0x2BEC60
+call = "AfterCity"
