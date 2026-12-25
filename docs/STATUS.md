@@ -56,6 +56,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Sharp reflections: Tokyo in rain and dry, standing and driving, San Diego, rain at 21:9 with the bumper camera, a race against
   five cars on D3D12, on D3D11 with MSAA 4x and on Vulkan. The row changes it at once, read in Portuguese, and the choice is saved.
   Standing in rain, D3D12 at 2560x1440 with MSAA 4x: 75 fps, the same processor's time, an RTX 5070 from 18% to 21% busy.
+- Dynamic lights: Tokyo in rain and dry, rain at 21:9, San Diego, and a race against five cars on D3D12, on D3D11 with MSAA 4x and
+  on Vulkan. The strength of each lamp was followed frame by frame: what still changes at once are cuts of the camera and, it
+  seems, lamps already out of the picture. The row changes it at once, read in Portuguese and German, and the choice is saved.
+  Racing at 2560x1440 with MSAA 4x: 75 fps, the same processor's time, an RTX 5070 from 21% to 29% busy.
 - A build from scratch in a separate folder.
 
 ## Performance
@@ -95,9 +99,12 @@ profile loads with three copies of the game running at once.
 - Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
 - Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
 - Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
+- Dynamic lights in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
+- Dynamic lights cast no shadows: a headlight also lights what stands behind the car in front of it. They reach what is on the screen,
+  up to 130 m, from the 40 lamps that matter most. Traffic behind the camera, which the game does not draw, lights nothing.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
 

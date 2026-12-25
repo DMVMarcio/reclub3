@@ -53,6 +53,9 @@ the ground in a jump. Off, they have the console's, a thin flat outline.
 **Sharp Reflections**, below that, puts buildings, signs, lights and cars in the wet road, strongly in rain and faintly in dry
 weather. Off, the road has the console's streaks of light only. It needs **Road Reflections**, in the Effects page.
 
+**Dynamic Lights**, below that, makes headlights, tail lamps, street lamps and signs light the walls, cars, trees and road around
+them. Off, only the player's headlights show, as a patch on the ground, as on the console.
+
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
 
