@@ -45,8 +45,8 @@ road and car reflections, headlights, haze, smoke and sparks, rain and traffic s
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%.
 
-The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German or
-Italian.
+The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
+Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
 
 ## Building
 

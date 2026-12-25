@@ -33,6 +33,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   the buttons come back as soon as the controller is used. A race takes as long per frame as with the original pictures.
 - Gradual steering with the keyboard: 0.3 at once, all the way in about 0.25 s, back in 0.12 s. Both ways of steering in a race.
 - The language, chosen in the General page and used from the next start: menus in German, Spanish, French and Italian, and 10 s of driving in German at the correct speed.
+- Brazilian Portuguese: 3,682 of the 4,688 different texts, the others being names of people, races, songs and parts, and texts
+  of the PlayStation. Seen: title, a new profile and its keyboard, main menu, options, controls screen, garage, buying a car, map,
+  race editor and its help with keys and with buttons, loading and pause screens, the notices of a race, and the subtitles of the
+  first two movies, on by default in a new profile. Menus on Vulkan, the map on Direct3D 11. English and Spanish are as before.
 - Ultrawide at 21:9 and 32:9: title, main menu, race, pause and options, map, garage, race editor and its help, loading and legal
   screens, the controls screen; 21:9 on the three renderers. The picture is as before at 16:9, at 16:10 and with `ultrawide = false`.
 - The blue notice hides whole and touches the side at 16:9, 21:9 and 32:9, and is where the console has it with `notice_at_edge = false`.
@@ -71,7 +75,9 @@ profile loads with three copies of the game running at once.
 - Changing the monitor, display mode or resolution from the game's own menu: they apply at once. PC Options in Atlanta, Detroit
   and Tokyo, where the wall it is written on is another; the controls screen on the walls of Atlanta and Detroit, and a real
   mouse on it.
-- Voices, movies and saved games in the languages other than English.
+- Voices, movies and saved games in the game's languages other than English.
+- Most of the Portuguese on its screens: results, customization, tuning, career messages, online, photo mode, split screen. A long
+  text may not fit its place there. The subtitles were timed for English and are cut where the original cuts them.
 - Ultrawide in a full screen of that shape, in replays, cutscenes, results, photo mode, the customization shop and split screen.
 - Effects off in the career's races, split screen, replays and photo mode; sparks and traffic shadows were not compared side by
   side. What they save on a modest graphics card: here only the processor's time per frame was measured, and it hardly changes.
@@ -82,6 +88,8 @@ profile loads with three copies of the game running at once.
 
 - The picture's shape is taken when the game starts: a window made wider later gets bars until the next start.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
+- In Portuguese the voices and the words painted in pictures stay in English: the map's NAV SYSTEM, PRESS in the blue notice,
+  LOADING, the gauges of the garage. Speeds are in miles per hour.
 - `tools/dave.py`: one unknown character (code 48) in 6 names of three cutscenes.
 
 ## SDK Fixes (`sdk/`, base in `sdk/UPSTREAM_COMMIT`)

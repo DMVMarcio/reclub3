@@ -7,7 +7,7 @@ Verified reference for **where files live and how they are composed**. Read it b
 ## 1. Folder Map & Logic
 | Path | What belongs here | Organization |
 | :--- | :--- | :--- |
-| `src/common/` | Host code shared by every image of the game: game info, language, archive reader, later mods | One topic per file, flat |
+| `src/common/` | Host code shared by every image of the game: game info, language, the Portuguese texts and letters, archive reader, later mods | One topic per file, flat |
 | `src/input/` | What the player presses: controls, bindings of the keyboard and the controller, rebinding, scripted input. Knows nothing of the game or of menus | One topic per file, flat |
 | `src/menu/` | The port's own menus: rows, texts, fonts, screens drawn with ImGui. No guest addresses; `src/game` puts them into the game | One screen or drawing topic per file, flat |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
@@ -72,5 +72,5 @@ Excluded: `sdk/` (upstream's layout wins, whatever the size), `generated/`, `con
 ---
 
 ## 6. Known Structure Debt
-- `src/game` has 16 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `hud_notice`, `effects`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`) and `src/game/prompts/` (`key_prompts`, `key_textures`).
+- `src/game` has 17 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `hud_notice`, `effects`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`) and `src/game/prompts/` (`key_prompts`, `key_textures`, `translation`).
 - `config/game.toml` mixes generated symbols with hand edits; a regeneration would lose them. Proposed: a check script that lists the `# by hand` lines and hooks.

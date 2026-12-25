@@ -77,6 +77,7 @@ Run from the repository root in PowerShell.
 | `python tools/sheet.py out.png <name>...` | Contact sheet of the pictures in `out/shots/<name>` |
 | `python tools/xdis.py dis\|calls\|refs\|str <arg>` | Disassemble and search `default.xbe` |
 | `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |
+| `python tools/translation.py sheet\|pack\|check` | Edit and check the Portuguese (`src/common/portuguese.inc`) as a table |
 | `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 
 Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.

@@ -22,11 +22,12 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - The main menu's walls are those of the profile's last city, so look at the building before naming it: a dome with a blue line beside Options is Tokyo, a black grid San Diego
 - The menus with San Diego's walls, at about 73 s: the career path up to `55:start`, then `58:dpad_up:0.1 60:a 62:dpad_up:0.1 63:a 72:b`; its controls screen at 90 s with `76:dpad_up:0.1 77:dpad_up:0.1 80:a 84:a`
 - The menus with Tokyo's walls, at about 90 s: the Tokyo Challenge path, then `70:start 73:dpad_up:0.1 75:a 77:dpad_up:0.1 78:a 87:b`; its controls screen at 101 s with `91:dpad_up:0.1 92:dpad_up:0.1 95:a 99:a`
+- A new game, with the copy's `hdd` emptied (never the user's): the main menu at 41 s with `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a 37:start`, the car shop at 56 s with `40:a 43:a 46:a 49:a`
 - Race editor, at about 52 s: append `38:dpad_down:0.1` to `41:dpad_down:0.1`, then `43:a 45:dpad_up:0.1 47:a`; its help with `60:back`. The title screen shows at 29 s, the HUD's blue box at 64 s of the career path without `55:start`, and the map with `65:back`
 - Garage (timed before menus ran at full speed, to be re-timed; `37:a` now enters Career), at about 56 s: append `41:dpad_down:0.1 42:dpad_down:0.1 43:dpad_down:0.1 44:dpad_down:0.1 45:dpad_down:0.1 47:a 48.5:dpad_up:0.1 50.5:a`
 
 ## 2. Run
-- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array). Renderers: `tools/renderers.ps1`.
+- One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array; 9 is Portuguese). Renderers: `tools/renderers.ps1`.
 - Wide pictures need a window of that shape, on any monitor: `-Settings @{ <name> = "width = 1720", "height = 720" }` for 21:9, 1920 by 540 for 32:9.
 - In temporary traces use `LOGR`: `LOGI` and `LOGW` need `XBE_VERBOSE=1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background.

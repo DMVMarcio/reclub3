@@ -83,14 +83,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   grow too. What the port itself adds (resolution, textures, menus) lives outside those 64 MB and needs none of this.
 - Cars: tuning files are per vehicle and mostly readable (`tune/vehicle/`), models are `resources/vehicle/*.xbck`.
 
-## Under Study: Brazilian Portuguese
+## Beyond the List: Brazilian Portuguese
 
-Looked into, not started. It is possible, as a sixth choice of the Language row:
-
-- Texts: about 4,200 different ones (18,000 words) in `fonts/mcstrings.*`, and 680 subtitles (5,200 words) in `tune/subtitle/`,
-  by identifier and with one column per language. Ours would be kept in the port by identifier, our own words only, and put in
-  as the game looks a text up; that place is not mapped yet.
-- Fonts: the race's and the titles' have every Portuguese letter. The menu's (`smallspace`) lacks six: ã, õ, Ã, Õ, Â and Ê.
-  They can be composed when the game starts, from the letters and accents of the player's own copy.
-- Layouts: `tune/ui/*/es` leaves room for longer words and can serve.
-- Stay in English: voices, and words painted in pictures.
+- Done: the sixth choice of the Language row, over the English game: menus, texts, subtitles and the port's own words
+  (`src/common/portuguese.inc`, `src/game/translation.cpp`). `python tools/translation.py sheet` and `pack` edit it as a table.
+- Next: the words painted in pictures (the map's NAV SYSTEM, the blue notice's PRESS, the garage's gauges), composed at start
+  from the player's own copy.

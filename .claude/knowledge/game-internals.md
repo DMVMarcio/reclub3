@@ -115,7 +115,16 @@ Buttons shown under a front end menu: `0x139520`, thiscall("MenuOptionScreen", s
 `0x4731B8` lists {action, key of its name}, `[0x4732F8]` of them; `0x190010`(action) says which stay out of the list. The layout in use is `[0x2693D0(player) + 0x18]`, and `0x558848 + layout * 0x140 + action * 8` holds {device, key}: 6 buttons by a PlayStation mask, 8 triggers (8, 9), 9 sticks. The table of keys is in `src/game/controls_menu.cpp`.
 
 ### Language
-`0x53F2CC` is the index into the string tables: 0 English, 1 Spanish, 2 French, 3 German, 4 Italian (6 Japanese, never picked). `0x268C90` keeps it at 0 on a console with NTSC-M video, and `0x559960`, set for PAL video (`0x2D2477`), is needed for the other tables to load. `XGetVideoStandard` is `0x3262C9`, `XGetVideoFlags` `0x3262F2`; without the PAL-60 flag the game steps at 50 Hz.
+`0x53F2CC` is the index into the string tables: 0 English, 1 Spanish, 2 French, 3 German, 4 Italian (6 Japanese, never picked). `0x268C90` keeps it at 0 on a console with NTSC-M video, and `0x559960`, set for PAL video (`0x2D2477`), is needed for the other tables to load. `XGetVideoStandard` is `0x3262C9`, `XGetVideoFlags` `0x3262F2`; without the PAL-60 flag the game steps at 50 Hz. The defaults of the settings (`0x26C320`) turn the movies' subtitles (`0x53F5DA`) on in any language but English.
+
+### Portuguese
+The game believes it is in English (`language::Console`); `src/game/translation.cpp` swaps the texts by a code of the English one.
+- Text table: `0xEA320`, thiscall(stream, group mask, keep its id), reads one record; its text, 16 bits a character, is allocated at `+8` (`0x1B3B90` allocates, `0x1B3C00` frees). A text's id is a hash of its key (`0xEA710`), `0xEA750` finds the record.
+- Subtitles: `0x360D20` reads `tune/subtitle/*_x.csv`, one byte a character; the line is copied at `0x361048`.
+- Fonts of the texts: `0xEBDA0`, thiscall(name, .), glyphs at `+0x64`, 12 bytes each, and the glyph of each character at `+0x6C`. `smallspace` lacks Â Ã Ê Õ ã õ, painted into its pages as `0x2D7710`, cdecl(name, .), reads them: width `+0`, height `+2`, kind `+6` (1 whole colours, 5 and 6 palettes of 8 and 4 bits), pixels `+0xC`.
+- Fonts of the movies: glyphs without Â Ã Ê Ô Õ ã ô õ, the small ones with a circumflex and a tilde alone, the large one of the pause menu without. Characters at `+0x10`, count `+8`, sizes drawn as pictures from `+0xA0`, each with its boxes at `+4` (12 bytes: place on the page, then left, top, right, bottom). `0x66CA0`, thiscall(x, y, scale, number) on a size, draws one.
+- Titles of the menus (`0x154E40`) wrap past about 12 capitals: keep them short.
+- The map's title is four pictures for each language, listed in `tune/navtitlexbx_*.txt`.
 
 ## 6. Picture Size and Race Display
 - Video modes: `0x4B4D80`, four of 0x10 bytes (width, height, two flags, shape at `+8`, available at `+0xC`). `0x2D2290` takes the last one available and fills the presentation parameters `0x558BF8`, width `0x4B4D60`, height `0x4B4D64`, pixel shape `0x4B4E88`. A wider mode widens the view, its culling and the race's display by itself; only layouts chosen by "is it 720" need help.
