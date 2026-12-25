@@ -57,6 +57,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 
 - Done: twelve of the game's own effects have a setting each, in PC Options > Effects, applied at once (`src/game/effects.cpp`).
   They are mapped in [game-internals.md](../.claude/knowledge/game-internals.md), section 7, which is where to improve them.
+- Done: draw distance of the city's objects and of the traffic, 100 to 400% of the console's, in PC Options > Graphics
+  (`src/game/draw_distance.cpp`). People stay as they were: the game keeps a small number of them within about 80 m, and
+  spreading them farther would only empty the pavements.
 - Next: per-pixel lighting, shadows, fog, depth of field, screen-space reflections, light trails.
 - DLSS and FSR need motion vectors, the same data interpolation uses. Do them after item 3.
 - Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
@@ -74,4 +77,20 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   layer: a loose file with the same path wins over the archive. That layer is not mapped yet.
 - This is also the base for `.hostfs` mods, which are loose files. Mods made for PS2 or PSP only work when the format is the
   same as on the Xbox; models and textures usually are not.
+- Memory: idea for later, untested. The runtime gives the game the console's 64 MB (`kPhysicalSize` in
+  `sdk/runtime/kernel/memory.h`); a development console had 128 MB. Twice as much would leave room for heavier models, more
+  traffic and people, and more of the city at once. The game asks for a heap of about 47 MB as it starts, so that request must
+  grow too. What the port itself adds (resolution, textures, menus) lives outside those 64 MB and needs none of this.
 - Cars: tuning files are per vehicle and mostly readable (`tune/vehicle/`), models are `resources/vehicle/*.xbck`.
+
+## Under Study: Brazilian Portuguese
+
+Looked into, not started. It is possible, as a sixth choice of the Language row:
+
+- Texts: about 4,200 different ones (18,000 words) in `fonts/mcstrings.*`, and 680 subtitles (5,200 words) in `tune/subtitle/`,
+  by identifier and with one column per language. Ours would be kept in the port by identifier, our own words only, and put in
+  as the game looks a text up; that place is not mapped yet.
+- Fonts: the race's and the titles' have every Portuguese letter. The menu's (`smallspace`) lacks six: ã, õ, Ã, Õ, Â and Ê.
+  They can be composed when the game starts, from the letters and accents of the player's own copy.
+- Layouts: `tune/ui/*/es` leaves room for longer words and can serve.
+- Stay in English: voices, and words painted in pictures.
