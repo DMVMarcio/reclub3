@@ -23,7 +23,7 @@ constexpr float kRow = 66, kGap = 6, kListWidth = 640;
 
 struct State {
     size_t chosen = 0;
-    bool changed = false;
+    int changes = 0;
     double looked = -1e9;        // the clock's seconds
     std::vector<uint64_t> room;  // free bytes, of each folder
 };
@@ -37,7 +37,7 @@ void Look() {
     for (const Folder& f : addon_folders::All()) before.push_back(f.there);
     addon_folders::Look();
     for (const Folder& f : addon_folders::All()) after.push_back(f.there);
-    g.changed |= before != after;
+    g.changes += before != after;
     g.room.clear();
     for (const Folder& f : addon_folders::All()) {
         std::error_code ec;
@@ -50,7 +50,7 @@ void Look() {
 
 void LookNow() {
     g.looked = -1e9;
-    g.changed = true;
+    g.changes++;
 }
 
 void Row(ImDrawList* list, size_t at, ImVec2 from, float width) {
@@ -136,6 +136,6 @@ void Draw(ImVec2 from, ImVec2 size) {
     About({from.x + S(kListWidth + 20), from.y}, {size.x - S(kListWidth + 20), size.y});
 }
 
-bool TakeChanged() { return std::exchange(g.changed, false); }
+int Changes() { return g.changes; }
 
 }  // namespace launcher::folders_section

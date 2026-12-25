@@ -57,6 +57,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+## dr_libs and stb_vorbis
+
+Built into `MC3.exe` to read the player's own songs: dr_mp3, dr_wav and dr_flac by David Reid (https://github.com/mackron/dr_libs, public domain or
+MIT No Attribution) and stb_vorbis by Sean Barrett (https://github.com/nothings/stb, public domain or MIT). Taken under the public domain.
+
 ## Barlow
 
 The letters of the launcher and the overlay (`src/menu/fonts/`, built into `MC3.exe`): Barlow and Barlow Condensed, Copyright 2017 The Barlow Project

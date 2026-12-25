@@ -3,7 +3,7 @@
 #include <vector>
 
 // Where the player keeps what they add to the game: addons beside the exe, and folders of their own, on other drives
-// if they like. In each of them every kind has a folder: textures for the packs.
+// if they like. In each of them every kind has a folder: textures for the packs, music for the player's songs.
 namespace addon_folders {
 
 struct Folder {

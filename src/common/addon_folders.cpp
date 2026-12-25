@@ -42,8 +42,8 @@ bool Add(fs::path path) {
     Begin();
     std::error_code ec;
     if (std::ranges::any_of(g_all, [&](const Folder& f) { return paths::Same(f.path, path); })) return true;
-    fs::create_directories(path / "textures", ec);
-    if (ec) return false;
+    for (const char* kind : {"textures", "music"})
+        if (fs::create_directories(path / kind, ec); ec) return false;
     g_all.push_back({std::move(path)});
     app::Save();
     return true;

@@ -9,6 +9,7 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
+#include "common/music/library.h"
 #include "common/pcsx2_names.h"
 #include "common/picture_shape.h"
 #include "common/quick_menus.h"
@@ -68,6 +69,7 @@ void LoadTables(const void* settings) {
     launcher::own_profiles::Load(settings);
     addon_folders::Load(settings);
     texture_packs::Load(settings);
+    music_library::Load(settings);
 }
 
 void SaveTables(void* settings) {
@@ -77,6 +79,7 @@ void SaveTables(void* settings) {
     launcher::own_profiles::Save(settings);
     addon_folders::Save(settings);
     texture_packs::Save(settings);
+    music_library::Save(settings);
 }
 
 void DrawUi(double fps) {
@@ -108,6 +111,7 @@ void Init() {
     gpu::texturedumper::SetNames(pcsx2_names::Find);
     texture_packs::Look();
     texture_packs::Apply();
+    music_library::Look();
 }
 
 // The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before
@@ -184,6 +188,7 @@ const app::GameInfo app::kGame = {
                 {"text_sharp", &fine_letters::g_on, nullptr},
                 {"picture_sharp", &fine_pictures::g_on, nullptr},
                 {"picture_photos", &fine_pictures::g_photos, nullptr},
+                {"music_mixed", &music_library::g_mixed, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file

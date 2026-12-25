@@ -121,6 +121,18 @@ enum Word {
     PackLinked,
     PackAway,
     Unlist,
+    AddonMusic,
+    SongsNone,
+    SongsNoneText,
+    SongsHow,
+    SongsHowText,
+    SongsMixed,
+    SongsAdd,
+    SongsFolder,
+    SongsCount,
+    SongsCopyText,
+    SongsFault,
+    SongsFaultNone,
     AddonFolders,
     FoldersText,
     FolderGame,
@@ -132,7 +144,8 @@ enum Word {
 };
 
 const char* Get(Word word);
-std::string Translate(const std::string& text);  // menu_text's, as UTF-8
+std::string With(Word word, const std::string& part);  // in the place of its #
+std::string Translate(const std::string& text);        // menu_text's, as UTF-8
 
 // what an option does, by its label in menu/option_list.h, and how much it asks of the graphics card
 struct Help {

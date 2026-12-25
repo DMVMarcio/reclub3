@@ -27,6 +27,7 @@
 #include "common/texture_packs.h"
 #include "core/log.h"
 #include "gpu/texturedumper.h"
+#include "launcher/files.h"
 
 namespace fs = std::filesystem;
 
@@ -153,21 +154,6 @@ std::wstring Keeps(const fs::path& file) {
     return ending == L".txt" || ending == L".md" ? file.filename().wstring() : L"";  // credits, a licence
 }
 
-// a folder's name that Windows takes, not there yet
-fs::path FreeFolder(const fs::path& root, const std::wstring& wanted) {
-    std::wstring name;
-    for (wchar_t c : wanted)
-        name += c < 32 || std::wstring_view(L"<>:\"/\\|?*").find(c) != std::wstring_view::npos ? L'_' : c;
-    name.resize(std::min<size_t>(name.size(), 80));
-    while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
-    while (!name.empty() && (name.front() == L'.' || name.front() == L' ')) name.erase(0, 1);
-    if (name.empty()) name = L"pack";
-    std::error_code ec;
-    fs::path folder = root / name;
-    for (int i = 2; fs::exists(folder, ec); i++) folder = root / (name + L" " + std::to_wstring(i));
-    return folder;
-}
-
 Fault Install(Source& source, const fs::path& part) {
     std::vector<Source::File> files = source.List();
     if (files.empty()) return Fault::Unreadable;
@@ -225,7 +211,7 @@ Fault Copy(const Job& job, fs::path& to) {
         source = std::make_unique<ZipSource>(from);
     Fault fault = Install(*source, part);
     source.reset();
-    to = FreeFolder(job.root, folder ? texture_packs::NameOf(from) : from.stem().wstring());
+    to = files::Free(job.root, folder ? texture_packs::NameOf(from) : from.stem().wstring());
     if (fault == Fault::None && Went(0)) {
         fs::rename(part, to, ec);
         if (ec) fault = Fault::Write;

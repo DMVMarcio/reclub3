@@ -23,6 +23,7 @@ From the user's `assets/default.xbe` to a runnable `out/build/release/MC3.exe`.
 - Partition count comes from `partitions` in the TOML.
 - `cmake/Upscalers.cmake` downloads FSR 3 and DLSS into `out/build/release/upscalers`, pinned and checked by SHA-256, and copies their DLLs beside the exe. A copy of the port needs those two DLLs as well, or it falls back to FSR 1.
 - `cmake/Miniz.cmake` fetches miniz 3.1.0 (reads `.zip` texture packs), pinned by SHA-256 and linked in.
+- `cmake/AudioDecoders.cmake` fetches dr_mp3, dr_wav, dr_flac and stb_vorbis (single files at fixed commits, by SHA-256), compiled in `src/common/music/song_file.cpp` alone.
 - Third-party code (Zydis, toml++, ImGui 1.91.0, SDL 3.4.16, Vulkan headers, DXC, stb_dxt, bcdec) is fetched by CMake at pinned versions into `out/build/release/_deps`; a from-scratch build needs the network.
 - A harmless "`vswhere.exe` is not recognized" line from `vcvars64.bat` may appear before the build output.
 - At run time the game files are found in an `assets/` folder beside the exe or up to five folders above, extracted or as an `.iso` (the ISO path is not verified with this game).

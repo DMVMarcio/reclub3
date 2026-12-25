@@ -13,10 +13,11 @@
 #include "common/texture_packs.h"
 #include "launcher/addons/cover.h"
 #include "launcher/files.h"
+#include "launcher/addons/folder_question.h"
 #include "launcher/addons/folders_section.h"
+#include "launcher/addons/foot.h"
 #include "launcher/addons/pack_count.h"
 #include "launcher/addons/pack_install.h"
-#include "launcher/addons/pack_question.h"
 #include "launcher/ui.h"
 #include "launcher/words.h"
 
@@ -27,10 +28,11 @@ namespace launcher::packs_section {
 
 namespace {
 
-constexpr float kRow = 66, kGap = 6, kListWidth = 640, kFoot = 62;
+constexpr float kRow = 66, kGap = 6, kListWidth = 640;
 
 struct State {
     bool looked = false;
+    int folders = 0;     // folders_section::Changes() at the last look
     std::string chosen;  // the folder of the pack the panel tells about
     bool sure = false;   // asked once about removing it
 };
@@ -40,12 +42,6 @@ void LookAgain() {
     texture_packs::Look();
     texture_packs::Changed();
     pack_count::Look();
-}
-
-std::string Text(words::Word word, const std::string& number) {
-    std::string text = words::Get(word);
-    if (size_t at = text.find('#'); at != text.npos) text.replace(at, 1, number);
-    return text;
 }
 
 // what is known about it in a line: who made it, its version, what it holds
@@ -58,7 +54,7 @@ std::string Facts(const Pack& pack) {
     add(pack.author);
     add(pack.version);
     if (pack_count::Count count; pack_count::Get(pack.folder, count)) {
-        add(Text(words::PackPictures, std::to_string(count.pictures)));
+        add(words::With(words::PackPictures, std::to_string(count.pictures)));
         add(Bytes(count.bytes));
     }
     return out;
@@ -153,34 +149,16 @@ void Empty(ImVec2 from, ImVec2 size) {
 
 // the ways to install one, or how far the one under way has come
 void Foot(ImVec2 from, float width) {
-    ImDrawList* list = ImGui::GetWindowDrawList();
     const pack_install::State now = pack_install::Now();
     width -= S(12);
     if (pack_install::Busy()) {
-        list->AddRectFilled(from, {from.x + width, from.y + S(50)}, Paint(kPanel), S(8));
-        const float part = now.whole ? float(double(now.done) / double(now.whole)) : 0, room = width - S(180);
-        std::string percent = std::to_string(int(part * 100)) + "%";
-        WriteLine(list, kSmall, {from.x + S(18), from.y + S(17)}, Paint(kText), Text(words::PackInstalling, now.name),
-                  room - S(50));
-        WriteLine(list, kSmall, {from.x + S(18) + room - Measure(kSmall, percent).x, from.y + S(17)}, Paint(kDim),
-                  percent);
-        Progress(list, {from.x + S(18), from.y + S(33)}, {room, S(6)}, part);
-        if (Button("##cancel", {from.x + width - S(140), from.y + S(7)}, S(128, 36), words::Get(words::Cancel),
-                   Look::Plain))
-            pack_install::Cancel();
+        if (foot::Installing(from, width, now.name, now.done, now.whole)) pack_install::Cancel();
         return;
     }
     if (now.phase == pack_install::Phase::Failed) {
         constexpr words::Word kFaults[] = {words::PackFault, words::PackFault, words::PackFaultNone,
                                            words::PackFaultRoom, words::PackFaultWrite};
-        list->AddRectFilled(from, {from.x + width, from.y + S(50)}, Paint({0.36f, 0.025f, 0.03f, 0.75f}), S(8));
-        const std::string text = words::Get(kFaults[size_t(now.fault)]);
-        const float room = width - S(180);
-        const float high = Measure(kSmall, text, room).y;
-        Write(list, kSmall, {from.x + S(18), from.y + (S(50) - high) / 2}, Paint(kText), text, room);
-        if (Button("##dismiss", {from.x + width - S(140), from.y + S(7)}, S(128, 36), words::Get(words::Close),
-                   Look::Plain))
-            pack_install::Dismiss();
+        if (foot::Fault(from, width, words::Get(kFaults[size_t(now.fault)]))) pack_install::Dismiss();
         return;
     }
     const float each = (width - S(20)) / 3;
@@ -189,7 +167,8 @@ void Foot(ImVec2 from, float width) {
             pack_install::Add(path, pack_install::Way::Copy);
     if (Button("##folder", {from.x + each + S(10), from.y}, {each, S(42)}, words::Get(words::PackFromFolder),
                Look::Plain))
-        pack_question::Ask(files::Choose(files::Kind::Folder));
+        for (const std::filesystem::path& path : files::Choose(files::Kind::Folder))
+            folder_question::Ask(folder_question::Kind::Textures, path);
     if (Button("##open", {from.x + (each + S(10)) * 2, from.y}, {each, S(42)}, words::Get(words::PacksFolder),
                Look::Quiet))
         files::Show(texture_packs::Into());
@@ -242,7 +221,7 @@ void About(ImVec2 from, ImVec2 size) {
     Write(list, kSmall, {x, y}, Paint(pack.there ? kAmber : kRed), facts, wide);
     y += Measure(kSmall, facts, wide).y + S(12);
     if (pack_count::Count count; pack.on && pack_count::Get(pack.folder, count) && count.hidden) {
-        const std::string text = Text(words::PackHidden, std::to_string(count.hidden));
+        const std::string text = words::With(words::PackHidden, std::to_string(count.hidden));
         Write(list, kSmall, {x, y}, Paint(kDim), text, wide);
         y += Measure(kSmall, text, wide).y + S(12);
     }
@@ -283,14 +262,15 @@ void About(ImVec2 from, ImVec2 size) {
 void Draw(ImVec2 from, ImVec2 size) {
     const pack_install::Came came = pack_install::TakeInstalled();
     if (came.way == pack_install::Way::Link) texture_packs::Link(came.folder);
-    if (!came.folder.empty() || folders_section::TakeChanged()) g.looked = false;
+    const int folders = folders_section::Changes();
+    if (!came.folder.empty() || std::exchange(g.folders, folders) != folders) g.looked = false;
     if (!std::exchange(g.looked, true)) LookAgain();
     if (!came.folder.empty())
         for (const Pack& pack : texture_packs::All())
             if (paths::Same(texture_packs::Of(pack), came.folder)) g.chosen = pack.folder;
     const float side = from.x + S(kListWidth + 20), left = S(kListWidth);
     const float top = Master(from, left - S(12));
-    const ImVec2 rows{from.x, from.y + top}, room{left, size.y - top - S(kFoot)};
+    const ImVec2 rows{from.x, from.y + top}, room{left, size.y - top - S(foot::kHeight)};
     if (texture_packs::All().empty())
         Empty(rows, room);
     else
@@ -302,7 +282,7 @@ void Draw(ImVec2 from, ImVec2 size) {
 bool Take(const std::filesystem::path& dropped) {
     std::error_code ec;
     if (std::filesystem::is_directory(dropped, ec)) {
-        pack_question::Ask({dropped});
+        folder_question::Ask(folder_question::Kind::Textures, dropped);
         return true;
     }
     if (dropped.extension() != L".zip" && dropped.extension() != L".ZIP") return false;

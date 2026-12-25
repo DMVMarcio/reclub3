@@ -50,10 +50,20 @@ The title inlines render state writes, so state must be read from guest memory a
 | `0x4085C0` | XACT engine clock: reads the APU sample counter, a hardware register |
 | `0x17A60` | `XGetFilePhysicalSortKey`: disc position used to order streaming reads |
 
+### Music
+- **The console's soundtracks** (discs the owner copied to it) are supported by the game itself, each as a choice of Options > Audio > Music. `0x1D3C0`, once at start, lists them with `0x325046` XFindFirstSoundtrack, `0x325027` XFindNextSoundtrack and `0x324EAF` XFindClose (shared with saves: a block marked `0x4E49434B` is only freed). Names go to the array at `0x4CB6B8`, playlists to `0x4CB6B0`; `0x4CB6A8` is the mode (0 the game's kinds, 1 soundtracks, 2 downloaded songs), `0x4AD81C` the choice in it.
+- `0x3250FD` XGetSoundtrackSongInfo(soundtrack, index, id*, ms*, name, chars), `0x325325` XOpenSoundtrackSong(id, async). XACT plays the name `Direct:<soundtrack>:<index>`, and opens each song twice.
+- **Radio** object: `0x1C270` (thiscall) loads its playlists when a city loads. `[+0x20]` holds six: hip hop, rock, techno, drum'n'bass, dancehall and, sixth, every kind (113 songs in San Diego); `+0x28` and `+0x30` the music of a race won or lost; `+0x18` the one in use, `+0x14` the song. `0x1CA60` draws one (`0x5EE70`), `0x1CB10` plays it again, `0x1D060` the next.
+- **Playlist**: `+0x18` array of strings {characters, `u16` length, `u16` capacity}, `+0x1C` how many, `+0xC` the current one. `0x5F500` adds one (thiscall on the array, the string by value, which it frees). A name with `:` is handed to XACT as it is; the others get `Stream:`.
+- **Notice of a song**: `0x1BDF0` shows the title of `0x1BD90` (thiscall(UTF-16 buffer, chars), only for soundtracks), else the text named as the song (`0x1BD10`).
+- **WMA decoder**, reached only through `0x4260AD`, stdcall({name, file, offset, bytes ahead}, out): 0x94 bytes, constructor `0x426003`, vtable `0x4A5594`: Release `0x426077` (references at `+0x84`), Process `0x425F87` (packet {buffer, bytes, completed*, status*}; fewer bytes than asked end the song), Flush `0x425F23`, DoWork `0x425B8F` (bit 4 of `+0x40`: ready). `+0x10` channels, `+0x20` length in bytes. Always 44100 Hz, two channels, 16 bits.
+
 ## 4. Overrides and Hooks in Place
 | Where | What |
 | :--- | :--- |
 | `src/game/files.cpp` | `sub_00017A60` returns the same position for every file |
+| `src/game/player_songs.cpp` | The player's songs (`src/common/music/`) in place of the console's soundtracks, see 3: the four functions of XAPI and the decoder's object, whose sound is read ahead on a thread of ours. A song of the disc's keeps the game's decoder |
+| `src/game/radio.cpp` | `sub_0001C270`: their names among those of every kind; `sub_0001BD90`: their titles there |
 | `src/game/debug.cpp` | `sub_00019070` logs the game's fatal errors; `sub_001E2D40` prints its debug messages with `MC3_DEBUG`. For test runs: hook at `0x15ACFD` ends the opening movies as A would (the movie's name is at `[0x53F2E4]+0xE8`), hook at `0x1FA3F`, in the main loop, tells `src/input/script.cpp` when the front end (stage 7 at `[0x557ED0]+4`) or the city (2) is reached; 4 is loading |
 | `src/game/options_menu.cpp` | Hook at `0x18D9AF` adds PC Options to Options, on the unused Video Options screen; `sub_0018B6D0`, `sub_0018B660` and `sub_0018B620` fill, title and update it; `sub_00160310` lets B go back a page first; `sub_000EA750` lends the title a text of ours; `sub_0018DB10` (steering sensitivity) also carries the steps and picks of our rows, which are in `src/menu/options_rows.cpp` |
 | `src/game/controls_menu.cpp` | `sub_00191CD0` opens the port's controls screen over the game's controller screen, moves the camera for it and back; reads what each button does |

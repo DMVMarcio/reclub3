@@ -39,6 +39,8 @@ endif()
 add_xbe_image(MC3 default.xbe game.toml ${GAME_PARTITIONS} game)
 include(cmake/Miniz.cmake)
 add_miniz(MC3)
+include(cmake/AudioDecoders.cmake)
+add_audio_decoders(src/common/music/song_file.cpp)
 include(cmake/Upscalers.cmake)
 add_upscalers(MC3)
 # the letters of the launcher and the overlay go into the executable

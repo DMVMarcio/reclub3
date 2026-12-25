@@ -48,6 +48,12 @@ size_t At() {
 
 const char* Get(Word word) { return kWords[word].text[At()]; }
 
+std::string With(Word word, const std::string& part) {
+    std::string text = Get(word);
+    if (const size_t at = text.find('#'); at != text.npos) text.replace(at, 1, part);
+    return text;
+}
+
 std::string Translate(const std::string& text) { return utf8::From(menu_text::Translate(text)); }
 
 Help About(const std::string& label) {

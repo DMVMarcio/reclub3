@@ -34,8 +34,10 @@
 #include "launcher/home_page.h"
 #include "launcher/hud_preview.h"
 #include "launcher/option_page.h"
+#include "launcher/addons/folder_question.h"
+#include "launcher/addons/music_install.h"
+#include "launcher/addons/music_section.h"
 #include "launcher/addons/pack_install.h"
-#include "launcher/addons/pack_question.h"
 #include "launcher/addons/packs_section.h"
 #include "launcher/pad_setup_dialog.h"
 #include "launcher/profile_editor.h"
@@ -85,7 +87,7 @@ void Play() {
 
 // something is over the pages
 bool Covered() {
-    return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open() || pack_question::Open();
+    return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open() || folder_question::Open();
 }
 
 float Aside(float width) { return std::max((width - S(kWidest)) / 2, 0.0f); }
@@ -304,7 +306,7 @@ void DrawFrame() {
     dlss_panel::Dialog();
     profile_editor::Dialog();
     pad_setup_dialog::Dialog();
-    pack_question::Dialog();
+    folder_question::Dialog();
     if (profile_editor::ToGraphics()) Go(kGraphics);
     ImGui::PopStyleVar();
     window::End();
@@ -332,6 +334,7 @@ bool Run() {
     hardware::Start();
     game_check::Look();
     pack_install::CleanUp();
+    music_install::CleanUp();
     scene::Start();
     menu_text::Use(language::g_setting);
     bool shown = window::Open(DrawFrame, LoadFonts);
@@ -350,6 +353,7 @@ bool Run() {
         if (!g.play && !window::Lost()) {
             download::Cancel();
             pack_install::Cancel();
+            music_install::Cancel();
         }
     }
     bool start = !shown || g.play || window::Lost();
@@ -358,6 +362,7 @@ bool Run() {
     hardware::TakeBack();
     hud_preview::Stop();
     packs_section::Stop();
+    music_section::Stop();
     scene::Stop();
     window::Close();
     LOGR("launcher: %s", start ? "game started" : "closed");

@@ -35,7 +35,12 @@ Entries of `assets_x.dat` that matter for the roadmap:
 - An `.xbck` holds D3D texture headers (20 bytes: common, data, lock, format, size) and pixels by address: the first texture's lie right after its header, aligned to 128, the others' at the same distance from their address.
 - An `.xbpf` (`resources/vehicle`) is a file of pages of one size, `pageno,offset,name,type,size` in the `.xbpmap` beside it; pixels follow each header, aligned to 128. `decal` and `decal_g` hold `gfxImage` instead, 8-bit with a palette.
 
-## 4. Mods (planned, roadmap item 8)
+## 4. The Player's Add-ons
+- A folder of add-ons (`addons` beside the exe, and the player's own) has a subfolder for each kind: `textures`, `music`.
+- In `music` each folder is a station with all songs under it, and the songs beside them are one more, `.` in the settings. A station takes 500 songs, the list of every kind 1000: the game keeps each name in its memory. Settings: `[[music]]` with `folder`, `on`, `linked`, `left_out`.
+- `.installing` in either is a copy under way, cleaned at the launcher's start.
+
+## 5. Mods (planned, roadmap item 8)
 - Goal: a `mods/` folder where a loose file with the same path wins over the archive, which is also the basis for `.hostfs`-style mods.
 - The place to intercept is the game's own file layer, above the kernel's file calls: compressed entries never reach the kernel by name. That layer is **not mapped yet**.
 - Models and textures made for the PS2 or PSP versions use other formats; only format-neutral files can be shared.

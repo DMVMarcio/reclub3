@@ -319,5 +319,6 @@ bool Lost() { return g.lost; }
 ID3D11Device* Device() { return g.device.Get(); }
 ID3D11DeviceContext* Context() { return g.context.Get(); }
 void* Handle() { return g.hwnd; }
+bool InFront() { return GetForegroundWindow() == g.hwnd; }
 
 }  // namespace launcher::window

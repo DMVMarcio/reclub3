@@ -5,6 +5,6 @@
 namespace launcher::folders_section {
 
 void Draw(ImVec2 from, ImVec2 size);
-bool TakeChanged();  // true once after the list changed
+int Changes();  // of the list, or of which are there, since the start
 
 }  // namespace launcher::folders_section

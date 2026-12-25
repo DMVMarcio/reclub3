@@ -62,12 +62,17 @@ comes before ours.
 
 The launcher's **Add-ons** tab installs **texture packs**: choose a `.zip` or a folder, or drop it on the window. Turn each on or off and
 order them with the arrows; of two packs with the same texture, the higher one is used. A folder can be used from where it is, on any drive,
-without a copy, or copied to `addons\textures`. Under **Folders** you can add folders of your own, on other drives too: the packs in the
-`textures` folder inside each one show up by themselves, and you choose which folder new packs go to.
+without a copy, or copied to `addons\textures`. Under **Folders** you can add folders of your own, on other drives too: what is in the
+`textures` and `music` folders inside each one shows up by itself, and you choose which folder new add-ons go to.
 **Packs made for PCSX2** work as they are, `.zip` or folder. Of the PS2 version's pictures, those the Xbox version also has are used:
 about 4900 textures of the city, the cars and the menus. The buttons stay the Xbox ones.
 To make one, turn on texture dumping in the F10 panel: the textures you see are written to `textures\dumps`. Keep the file names, save as PNG or
 DDS (BC7 looks best), and add a `pack.toml` (`name`, `author`, `version`, `description`) and a `cover.png` if you like.
+
+Under **Music** you add **songs of your own**: MP3, OGG (Vorbis), WAV and FLAC files or whole folders, chosen or dropped on the window. A folder can
+be used from where it is, or copied to `addons\music`. In the game each folder is a choice of its own in Options > Audio > Music, beside the game's
+kinds of music, and the title and the artist show as for the game's songs. With **Mix with the game's songs** they also play when Music is set to All.
+Turn off a whole folder, or single songs, in the launcher.
 
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in

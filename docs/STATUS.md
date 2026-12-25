@@ -115,6 +115,12 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
   game has, 1.2 GB. Two pictures per texture in its folders: the one in `replacements` is used.
 - Folders of add-ons: one more, one on a drive that is out, whose packs stay in the list; new packs into the folder marked; packs taken off
   the list, whose files stay.
+- Songs of the player's, with tones made for it: MP3, OGG, WAV and FLAC, in one channel and two, at 44.1, 48 and 96 kHz, each at its pitch and length.
+  In San Diego: a choice for each folder in Options > Audio > Music, one song after the other, and among the game's own with Music set to All, 250
+  at once; title and artist as for the game's, in Portuguese and English. The tones were found in the sound the game sends out, without gaps.
+  Damaged and empty files are skipped. With the option off only the game's songs play in All. 75 fps.
+- The launcher's Music section: songs and folders dropped on it, copied or used from where they are; a song or a folder turned off; a copy removed,
+  a folder taken off the list. A folder without songs is taken for textures.
 - A picture added to the texture pack while the game runs, in place of the logo, and the logo in HD again once it is removed.
 - The option for them: it changes live, for all or the photographs alone, and the Original profile turns
   it off. The movies' white letters are no longer cut off flat at their sides, seen on the pause menu, the map and the garage.
@@ -225,6 +231,8 @@ profile loads with three copies of the game running at once.
 - Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR and high resolutions with this game.
+- The player's songs by ear and with real music, for a long time, in Atlanta, Detroit, Tokyo and online, in thousands, and from a slow or external
+  drive (they are read four seconds ahead). AAC, WMA and Opus files are not read.
 - Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
@@ -241,6 +249,7 @@ profile loads with three copies of the game running at once.
 - FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail.
 - Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are
   stretched with the picture; the city is not, nor the race's display unless `display_keep_shape = false`. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
+- The notice of a song and the menu write what the game's fonts can: a letter outside the Latin ones is a question mark there.
 - The runtime does not reproduce 4 of the sound processor's effect blocks (`dsound: ... not reproduced` in the log).
 - In Portuguese the voices and the words painted in pictures stay in English: the map's NAV SYSTEM, PRESS in the blue notice,
   LOADING, the gauges of the garage.

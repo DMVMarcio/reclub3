@@ -35,5 +35,6 @@ bool Lost();  // the graphics card went away, and the picture with it
 ID3D11Device* Device();
 ID3D11DeviceContext* Context();
 void* Handle();  // HWND
+bool InFront();  // of the other windows
 
 }  // namespace launcher::window

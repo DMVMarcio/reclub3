@@ -8,8 +8,11 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 
+#include "common/paths.h"
 #include "launcher/window.h"
 
 using Microsoft::WRL::ComPtr;
@@ -26,8 +29,8 @@ std::vector<std::filesystem::path> Choose(Kind kind) {
     dialog->GetOptions(&options);
     options |= FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT | (kind == Kind::Folder ? FOS_PICKFOLDERS : 0);
     dialog->SetOptions(options);
-    const COMDLG_FILTERSPEC zip{L"ZIP", L"*.zip"};
-    if (kind == Kind::Zip) dialog->SetFileTypes(1, &zip);
+    const COMDLG_FILTERSPEC zip{L"ZIP", L"*.zip"}, music{L"MP3, OGG, WAV, FLAC", L"*.mp3;*.ogg;*.wav;*.flac"};
+    if (kind != Kind::Folder) dialog->SetFileTypes(1, kind == Kind::Zip ? &zip : &music);
     if (FAILED(dialog->Show(static_cast<HWND>(window::Handle()))) || FAILED(dialog->GetResults(&items))) return out;
     DWORD count = 0;
     items->GetCount(&count);
@@ -55,6 +58,26 @@ bool Recycle(const std::filesystem::path& folder) {
     SHFileOperationW(&op);
     std::error_code ec;
     return !std::filesystem::exists(folder, ec);
+}
+
+std::string NameOf(const std::filesystem::path& path) {
+    std::error_code ec;
+    return paths::Utf8(std::filesystem::is_directory(path, ec) ? path.filename() : path.stem());
+}
+
+std::filesystem::path Free(const std::filesystem::path& folder, const std::wstring& wanted,
+                           const std::wstring& ending) {
+    std::wstring name;
+    for (wchar_t c : wanted)
+        name += c < 32 || std::wstring_view(L"<>:\"/\\|?*").find(c) != std::wstring_view::npos ? L'_' : c;
+    name.resize(std::min<size_t>(name.size(), 80));
+    while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
+    while (!name.empty() && (name.front() == L'.' || name.front() == L' ')) name.erase(0, 1);
+    if (name.empty()) name = L"addon";
+    std::error_code ec;
+    std::filesystem::path path = folder / (name + ending);
+    for (int i = 2; std::filesystem::exists(path, ec); i++) path = folder / (name + L" " + std::to_wstring(i) + ending);
+    return path;
 }
 
 }  // namespace launcher::files

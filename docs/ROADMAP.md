@@ -153,8 +153,9 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
   of what each option of the race's display does, the controls,
   the check of the player's copy, and the download of NVIDIA's DLSS library from its publisher, so that it is not redistributed.
 - Done: the Add-ons tab, a section for each kind (`src/launcher/addons/page.cpp`), texture packs the first.
-- Next there: a music library. The player imports MP3, WAV and OGG, and the tracks play in the game beside its own. To find out first: how the
-  game builds its list of radio tracks and streams them. Then car mods, once the file layer of section 8 is mapped.
+- Done: the music library (`src/common/music/`, `src/game/player_songs.cpp`, `src/game/radio.cpp`; `music_mixed`). The player's folders take the
+  place of the console's own soundtracks, which the game already knew how to list and play.
+- Next there: car mods, once the file layer of section 8 is mapped.
 
 ## Beyond the List: Mouse in the Menus, Full Screen, Overlay
 
