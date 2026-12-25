@@ -57,7 +57,7 @@ those of a PlayStation controller when that is the first one. **Button Icons** i
 brings back the console's own small pictures.
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
-the pause menu. PC Options > General has it all: on or off, the mouse, the speed, and up and down swapped.
+the pause menu. PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.
 On a screen that asks for a text (a name, a code) just type: Enter accepts, Esc leaves. **Keyboard Typing** in PC Options > General turns it off.
 A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
 
@@ -81,7 +81,7 @@ road and car reflections, headlights, haze, smoke and sparks, rain and traffic s
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%.
 
-**Ray tracing** (Lighting) follows light through the city: shadows of headlights and street lamps, darker corners, and reflections in the
+**Ray tracing** (its own page) follows light through the city: shadows of headlights and street lamps, darker corners, and reflections in the
 wet road and in cars of what is out of the picture too. It needs the Direct3D 12 renderer and a card made for it, starts off, and each
 of its four rows can be set alone; without it, the effects above them do the same work for any card.
 

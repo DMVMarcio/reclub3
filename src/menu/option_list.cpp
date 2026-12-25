@@ -189,17 +189,19 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("TIME AND POSITION", hud::g_race_info));
             out.push_back(Switch("NOTICE AT EDGE", hud::g_notice_at_edge));
             break;
-        case Page::General:
-            AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
-            out.push_back(Overlay());
-            out.push_back(Switch("QUICK MENUS", quick_menus::g_enabled));
-            out.push_back(Switch("MENU MOUSE", pointer::g_in_menus));
+        case Page::Camera:
             out.push_back(Switch("FREE CAMERA", free_camera::g_enabled));
             if (free_camera::g_enabled) {
                 out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));
                 out.push_back(Percent("CAMERA SPEED", free_camera::g_speed, free_camera::kSpeeds));
                 out.push_back(Switch("INVERT CAMERA", free_camera::g_invert));
             }
+            break;
+        case Page::General:
+            AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
+            out.push_back(Overlay());
+            out.push_back(Switch("QUICK MENUS", quick_menus::g_enabled));
+            out.push_back(Switch("MENU MOUSE", pointer::g_in_menus));
             out.push_back(ButtonSigns());
             out.push_back(Switch("SHARP BUTTON ICONS", pad_signs::g_sharp));
             out.push_back(Steering());

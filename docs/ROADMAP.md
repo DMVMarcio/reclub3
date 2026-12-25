@@ -70,8 +70,8 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: draw distance of the city's objects and of the traffic, 100 to 400% of the console's, in PC Options > Graphics
   (`src/game/draw_distance.cpp`).
 - Done: people show up to about 250 m away, as far as the game keeps them, where the console leaves them out at 80 m: Pedestrian
-  Distance in PC Options > Graphics (`src/game/draw_distance.cpp`). There are still at most 50 of them; more would need room in
-  the game's own tables.
+  Distance in PC Options > Graphics (`src/game/draw_distance.cpp`). There are still at most 50 of them; raising
+  that was not tried.
 - Done: the race's cars keep their finer models 1.5 to 4 times farther, and are not left out at 110 m as on the console: Car
   Detail in PC Options > Graphics (`src/game/draw_distance.cpp`).
 - Done: a soft shadow under the player's car and the rivals', in PC Options > Lighting (`src/game/car_shadow.cpp`). It reads the
@@ -93,7 +93,7 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: FSR 1 on the three renderers, FSR 3.1 and DLSS on Direct3D 12, in PC Options > Graphics (`src/game/scene_pass.cpp`,
   `src/upscale/`). Motion comes from the camera and the poses of cars, traffic and trains (`src/game/motion.cpp`).
 - Later, for upscaling: movement of people and wheels, and a history for each player in split screen, which uses FSR 1 now.
-- Done: ray tracing on Direct3D 12 with a card that has DXR 1.1, in PC Options > Lighting: shadows, occlusion, reflections in the wet
+- Done: ray tracing on Direct3D 12 with a card that has DXR 1.1, in PC Options > Ray Tracing: shadows, occlusion, reflections in the wet
   road and in cars (`src/game/ray_*.cpp`, `src/raytracing/`). Each stands in for the effect that every card can draw, which stays.
 - Later, for ray tracing: Vulkan, shadows of signs' lamps, and light that bounces.
   It is one more level, with a setting of its own: the effects above stay as the choice of who has no card for it.

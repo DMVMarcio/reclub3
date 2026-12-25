@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,10 @@ const std::vector<Option>& Options(Page page, bool changed = false) {
     double now = ImGui::GetTime();
     if (changed || page != shown || now >= next || list.empty()) {
         list = option_list::List(page);
+        if (page == Page::General) {
+            std::vector<Option> camera = option_list::List(Page::Camera);  // a page of its own in the game's menu
+            std::ranges::move(camera, std::back_inserter(list));
+        }
         for (Option& o : list) {
             if (std::string_view(o.label) != "HDR OUTPUT") continue;
             // its row goes by the renderer, and there is none yet

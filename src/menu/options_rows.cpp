@@ -1,6 +1,8 @@
 #include "menu/options_rows.h"
 
+#include <algorithm>
 #include <functional>
+#include <optional>
 
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
@@ -8,23 +10,25 @@
 #include "menu/option_list.h"
 
 using menu_text::Translate;
+using option_list::Page;
 
 namespace options_rows {
 
 namespace {
 
-enum class PageId { First, Video, Graphics, Light, Effects, Display, General };
-PageId g_page = PageId::First;
-enum FirstRow : size_t {
-    kVideo,
-    kGraphics,
-    kLight,
-    kEffects,
-    kDisplay,
-    kControls,
-    kGeneral
-};  // where the player comes back to
-size_t g_selected = 0;
+// The first page. A list of the game shows twelve rows; past them it scrolls, and its arrow covers the first one's text,
+// so no page has more.
+struct Item {
+    const char* title;
+    std::optional<Page> page;  // none for the controller's screen
+};
+constexpr Item kItems[] = {
+    {"VIDEO SETTINGS", Page::Video}, {"GRAPHICS", Page::Graphics}, {"LIGHTING", Page::Light},
+    {"RAY TRACING", Page::Rays},     {"EFFECTS", Page::Effects},   {"RACE DISPLAY", Page::Display},
+    {"CONTROLS", std::nullopt},      {"CAMERA", Page::Camera},     {"GENERAL", Page::General}};
+const Item* g_page = nullptr;    // the page shown, or none for the first
+const Item* g_opened = nullptr;  // the row of the first page that the player comes back to
+
 // what could run when the rows were made
 uint32_t g_upscaling = 0;
 bool g_rays = false;
@@ -36,7 +40,7 @@ struct Entry {
 };
 
 // "Label: value". The list has no room for what the panel adds in brackets: "1: 1920x1080 (PRIMARY)"
-void Add(std::vector<Entry>& out, option_list::Page page) {
+void Add(std::vector<Entry>& out, Page page) {
     for (option_list::Option& o : option_list::List(page)) {
         std::u16string text = Translate(o.label) + u": " + Translate(o.value.substr(0, o.value.find(" (")));
         if (o.restart) text += u" (" + Translate("RESTART") + u")";
@@ -44,78 +48,31 @@ void Add(std::vector<Entry>& out, option_list::Page page) {
     }
 }
 
-Entry PageEntry(const char* title, PageId page) {
-    return {{Translate(title), true}, nullptr, [page] {
-                g_page = page;
-                g_selected = 0;
-                return Then::NewPage;
-            }};
-}
+bool Shown(const Item& item) { return item.page != Page::Rays || ray_tracing::g_available; }
 
 std::vector<Entry> Entries() {
     std::vector<Entry> out;
-    switch (g_page) {
-        case PageId::First:
-            out.push_back(PageEntry("VIDEO SETTINGS", PageId::Video));
-            out.push_back(PageEntry("GRAPHICS", PageId::Graphics));
-            out.push_back(PageEntry("LIGHTING", PageId::Light));
-            out.push_back(PageEntry("EFFECTS", PageId::Effects));
-            out.push_back(PageEntry("RACE DISPLAY", PageId::Display));
-            out.push_back({{Translate("CONTROLS"), true}, nullptr, [] {
-                               g_selected = kControls;
-                               return Then::Controls;
-                           }});
-            out.push_back(PageEntry("GENERAL", PageId::General));
-            break;
-        // a list shows twelve rows; past them it scrolls, and its arrow covers the first one's text
-        case PageId::Video:
-            Add(out, option_list::Page::Video);
-            break;
-        case PageId::Graphics:
-            Add(out, option_list::Page::Graphics);
-            break;
-        case PageId::Light:
-            Add(out, option_list::Page::Light);
-            Add(out, option_list::Page::Rays);
-            break;
-        case PageId::Effects:
-            Add(out, option_list::Page::Effects);
-            break;
-        case PageId::Display:
-            Add(out, option_list::Page::Display);
-            break;
-        case PageId::General:
-            Add(out, option_list::Page::General);
-            break;
+    if (g_page) {
+        Add(out, *g_page->page);
+        return out;
+    }
+    for (const Item& item : kItems) {
+        if (!Shown(item)) continue;
+        out.push_back({{Translate(item.title), true}, nullptr, [&item] {
+                           g_opened = &item;
+                           if (!item.page) return Then::Controls;
+                           g_page = &item;
+                           return Then::NewPage;
+                       }});
     }
     return out;
 }
 
 }  // namespace
 
-void Open() {
-    g_page = PageId::First;
-    g_selected = 0;
-}
+void Open() { g_page = g_opened = nullptr; }
 
-std::u16string Title() {
-    switch (g_page) {
-        case PageId::Video:
-            return Translate("VIDEO SETTINGS");
-        case PageId::Graphics:
-            return Translate("GRAPHICS");
-        case PageId::Light:
-            return Translate("LIGHTING");
-        case PageId::Effects:
-            return Translate("EFFECTS");
-        case PageId::Display:
-            return Translate("RACE DISPLAY");
-        case PageId::General:
-            return Translate("GENERAL");
-        default:
-            return Translate("PC OPTIONS");
-    }
-}
+std::u16string Title() { return Translate(g_page ? g_page->title : "PC OPTIONS"); }
 
 std::vector<Row> Rows() {
     g_upscaling = upscaling::Usable();
@@ -139,30 +96,14 @@ void Step(size_t row, int step) {
 }
 
 bool Back() {
-    if (g_page == PageId::First) return false;
-    switch (g_page) {
-        case PageId::Video:
-            g_selected = kVideo;
-            break;
-        case PageId::Graphics:
-            g_selected = kGraphics;
-            break;
-        case PageId::Light:
-            g_selected = kLight;
-            break;
-        case PageId::Effects:
-            g_selected = kEffects;
-            break;
-        case PageId::Display:
-            g_selected = kDisplay;
-            break;
-        default:
-            g_selected = kGeneral;
-    }
-    g_page = PageId::First;
+    if (!g_page) return false;
+    g_page = nullptr;
     return true;
 }
 
-size_t Selected() { return g_selected; }
+size_t Selected() {
+    if (g_page || !g_opened) return 0;
+    return size_t(std::count_if(kItems, g_opened, Shown));
+}
 
 }  // namespace options_rows
