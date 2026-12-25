@@ -62,6 +62,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/menu_list.cpp` | `sub_0034BD50` and `sub_003488B0`: lists that take each press at once, see 5 |
 | `src/game/map_mouse.cpp` | `sub_000B2520`: the mouse on the city's map, see 6 |
 | `src/game/picture_hooks.cpp` | The one set of `gpu::RenderHooks`: the wall's texture is made 1.85 times finer than the picture and is read without the spread taps |
+| `src/game/button_pictures.cpp` | No override: by `texturedumper::SetMaker`, the game's 32x32 button pictures and the signs on the pages of `smallspace` and `smallspacenooutline` drawn anew |
 | `src/game/key_prompts.cpp` | Keys in place of buttons: `sub_000EAE40` (every text), `sub_00066F60`, `sub_00067310` and `sub_00063D40` (texts of the movies), and the pictures of buttons, known by the hash of their pixels, swapped in the render hooks for those of `key_textures.cpp` |
 | `src/game/fill_window.cpp` | The picture takes the whole window, see 6: `sub_002BD990`, `sub_002D5380` |
 | `src/game/wide_picture.cpp` | Ultrawide, see 6: `sub_002D2290` (video mode), hook `WideLayout` at 12 branches and `sub_000B8770` (layouts chosen by a width of 720), `sub_002D4F10` (viewports), `sub_000BD810` (the map's place), `sub_00154B20`, `sub_000AFA30`, `sub_00144E60`, `sub_00135B90` (drawn in the middle), `sub_00139730`, `sub_0001B9D0` (movies, loading) |
@@ -79,7 +80,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/ray_scene.cpp` | Ray tracing: the render hooks collect the shapes of a view as they are drawn (`ray_mesh.cpp` reads their vertices), from the clear of the view to its glows. `ray_shadows.cpp` serves `city_lights.cpp`, `ray_occlusion.cpp` serves `ambient_occlusion.cpp`, `ray_reflections.cpp` serves `wet_road.cpp` and draws on cars |
 | `src/game/draw_distance.cpp` | Objects and traffic from farther away, see 8: `sub_0019BF50`, `sub_00073490`, hooks at `0x19C1F7`, `0x19A741` and `0x19A766` |
 | `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
-| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here. Hook at `0x1B9E9`, in the thread of the legal screen (`0x1B9D0`), holds back "loaded" (`+0x4004`) until its movie has faded in: the movie's script stops at once when `StartOfTransitionOut` is set, and here loading takes under a second |
+| `src/game/startup.cpp` | `sub_001A1950`, the whole game: the disc is mounted and nothing is drawn yet, so the menu fonts and the texture made of them load here. Hook at `0x1B9E9`, in the thread of the legal screen and the loading ones (`0x1B9D0`; `0x1ADD0` puts each together, where the count begins), holds back "loaded" (`+0x4004`) until its movie has faded in: the movie's script stops at once when `StartOfTransitionOut` is set, and here loading takes under a second |
 | `src/game/language.cpp` | `sub_003262C9`, `sub_003262F2`: a European 60 Hz console when the language is not English |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime` |
 
@@ -134,6 +135,8 @@ Buttons shown under a front end menu: `0x139520`, thiscall("MenuOptionScreen", s
 - Flash movies (`flash/*.xbck`): fixed text `0x66F60`, thiscall(placement, movie), a list of 16-bit commands at `+0x20` (1 font and size, 2 colour, 3 across, 4 down, 5 glyphs); changing text `0x67310`, the same call, font number at `+0x18`, UTF-8 text at `+8`, what the game set comes through `0x63D40`, thiscall(buffer, size). The game sets it with `0x1395E0`, thiscall(name, UTF-8) on `[[0x50F15C] + 0xFAC]`, as the title screen does with `PressStart`.
 - A movie's symbols are at `[[0x501418] + 0x10]`. Font: `+0x10` codes, `+0x14` widths, `+0x18` a glyph for each ASCII code, 0 for none. It draws 24-byte vertices (position, colour, u, v), four for a picture.
 - The map's buttons are one 16x16 disc in the button's colour (A `90BC00`, B `F89880`, X `0064CC`; other colours are its legend) with a letter over it; its triggers are drawn frames with `L` and `r`. The garage's Back is the word with an untextured disc and triangle after it. The HUD's box is one picture for each language, `texture_x/hud_messageon_*`, kept upside down.
+
+- Pages of a font (`fonts/texture_x/<font>_NN.tex`) are 128x128 in 256 colours; `_NNs` has the black behind the letters at the same places, in 16 colours, the rest of its palette filled with the last one. Only `smallspace` and `smallspacenooutline` have the Xbox signs, others kept those of the PlayStation. A page is a different texture in Portuguese when it gained letters (04, 04s, 05).
 
 ### On-screen keyboard
 One object for every text: `[[0x50F148] + 0xC] + 0x130`, vtable `0x4A3A38`; cheats (`0x192940`), names and races use it.

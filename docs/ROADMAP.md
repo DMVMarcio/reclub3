@@ -17,7 +17,13 @@ What is missing is in [STATUS.md](STATUS.md).
   (`src/game/key_prompts.cpp`).
 - Done: letters typed on the text screens (`src/input/typing.h`, `src/game/text_entry.cpp`; General > Keyboard Typing,
   `keyboard_typing`). Enter accepts, Esc leaves, and no key plays the game meanwhile.
-- Missing: steering with the mouse (left out for now by the user's choice), bindings for each controller of its own.
+- Done: controllers SDL does not know, set up step by step in the launcher (`src/input/pad_mapping.h`, `pad_setup.h`,
+  `src/launcher/pad_setup_dialog.cpp`), kept by model in `[controllers]`.
+- Done: the prompts name a PlayStation controller's buttons, and all of them are drawn anew, sharp (`src/input/pad_signs.h`,
+  `src/menu/pad_button.h`, `src/game/button_pictures.cpp`; `button_signs`, `button_sharp`). The same way, by the runtime's `Maker`,
+  can serve the letters and pictures of the game's menus.
+- Missing: steering with the mouse (left out for now by the user's choice), bindings for each controller of its own, the names of a
+  Switch controller's buttons.
 
 ## 2. Settings Embedded in the Game
 

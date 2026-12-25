@@ -1,5 +1,6 @@
-// The game's prompts, with keys in place of the controller's buttons while the player uses the keyboard. The game has
-// them in four forms:
+// The game's prompts, with keys in place of the controller's buttons while the player uses the keyboard, or those of the
+// controller there is. Most of the latter are pictures that game/button_pictures.cpp redraws; what a picture alone cannot
+// change is here for both. The game has them in four forms:
 // - signs of its fonts, and names in words, in its texts;
 // - small pictures, in its Flash movies (the menus) and in the HUD;
 // - in the movie of the map, a disc of the button's colour and a letter over it, or a letter in a drawn frame;
@@ -18,12 +19,18 @@
 #include "gpu/shaders.h"
 #include "input/active_device.h"
 #include "input/controls.h"
+#include "input/pad_signs.h"
 #include "menu/button_words.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
 
 namespace {
+
+// the prompts name what a PlayStation controller has
+bool Symbols() { return !active_device::Keyboard() && pad_signs::PlayStation(); }
+// their pictures are drawn anew
+bool Buttons() { return !active_device::Keyboard() && (pad_signs::g_sharp || pad_signs::PlayStation()); }
 
 constexpr size_t A = controls::Index("a"), B = controls::Index("b"), X = controls::Index("x"), Y = controls::Index("y"),
                  White = controls::Index("white"), Black = controls::Index("black"), Back = controls::Index("back"),
@@ -187,7 +194,8 @@ bool Draw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) {
         key_textures::Reserve(std::array{A, B, X, Y, White, Black, Back, LeftTrigger, RightTrigger});
         return true;
     }();
-    if (!active_device::Keyboard()) return true;
+    const bool keys = active_device::Keyboard();
+    if (!keys && !Buttons()) return true;
     if (vertices && stride == kMovieVertex * 4 && !DrawMovie(state, *vertices)) return false;
     gpu::TextureDesc d;
     // everything the prompts are drawn with is fixed function, bit 0 marks the city's and the cars' programs
@@ -211,11 +219,14 @@ bool Draw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) {
         return true;
     }
     if (key_textures::IsMessageBox(hash)) {
+        if (!keys && !Symbols()) return true;
         Use(state, key_textures::MessageBox(d, hash));
         return true;
     }
     auto button = std::find_if(std::begin(kButtons), std::end(kButtons), [&](const auto& b) { return b.hash == hash; });
-    if (button == std::end(kButtons) || (button->upside_down && !vertices)) return true;
+    // the renderer has the controller's for the others
+    if (button == std::end(kButtons) || (!keys && !button->upside_down) || (button->upside_down && !vertices))
+        return true;
     if (Use(state, key_textures::Cap(button->control)) && button->upside_down)
         for (size_t v = stride / 4 - 1; v < vertices->size(); v += stride / 4)
             Number((*vertices)[v]) = 1 - Number((*vertices)[v]);
@@ -232,10 +243,11 @@ void Drawn(gpu::State& state) {
 X86_EXTERN_FUNC(__imp__sub_000EAE40);
 X86_FUNC(sub_000EAE40) {
     uint32_t text = ctx.esp + 12;
-    if (R32(text) && active_device::Keyboard()) {
+    if (bool keys = active_device::Keyboard(); R32(text) && (keys || Symbols())) {
         const auto* from = static_cast<const char16_t*>(HostPtr(R32(text)));
-        std::u16string keys = button_words::WithKeys({from, std::char_traits<char16_t>::length(from)});
-        if (uint32_t lent = keys.empty() ? 0 : Lend(keys)) W32(text, lent);
+        std::u16string_view was(from, std::char_traits<char16_t>::length(from));
+        std::u16string now = keys ? button_words::WithKeys(was) : button_words::WithNames(was);
+        if (uint32_t lent = now.empty() ? 0 : Lend(now)) W32(text, lent);
     }
     __imp__sub_000EAE40(ctx, base);
 }
@@ -243,7 +255,7 @@ X86_FUNC(sub_000EAE40) {
 // A movie's fixed text: thiscall(what places it on the screen, its movie). BACK, in the garage, has the button over it
 X86_EXTERN_FUNC(__imp__sub_00066F60);
 X86_FUNC(sub_00066F60) {
-    bool back = active_device::Keyboard() && Says(ctx.ecx, "BACK") && key_textures::Cap(Back);
+    bool back = (active_device::Keyboard() || Symbols()) && Says(ctx.ecx, "BACK") && key_textures::Cap(Back);
     if (back) g_letters = {true, Back, 12, -8, 24, 23};
     __imp__sub_00066F60(ctx, base);
     if (!back) return;
@@ -256,7 +268,7 @@ X86_EXTERN_FUNC(__imp__sub_00067310);
 X86_FUNC(sub_00067310) {
     constexpr uint32_t kText = 8, kFont = 0x18;
     std::string_view text;
-    if (uint32_t at = R32(ctx.ecx + kText); at && active_device::Keyboard())
+    if (uint32_t at = R32(ctx.ecx + kText); at && (active_device::Keyboard() || Buttons()))
         text = static_cast<const char*>(HostPtr(at));
     bool disc = text.size() == 1 && std::exchange(g_after_disc, false);
     size_t trigger = text == "L" ? size_t(LeftTrigger) : text == "r" ? size_t(RightTrigger) : None;
@@ -264,7 +276,7 @@ X86_FUNC(sub_00067310) {
         g_letters = {true};
     else if (trigger != None && key_textures::Cap(trigger))
         g_letters = {true, trigger, 0.5f, -1.7f, 23, 23};
-    if (active_device::Keyboard()) g_field_font = MovieFont(G<uint16_t>(ctx.ecx + kFont));
+    if (active_device::Keyboard() || Symbols()) g_field_font = MovieFont(G<uint16_t>(ctx.ecx + kFont));
     __imp__sub_00067310(ctx, base);
     g_field_font = 0;
     g_letters = {};
@@ -277,6 +289,7 @@ X86_FUNC(sub_00063D40) {
     __imp__sub_00063D40(ctx, base);
     if (!g_field_font || !ctx.eax) return;
     auto* text = static_cast<char*>(HostPtr(ctx.eax));
-    std::string keys = button_words::WithKeys(text, HasBrackets(g_field_font));
-    if (!keys.empty() && keys.size() < size) std::copy_n(keys.c_str(), keys.size() + 1, text);
+    std::string now = active_device::Keyboard() ? button_words::WithKeys(text, HasBrackets(g_field_font))
+                                                : button_words::WithNames(std::string_view(text));
+    if (!now.empty() && now.size() < size) std::copy_n(now.c_str(), now.size() + 1, text);
 }

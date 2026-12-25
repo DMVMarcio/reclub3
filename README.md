@@ -18,7 +18,9 @@ controller all work there: Page Up and Page Down, or the shoulder buttons, chang
 page and in PC Options > General, turns it off; then hold Shift as the game starts to see it, or start with `--play` to skip it once.
 
 The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > PC Options**, and in a panel on **F10**.
-Xbox, PlayStation and Switch controllers are supported through SDL3.
+Xbox, PlayStation and Switch controllers are supported through SDL3, and so are generic ones, also those whose D-pad is a hat. One the port
+does not know starts working at its first button press with a guess of what is where; if something is swapped, **Set Up Controller**, on the
+launcher's Controls page, asks for each button in turn and remembers that model.
 
 **F11** or Alt+Enter switches between the window and the full screen, in the game and in the launcher. **F9** shows the frame rate over the game, a
 second press adds the details (frame times, resolution, upscaling, graphics card, memory), and a third hides it.
@@ -50,7 +52,9 @@ closes the pause menu), **W A S D** work as the arrows, and Page Up / Page Down 
 also while the list still moves, and the mouse goes straight to what it points at; **Quick Menus** in PC Options > General brings the
 console's pace back.
 
-The game's prompts show the keys while you play with the keyboard, and the Xbox buttons again as soon as you touch the controller.
+The game's prompts show the keys while you play with the keyboard, and the buttons again as soon as you touch the controller:
+those of a PlayStation controller when that is the first one. **Button Icons** in PC Options > General chooses by hand, and **Sharp Button Icons**
+brings back the console's own small pictures.
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
 the pause menu. PC Options > General has it all: on or off, the mouse, the speed, and up and down swapped.

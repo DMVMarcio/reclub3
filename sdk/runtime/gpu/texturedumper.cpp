@@ -80,6 +80,11 @@ struct Pack {
 
 Pack g;
 
+// the title's own pictures, the render thread's
+std::optional<Maker> g_maker;
+uint32_t g_made_version = 0;
+std::unordered_map<uint64_t, Image> g_sources;  // the textures it wants, by key
+
 // Worker
 
 void Work() {
@@ -545,22 +550,36 @@ bool UpdatePackFiles() {
 bool Update() {
     bool changed = LatchSettings();
     bool reloaded = g.set.replacing && UpdatePackFiles();
+    if (uint32_t now = g_maker ? g_maker->version() : 0; now != g_made_version) {
+        g_made_version = now;
+        g_sources.clear();
+        reloaded = true;
+    }
     if (changed || reloaded) g.generation++;
     return reloaded;
 }
 
 uint32_t Generation() { return g.generation; }
 
-bool Replacing() { return g.set.replacing && !g.files.empty(); }
+bool Replacing() { return g_maker || (g.set.replacing && !g.files.empty()); }
+
+void SetMaker(const Maker& maker) { g_maker = maker; }
 
 uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, const uint32_t* palette) {
     if (!Replacing() && !g.set.dumping) return 0;
     // cube maps, volumes and depth stay the console's; linear ones are movie frames and the game's own copies
     if (d.cube || d.depth > 1 || d.linear || UploadFormat(fi.host) == DXGI_FORMAT_UNKNOWN) return 0;
+    const bool pack = g.set.dumping || (g.set.replacing && !g.files.empty());
+    const bool made = g_maker && std::max(d.width, d.height) <= g_maker->largest;
+    if (!pack && !made) return 0;
     uint32_t shape[] = {d.format, d.width, d.height};
     uint64_t key = Hash(guest, LevelSize(d, 0), Hash(shape, sizeof(shape)));
     if (palette) key = Hash(palette, kPaletteBytes, key);
-    return key ? key : 1;
+    if (!key) key = 1;
+    if (made && g_maker->wants(key) && !(g.set.replacing && g.files.count(key)))
+        g_sources.try_emplace(key, Decode(d, guest, palette));
+    // without a picture for it, no draw needs to ask again
+    return pack || g_sources.count(key) ? key : 0;
 }
 
 void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
@@ -581,6 +600,10 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 }
 
 Lookup Take(uint64_t key, Image& out) {
+    if (auto source = g_sources.find(key); source != g_sources.end()) {
+        out = source->second;
+        return g_maker->make(key, out) ? Lookup::Ready : Lookup::None;
+    }
     auto file = g.files.find(key);
     if (!g.set.replacing || file == g.files.end()) return Lookup::None;
     uint32_t revision = 0;

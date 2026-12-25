@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "input/key_names.h"
+#include "input/pad_signs.h"
 #include "menu/game_font.h"
 #include "menu/menu_text.h"
 
@@ -36,6 +37,22 @@ std::u16string Key(const std::string& name) {
 }
 
 std::u16string Controller(const std::string& name) {
+    if (pad_signs::PlayStation()) {
+        if (name == "a") return Translate("CROSS");
+        if (name == "b") return Translate("CIRCLE");
+        if (name == "x") return Translate("SQUARE");
+        if (name == "y") return Translate("TRIANGLE");
+        if (name == "black") return u"R1";
+        if (name == "white") return u"L1";
+        if (name == "left_trigger") return u"L2";
+        if (name == "right_trigger") return u"R2";
+        if (name == "left_thumb") return u"L3";
+        if (name == "right_thumb") return u"R3";
+        if (name == "start" || name == "back") {
+            std::string_view word = name == "start" ? pad_signs::StartWord() : pad_signs::BackWord();
+            return {word.begin(), word.end()};
+        }
+    }
     if (name == "a") return {game_font::kButtonA};
     if (name == "b") return {game_font::kButtonB};
     if (name == "x") return {game_font::kButtonX};

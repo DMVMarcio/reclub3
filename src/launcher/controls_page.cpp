@@ -13,7 +13,9 @@
 #include "input/controller.h"
 #include "input/controls.h"
 #include "input/keyboard.h"
+#include "input/pad_signs.h"
 #include "input/rebind.h"
+#include "launcher/pad_setup_dialog.h"
 #include "launcher/ui.h"
 #include "launcher/words.h"
 #include "menu/button_label.h"
@@ -42,7 +44,8 @@ struct Fit {
 
 std::string Name(Device device, const std::string& name) {
     if (device == Device::Keyboard) return utf8::From(button_label::Key(name));
-    if (name.size() == 1) return std::string(1, char(std::toupper(name[0])));  // the game's font has signs for these
+    if (name.size() == 1 && !pad_signs::PlayStation())
+        return std::string(1, char(std::toupper(name[0])));  // the game's font has signs for these
     return utf8::From(button_label::Controller(name));
 }
 
@@ -183,10 +186,15 @@ void Draw(ImVec2 from, ImVec2 size) {
     ImVec2 device = fit.At(layout.device.from), device_to = fit.At(layout.device.to);
     Devices(device, {device_to.x - device.x, device_to.y - device.y});
     float foot = from.y + size.y - S(18);
-    WriteLine(list, kSmall, {fit.from.x, foot}, Paint(kDim), words::Get(words::ControlsHint), size.x - S(260));
+    const bool pad = *g_device == Device::Controller;
+    WriteLine(list, kSmall, {fit.from.x, foot}, Paint(kDim), words::Get(words::ControlsHint),
+              size.x - S(pad ? 470 : 260));
+    if (pad && Button("##setup", {from.x + size.x - S(410), foot - S(18)}, S(200, 36),
+                      words::Get(words::SetUpController), Look::Plain))
+        pad_setup_dialog::Start();
     if (Button("##restore", {from.x + size.x - S(200), foot - S(18)}, S(200, 36), words::Get(words::RestoreControls),
                Look::Plain)) {
-        if (*g_device == Device::Controller)
+        if (pad)
             controller::RestoreDefaults();
         else
             keyboard::RestoreDefaults();

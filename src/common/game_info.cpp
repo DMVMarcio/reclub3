@@ -21,6 +21,8 @@
 #include "input/controller.h"
 #include "input/keyboard.h"
 #include "input/look.h"
+#include "input/pad_mapping.h"
+#include "input/pad_signs.h"
 #include "input/pointer.h"
 #include "input/rebind.h"
 #include "input/script.h"
@@ -56,12 +58,14 @@ void PadHook(int port, input::Pad& pad) {
 void LoadTables(const void* settings) {
     keyboard::Load(settings);
     controller::Load(settings);
+    pad_mapping::Load(settings);
     launcher::own_profiles::Load(settings);
 }
 
 void SaveTables(void* settings) {
     keyboard::Save(settings);
     controller::Save(settings);
+    pad_mapping::Save(settings);
     launcher::own_profiles::Save(settings);
 }
 
@@ -159,6 +163,8 @@ const app::GameInfo app::kGame = {
                 {"menu_mouse", &pointer::g_in_menus, nullptr},
                 {"menu_quick", &quick_menus::g_enabled, nullptr},
                 {"overlay", nullptr, &overlay::g_level},
+                {"button_signs", nullptr, &pad_signs::g_setting},
+                {"button_sharp", &pad_signs::g_sharp, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
@@ -171,6 +177,7 @@ const app::GameInfo app::kGame = {
     .message = Message,                                        // window messages first; true takes one
     .ui = DrawUi,                                              // ImGui drawing each frame
     .pad = PadHook,                                            // changes a polled pad
+    .mapping = pad_mapping::For,                               // which button is which on a controller
     .rumble = nullptr,                                         // changes a rumble before it is set
     .frame_aspect = picture_shape::Shown,                      // how wide the picture is shown
     .language = language::Console,                             // what the console says its language is

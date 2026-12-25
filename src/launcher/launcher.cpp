@@ -33,6 +33,7 @@
 #include "launcher/home_page.h"
 #include "launcher/hud_preview.h"
 #include "launcher/option_page.h"
+#include "launcher/pad_setup_dialog.h"
 #include "launcher/profile_editor.h"
 #include "launcher/profiles.h"
 #include "launcher/scene.h"
@@ -79,7 +80,7 @@ void Play() {
 }
 
 // something is over the pages
-bool Covered() { return dlss_panel::Open() || profile_editor::Open(); }
+bool Covered() { return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open(); }
 
 float Aside(float width) { return std::max((width - S(kWidest)) / 2, 0.0f); }
 
@@ -293,6 +294,7 @@ void DrawFrame() {
     ImGui::End();
     dlss_panel::Dialog();
     profile_editor::Dialog();
+    pad_setup_dialog::Dialog();
     if (profile_editor::ToGraphics()) Go(kGraphics);
     ImGui::PopStyleVar();
     window::End();
@@ -315,7 +317,7 @@ bool Run() {
     if (!Wanted()) return true;
     std::error_code ec;
     g.fresh = !std::filesystem::exists(app::ExeDir() / app::kGame.settings, ec);
-    if (g.fresh) language::g_setting = words::WindowsLanguage();
+    if (g.fresh || !language::g_setting) language::g_setting = words::WindowsLanguage();
     input::Init();
     hardware::Start();
     game_check::Look();

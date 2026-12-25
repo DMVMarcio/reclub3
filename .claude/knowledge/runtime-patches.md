@@ -25,6 +25,8 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `app/game_info.h`, `app/main.cpp` | `GameInfo::start`: a window of the game's own before the game is looked for, false leaves | The launcher |
 | `app/main.cpp` (`ApplyNow`) | A window larger than the desktop's room is made smaller, in its shape | One of the screen's own size had its frame and part of the picture outside |
 | `app/app.h`, `app/game_files.cpp` | `LookForGame`, `AssetsFolder`; `FindGame` split into `Search` | The launcher says whether the game is there without a message box |
+| `core/input.{h,cpp}`, `app/game_info.h` | `Kind`, `KindOf`, `Device`, `Devices`, `Map`; `GameInfo::mapping`; SDL's DirectInput is on; every joystick is opened, one SDL has no mapping for asks the title for one and again at its first button press | Generic controllers, and prompts that name the buttons there are |
+| `gpu/texturedumper.{h,cpp}` | `Maker`, `SetMaker`: pictures of the title's own in place of textures it knows by key, up to a size; a texture with no picture keeps no key, so its draws look nothing up | The buttons drawn anew (`src/game/button_pictures.cpp`) |
 | `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
 | `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |
 | `gpu/render_hooks.h`, `gpu/d3d12.cpp` | `RenderContext::Native`, `NativePicture`, `NativeDone`; pictures of R16G16B16A16_FLOAT can be written in any order | FSR 3 and DLSS record into the renderer's own command list |
@@ -37,6 +39,7 @@ Keep this table complete: every change under `sdk/` adds or updates a row here.
 ## 4. Extension Points (prefer these over new patches)
 - `app::GameInfo` (`src/common/game_info.cpp`): settings load/save, window messages, ImGui, pad, rumble, `frame_aspect`.
 - `gpu::RenderHooks` / `SetRenderHooks` (`gpu/render_hooks.h`): own passes, targets and shader changes on every renderer. One object, ours in `src/game/picture_hooks.cpp`; having it costs nothing measurable in a race.
+- `gpu::texturedumper::SetMaker`: swap a texture by the key of its pixels, on every renderer; `dump_textures = true` writes them out under that name.
 - `dsound::SetMixHook` (`xdk/dsound.h`): sound mix.
 - Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`; `--instance N` runs several copies for system link.
 

@@ -87,6 +87,13 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
   paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
   Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
+- Controllers simulated by a driver, one at a time: an Xbox 360 pad, a DualShock 4 and one no database knows, with a hat as its D-pad. Each goes
+  from the title screen to the city by its own buttons, accelerates and steers there. The unknown one works from its first press, and after
+  a restart with the buttons recorded in the setup; that one's Back, Skip, Cancel and Done. The DualShock 4 in the launcher.
+- Button pictures, sharp and as on a PlayStation controller, beside the console's: the menus on the walls, the garage, the city's map and a
+  race's introduction, on Direct3D 12, Direct3D 11 and Vulkan. The blue notice's button was checked outside the game, with SELECT, SHARE and
+  CREATE. A race takes as long per frame as with the console's pictures.
+- The legal screen again after half a minute at the title screen: as clear as the first time, and the opening movie after it too.
 - The legal screen, with the logo and the black bands opaque: its fade now ends however soon the game has loaded. Seen at 16:10 and
   21:9 on D3D12, and on D3D11.
 - Headlights on the road, pavement and grass as on walls: San Diego, Tokyo dry and in rain, the start of a race against five cars; with
@@ -160,6 +167,8 @@ profile loads with three copies of the game running at once.
   its texts in French, Italian and Spanish on every page. The download of DLSS over a slow or broken connection, and cancelled.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
 - The free camera with a real mouse, whose movement and hidden pointer scripts leave out, how fast it feels, and in split screen.
+- A physical DualSense, DualShock or generic controller, its rumble, by Bluetooth, and two at once.
+- The button signs of the French, Spanish and Italian triggers in the game, and the three pictures of buttons the HUD keeps upside down.
 - Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
 - Typing with a real keyboard, Esc with one, and names of profiles, plates and races, which use the same on-screen keyboard.
 - The race display in split screen, on the large map, with police and in the career's races; the speed in km/h against the distance

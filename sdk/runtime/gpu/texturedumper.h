@@ -45,4 +45,14 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 // None: replacement off, no pack image for key, or its file did not load
 Lookup Take(uint64_t key, Image& out);
 
+// Pictures the title makes itself in place of some textures, whatever the settings; an image of the pack goes before
+// one. For the render thread. While the version stays, a picture is made once.
+struct Maker {
+    uint32_t largest;  // side of a texture it may want: larger ones are not even read
+    uint32_t (*version)();
+    bool (*wants)(uint64_t key);
+    bool (*make)(uint64_t key, Image& image);  // in: the texture, as the renderer has it. False leaves it
+};
+void SetMaker(const Maker& maker);  // before the renderer starts
+
 }  // namespace gpu::texturedumper

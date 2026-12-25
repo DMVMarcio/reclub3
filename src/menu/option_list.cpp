@@ -18,6 +18,7 @@
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "input/keyboard.h"
+#include "input/pad_signs.h"
 #include "input/pointer.h"
 #include "input/typing.h"
 #include "menu/overlay.h"
@@ -94,6 +95,15 @@ Option Overlay() {
                 app::Save();
             },
             false, true};
+}
+
+Option ButtonSigns() {
+    constexpr const char* kNames[pad_signs::kSettings] = {"AUTOMATIC", "XBOX", "PLAYSTATION"};
+    uint32_t at = std::min(pad_signs::g_setting, uint32_t(pad_signs::kSettings) - 1);
+    return {"BUTTON ICONS", kNames[at], [at](int step) {
+                pad_signs::g_setting = uint32_t(app::panel::Wrap(int(at), step, int(pad_signs::kSettings)));
+                app::Save();
+            }};
 }
 
 // one that is on or off, and changes at once
@@ -187,6 +197,8 @@ std::vector<Option> List(Page page) {
                 out.push_back(Percent("CAMERA SPEED", free_camera::g_speed, free_camera::kSpeeds));
                 out.push_back(Switch("INVERT CAMERA", free_camera::g_invert));
             }
+            out.push_back(ButtonSigns());
+            out.push_back(Switch("SHARP BUTTON ICONS", pad_signs::g_sharp));
             out.push_back(Steering());
             out.push_back(Switch("KEYBOARD TYPING", typing::g_enabled));
             out.push_back(Language());

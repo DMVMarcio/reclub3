@@ -87,6 +87,15 @@ enum Word {
     Close,
     RestoreControls,
     ControlsHint,
+    SetUpController,
+    SetUpChoose,
+    SetUpPress,
+    SetUpPushUp,
+    SetUpPushRight,
+    SetUpSkipHint,
+    SetUpSkip,
+    SetUpBack,
+    SetUpDone,
     CountWords
 };
 

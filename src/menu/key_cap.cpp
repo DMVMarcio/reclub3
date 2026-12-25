@@ -7,15 +7,13 @@
 
 #include "menu/button_label.h"
 #include "menu/game_font.h"
+#include "menu/shapes.h"
 
 namespace key_cap {
 
 namespace {
 
-struct Point {
-    float x, y;
-};
-using Line = std::vector<Point>;
+using namespace shapes;
 
 // signs of the long keys, in a square from -1 to 1 with y down
 struct Sign {
@@ -74,18 +72,6 @@ std::u16string ShortName(const std::string& key) {
     return button_label::Key(key);
 }
 
-float ToSegment(Point p, Point a, Point b) {
-    float dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy;
-    float t = length > 0 ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length, 0.0f, 1.0f) : 0;
-    return std::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
-
-// to the edge of a box around the middle, negative inside
-float ToBox(Point p, float half_w, float half_h, float radius) {
-    float x = std::abs(p.x) - half_w + radius, y = std::abs(p.y) - half_h + radius;
-    return std::hypot(std::max(x, 0.0f), std::max(y, 0.0f)) + std::min(std::max(x, y), 0.0f) - radius;
-}
-
 float ToMouse(Point p, std::string_view button) {
     constexpr float kLine = 0.07f;
     float body = ToBox(p, kMouseWidth, kMouseHeight, kMouseWidth), out = std::abs(body) - kLine;
@@ -97,8 +83,6 @@ float ToMouse(Point p, std::string_view button) {
     if (button == "mouse_middle") pressed = ToSegment(p, {0, -0.42f}, {0, -0.25f}) - 0.12f;
     return std::min(out, pressed);
 }
-
-float Covered(float distance) { return std::clamp(0.5f - distance, 0.0f, 1.0f); }  // of a pixel, by one in pixels
 
 using Legend = game_font::Coverage;
 
@@ -112,11 +96,7 @@ void PutSign(Legend& to, const std::string& key) {
         for (int x = 0; x < to.w; x++) {
             Point p{(float(x) + 0.5f - float(to.w) / 2) / unit,
                     (float(y) + 0.5f - float(to.h) * (0.5f - kFront / 2)) / unit};
-            float distance = lines ? 1e9f : ToMouse(p, key);
-            if (lines)
-                for (const Line& line : *lines)
-                    for (size_t i = 1; i < line.size(); i++)
-                        distance = std::min(distance, ToSegment(p, line[i - 1], line[i]) - 0.085f);
+            float distance = lines ? ToLines(p, *lines) - 0.085f : ToMouse(p, key);
             to.amount[size_t(y) * size_t(to.w) + size_t(x)] = Covered(distance * unit);
         }
     }

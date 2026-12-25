@@ -162,7 +162,8 @@ void DrawParts(const Page& page) {
 void DrawPrompts(const Page& page) {
     ImVec2 at = page.layout.prompts;
     for (const Prompt& p : kPrompts) {
-        page.canvas.Text(Face::Menu, at, page.Size(0.8f), IM_COL32_WHITE, {&p.sign, 1});
+        gamepad_art::Sign(page.canvas.List(), p.button, page.canvas.At({at.x + page.Size(14), at.y - page.Size(8)}),
+                          page.Size(26) * page.canvas.Scale());
         page.canvas.Text(Face::Menu, {at.x + page.Size(34), at.y}, page.Size(0.8f), kWhite, Translate(p.text),
                          page.layout.prompt_step - page.Size(34) - 10);
         at.x += page.layout.prompt_step;

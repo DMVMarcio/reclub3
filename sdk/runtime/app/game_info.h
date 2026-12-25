@@ -1,10 +1,12 @@
 #pragma once
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace input {
 struct Pad;
+struct Device;
 }
 
 namespace app {
@@ -36,6 +38,9 @@ struct GameInfo {
     bool (*message)(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
     void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
     void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
+    // which button is which on a controller just plugged in, as input::Map takes it, empty for what the runtime knows.
+    // One the runtime does not know is asked about again, used, at its first button: only then does it take a port
+    std::string (*mapping)(const input::Device& device, bool used);
     void (*rumble)(int port, uint16_t& left, uint16_t& right);
     // xbe file name, SHA-1: other releases the executable runs, each from its own [xbe] named config
     std::vector<std::pair<const char*, const char*>> releases;

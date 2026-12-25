@@ -6,10 +6,13 @@
 #include <vector>
 
 #include "game/guest_texture.h"
+#include "input/active_device.h"
 #include "input/controls.h"
 #include "input/keyboard.h"
+#include "input/pad_signs.h"
 #include "kernel/kernel.h"
 #include "menu/key_cap.h"
+#include "menu/pad_button.h"
 
 using namespace kernel;
 
@@ -18,7 +21,7 @@ namespace {
 struct Texture {
     guest_texture::Texture on;
     std::string key;    // drawn on it
-    uint32_t made = 0;  // for this version of the bindings
+    uint32_t made = 0;  // for this look
 };
 
 constexpr uint32_t kCapSize = 64;
@@ -74,6 +77,12 @@ const Box* FindBox(uint64_t hash) {
     return found == std::end(kBoxes) ? nullptr : found;
 }
 
+// what the pictures show: the keys of this version of the bindings, or one of the controller's
+uint32_t Look() {
+    constexpr uint32_t kButtons = 1u << 31;
+    return active_device::Keyboard() ? keyboard::Version() : kButtons | uint32_t(pad_signs::Shown());
+}
+
 }  // namespace
 
 namespace key_textures {
@@ -84,11 +93,14 @@ void Reserve(std::span<const size_t> shown) {
 
 uint32_t Cap(size_t control) {
     Texture& t = g_caps[control];
-    if (uint32_t now = keyboard::Version(); t.made != now) {
+    if (uint32_t now = Look(); t.made != now) {
         t.made = now;
-        t.key = keyboard::MainKey(control);
+        const bool keys = active_device::Keyboard();
+        const std::string button = controls::kAll[control].id;
+        t.key = keys ? keyboard::MainKey(control) : button;
         if (!t.key.empty() && guest_texture::Fit(t.on, kCapSize, kCapSize))
-            guest_texture::Write(t.on, key_cap::Draw(t.key, kCapSize, kCapSize).pixels);
+            guest_texture::Write(t.on, keys ? key_cap::Draw(t.key, kCapSize, kCapSize).pixels
+                                            : pad_button::Draw(button, kCapSize).pixels);
     }
     return t.key.empty() ? 0 : t.on.header;
 }
@@ -101,10 +113,11 @@ uint32_t MessageBox(const gpu::TextureDesc& original, uint64_t hash) {
     static Texture t;
     static uint64_t from = 0;
     const Box* box = FindBox(hash);
-    if (uint32_t now = keyboard::Version(); box && (t.made != now || from != hash)) {
+    if (uint32_t now = Look(); box && (t.made != now || from != hash)) {
         t.made = now;
         from = hash;
-        t.key = keyboard::MainKey(kBack);
+        const bool keys = active_device::Keyboard();
+        t.key = keys ? keyboard::MainKey(kBack) : pad_signs::BackWord();
         if (!guest_texture::Fit(t.on, original.width * kFiner, original.height * kFiner) || t.key.empty()) return 0;
         const uint32_t wide = t.on.w, high = t.on.h;
         std::vector<uint32_t> small =
@@ -130,8 +143,8 @@ uint32_t MessageBox(const gpu::TextureDesc& original, uint64_t hash) {
             }
         }
         int h = (box->bottom - box->top - 5) * int(kFiner);
-        int w = std::min(key_cap::WidthOf(t.key, h), 88 * int(kFiner));
-        key_cap::Picture cap = key_cap::Draw(t.key, w, h);
+        int w = std::min(keys ? key_cap::WidthOf(t.key, h) : pad_button::WidthOf(t.key, h), 88 * int(kFiner));
+        key_cap::Picture cap = keys ? key_cap::Draw(t.key, w, h) : pad_button::Plate(t.key, w, h);
         int left = (box->left + box->right) * int(kFiner) / 2 - w / 2,
             top = (box->top + box->bottom) * int(kFiner) / 2 - h / 2;
         left = std::min(left, int(wide - 14 * kFiner) - w);

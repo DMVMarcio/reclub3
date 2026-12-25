@@ -18,11 +18,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 #include "app/app.h"
 #include "common/full_screen.h"
 #include "common/launcher_setting.h"
+#include "core/input.h"
 #include "core/log.h"
 #include "launcher/script.h"
 
@@ -164,6 +166,31 @@ bool MakeDevice() {
     return true;
 }
 
+// ImGui hears the controllers of the Xbox alone: any other presses the same through the runtime
+void FeedController() {
+    ImGuiIO& io = ImGui::GetIO();
+    if (io.BackendFlags & ImGuiBackendFlags_HasGamepad) return;
+    if (GetForegroundWindow() != g.hwnd && !script::Running()) return;
+    input::Pad pad = input::Read(0);
+    if (!pad.connected) return;
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    constexpr ImGuiKey kButtons[] = {ImGuiKey_GamepadDpadUp,    ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadLeft,
+                                     ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadStart,    ImGuiKey_GamepadBack};
+    constexpr ImGuiKey kAnalog[] = {ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceRight, ImGuiKey_GamepadFaceLeft,
+                                    ImGuiKey_GamepadFaceUp,   ImGuiKey_GamepadR1,        ImGuiKey_GamepadL1};
+    for (size_t i = 0; i < std::size(kButtons); i++) io.AddKeyEvent(kButtons[i], pad.buttons >> i & 1);
+    for (size_t i = 0; i < std::size(kAnalog); i++) io.AddKeyEvent(kAnalog[i], pad.analog[i] > 127);
+    auto stick = [&](ImGuiKey key, int value) {
+        constexpr float kDead = 8000, kMost = 32767;
+        float part = std::clamp((float(value) - kDead) / (kMost - kDead), 0.0f, 1.0f);
+        io.AddKeyAnalogEvent(key, part > 0.1f, part);
+    };
+    stick(ImGuiKey_GamepadLStickLeft, -pad.lx);
+    stick(ImGuiKey_GamepadLStickRight, pad.lx);
+    stick(ImGuiKey_GamepadLStickUp, pad.ly);
+    stick(ImGuiKey_GamepadLStickDown, -pad.ly);
+}
+
 bool MakeTarget() {
     if (std::exchange(g.resized, false)) {
         g.target = nullptr;
@@ -241,6 +268,7 @@ bool Begin() {
     }
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
+    FeedController();
     if (script::Feed(g.scale)) g.start = true;
     ImGui::NewFrame();
     return true;

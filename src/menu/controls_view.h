@@ -25,14 +25,14 @@ struct View {
 
 enum class Command { Select, Back, Reset, Presets };
 struct Prompt {
-    char16_t sign;
+    const char* button;
     const char* text;
     Command command;
 };
-constexpr Prompt kPrompts[] = {{game_font::kButtonA, "SELECT", Command::Select},
-                               {game_font::kButtonB, "GO BACK", Command::Back},
-                               {game_font::kButtonX, "RESET", Command::Reset},
-                               {game_font::kButtonY, "PRESETS", Command::Presets}};
+constexpr Prompt kPrompts[] = {{"a", "SELECT", Command::Select},
+                               {"b", "GO BACK", Command::Back},
+                               {"x", "RESET", Command::Reset},
+                               {"y", "PRESETS", Command::Presets}};
 
 bool IsStick(const controls_layout::Box& box);
 // the controls of a box: one, or a stick's four directions and its click

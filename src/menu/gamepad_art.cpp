@@ -6,6 +6,10 @@
 #include <utility>
 #include <vector>
 
+#include "input/pad_signs.h"
+#include "menu/pad_symbols.h"
+#include "menu/stroke_letters.h"
+
 namespace gamepad_art {
 
 namespace {
@@ -85,58 +89,16 @@ private:
     float scale_;
 };
 
-// Letters of a few strokes, in a box from 0 to 1 with y down: the same in the launcher and on the game's walls
-struct Letter {
-    char letter;
-    float width;  // of its height
-    std::vector<std::vector<ImVec2>> strokes;
-};
-const std::vector<Letter>& Letters() {
-    static const std::vector<Letter> letters = {
-        {'A', 0.86f, {{{0, 1}, {0.5f, 0}, {1, 1}}, {{0.2f, 0.66f}, {0.8f, 0.66f}}}},
-        {'B',
-         0.70f,
-         {{{0, 0.5f},
-           {0.68f, 0.5f},
-           {0.92f, 0.36f},
-           {0.92f, 0.14f},
-           {0.68f, 0},
-           {0, 0},
-           {0, 1},
-           {0.72f, 1},
-           {1, 0.86f},
-           {1, 0.64f},
-           {0.72f, 0.5f}}}},
-        {'X', 0.80f, {{{0, 0}, {1, 1}}, {{1, 0}, {0, 1}}}},
-        {'Y', 0.82f, {{{0, 0}, {0.5f, 0.5f}, {1, 0}}, {{0.5f, 0.5f}, {0.5f, 1}}}},
-        {'L', 0.58f, {{{0, 0}, {0, 1}, {1, 1}}}},
-        {'R',
-         0.70f,
-         {{{0, 1}, {0, 0}, {0.70f, 0}, {1, 0.15f}, {1, 0.40f}, {0.70f, 0.55f}, {0, 0.55f}}, {{0.55f, 0.55f}, {1, 1}}}},
-        {'T', 0.76f, {{{0, 0}, {1, 0}}, {{0.5f, 0}, {0.5f, 1}}}},
-    };
-    return letters;
+void Stroke(ImDrawList* list, const std::vector<shapes::Line>& strokes, float line, ImU32 color) {
+    for (const shapes::Line& stroke : strokes) {
+        std::vector<ImVec2> on;
+        for (shapes::Point p : stroke) on.emplace_back(p.x, p.y);
+        list->AddPolyline(on.data(), int(on.size()), color, 0, line);
+    }
 }
 
 void Write(ImDrawList* list, std::string_view text, ImVec2 middle, float height, float line, ImU32 color) {
-    constexpr float kGap = 0.30f;  // of the height
-    auto find = [](char c) -> const Letter& {
-        for (const Letter& l : Letters())
-            if (l.letter == c) return l;
-        return Letters().front();
-    };
-    float wide = -kGap;
-    for (char c : text) wide += find(c).width + kGap;
-    float x = middle.x - wide * height / 2, y = middle.y - height / 2;
-    for (char c : text) {
-        const Letter& l = find(c);
-        for (const auto& stroke : l.strokes) {
-            std::vector<ImVec2> on;
-            for (ImVec2 p : stroke) on.emplace_back(x + p.x * l.width * height, y + p.y * height);
-            list->AddPolyline(on.data(), int(on.size()), color, 0, line);
-        }
-        x += (l.width + kGap) * height;
-    }
+    Stroke(list, stroke_letters::Lines(text, {middle.x, middle.y}, height), line, color);
 }
 
 struct Face {
@@ -151,6 +113,18 @@ constexpr Face kFaces[] = {{'A', kA, IM_COL32(112, 196, 72, 255)},
 
 ImU32 Faded(ImU32 color, float alpha) {
     return (color & 0xFFFFFF) | ImU32(float(color >> IM_COL32_A_SHIFT) * alpha) << IM_COL32_A_SHIFT;
+}
+
+// one of a PlayStation controller's signs, unit long from its middle
+void Symbol(ImDrawList* list, std::string_view id, ImVec2 at, float unit, float line, ImU32 color) {
+    std::vector<shapes::Line> strokes = pad_symbols::Strokes(id);
+    for (shapes::Line& stroke : strokes)
+        for (shapes::Point& p : stroke) p = {at.x + p.x * unit, at.y + p.y * unit};
+    Stroke(list, strokes, line, color);
+}
+ImU32 SymbolColor(std::string_view id, float alpha = 1) {
+    uint32_t rgb = pad_symbols::Color(id);
+    return Color(int(rgb >> 16), int(rgb >> 8 & 255), int(rgb & 255), alpha);
 }
 
 // two windows one over the other
@@ -230,16 +204,47 @@ void Draw(ImDrawList* list, ImVec2 center, float scale) {
         pen.Disc(at, 8.6f, Gray(12));
         pen.Disc(at, 7.6f, Gray(70));
     }
-    ViewIcon(list, pen.At(kView), pen.Size(6.5f), pen.Size(1), Gray(224), Gray(70));
-    MenuIcon(list, pen.At(kMenu), pen.Size(7), pen.Size(1.2f), Gray(224));
+    const bool symbols = pad_signs::PlayStation();
+    if (symbols) {
+        Symbol(list, "back", pen.At(kView), pen.Size(8.6f), pen.Size(1.2f), Gray(224));
+        Symbol(list, "start", pen.At(kMenu), pen.Size(8.6f), pen.Size(1.2f), Gray(224));
+    } else {
+        ViewIcon(list, pen.At(kView), pen.Size(6.5f), pen.Size(1), Gray(224), Gray(70));
+        MenuIcon(list, pen.At(kMenu), pen.Size(7), pen.Size(1.2f), Gray(224));
+    }
     pen.Box({-5, -24}, {5, -18}, Gray(84), 3);  // share
 
     for (const Face& f : kFaces) {
         pen.Disc(f.at, kButtonRadius + 1.6f, Gray(10));
         pen.Disc(f.at, kButtonRadius, Gray(38));
         pen.Ring(f.at, kButtonRadius - 0.8f, Gray(78), 1);
-        Write(list, {&f.letter, 1}, pen.At(f.at), pen.Size(11.5f), pen.Size(2.1f), f.color);
+        const char id[] = {char(f.letter + 0x20), 0};
+        if (symbols)
+            Symbol(list, id, pen.At(f.at), pen.Size(kButtonRadius), pen.Size(1.8f), SymbolColor(id));
+        else
+            Write(list, {&f.letter, 1}, pen.At(f.at), pen.Size(11.5f), pen.Size(2.1f), f.color);
     }
+}
+
+ImVec2 PartOf(std::string_view id) {
+    constexpr float kArm = 17;  // of the directional pad, to the middle of one
+    constexpr std::pair<std::string_view, ImVec2> kParts[] = {{"a", kA},
+                                                              {"b", kB},
+                                                              {"x", kX},
+                                                              {"y", kY},
+                                                              {"white", kLeftBumper},
+                                                              {"black", kRightBumper},
+                                                              {"left_trigger", {kLeftTrigger.x, kLeftTrigger.y - 4}},
+                                                              {"right_trigger", {kRightTrigger.x, kRightTrigger.y - 4}},
+                                                              {"back", kView},
+                                                              {"start", kMenu},
+                                                              {"dpad_up", {kDpad.x, kDpad.y - kArm}},
+                                                              {"dpad_down", {kDpad.x, kDpad.y + kArm}},
+                                                              {"dpad_left", {kDpad.x - kArm, kDpad.y}},
+                                                              {"dpad_right", {kDpad.x + kArm, kDpad.y}}};
+    for (auto [name, at] : kParts)
+        if (id == name) return at;
+    return id.starts_with("left") ? kLeftStick : kRightStick;
 }
 
 void Sign(ImDrawList* list, std::string_view id, ImVec2 middle, float height, float alpha) {
@@ -250,6 +255,12 @@ void Sign(ImDrawList* list, std::string_view id, ImVec2 middle, float height, fl
         list->AddRectFilled(from, to, dark, round, corners);
         list->AddRect(from, to, edge, round, corners, line);
     };
+    const bool symbols = pad_signs::PlayStation();
+    if (symbols && (id.size() == 1 || id == "back" || id == "start")) {
+        list->AddCircleFilled(middle, r * 0.94f, dark, 40);
+        list->AddCircle(middle, r * 0.90f, edge, 40, line);
+        return Symbol(list, id, middle, r * 0.94f, height * 0.075f, SymbolColor(id, alpha));
+    }
     if (id.size() == 1) {
         for (const Face& f : kFaces) {
             if (f.letter != id[0] - 0x20) continue;
@@ -260,12 +271,17 @@ void Sign(ImDrawList* list, std::string_view id, ImVec2 middle, float height, fl
     }
     if (id == "left_trigger" || id == "right_trigger") {
         plate(height * 1.12f, height * 0.34f, ImDrawFlags_RoundCornersTop);
-        return Write(list, id[0] == 'l' ? "LT" : "RT", middle, height * 0.36f, height * 0.075f, light);
+        std::string_view name = symbols ? id[0] == 'l' ? "L2" : "R2" : id[0] == 'l' ? "LT" : "RT";
+        return Write(list, name, middle, height * 0.36f, height * 0.075f, light);
     }
     if (id == "white" || id == "black") {
         bool left = id == "white";
         plate(height * 1.20f, height * 0.28f, left ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersRight);
-        return Write(list, left ? "LB" : "RB", middle, height * 0.36f, height * 0.075f, light);
+        return Write(list,
+                     symbols ? left ? "L1" : "R1"
+                     : left  ? "LB"
+                             : "RB",
+                     middle, height * 0.36f, height * 0.075f, light);
     }
     if (id == "back" || id == "start") {
         list->AddCircleFilled(middle, r * 0.88f, dark, 40);

@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "game/ambient_occlusion.h"
+#include "game/button_pictures.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/display_shader.h"
@@ -149,6 +150,9 @@ private:
 
 namespace picture_hooks {
 
-void Init() { gpu::SetRenderHooks(std::make_unique<Hooks>()); }
+void Init() {
+    gpu::SetRenderHooks(std::make_unique<Hooks>());
+    button_pictures::Init();
+}
 
 }  // namespace picture_hooks

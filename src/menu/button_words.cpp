@@ -5,6 +5,7 @@
 #include "common/utf8.h"
 #include "input/controls.h"
 #include "input/keyboard.h"
+#include "input/pad_signs.h"
 #include "menu/button_label.h"
 #include "menu/game_font.h"
 
@@ -135,5 +136,26 @@ std::u16string WithKeys(std::u16string_view text, bool brackets) {
 std::string WithKeys(std::string_view utf8, bool brackets) {
     return utf8::From(WithKeys(std::u16string_view(utf8::To16(utf8)), brackets));
 }
+
+std::u16string WithNames(std::u16string_view text) {
+    std::u16string out;
+    size_t taken = 0;
+    for (size_t i = 0; i < text.size(); i++) {
+        const Phrase* phrase = PhraseAt(text, i);
+        if (!phrase) continue;
+        std::string_view control = phrase->controls.front(), name = control == "start"  ? pad_signs::StartWord()
+                                                                    : control == "back" ? pad_signs::BackWord()
+                                                                                        : "";
+        if (name.empty()) continue;
+        out += text.substr(taken, i - taken);
+        out.append(name.begin(), name.end());
+        taken = i + phrase->words.size();
+        i = taken - 1;
+    }
+    if (taken) out += text.substr(taken);
+    return out;
+}
+
+std::string WithNames(std::string_view utf8) { return utf8::From(WithNames(std::u16string_view(utf8::To16(utf8)))); }
 
 }  // namespace button_words
