@@ -7,6 +7,7 @@
 #include "game/key_prompts.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <iterator>
@@ -182,6 +183,10 @@ bool Says(uint32_t text, std::string_view word) {
 namespace key_prompts {
 
 bool Draw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) {
+    [[maybe_unused]] static const bool reserved = [] {
+        key_textures::Reserve(std::array{A, B, X, Y, White, Black, Back, LeftTrigger, RightTrigger});
+        return true;
+    }();
     if (!active_device::Keyboard()) return true;
     if (vertices && stride == kMovieVertex * 4 && !DrawMovie(state, *vertices)) return false;
     gpu::TextureDesc d;

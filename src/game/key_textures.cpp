@@ -21,6 +21,9 @@ struct Texture {
     uint32_t made = 0;  // for this version of the bindings
 };
 
+constexpr uint32_t kCapSize = 64;
+std::array<Texture, controls::kCount> g_caps;
+
 // DXT1, without its transparent form, which these pictures use for their corners: those stay clear
 std::vector<uint32_t> Unpack(const uint8_t* blocks, uint32_t w, uint32_t h) {
     std::vector<uint32_t> out(size_t(w) * h);
@@ -75,15 +78,17 @@ const Box* FindBox(uint64_t hash) {
 
 namespace key_textures {
 
+void Reserve(std::span<const size_t> shown) {
+    for (size_t control : shown) guest_texture::Fit(g_caps[control].on, kCapSize, kCapSize);
+}
+
 uint32_t Cap(size_t control) {
-    static std::array<Texture, controls::kCount> caps;
-    Texture& t = caps[control];
+    Texture& t = g_caps[control];
     if (uint32_t now = keyboard::Version(); t.made != now) {
         t.made = now;
         t.key = keyboard::MainKey(control);
-        constexpr uint32_t kSize = 64;
-        if (!t.key.empty() && guest_texture::Fit(t.on, kSize, kSize))
-            guest_texture::Write(t.on, key_cap::Draw(t.key, kSize, kSize).pixels);
+        if (!t.key.empty() && guest_texture::Fit(t.on, kCapSize, kCapSize))
+            guest_texture::Write(t.on, key_cap::Draw(t.key, kCapSize, kCapSize).pixels);
     }
     return t.key.empty() ? 0 : t.on.header;
 }
