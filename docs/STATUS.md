@@ -94,6 +94,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Ray traced ambient occlusion against the one without, in one still scene with the occlusion alone: the foot of walls, doorways and
   awnings are as dark or darker, with DLSS and without. Driving with all rays and DLSS at 1280x768: 75 fps.
 - A build from scratch in a separate folder.
+- The free camera, with a scripted stick and mouse: it stays where it is left while the car stands, comes back in about a second as it
+  moves, turns while accelerating, stops at the highest and lowest place, keeps out of the car beside a wall, and gives way to the look
+  back, to a change of camera and to the pause menu. In a race too, and on the three renderers at 75 fps. Off, the stick does nothing.
+- Ray traced shadows on a car seen from above, with a lamp's light grazing its roof: no dots.
 - The launcher, with scripted clicks and window messages: its pages in Portuguese, German and at Windows' scale of 125% and 150%; each row
   of Screen, Quality, Race Display and System changes its line in `settings.toml`; the profiles and the way back to one's own settings;
   a first start, which takes the profile for the card and the language of Windows; binding a key; the arrows, Page Down and Enter; no
@@ -134,6 +138,7 @@ profile loads with three copies of the game running at once.
 - The launcher with a real mouse, keyboard and controller, dragged between monitors, on a computer without DLSS, FSR 3 or ray tracing, and
   its texts in French, Italian and Spanish on every page. The download of DLSS over a slow or broken connection, and cancelled.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
+- The free camera with a real mouse, whose movement and hidden pointer scripts leave out, how fast it feels, and in split screen.
 - Physical keyboard, mouse and controller. The test with real keys was void: the game's window never came to the foreground.
 - Typing with a real keyboard, Esc with one, and names of profiles, plates and races, which use the same on-screen keyboard.
 - The race display in split screen, on the large map, with police and in the career's races; the speed in km/h against the distance

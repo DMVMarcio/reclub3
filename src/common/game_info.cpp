@@ -3,6 +3,7 @@
 #include "common/draw_distance.h"
 #include "common/effects.h"
 #include "common/frame_rate.h"
+#include "common/free_camera.h"
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
@@ -15,6 +16,7 @@
 #include "input/active_device.h"
 #include "input/controller.h"
 #include "input/keyboard.h"
+#include "input/look.h"
 #include "input/rebind.h"
 #include "input/script.h"
 #include "input/typing.h"
@@ -39,6 +41,7 @@ void PadHook(int port, input::Pad& pad) {
         controller::Apply(pad);
     }
     app::panel::Pad(port, pad);
+    look::Seen(port, pad);
 }
 
 void LoadBindings(const void* settings) {
@@ -57,6 +60,7 @@ void DrawUi(double fps) {
 }
 
 bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
+    look::Message(window, msg, wp, lp);
     if (app::panel::Message(window, msg, wp, lp, result)) return true;
     if (!app::panel::IsOpen()) typing::Message(msg, wp, lp);
     return false;
@@ -69,7 +73,10 @@ void Init() {
 
 // The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before
 // the game starts, or opening the video settings would stall
-void WarmSettings(void*) { app::panel::SettingsRows(); }
+void WindowUp(void* window) {
+    app::panel::SettingsRows();
+    look::Start(window);
+}
 
 }  // namespace
 
@@ -95,6 +102,10 @@ const app::GameInfo app::kGame = {
                 {"display_race_info", &hud::g_race_info, nullptr},
                 {"display_size", nullptr, &hud::g_size},
                 {"display_margin", nullptr, &hud::g_margin},
+                {"free_camera", &free_camera::g_enabled, nullptr},
+                {"free_camera_mouse", &free_camera::g_mouse, nullptr},
+                {"free_camera_invert", &free_camera::g_invert, nullptr},
+                {"free_camera_speed", nullptr, &free_camera::g_speed},
                 {"keyboard_typing", &typing::g_enabled, nullptr},
                 {"effect_glow", &effects::g_glow, nullptr},
                 {"effect_speed_blur", &effects::g_speed_blur, nullptr},
@@ -133,7 +144,7 @@ const app::GameInfo app::kGame = {
     .init = Init,                                              // after the settings load, before the window and boot
     .start = launcher::Run,                                    // a window before the game; false leaves
     .loaded = nullptr,                                         // image in memory, before its entry point runs
-    .window = WarmSettings,                                    // the game window is up
+    .window = WindowUp,                                        // the game window is up
     .message = Message,                                        // window messages first; true takes one
     .ui = DrawUi,                                              // ImGui drawing each frame
     .pad = PadHook,                                            // changes a polled pad

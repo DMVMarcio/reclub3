@@ -9,6 +9,7 @@
 #include "common/draw_distance.h"
 #include "common/effects.h"
 #include "common/frame_rate.h"
+#include "common/free_camera.h"
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
@@ -161,6 +162,12 @@ std::vector<Option> List(Page page) {
             break;
         case Page::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
+            out.push_back(Switch("FREE CAMERA", free_camera::g_enabled));
+            if (free_camera::g_enabled) {
+                out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));
+                out.push_back(Percent("CAMERA SPEED", free_camera::g_speed, free_camera::kSpeeds));
+                out.push_back(Switch("INVERT CAMERA", free_camera::g_invert));
+            }
             out.push_back(Steering());
             out.push_back(Switch("KEYBOARD TYPING", typing::g_enabled));
             out.push_back(Language());

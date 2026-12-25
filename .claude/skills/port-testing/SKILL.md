@@ -8,6 +8,8 @@ description: How to run the port with scripted input, take pictures, measure fra
 ## 1. Scripted Input
 `MC3_INPUT="second:control[:duration] ..."`, seconds counted from the first pad poll, 0.15 s by default. Controls are the ids of `src/input/controls.cpp`: `start`, `back`, `a`, `b`, `x`, `y`, `black`, `white`, `dpad_up|down|left|right`, `left_trigger`, `right_trigger`, `left_thumb`, `right_thumb`, `left_stick_left|right|up|down`, `right_stick_*`. `key_<name>` presses a key of the keyboard instead (`key_w`, `key_num5`, `key_mouse_left`, names in `src/input/key_names.cpp`), for bindings. `type_<letters>` writes letters on a text screen, as a real keyboard would; `key_enter` does not accept there, for the window's own messages do that. **An unknown id is ignored silently.** Pictures count from the launch, about 2 s ahead of the input.
 
+`city+5:look_900_-300:1` moves the mouse 900 counts to the right and 300 down in a second (the camera, src/input/look.cpp), past Windows and the pointer.
+
 The launcher is skipped with `MC3_INPUT` set. `MC3_LAUNCHER="2:200,34 4:640,430:hover 6:play"` scripts it: clicks and pointing at places of its 1180x720 layout, seconds from its opening, `3:144:dpi` for a monitor of 150%; `MC3_INPUT` then goes on in the game. Its pages at y 34: Home 155, Graphics 230, Race Display 304, Controls 380, System 474 (Portuguese).
 
 The prompts show keys or buttons by the device of the last press, so a path made of `key_` steps shows keys: Enter for `start`, Space for `a`, Backspace for `b`, Tab for `back` with the default bindings. One harmless `key_` step at the end of a controller path switches too.

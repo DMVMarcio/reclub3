@@ -117,6 +117,14 @@ Asked for by the user. PC Options > Race Display has a row for each; off, the di
 - Done: the maps' pictures over the streets they show (`src/game/city_map.cpp`; `map_aligned`). The original draws them 7 to 15 m
   beside, so a car on the right of a street shows left of it.
 
+## Beyond the List: Free Camera
+
+Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_camera`, `free_camera_mouse`, `free_camera_speed`,
+`free_camera_invert`). Off, and in the Original profile, the camera is the console's.
+- Done: the right stick or the mouse turns the camera around the car. It stays while the car stands, comes back softly while it moves, and
+  the player's hand always goes first. Walls shorten its way.
+- Only the four cameras behind the car: inside it, in crashes, pursuits and replays the game's own stay.
+
 ## Beyond the List: Launcher
 
 - Done: a window before the game (`src/launcher/`) with five profiles, every option of PC Options with an explanation, the controls,

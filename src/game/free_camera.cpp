@@ -1,0 +1,260 @@
+// The player turns the camera around the car, with the right stick, which the console's game left unused in its own
+// layout, or the mouse. The game's camera goes on by itself underneath: its view is turned only on its way to the
+// picture, so that coming back means turning it less and less.
+#include "common/free_camera.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <numbers>
+#include <optional>
+
+#include "game/menus.h"
+#include "game/scene.h"
+#include "input/look.h"
+
+using namespace kernel;
+using scene::operator+, scene::operator-, scene::operator*;
+using scene::Vec3;
+
+namespace {
+
+// a player's cameras: whose they are, the view that shows one of them, all of them by number and that number. 0 is the
+// one inside the car, 1 to 4 follow it, and the rest are the game's for crashes, pursuits and the ends of races
+constexpr uint32_t kOwner = 0x4, kView = 0xC, kCameras = 0x28, kNumber = 0x4C, kPlayer = 0x5C;
+constexpr uint32_t kFirstBehind = 1, kLastBehind = 4;
+// of the view: the camera shown, and its own, which goes from one camera to another
+constexpr uint32_t kShown = 0x2C, kBetween = 0x34, kFrom = 0x98, kTo = 0x9C;
+// of a camera: rows across, up, back and place, then the point of the car it follows, and what it takes for a wall
+constexpr uint32_t kMatrix = 0xC, kTarget = 0xDC, kWalls = 0x244, kWallsToo = 0x248, kCarOf = 0x130;
+constexpr uint32_t kPushed = 0x78, kPushedMatrix = 0x3C;  // out of a wall, not 0 then, and its view after it
+
+constexpr uint32_t kRace = 0x558814, kPlayers = 0x28, kFirstPlayer = 0x8, kPlayerCameras = 0x54;
+
+// [[owner] + kCar]: the controls and the body of its car, and what the game leaves out when it looks for walls
+constexpr uint32_t kCar = 0x14, kControls = 0x4, kBody = 0x8, kSelf = 0x1C;
+constexpr uint32_t kPort = 0xA, kThrottle = 0xC;  // of the controls
+constexpr uint32_t kSpeed = 0xB0;                 // of the body, in metres a second
+
+constexpr uint32_t kWorld = 0x5580F0,
+                   kFindWall = 0x58;  // [[[kWorld]] + kFindWall]: thiscall(ends, hit, but, what, -1, too)
+constexpr uint32_t kHitPlace = 4, kHitSize = 0x2C;
+constexpr uint32_t kPaused = 3;  // the game's state
+
+// what the buttons do, see src/game/controls_menu.cpp
+constexpr uint32_t kPlayerData = 0x2693D0, kLayout = 0x18, kLayouts = 0x558848, kLayoutSize = 0x140, kActions = 40;
+constexpr uint32_t kStick = 9;
+
+constexpr float kPi = std::numbers::pi_v<float>, kDegree = kPi / 180;
+constexpr float kLowest = -2 * kDegree, kHighest = 65 * kDegree;  // the camera, seen from the car
+
+struct Player {
+    float yaw = 0, pitch = 0;  // what the game's camera is turned by, in radians
+    float yaw_speed = 0, pitch_speed = 0;
+    float reach = 1;  // of its distance, less with a wall behind
+    float idle = 0;   // seconds since the mouse last moved
+    Vec3 before{};    // from the car to the game's camera, a frame ago
+    std::chrono::steady_clock::time_point last{};
+
+    bool turned = false;  // in this frame, and then the camera and the view shown in its place
+    uint32_t camera = 0;
+    std::array<Vec3, 4> view{};
+
+    void Forget() { yaw = pitch = yaw_speed = pitch_speed = 0, reach = 1; }
+};
+std::array<Player, 4> g_players;
+
+Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
+
+float Length(const Vec3& a) { return std::sqrt(scene::Dot(a, a)); }
+
+// `a` turned about an axis of length 1
+Vec3 Turned(const Vec3& a, const Vec3& axis, float angle) {
+    float s = std::sin(angle), c = std::cos(angle);
+    Vec3 side = {axis[1] * a[2] - axis[2] * a[1], axis[2] * a[0] - axis[0] * a[2], axis[0] * a[1] - axis[1] * a[0]};
+    return a * c + side * s + axis * (scene::Dot(axis, a) * (1 - c));
+}
+
+// one of the four behind the car, or on the way between two of them; 0 when the game shows anything else
+uint32_t Behind(uint32_t cameras) {
+    uint32_t number = R32(cameras + kNumber);
+    if (number < kFirstBehind || number > kLastBehind) return 0;
+    auto follows = [&](uint32_t camera) {
+        for (uint32_t i = kFirstBehind; i <= kLastBehind; i++)
+            if (R32(cameras + kCameras + i * 4) == camera) return true;
+        return false;
+    };
+    uint32_t view = R32(cameras + kView), shown = R32(view + kShown);
+    if (shown && shown == R32(view + kBetween) ? follows(R32(shown + kFrom)) && follows(R32(shown + kTo))
+                                               : follows(shown))
+        return shown;
+    return 0;
+}
+
+// some of the game's layouts drive with the right stick, which is then no camera's
+bool StickDrives(X86Context& ctx, uint32_t player) {
+    uint32_t layout = kLayouts + R32(CallGuest(ctx, kPlayerData, {player}) + kLayout) * kLayoutSize;
+    for (uint32_t i = 0; i < kActions; i++) {
+        uint32_t key = R32(layout + i * 8 + 4);
+        if (R32(layout + i * 8) == kStick && (key == 2 || key == 3 || (key >= 8 && key <= 11))) return true;
+    }
+    return false;
+}
+
+// how much of the way from the car to the camera is free
+float Free(X86Context& ctx, const Vec3& from, const Vec3& way, uint32_t camera) {
+    constexpr float kRoom = 0.35f;  // metres kept from a wall
+    float whole = Length(way);
+    Vec3 end = from + way * (1 + kRoom / whole);
+    ctx.esp -= 0x60;
+    uint32_t ends = ctx.esp, hit = ctx.esp + 0x20;
+    for (uint32_t i = 0; i < 3; i++) G<float>(ends + i * 4) = from[i], G<float>(ends + 12 + i * 4) = end[i];
+    for (uint32_t i = 0; i < kHitSize; i += 4) W32(hit + i, 0);
+    uint32_t world = R32(kWorld), but = R32(R32(camera + kCarOf) + kSelf);
+    bool found = menus::ThisCall(ctx, R32(R32(world) + kFindWall), world,
+                                 {ends, hit, but, R32(camera + kWalls), 0xFFFFFFFF, G<uint8_t>(camera + kWallsToo)}) &
+                 0xFF;
+    float free = found ? (Length(Read(hit + kHitPlace) - from) - kRoom) / whole : 1;
+    ctx.esp += 0x60;
+    // never inside the car: what is closer stays between them, and a wall is not drawn from behind
+    constexpr float kNearest = 2.6f;
+    return std::clamp(free, std::min(kNearest / whole, 1.0f), 1.0f);
+}
+
+// to 0 with a soft start and a soft end, in about twice `time`
+void Settle(float& at, float& speed, float time, float seconds) {
+    float rate = 2 / time, x = rate * seconds, left = 1 / (1 + x + 0.48f * x * x + 0.235f * x * x * x);
+    float step = (speed + rate * at) * seconds;
+    speed = (speed - rate * step) * left;
+    at = (at + step) * left;
+}
+
+// what the player asks for, and the way back while driving
+void Steer(X86Context& ctx, Player& p, uint32_t cameras, float seconds) {
+    uint32_t car = R32(R32(cameras + kOwner) + kCar), controls = R32(car + kControls);
+    uint32_t player = R32(cameras + kPlayer);
+    float speed = float(free_camera::g_speed) / 100;
+    float over = free_camera::g_invert ? 1.0f : -1.0f;  // to look up, the camera goes down
+
+    look::Turn stick = StickDrives(ctx, player) ? look::Turn{} : look::Stick(int16_t(R16(controls + kPort)));
+    look::Turn mouse;
+    if (player == 0 && free_camera::g_mouse) {
+        look::HoldPointer();
+        mouse = look::TakeMouse();
+    }
+    p.idle = mouse.right || mouse.up ? 0 : p.idle + seconds;
+
+    constexpr float kStickAcross = 170 * kDegree, kStickOver = 100 * kDegree;  // a second
+    constexpr float kMouse = 0.09f * kDegree;                                  // a count
+    constexpr float kMouseRests = 0.6f;  // it has no middle to go back to: this long still is letting go
+    if (stick.right || stick.up || p.idle < kMouseRests) {
+        // the stick's speed grows in a moment, and what is left of it goes into the way back
+        float follow = 1 - std::exp(-seconds / 0.07f);
+        p.yaw_speed += (stick.right * kStickAcross * speed - p.yaw_speed) * follow;
+        p.pitch_speed += (stick.up * kStickOver * speed * over - p.pitch_speed) * follow;
+        p.yaw += p.yaw_speed * seconds + mouse.right * kMouse * speed;
+        p.pitch += p.pitch_speed * seconds + mouse.up * kMouse * speed * over;
+        p.yaw = std::remainder(p.yaw, 2 * kPi);  // back by the shorter side
+        return;
+    }
+    constexpr float kMoves = 2, kPressed = 0.1f;
+    if (G<float>(controls + kThrottle) > kPressed || std::abs(G<float>(R32(car + kBody) + kSpeed)) > kMoves) {
+        constexpr float kBack = 0.6f;
+        Settle(p.yaw, p.yaw_speed, kBack, seconds);
+        Settle(p.pitch, p.pitch_speed, kBack, seconds);
+    } else {
+        p.yaw_speed = p.pitch_speed = 0;
+    }
+}
+
+// the game's camera of a player turned as asked, and what to show in its place; false for the game's own
+bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
+    auto now = std::chrono::steady_clock::now();
+    float seconds = std::min(std::chrono::duration<float>(now - p.last).count(), 0.1f);
+    p.last = now;
+    uint32_t shown = free_camera::g_enabled ? Behind(cameras) : 0;
+    if (!shown) {
+        p.Forget();
+        return false;
+    }
+    uint32_t follower = R32(cameras + kCameras + R32(cameras + kNumber) * 4);
+    uint32_t matrix = shown + (G<uint8_t>(shown + kPushed) ? kPushedMatrix : kMatrix);
+    Vec3 target = Read(follower + kTarget), way = Read(matrix + 36) - target;
+    // the game looks back, or put the car elsewhere: its view first
+    bool cut = scene::Dot(way, p.before) < 0.5f * Length(way) * Length(p.before);
+    p.before = way;
+    if (cut) p.Forget();
+    if (R32(R32(menus::kGameState) + 4) != kPaused) Steer(ctx, p, cameras, seconds);
+    if (Length(way) < 0.5f || (std::abs(p.yaw) < 1e-4f && std::abs(p.pitch) < 1e-4f)) {
+        p.reach = 1;
+        return false;
+    }
+
+    float height = std::asin(std::clamp(way[1] / Length(way), -1.0f, 1.0f));
+    p.pitch = std::clamp(p.pitch, std::min(kLowest - height, 0.0f), std::max(kHighest - height, 0.0f));
+    const Vec3 up = {0, 1, 0};
+    Vec3 across = Read(matrix);
+    across = Vec3{across[0], 0, across[2]};
+    across = across * (1 / std::max(Length(across), 1e-3f));
+    // with little room it looks over the car, which would fill the picture
+    float over = std::min(p.pitch + (1 - p.reach) * 30 * kDegree, std::max(kHighest - height, 0.0f));
+    auto turn = [&](const Vec3& a) { return Turned(Turned(a, across, -over), up, -p.yaw); };
+    Vec3 turned = turn(way);
+    float free = Free(ctx, target, turned, follower);
+    p.reach = free < p.reach ? free : p.reach + (free - p.reach) * (1 - std::exp(-seconds / 0.25f));
+
+    p.camera = shown;
+    for (uint32_t row = 0; row < 3; row++) p.view[row] = turn(Read(matrix + row * 12));
+    p.view[3] = target + turned * p.reach;
+    return true;
+}
+
+// a view written over the game's for as long as this lives
+class Shown {
+public:
+    Shown(uint32_t matrix, const std::array<Vec3, 4>& view) : at_(static_cast<uint8_t*>(HostPtr(matrix))) {
+        std::memcpy(kept_, at_, sizeof(kept_));
+        std::memcpy(at_, &view, sizeof(kept_));
+    }
+    ~Shown() { std::memcpy(at_, kept_, sizeof(kept_)); }
+    Shown(const Shown&) = delete;
+    Shown& operator=(const Shown&) = delete;
+
+private:
+    uint8_t* at_;
+    uint8_t kept_[sizeof(std::array<Vec3, 4>)];
+};
+
+}  // namespace
+
+// cdecl(): finds what of the city each player's camera sees, before a frame is drawn. The drawing takes the cameras it
+// keeps of them
+X86_EXTERN_FUNC(__imp__sub_0001DD90);
+X86_FUNC(sub_0001DD90) {
+    std::deque<Shown> views;
+    uint32_t race = R32(kRace);
+    for (uint32_t i = 0; i < g_players.size(); i++) {
+        Player& p = g_players[i];
+        uint32_t player = race && i < R32(race + kPlayers) ? R32(race + kFirstPlayer + i * 4) : 0;
+        uint32_t cameras = player ? R32(player + kPlayerCameras) : 0;
+        p.turned = cameras && Turn(ctx, p, cameras);
+        if (!p.turned) continue;
+        views.emplace_back(p.camera + kMatrix, p.view);
+        views.emplace_back(p.camera + kPushedMatrix, p.view);
+    }
+    __imp__sub_0001DD90(ctx, base);
+}
+
+// a player's camera goes to the picture, thiscall(), as its part of the screen begins
+X86_EXTERN_FUNC(__imp__sub_002C4A00);
+X86_FUNC(sub_002C4A00) {
+    uint32_t cameras = ctx.ecx, player = R32(cameras + kPlayer);
+    std::optional<Shown> view;
+    if (player < g_players.size() && g_players[player].turned &&
+        R32(R32(cameras + kView) + kShown) == g_players[player].camera)
+        view.emplace(g_players[player].camera + kMatrix, g_players[player].view);
+    __imp__sub_002C4A00(ctx, base);
+}

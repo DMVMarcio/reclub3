@@ -37,6 +37,9 @@ Default keyboard:
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
 The game's prompts show the keys while you play with the keyboard, and the Xbox buttons again as soon as you touch the controller.
+The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
+back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
+the pause menu. PC Options > General has it all: on or off, the mouse, the speed, and up and down swapped.
 On a screen that asks for a text (a name, a code) just type: Enter accepts, Esc leaves. **Keyboard Typing** in PC Options > General turns it off.
 A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
 
@@ -111,7 +114,7 @@ after a change, about 20 s.
 | `assets/` | the game, extracted from the disc image (not in Git) |
 | `config/game.toml` | addresses of the XDK functions, and hooks |
 | `src/common/` | game information, archive reader, settings shared by the rest |
-| `src/input/` | keyboard, mouse and controller bindings, scripted input |
+| `src/input/` | keyboard, mouse and controller bindings, what turns the camera, scripted input |
 | `src/menu/` | PC Options and the controls screen: rows, texts, drawing |
 | `src/launcher/` | the window before the game: profiles, options, controls, the download of DLSS |
 | `src/game/` | replaced game functions |

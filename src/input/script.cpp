@@ -11,6 +11,7 @@
 
 #include "input/controls.h"
 #include "input/key_names.h"
+#include "input/look.h"
 #include "input/typing.h"
 
 namespace script {
@@ -24,6 +25,8 @@ struct Step {
     int vk;  // of a key, 0 for a control
     std::u16string text;
     bool typed = false;
+    float right = 0, up = 0;  // the mouse's way
+    double moved = 0;         // how much of it is done, to 1
 };
 
 // when each place was reached, in seconds since the first poll, below 0 before that
@@ -57,6 +60,13 @@ std::vector<Step>& Steps() {
                 out.push_back({from, at, at + length, controls::kCount, 0, {id.begin() + 5, id.end()}});
                 continue;
             }
+            if (id.starts_with("look_")) {
+                Step step{from, at, at + length, controls::kCount, 0, {}};
+                step.right = float(std::atof(id.c_str() + 5));
+                step.up = float(std::atof(id.c_str() + std::min(id.find('_', 5), id.size() - 1) + 1));
+                out.push_back(step);
+                continue;
+            }
             size_t control = controls::Index(id);
             int vk = id.starts_with("key_") ? keyboard::KeyCode(id.substr(4)) : 0;
             if (vk || control < controls::kCount) out.push_back({from, at, at + length, control, vk, {}});
@@ -79,6 +89,11 @@ void Press(input::Pad& pad) {
     for (Step& s : Steps()) {
         if (!Held(s)) continue;
         if (!s.text.empty() && !std::exchange(s.typed, true)) typing::Type(s.text);
+        if (s.right || s.up) {
+            double done = std::min((Now() - g_reached[s.from] - s.at) / (s.until - s.at), 1.0), part = done - s.moved;
+            look::Move(float(s.right * part), float(s.up * part));
+            s.moved = done;
+        }
         if (s.control < controls::kCount) controls::Press(pad, s.control);
     }
 }

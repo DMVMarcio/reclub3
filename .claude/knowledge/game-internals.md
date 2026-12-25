@@ -72,6 +72,7 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/car_shadow.cpp` | Soft shadow of the race's cars, see 7: `sub_00106E30`, drawn by the render hooks' `Command` from the depth |
 | `src/game/scene.cpp` | Hook at `0x92970`, before each phase of the city: reads the camera and sends `ambient_occlusion.cpp` and `car_shadow.cpp` ahead of the cars (phase 0x10). Hooks at `0x92AF0` (road and its console reflections drawn) and `0x2BEE57` (glows of lights drawn) send `wet_road.cpp` its two halves; `0x2BEA5E` (a view is cleared) and `0x2BEFAE` (drawn but for its display) open and close `scene_pass.cpp`; `0x33340E` (the picture cars reflect is made) sends `paint_map.cpp` |
 | `src/game/scene_pass.cpp` | Upscaling: between those two hooks the render hooks give the game smaller copies of its picture and depth, moved by part of a pixel for FSR 3 and DLSS; at the end they are enlarged. `motion.cpp` works out what moved |
+| `src/game/free_camera.cpp` | `sub_0001DD90` and `sub_002C4A00` (thiscall on a player's cameras: the one shown goes to the picture) see that camera turned around the car, and the game's own is put back after each |
 | `src/game/ray_scene.cpp` | Ray tracing: the render hooks collect the shapes of a view as they are drawn (`ray_mesh.cpp` reads their vertices), from the clear of the view to its glows. `ray_shadows.cpp` serves `city_lights.cpp`, `ray_occlusion.cpp` serves `ambient_occlusion.cpp`, `ray_reflections.cpp` serves `wet_road.cpp` and draws on cars |
 | `src/game/draw_distance.cpp` | Objects and traffic from farther away, see 8: `sub_0019BF50`, `sub_00073490`, hooks at `0x19C1F7`, `0x19A741` and `0x19A766` |
 | `src/game/movie_lock.cpp` | `sub_00064060`, `640D0`, `641C0`, `64550`, `64670`, `64940`, `64BA0`: one thread at a time in the Flash player, whose globals (`0x501410`–`0x5014D8`) each of them sets and clears; the loading screen's thread crashed the game's |
@@ -185,8 +186,8 @@ The race's frame `0x2BE8E0` draws the city (`0x9B360`, `0x92960`) and then each 
 
 - Cars of a race: part 10 lists groups (`+0xC`, next `+0x18`), each with its drawings (`+0x1C`, next `+0x8`, a car's has vtable `0x454D1C`, drawn by `0xFDC60`). In a drawing: the car at `-4`, the model at `+0x10`, axes across, up and along at `+0x98`, place at `+0xBC`. The car's box, as its neon takes it (`0xFABAE`): from the car `+8`, `+4`, `+0x1C`, `+4`, `+0xC`, lowest corner at `+8` and highest at `+0x14`; it begins above the wheels. The game draws a car where it was a frame before: `race_cars.cpp` keeps the last pose, taken as `0x2BD990` begins.
 - Traffic is part 5, in lists of the same shape: vtable `0x44D1B4`, axes `+0x24`, place `+0x48`, velocity `+0xC8`, model `+0x128`, whose `+0x270` is how far it reaches from its middle. Trains are part 6: vtable `0x44D230`, axes `+0x40`, place `+0x64`.
-- The camera in use at `0x2BEFAE` may be another than the one the city was drawn with: take it at `0x2BEA5E`.
-- Camera `[0x558BB4]`: projection `+0x4`, the viewport's matrix `+0x44`, its own place in the world `+0x84` (rows across, up, back, place). The renderers keep depth reversed, 1 minus the console's.
+- A view of a player is made at the start of the frame, by `0x1DD90`, with its camera and what it sees: `[0x510E1C] + 0x1D8`, 0x214 bytes each, two for each player (`[[0x50715C] + 0x454]` is the one drawn), the camera first, rows of three. `0x9B360` draws with it. At `0x2BEA5E` it is not in use yet, so the camera to come is read there; at `0x2BEFAE` another may be.
+- Viewport `[0x558BB4]`: projection `+0x4`, its own matrix `+0x44`. The camera drawn with is at `0x559860` (rows of four: across, up, back, place), its inverse at `0x559758`, set by `0x2D3DA0` (rows of three) and `0x2D3D70` (of four). The copy at `+0x84` of the viewport is written as another takes its turn (`0x2D5300`), and may be a frame old. The renderers keep depth reversed, 1 minus the console's.
 
 No setting: debris `0x34A40`, window glass `0x40CB0`, explosions `0x3A550`, picture interference from damage `0x336320`.
 
@@ -198,3 +199,12 @@ No setting: debris `0x34A40`, window glass `0x40CB0`, explosions `0x3A550`, pict
 
 ## 9. Not Yet Mapped
 Object matrices, vehicle data in memory, the game's file layer, network session code.
+
+### A player's cameras
+
+- `[0x558814]`: how many players at `+0x28`, each at `+0x8 + i * 4` (`0x2BD910`), its cameras at `+0x54`. In these: the player's own things `+0x4` (its car at `+0x14`), the view `+0xC`, nine cameras from `+0x28`, the number of the one chosen `+0x4C` (0 inside the car, 1 to 4 behind it), the one of pursuits and ends of races `+0x50`, the player `+0x5C`. Updated by `0x2C6300`; `0x2C43B0` looks back.
+- The view (`camViewCS`): the camera shown `+0x2C`, its own `+0x34`, which goes from the camera at `+0x98` to the one at `+0x9C`.
+- A camera: matrix `+0xC` (rows of three), the same pushed out of a wall `+0x3C` when `+0x78` is not 0, height of the view in degrees `+0x84`, the point of the car it looks at `+0xDC`, what it takes for a wall `+0x244` and `+0x248`. Those behind the car are `camTrackCS`, `0x2CF760` each frame.
+- The car: controls `+0x4` (port, 16 bits, at `+0xA`; throttle `+0xC`, reverse `+0x10`), body `+0x8` (metres a second at `+0xB0`), itself for a search `+0x1C`.
+- Search for a wall: `[[0x5580F0]] + 0x58`, thiscall(ends, hit, but, what, -1, too); the hit is 0x2C bytes, 0 before, its place at `+0x4`.
+- The right stick is free in the game's first layout. In the pause menu the game has a turning camera of its own.

@@ -8,6 +8,7 @@
 #include "common/draw_distance.h"
 #include "common/effects.h"
 #include "common/frame_rate.h"
+#include "common/free_camera.h"
 #include "common/hud.h"
 #include "common/launcher_setting.h"
 #include "common/picture_shape.h"
@@ -53,6 +54,7 @@ const Flag kFlags[] = {
     {&ray_tracing::g_occlusion, U},
     {&ray_tracing::g_road_reflections, U},
     {&ray_tracing::g_car_reflections, U},
+    {&free_camera::g_enabled, L | B | C | U},
 };
 
 struct Number {
