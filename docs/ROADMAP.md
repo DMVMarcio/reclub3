@@ -79,7 +79,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: FSR 1 on the three renderers, FSR 3.1 and DLSS on Direct3D 12, in PC Options > Graphics (`src/game/scene_pass.cpp`,
   `src/upscale/`). Motion comes from the camera and the poses of cars, traffic and trains (`src/game/motion.cpp`).
 - Later, for upscaling: movement of people and wheels, and a history for each player in split screen, which uses FSR 1 now.
-- Ray tracing: D3D12 and Vulkan only, with the city's geometry handed to the renderer. The most expensive item of the list.
+- Done: ray tracing on Direct3D 12 with a card that has DXR 1.1, in PC Options > Lighting: shadows, occlusion, reflections in the wet
+  road and in cars (`src/game/ray_*.cpp`, `src/raytracing/`). Each stands in for the effect that every card can draw, which stays.
+- Later, for ray tracing: Vulkan, shadows of signs' lamps, and light that bounces.
   It is one more level, with a setting of its own: the effects above stay as the choice of who has no card for it.
 
 ## 7. Multiplayer
@@ -100,6 +102,15 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   traffic and people, and more of the city at once. The game asks for a heap of about 47 MB as it starts, so that request must
   grow too. What the port itself adds (resolution, textures, menus) lives outside those 64 MB and needs none of this.
 - Cars: tuning files are per vehicle and mostly readable (`tune/vehicle/`), models are `resources/vehicle/*.xbck`.
+
+## Beyond the List: Race Display (HUD)
+
+Asked for by the user, each with a setting of its own; off, the display stays the console's.
+- Planned: a sharper display. The gauges, the map and the signs are small textures, enlarged with the picture.
+- Planned: a display that is never stretched and lays itself out for the shape of the window, also as it is resized. Today
+  `src/game/wide_picture.cpp` lays it out once, as the game starts, and `src/game/fill_window.cpp` stretches it from then on.
+- Planned: speed in km/h, with the gauge's scale, its needle and the unit's name, and wherever else the game writes miles.
+- To think of with it: the size of the display, its distance from the sides, and parts shown one by one.
 
 ## Beyond the List: Launcher
 

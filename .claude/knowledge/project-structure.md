@@ -7,11 +7,12 @@ Verified reference for **where files live and how they are composed**. Read it b
 ## 1. Folder Map & Logic
 | Path | What belongs here | Organization |
 | :--- | :--- | :--- |
-| `src/common/` | Host code shared by every image of the game: game info, language, the Portuguese texts and letters, archive reader, later mods | One topic per file, flat |
+| `src/common/` | Host code shared by every image of the game: game info, language, the Portuguese texts and letters, archive reader, loader of libraries, settings that several folders read, later mods | One topic per file, flat |
 | `src/input/` | What the player presses: controls, bindings of the keyboard and the controller, rebinding, scripted input. Knows nothing of the game or of menus | One topic per file, flat |
 | `src/menu/` | The port's own menus: rows, texts, fonts, screens drawn with ImGui. No guest addresses; `src/game` puts them into the game | One screen or drawing topic per file, flat |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS behind one frame description (`temporal.h`). Knows nothing of the game; `src/game/scene_pass.cpp` feeds it | One library per file, flat |
+| `src/raytracing/` | DXR on Direct3D 12: device and shader compiler, the world rays walk through, the passes that follow them. Knows nothing of the game; `src/game/ray_scene.cpp` feeds it | One part per file, flat |
 | `cmake/` | CMake code of the port itself: third-party downloads | One topic per file |
 | `config/game.toml` | XDK symbols, ABI maps, instruction hooks. Generated once, then **hand-edited** | Hand edits carry a `# by hand:` comment |
 | `sdk/` | Patched copy of XboxXBERecomp | Upstream layout, never reorganized |
@@ -74,5 +75,5 @@ Excluded: `sdk/` (upstream's layout wins, whatever the size), `generated/`, `con
 ---
 
 ## 6. Known Structure Debt
-- `src/game` has 30 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `fill_window`, `hud_notice`, `effects`, `scene`, `car_shadow`, `ambient_occlusion`, `wet_road`, `distance_fog`, `paint_map`, `view`, `city_lights`, `light_sources`, `race_cars`, `city_parts`, `scene_pass`, `motion`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`) and `src/game/prompts/` (`key_prompts`, `key_textures`, `translation`).
+- `src/game` has 35 units, past its budget of 12. Proposed, with the CMake glob: `src/game/picture/` (`picture_hooks`, `wide_picture`, `fill_window`, `hud_notice`, `effects`, `scene`, `car_shadow`, `ambient_occlusion`, `wet_road`, `distance_fog`, `paint_map`, `view`, `city_lights`, `light_sources`, `race_cars`, `city_parts`, `scene_pass`, `motion`, `draw_distance`, `movie_lock`, `frame_rate`), `src/game/rays/` (`ray_mesh`, `ray_scene`, `ray_shadows`, `ray_occlusion`, `ray_reflections`), `src/game/menus/` (`options_menu`, `controls_menu`, `menu_wall`) and `src/game/prompts/` (`key_prompts`, `key_textures`, `translation`).
 - `config/game.toml` mixes generated symbols with hand edits; a regeneration would lose them. Proposed: a check script that lists the `# by hand` lines and hooks.

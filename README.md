@@ -47,7 +47,11 @@ road and car reflections, headlights, haze, smoke and sparks, rain and traffic s
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%.
 
-**Upscaling**, on that page too, draws the city smaller and enlarges it, for graphics cards that cannot keep up. **FSR 1** works on any
+**Ray tracing** (Lighting) follows light through the city: shadows of headlights and street lamps, darker corners, and reflections in the
+wet road and in cars of what is out of the picture too. It needs the Direct3D 12 renderer and a card made for it, starts off, and each
+of its four rows can be set alone; without it, the effects above them do the same work for any card.
+
+**Upscaling**, on the Graphics page, draws the city smaller and enlarges it, for graphics cards that cannot keep up. **FSR 1** works on any
 card and renderer. **FSR 3** (any card) and **DLSS** (NVIDIA RTX) look better, as they gather several frames, which smooths edges too;
 they need the Direct3D 12 renderer, and only what your computer can run is offered. **Upscaling Quality** goes from Native, which only
 smooths, to Ultra Performance, a third of each side. The display and the menus stay at the full resolution.
@@ -98,6 +102,7 @@ after a change, about 20 s.
 | `src/menu/` | PC Options and the controls screen: rows, texts, drawing |
 | `src/game/` | replaced game functions |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS |
+| `src/raytracing/` | the city as rays see it, and the shaders that follow them |
 | `cmake/` | the download of FSR 3 and DLSS |
 | `sdk/` | our copy of XBE Recomp with the patches listed in [docs/STATUS.md](docs/STATUS.md) |
 | `tools/` | disassembler, archive reader, automated runs |

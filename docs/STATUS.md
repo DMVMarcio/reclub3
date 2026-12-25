@@ -99,6 +99,14 @@ profile loads with three copies of the game running at once.
   menu; without Direct3D 12, FSR 3 and DLSS become FSR 1. Rows read in English and Portuguese. Paused in San Diego at 2560x1440
   without MSAA, four copies at once, 75 fps in all, how busy each keeps an RTX 5070: off 31%, FSR 1 21%, FSR 3 23%, DLSS 28% at
   Quality; DLSS 25% at Performance. The first time a city shows, FSR 3 takes about a second longer to load.
+- Ray tracing (shadows, occlusion, wet road, cars), Direct3D 12 on an RTX 5070. What rays see was compared with the picture in San
+  Diego and Tokyo: they agree but for the edges of leaves. Each effect on and off in the same paused scene, in rain, dry, and at the
+  start of a race; all four driving in rain, with MSAA 4x, with FSR 3 and with DLSS, and resizing the window meanwhile. The renderer
+  changed at once to Direct3D 11, Vulkan and back; those two ignore the settings and hide the rows. The rows are read in the six
+  languages, change at once and are saved. A race at 2560x1440 with all four holds 75 fps, with about 0.4 ms more of processor's
+  time per frame and 425 MB more on the graphics card. Stopped in rain at
+  2560x1440, two copies at once, 75 fps in both and an RTX 5070 about as busy with it (46%) as without (47%), as it takes the place of
+  other effects; the two had not stopped at the same spot.
 - A configure from scratch downloads both libraries and checks them; the executable also builds with both left out.
 
 ## Not Verified
@@ -128,6 +136,7 @@ profile loads with three copies of the game running at once.
 - Upscaling in split screen (made to use FSR 1 there), replays, photo mode, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
 - Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
+- Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR, high resolutions and texture replacement with this game.
 
 ## Known Limitations
@@ -138,6 +147,9 @@ profile loads with three copies of the game running at once.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
 
+- Ray tracing knows what the game drew: the blocks of the last seconds out of view stay, cars and people out of view do not, so none
+  of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
+  of the place. On a card with little memory left it stays off, and the log says so.
 - FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail.
 - The display and menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9,
   they are stretched with the picture, the city is not. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
