@@ -26,12 +26,15 @@ using scene::operator*;
 namespace {
 
 constexpr float kFarCut = 15, kTurnCut = 0.7f, kZoomCut = 1.3f;  // a camera that goes further in a frame is another one
+constexpr float kFastest = 200, kZoomJump = 0.05f;               // metres a second that a film follows, and its lens
 constexpr float kFarBody = 15;                                   // and a vehicle, one put somewhere else
 constexpr size_t kMostBodies = 96;
 constexpr float kSpare = 0.1f;  // what roofs, wings and bumpers put on by the player reach out of a race car's box
 constexpr Vec3 kAllSpare{kSpare, kSpare, kSpare};
-constexpr float kTyresSeen = 40;      // metres
-constexpr float kOverGround = 0.08f;  // the road under a vehicle stays the city's
+constexpr float kTyresSeen = 40;        // metres
+constexpr float kMirroredSeen = 60;     // metres
+constexpr float kMirroredSpare = 0.1f;  // where a ray hits is known to about this
+constexpr float kOverGround = 0.08f;    // the road under a vehicle stays the city's
 
 // drawings of traffic: axes and place, the model, and in it how far the vehicle reaches from its middle
 constexpr uint32_t kTraffic = 0x44D1B4, kTrafficAxes = 0x24, kTrafficModel = 0x128, kTrafficRadius = 0x270;
@@ -69,6 +72,14 @@ bool Cut(const Camera& now, const Camera& before) {
     float zoom = now.high / before.high;
     return Dot(way, way) > kFarCut * kFarCut || Dot(now.back, before.back) < kTurnCut || zoom > kZoomCut ||
            zoom < 1 / kZoomCut;
+}
+
+// The game's cameras also jump a little, the race's introduction to the lens of play and to its next shot: where all was
+// is known, but nothing moved there on the way, and a film would not show it
+bool Jumps(const Camera& now, const Camera& before, float step) {
+    Vec3 way = now.place - before.place;
+    float far = std::max(kFastest * step, 1.0f);
+    return Dot(way, way) > far * far || std::abs(now.high / before.high - 1) > kZoomJump;
 }
 
 struct Box {
@@ -115,7 +126,12 @@ const char* const kHlsl = VIEW_HLSL(R"(
     float2 jitter; float2 slopes;
     float4 own[3]; float4 before[3];
     float4 low; float4 high_;
+    float4 city_own[3]; float4 city_before[3];
 )") R"(
+Texture2D<float2> mirrored : register(t1);  // metres to what the road reflects, and how bright it is
+
+float3 By(float4 rows[3], float4 v) { return float3(dot(rows[0], v), dot(rows[1], v), dot(rows[2], v)); }
+
 float2 move(float4 p : SV_Position) : SV_Target {
     float2 at = p.xy - jitter;
     float3 seen = float3((at - middle) / scale * float2(wide, high), -1) * Ahead(p.xy);
@@ -126,12 +142,30 @@ float2 move(float4 p : SV_Position) : SV_Target {
     if (was.z > -0.05) return 0;
     return middle + was.xy / -was.z / slopes * scale - at;
 }
+
+// What the road reflects moves as something under it would, not as the road does
+static const float BRIGHT = 0.1;  // from there on the reflection is what one sees, not the asphalt
+float2 mirror(float4 p : SV_Position) : SV_Target {
+    float2 far = mirrored.Load(int3(p.xy, 0));
+    if (far.y < BRIGHT) discard;
+    float2 at = p.xy - jitter;
+    float3 road = float3((at - middle) / scale * float2(wide, high), -1) * Ahead(p.xy);
+    float3 normal = Normal(p.xy, Place(p.xy));
+    float4 mine = float4(By(own, float4(road + reflect(normalize(road), normal) * far.x, 1)), 1);
+    if (any(mine.xyz < low.xyz) || any(mine.xyz > high_.xyz)) discard;
+    float3 was = By(before, mine), road_was = By(city_before, float4(By(city_own, float4(road, 1)), 1));
+    normal = By(city_before, float4(By(city_own, float4(normal, 0)), 0));
+    was -= 2 * dot(was - road_was, normal) * normal;
+    if (was.z > -0.05) return 0;
+    return middle + was.xy / -was.z / slopes * scale - at;
+}
 )";
 
 struct Constants {
     view::View view;
     float jitter[2], slopes[2];
     motion::Body body;
+    float city[2][3][4];
 };
 static_assert(sizeof(Constants) <= gpu::kPassBytes);
 
@@ -191,7 +225,7 @@ std::vector<float> Of(const Camera& now) {
                       .cut = !known || Cut(now, before) ? 1.0f : 0.0f,
                       .bodies = float(bodies.size())};
     std::vector<Wheel> wheels;
-    if (motion_blur::Wanted() && step > 0 && !movement.cut) {
+    if (motion_blur::Wanted() && step > 0 && !movement.cut && !Jumps(now, before, step)) {
         movement.frames = motion_blur::Seconds() / step;
         for (const race_cars::Car& car : cars)
             for (const race_cars::Wheel& wheel : race_cars::Wheels(car)) wheels.push_back(Rolling(now, wheel));
@@ -208,12 +242,29 @@ std::vector<float> Of(const Camera& now) {
 }
 
 bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
-          const Movement& movement, const Body* bodies, gpu::Picture& out) {
+          const Movement& movement, const Body* bodies, gpu::Picture* mirrored, gpu::Picture& out) {
     Constants c{.view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}};
     gpu::PassInfo pass{.hlsl = kHlsl, .ps = "move", .in = {&depth}, .constants = &c, .bytes = sizeof(c)};
     for (size_t i = 0; i < size_t(movement.bodies); i++) {
         c.body = bodies[i];
         if (i && !Bounds(fitted, c.body.own, c.body.low, c.body.high, out, pass.rect)) continue;
+        if (!context.RunPass(pass, out)) return false;
+    }
+    if (!mirrored || mirrored->w != out.w || mirrored->h != out.h) return true;
+    pass.ps = "mirror";
+    pass.in[1] = mirrored;
+    std::memcpy(c.city[0], bodies[0].own, sizeof(c.city[0]));
+    std::memcpy(c.city[1], bodies[0].before, sizeof(c.city[1]));
+    for (size_t i = 0; i < size_t(movement.bodies); i++) {
+        c.body = bodies[i];
+        std::fill_n(pass.rect, 4, 0);
+        if (i) {
+            const Vec3 to{c.body.own[0][3], c.body.own[1][3], c.body.own[2][3]};
+            if (Dot(to, to) > kMirroredSeen * kMirroredSeen) continue;
+            for (int j = 0; j < 3; j++) c.body.low[j] -= kMirroredSpare, c.body.high[j] += kMirroredSpare;
+            const float under[3] = {c.body.low[0], -c.body.high[1], c.body.low[2]};
+            if (!Bounds(fitted, c.body.own, under, c.body.high, out, pass.rect)) continue;
+        }
         if (!context.RunPass(pass, out)) return false;
     }
     return true;

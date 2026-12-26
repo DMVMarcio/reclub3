@@ -37,7 +37,10 @@ void find(float4 p : SV_Position) {
             if (dot(ray, up) > 0) {
                 float3 from = Above(at, normal), way = World(ray);
                 Hit hit = Follow(from, way, 0, REACH);
-                if (hit.away >= 0) found = float4(Look(hit, from, way), 1) * saturate(2 - 2 * hit.away / REACH);
+                if (hit.away >= 0) {
+                    float share = saturate(2 - 2 * hit.away / REACH);
+                    found = float4(Look(hit, from, way) * share, Packed(share, hit.away));
+                }
             }
         }
     }
@@ -79,9 +82,9 @@ gpu::Picture* g_cars = nullptr;
 gpu::Picture* g_none = nullptr;  // a black pixel: reads beyond it are 0
 
 bool Trace(gpu::RenderContext& context, const char* ps, const gpu::TargetBase& target,
-           std::initializer_list<gpu::Picture*> in, gpu::Picture*& out, int32_t rect[4]) {
+           std::initializer_list<gpu::Picture*> in, gpu::Picture*& out, DXGI_FORMAT format, int32_t rect[4]) {
     const ray_scene::Eye* eye = ray_scene::View();
-    if (!eye || !view::Ensure(context, out, target.w, target.h, DXGI_FORMAT_R16G16B16A16_FLOAT)) return false;
+    if (!eye || !view::Ensure(context, out, target.w, target.h, format)) return false;
     ray_scene::Eye c = *eye;
     if (!view::Fit(c.view, target, rect)) return false;
     ray_scene::Pass pass{
@@ -98,7 +101,8 @@ gpu::Picture* FindRoad(gpu::RenderContext& context, const gpu::TargetBase& targe
                        gpu::Picture* scene, gpu::Picture* road, gpu::Picture* faces) {
     int32_t rect[4];
     if (!faces && !(faces = view::Ensure(context, g_none, 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT))) return nullptr;
-    return Trace(context, "find", target, {depth, scene, road, faces}, g_road, rect) ? g_road : nullptr;
+    const DXGI_FORMAT format = DXGI_FORMAT_R32G32B32A32_FLOAT;  // for Packed
+    return Trace(context, "find", target, {depth, scene, road, faces}, g_road, format, rect) ? g_road : nullptr;
 }
 
 void DrawCars(gpu::RenderContext& context, const gpu::State& state) {
@@ -109,7 +113,9 @@ void DrawCars(gpu::RenderContext& context, const gpu::State& state) {
     gpu::Picture* ahead = context.ReadTarget(*depth);
     gpu::Picture* seen = context.CopyTarget(*picture);
     gpu::PassInfo pass{.hlsl = kCopy, .ps = "copy", .blend = gpu::PassBlend::Over};
-    if (!ahead || !seen || !Trace(context, "cars", *picture, {ahead, seen}, g_cars, pass.rect)) return;
+    if (!ahead || !seen ||
+        !Trace(context, "cars", *picture, {ahead, seen}, g_cars, DXGI_FORMAT_R16G16B16A16_FLOAT, pass.rect))
+        return;
     pass.in[0] = g_cars;
     context.RunPass(pass, *picture);
 }

@@ -68,4 +68,9 @@ float Turn(float2 at) {
     return float((((cell.x + cell.y) & 3) << 2) + (cell.x & 3)) / 16;
 }
 float Begin(float2 at) { return float((uint(at.y) - uint(at.x)) & 3) / 4 + 0.125; }
+
+// how much of a reflection was found, 0 to 1, and how many metres away, in a number of 32 bits
+float Packed(float share, float metres) { return floor(min(metres, 255) * 16) + share * 0.999; }
+float Share(float packed) { return frac(packed) / 0.999; }
+float Metres(float packed) { return floor(packed) / 16; }
 )"

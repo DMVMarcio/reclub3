@@ -16,6 +16,8 @@ void SendScene();                            // all it reflects is
 void Mark(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);
 void Draw(gpu::RenderContext& context, const gpu::State& state);
 gpu::Picture* Road();  // how wet each pixel is and metres ahead, from the first to the second; null at other times
-void Reset();          // the renderer dropped its pictures
+// once a view: how many metres from each pixel of the road what it reflects is, and how bright that is; null for none
+gpu::Picture* Mirrored();
+void Reset();  // the renderer dropped its pictures
 
 }  // namespace wet_road

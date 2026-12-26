@@ -24,6 +24,7 @@
 #include "game/motion_blur.h"
 #include "game/picture_look.h"
 #include "game/view.h"
+#include "game/wet_road.h"
 #include "gpu/state.h"
 #include "upscale/dlss.h"
 #include "upscale/fsr1.h"
@@ -250,9 +251,11 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
                 picture_look::Wanted() ? picture_look::Finish(context, *picture, &part.left) : nullptr)
             picture = finished;
         const bool blurs = movement.frames > 0;
-        const bool moved = (g_open.gathers || blurs) && seen &&
-                           view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
-                           motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, *g_motion);
+        gpu::Picture* mirrored = wet_road::Mirrored();
+        const bool moved =
+            (g_open.gathers || blurs) && seen &&
+            view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
+            motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, mirrored, *g_motion);
         const bool gathered =
             g_open.gathers && moved && Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement);
         if (g_method == upscaling::kOff && smaller->w == whole->w && smaller->h == whole->h) {

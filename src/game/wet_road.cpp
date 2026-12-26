@@ -11,7 +11,9 @@
 
 #include "common/effects.h"
 #include "common/ray_tracing.h"
+#include "common/upscaling.h"
 #include "game/materials.h"
+#include "game/motion_blur.h"
 #include "game/ray_reflections.h"
 #include "game/view.h"
 #include "game/weather.h"
@@ -93,8 +95,9 @@ float4 find(float4 p : SV_Position) : SV_Target {
             // else it went behind something that stands closer
             if (distance - Ahead(hit) < 0.4 + 0.02 * distance) {
                 float2 margin = min(hit - first, last - hit) / (0.08 * (last - first));
-                float seen = saturate(min(margin.x, margin.y)) * saturate(2 - 2 * length(Place(hit) - at) / REACH);
-                return float4(scene.Load(int3(hit, 0)).rgb, 1) * seen;
+                float metres = length(Place(hit) - at);
+                float seen = saturate(min(margin.x, margin.y)) * saturate(2 - 2 * metres / REACH);
+                return float4(scene.Load(int3(hit, 0)).rgb * seen, Packed(seen, metres));
             }
         }
         before = t;
@@ -102,11 +105,17 @@ float4 find(float4 p : SV_Position) : SV_Target {
     return 0;
 }
 
-float4 apply(float4 p : SV_Position) : SV_Target {
+// What goes over the road. `far`: how many metres from it what is reflected is, and how bright that would be without
+// the asphalt's grain
+float4 Reflected(float4 p, out float2 far) {
+    float metres = 0;
+    far = 0;
     float away = Ahead(p.xy);
     float2 kept = road.Load(int3(p.xy, 0)).rg;
     float puddle = away < FAR ? Faces(scene, p.xy, up).w : 0;
-    if (puddle <= 0 && !IsRoad(kept, away)) return 0;
+    // where the road is dry nothing goes over it, but the reflection around it still tells how it moves
+    bool wet_here = puddle > 0 || kept.r > 0;
+    if (puddle <= 0 && !IsRoad(float2(1, kept.g), away)) return 0;
     float4 sum = 0;
     float wet = 0, places = 1e-3, weights = 0;
     float grain = (last.y - first.y) / 110;
@@ -116,7 +125,9 @@ float4 apply(float4 p : SV_Position) : SV_Target {
             float2 there = road.Load(at).rg;
             float weight = IsRoad(there, away) ? 1 : 1e-3;
             weight *= 1.001 - abs(Faces(scene, at.xy, up).w - puddle);
-            sum += found.Load(at) * weight;
+            float4 one = found.Load(at);
+            metres += Metres(one.a) * Share(one.a) * weight;
+            sum += float4(one.rgb, Share(one.a)) * weight;
             weights += weight;
             // the water over a wider place, for shapes to hold together over the asphalt's grain
             float2 around = road.Load(int3(clamp(p.xy + float2(x + 0.5, y + 0.5) * grain, first, last), 0)).rg;
@@ -127,20 +138,36 @@ float4 apply(float4 p : SV_Position) : SV_Target {
     }
     // more at a slant, as water does. It takes the place of the asphalt's own light, and lamps and signs stand out
     float slant = 1 - saturate(dot(-normalize(Place(p.xy)), up));
-    float share = saturate(lerp(wet / places, kept.r, 0.3) * WETNESS) * strength * (0.25 + 0.75 * slant * slant * slant);
+    float2 share = saturate(float2(lerp(wet / places, kept.r, 0.3), wet / places) * WETNESS) * strength *
+                   (0.25 + 0.75 * slant * slant * slant);
     float mirror = 0.10 + 0.90 * slant * slant * slant * slant;
     share = lerp(share, max(share, mirror), puddle);
     share *= saturate((FAR - away) / (FAR - FADE));
+    metres /= max(sum.a, 1e-4);
     float4 light = sum / weights;
     float bright = max(light.r, max(light.g, light.b));
-    return float4(light.rgb * (0.8 + 0.8 * bright), light.a * 0.8) * share;
+    far = float2(metres, bright * (0.8 + 0.8 * bright) * share.y);
+    return float4(light.rgb * (0.8 + 0.8 * bright), light.a * 0.8) * (wet_here ? share.x : 0);
+}
+
+float4 apply(float4 p : SV_Position) : SV_Target {
+    float2 far;
+    return Reflected(p, far);
+}
+// for motion.cpp
+float4 mirror(float4 p : SV_Position) : SV_Target {
+    float2 far;
+    Reflected(p, far);
+    return float4(far, 0, 1);
 }
 )";
 
 gpu::Picture* g_road = nullptr;
 gpu::Picture* g_found = nullptr;
+gpu::Picture* g_mirrored = nullptr;
 Constants g_view;
-bool g_marked = false;  // the road of the view being drawn is kept
+bool g_marked = false;   // the road of the view being drawn is kept
+bool g_mirrors = false;  // g_mirrored is of the view being drawn
 
 struct Targets {
     gpu::TargetBase* picture;
@@ -171,7 +198,7 @@ void SendRoad(const scene::Camera& c) {
 void SendScene() { d3d::Post(scene::kReflections); }
 
 void Mark(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
-    g_marked = false;
+    g_marked = g_mirrors = false;
     Targets t;
     if (count != kFloats || !Find(context, state, t)) return;
     gpu::Picture* depth = context.ReadTarget(*t.depth);
@@ -190,7 +217,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state) {
     gpu::Picture* depth = context.ReadTarget(*t.depth);
     gpu::Picture* picture = context.CopyTarget(*t.picture);
     if (!depth || !picture) return;
-    if (!view::Ensure(context, g_found, t.picture->w, t.picture->h, DXGI_FORMAT_R8G8B8A8_UNORM)) return;
+    if (!view::Ensure(context, g_found, t.picture->w, t.picture->h, DXGI_FORMAT_R32G32B32A32_FLOAT)) return;
     gpu::Picture* faces = materials::Faces();
     if (faces && (faces->w != g_road->w || faces->h != g_road->h)) faces = nullptr;
     g_view.faces = faces ? 1.0f : 0.0f;
@@ -207,15 +234,22 @@ void Draw(gpu::RenderContext& context, const gpu::State& state) {
     pass.ps = "apply";
     pass.in[1] = faces;
     pass.in[3] = found ? found : g_found;
+    if ((motion_blur::Wanted() || upscaling::Usable() > upscaling::kFsr1) &&
+        view::Ensure(context, g_mirrored, t.picture->w, t.picture->h, DXGI_FORMAT_R16G16_FLOAT)) {
+        pass.ps = "mirror";
+        g_mirrors = context.RunPass(pass, *g_mirrored);
+        pass.ps = "apply";
+    }
     pass.blend = gpu::PassBlend::Over;
     context.RunPass(pass, *t.picture);
 }
 
 gpu::Picture* Road() { return g_marked ? g_road : nullptr; }
+gpu::Picture* Mirrored() { return std::exchange(g_mirrors, false) ? g_mirrored : nullptr; }
 
 void Reset() {
-    g_road = g_found = nullptr;
-    g_marked = false;
+    g_road = g_found = g_mirrored = nullptr;
+    g_marked = g_mirrors = false;
 }
 
 }  // namespace wet_road
