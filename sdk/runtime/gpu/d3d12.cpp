@@ -414,7 +414,7 @@ private:
     void FillPipelineDesc(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps, D3D12_GRAPHICS_PIPELINE_STATE_DESC& d) const;
     void ExpandPoints(D3D12_GRAPHICS_PIPELINE_STATE_DESC& d, bool sprite);
     float TargetScale() const;  // host pixels per console pixel of the bound target
-    uint8_t* UploadVertexConstants(const State& s);
+    void UploadVertexConstants(const decltype(State::vsc)& vsc);
     void UploadConstants(const State& s, const DrawShaders& sh, const PsoKey& k, const DrawTextures& stages,
                          GuestExtent size, DrawConstants& c);
     void CaptureTextures(const State& s, const DrawTextures& stages);
@@ -554,6 +554,7 @@ private:
     uint64_t view_sets_frame_ = UINT64_MAX;
     // the constants last uploaded in this command list, reused while a draw's are the same; 0 after a submit
     decltype(State::vsc) last_vsc_{};
+    decltype(State::vsc) hook_vsc_{};  // the draw's, for the hooks to edit
     D3D12_GPU_VIRTUAL_ADDRESS last_vsc_gpu_ = 0;
     DrawConstants last_dc_{};
     D3D12_GPU_VIRTUAL_ADDRESS last_dc_gpu_ = 0;
@@ -2324,20 +2325,17 @@ void D3D12Backend::BuildPipelineKey(const State& s, const Assembled& a, uint64_t
     KeyRasterizer(s, a, k);
 }
 
-// a fresh copy of the draw's vertex constants, kept as the last upload
-uint8_t* D3D12Backend::UploadVertexConstants(const State& s) {
-    Alloc vc = Upload(sizeof(s.vsc), 256);
-    std::memcpy(vc.cpu, s.vsc.data(), sizeof(s.vsc));
-    std::memcpy(last_vsc_.data(), s.vsc.data(), sizeof(s.vsc));
+// the draw's vertex constants as the hooks leave them, uploaded when the last draw had others
+void D3D12Backend::UploadVertexConstants(const decltype(State::vsc)& vsc) {
+    if (last_vsc_gpu_ && !std::memcmp(last_vsc_.data(), vsc.data(), sizeof(vsc))) return;
+    Alloc vc = Upload(sizeof(vsc), 256);
+    std::memcpy(vc.cpu, vsc.data(), sizeof(vsc));
+    std::memcpy(last_vsc_.data(), vsc.data(), sizeof(vsc));
     last_vsc_gpu_ = vc.gpu;
-    return vc.cpu;
 }
 
 void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const PsoKey& k, const DrawTextures& stages,
                                    GuestExtent size, DrawConstants& c) {
-    // the hooks edit the uploaded copy, so their draws always get their own
-    bool same = !hooks_ && last_vsc_gpu_ && !std::memcmp(last_vsc_.data(), s.vsc.data(), sizeof(s.vsc));
-    uint8_t* vsc = same ? nullptr : UploadVertexConstants(s);
     FillSurfaceConstants(s, size, c);
     // points: host pixels per console pixel, also keeps them off the far edge pull out of screen passes
     if (k.topo == uint32_t(Topology::Points)) c.surf[3] = TargetScale();
@@ -2352,7 +2350,11 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
         FillTransformConstants(s, size, c);
         FillLightConstants(s, sh.fk, c);
     }
-    if (hooks_) hooks_->Constants(reinterpret_cast<float(*)[4]>(vsc), c, bound_rt_, k.blend ? k.src : 1);
+    if (hooks_) {
+        hook_vsc_ = s.vsc;
+        hooks_->Constants(reinterpret_cast<float(*)[4]>(hook_vsc_.data()), c, bound_rt_, k.blend ? k.src : 1);
+    }
+    UploadVertexConstants(hooks_ ? hook_vsc_ : s.vsc);
     if (!last_dc_gpu_ || std::memcmp(&last_dc_, &c, sizeof(c))) {
         Alloc dc = Upload(sizeof(DrawConstants), 256);
         std::memcpy(dc.cpu, &c, sizeof(c));
