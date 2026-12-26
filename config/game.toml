@@ -501,7 +501,7 @@ call = "AfterPaintMap"
 
 # a view of the race, cleared, and drawn but for its display (src/game/scene.cpp)
 [[hook]]
-at = 0x2BEA5E
+at = 0x2BEAAE
 call = "BeginScene"
 
 [[hook]]

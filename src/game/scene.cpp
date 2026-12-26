@@ -75,7 +75,9 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 }  // namespace
 
-// a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use
+// a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use.
+// Not right after the clear: the camera sets its angle a little later, another one while the view goes from one camera to
+// the next
 void BeginScene(X86Context& ctx, uint8_t*) {
     lightning::Step(CameraToCome());
     if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted()) return;
