@@ -120,24 +120,23 @@ With every effect on, what ages the picture is what they are laid on: grey and d
 4. **Light in the air** (done, `src/game/light_beams.cpp`): beams of street lamps and headlights, faint on clear nights and strong in rain.
 5. **Light that bounces** (done, `src/game/bounced_light.cpp`): signs, shop windows and lit walls colour what is around them; ray traced at the
    top (`src/game/ray_bounce.cpp`), from the picture itself on every card.
-6. **Rain** (asked for by the user): finer streaks lit by lamps and headlights, splashes and rings on the ground, spray behind cars, and wet
-   cars: drops and running water on paint and windows, darker and shinier. The game's spray ends in a
-   straight line where it meets the ground: fade it there. The car's drawing tells paint from glass (step 3).
-   With it, both asked for by the user: shadows in the beams of light (4), looked for on the picture on any card and by ray tracing at the
-   top, for the nearest lamps only; and smoke of skids, burnouts and starts that looks real: soft where it meets things, lit by
-   lamps and headlights, with more shape to it.
+6. **Rain** (done, `src/game/rain.cpp`, `puffs.cpp`, `car_paint.cpp`): drops lit one by one by lamps and headlights, splashes and rings on the
+   ground, and drops and running water on paint and windows; smoke, dust and spray with volume, soft where they meet things and lit by the
+   lamps around; and shadows in the beams of light (4), looked for on the picture on any card and by ray tracing at the top.
 7. **Finish**: motion blur by object, depth of field in replays and photo mode, drops on the lens.
+
+Left from step 6: smoke and spray cast no shadow and nothing stands in the way of the light on them; the wind of a car does not push the water
+on it; it rains into places with a roof, as on the console; the night of Detroit keeps its snow as it was.
 
 Left from step 5: light bounces once, and without ray tracing a sign out of the picture lights nothing, so its light goes as it leaves the
 view. A sign's light is judged by its colour on the screen, as the game does not tell what shines.
 
-Left from step 4: nothing stands in the way of a beam, so a car or a pole leaves no shadow in it, and the light close to the camera is
-left out, or driving within a beam would veil the whole picture.
+Left from step 4: the light close to the camera is left out, or driving within a beam would veil the whole picture.
 
 Left from step 3: the garage's cars are of other classes and keep the console's look; lamps shine through what stands between them and
 a car; the lit city in the paint is made up, not the one around, which only the ray traced reflections show.
 
-Left from step 2: the relief comes from the finished picture, so painted shadows count as height too, and puddles have no rings from rain (6).
+Left from step 2: the relief comes from the finished picture, so painted shadows count as height too.
 
 Left from step 1: the garage and the menus keep the console's look, and each draw of the game still ends at white, so that only
 lights added over one another go past it.

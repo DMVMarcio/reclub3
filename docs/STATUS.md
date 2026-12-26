@@ -115,6 +115,14 @@ first, which on 2026-12-25 was San Diego.
   and Vulkan with MSAA 4x, and with ray tracing and DLSS. The rows are read in Portuguese, in the game and in the launcher. In rain at
   1080p with MSAA 4x and 133% resolution, one copy at a time in turns: a frame takes 6.7 to 7.3 ms without and 7.4 to 7.5 ms with them
   on an RTX 5070.
+- Beam shadows, from the picture and ray traced: in San Diego's rain and at a race's start. In the finished picture the difference is small; a
+  temporary build that drew only the light taken away showed it behind poles, walls and cars, where it belongs.
+- Rain drops, splashes, rings in puddles, wet cars, and the smoke of tyres, dust and spray with volume: standing, wheels spinning on the
+  spot and driving in San Diego's rain on D3D12, D3D11 and Vulkan with MSAA 4x, and with all ray tracing and DLSS; wheels spinning and the car
+  turning on itself in Tokyo and a race's start, dry, on D3D12. All of them off, the rain and the spray look as on the console. The garage
+  is as before. The rows of Effects are read in Portuguese in the game. In rain with 200% resolution at 1080p, where the card is the limit, one
+  copy at a time in turns, on an RTX 5070: standing, 11.6 ms a frame without the five and 12.2 with them, 11.8 and 12.5 with ray traced
+  shadows; in the thick smoke of spinning wheels, 13.0 without and 15.5 with them.
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
   paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
   Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
@@ -257,7 +265,9 @@ profile loads with three copies of the game running at once.
 - Soft car reflections in split screen, replays and photo mode, and on a modest graphics card.
 - Upscaling in split screen (made to use FSR 1 there), replays, photo mode, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
-- Distance fog, light beams, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
+- Rain, wet cars and smoke in split screen, replays and photo mode, in Atlanta, in Detroit's snow, with FSR, in a long race, with dust off the road, and on a modest
+  graphics card, and their rows in languages other than Portuguese. How they look in motion is for the player to judge.
+- Distance fog, light beams and their shadows, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR and high resolutions with this game.
 - The player's songs by ear and with real music, for a long time, in Atlanta, Detroit, Tokyo and online, in thousands, and from a slow or external
@@ -275,7 +285,7 @@ profile loads with three copies of the game running at once.
 - Ray tracing knows what the game drew: the blocks of the last seconds out of view stay, cars and people out of view do not, so none
   of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
-- FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail.
+- FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail; with DLSS drops of rain look a little broken along their length.
 - Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are
   stretched with the picture; the city is not, nor the race's display unless `display_keep_shape = false`. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
 - The notice of a song and the menu write what the game's fonts can: a letter outside the Latin ones is a question mark there.

@@ -131,7 +131,13 @@ street lamps. Both need **Dynamic Lights**.
 and strongly in rain. Off, there is only the console's, which is hardly seen.
 
 **Light Beams** shows the light of street lamps and headlights in the air, faintly on a clear night and strongly in rain, and **Beam
-Strength** sets how much.
+Strength** sets how much. **Beam Shadows** makes cars, poles and trees cut the beams of the nearest ones; with **Ray Traced Shadows**, also
+what is outside the picture.
+
+PC Options > **Effects** has the console's own effects, and what the port draws in place of some. **Realistic Smoke** gives tyre smoke, dust and
+the spray behind cars volume and curls, and the light of the lamps around. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
+and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, and **Wet Cars** puts drops on paint and
+windows and water running down the sides. Off, each is as on the console.
 
 PC Options > **Surfaces** is about what the city and its cars are made of. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,
 headlights and reflections follow. **Surface Detail** adds grain and stains finer than the game's textures, so that asphalt and walls are
