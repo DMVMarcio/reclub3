@@ -17,7 +17,9 @@
 #include "game/materials.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
+#include "game/puffs.h"
 #include "game/race_display.h"
+#include "game/rain.h"
 #include "game/ray_occlusion.h"
 #include "game/ray_reflections.h"
 #include "game/ray_scene.h"
@@ -134,6 +136,12 @@ public:
             case scene::kLightBeams:
                 light_beams::Draw(context, state, values, count);
                 break;
+            case scene::kPuffs:
+                puffs::Draw(context, state, values, count);
+                break;
+            case scene::kRain:
+                rain::Draw(context, state, values, count);
+                break;
             case scene::kPaintMap:
                 paint_map::Draw(context, state);
                 break;
@@ -170,6 +178,7 @@ public:
         return race_display::Clear(state, count, rects);
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
+        if (puffs::Take(state, vertices, stride) || rain::Take(state, vertices, stride)) return false;
         bool kept = key_prompts::Draw(state, vertices, stride);
         wide_picture::Draw(state, vertices, stride);
         gauges::Draw(state);

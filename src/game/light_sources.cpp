@@ -12,7 +12,9 @@
 #include "game/car_paint.h"
 #include "game/city_lights.h"
 #include "game/light_beams.h"
+#include "game/puffs.h"
 #include "game/race_cars.h"
+#include "game/rain.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -223,7 +225,8 @@ void CastShadows(const Camera& c, std::vector<Light>& lights) {
 // how strong a glow is from where the camera stands, thiscall(glow)
 X86_EXTERN_FUNC(__imp__sub_00095F50);
 X86_FUNC(sub_00095F50) {
-    if (city_lights::Wanted() || light_beams::Wanted() || car_paint::Wanted()) Offer(R32(ctx.esp), R32(ctx.esp + 4));
+    if (city_lights::Wanted() || light_beams::Wanted() || car_paint::Wanted() || puffs::Wanted() || rain::Wanted())
+        Offer(R32(ctx.esp), R32(ctx.esp + 4));
     __imp__sub_00095F50(ctx, base);
 }
 
@@ -254,10 +257,15 @@ std::vector<Light> Seen(const Camera& camera, std::vector<Light> all) {
     return out;
 }
 
-void Put(const Camera& c, Light light, std::vector<float>& out) {
+Light SeenBy(const Camera& c, Light light) {
     auto seen = [&](const Vec3& v) { return Vec3{Dot(v, c.right), Dot(v, c.up), Dot(v, c.back)}; };
     light.place = seen(light.place - c.place);
     light.direction = seen(light.direction);
+    return light;
+}
+
+void Put(const Camera& c, Light light, std::vector<float>& out) {
+    light = SeenBy(c, light);
     const float* floats = reinterpret_cast<const float*>(&light);
     out.insert(out.end(), floats, floats + sizeof(light) / sizeof(float));
 }

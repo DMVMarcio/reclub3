@@ -1,0 +1,277 @@
+// Smoke of tyres, dust and the spray behind cars. The console lays flat pictures over the scene, all of one grey
+// whatever light there is, cut in a straight line where they meet the road. The game goes on deciding where each is, how
+// large and how thick: its quads are taken out of its draws, and each is drawn as a ball of smoke, thinner at its edges
+// and where something stands in it, with a grain that stays in its place in the world, and lit by the lamps around.
+#include "game/puffs.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstring>
+
+#include "common/effects.h"
+#include "game/air.h"
+#include "game/light_hlsl.h"
+#include "game/weather.h"
+#include "gpu/texture.h"
+#include "xdk/d3d8.h"
+
+using namespace scene;
+
+namespace {
+
+enum Kind : uint32_t { kNone, kSmoke, kDust, kMist, kDrops, kExhaust };
+
+// All particles come from two pictures of 256 x 256: the city's, of 8 x 8 parts, the same ones in every city, and the
+// cars', of 4 x 4
+constexpr uint32_t kSide = 256;
+constexpr uint32_t kFormat = 0x142;                 // of the vertices: place, colour and one texture
+constexpr size_t kVertex = 6, kQuad = 4 * kVertex;  // numbers in one
+
+Kind OfCity(int part) {
+    switch (part) {
+        case 29:
+        case 30:
+        case 40:
+        case 41:
+        case 42:
+        case 43:
+        case 54:
+            return kSmoke;
+        case 48:
+        case 49:
+            return kDust;
+        case 34:
+            return kExhaust;
+        case 32:
+        case 33:
+            return kDrops;
+        default:
+            return kNone;
+    }
+}
+Kind OfCars(int part) { return part == 9 || part == 12 || part == 13 ? kSmoke : part == 10 ? kDrops : kNone; }
+
+struct Puff {
+    float place[3], wide;  // as the camera sees it; half its width
+    float colour[4];
+    float along[2];  // half its height, to the right and up
+    float kind, unused;
+};
+constexpr size_t kFloats = sizeof(Puff) / sizeof(float), kAirFloats = sizeof(air::Air) / sizeof(float);
+constexpr size_t kMost = 300;  // in one pass
+static_assert(sizeof(air::Air) + kMost * sizeof(Puff) <= gpu::kPassBytes);
+
+const char* const kHlsl = AIR_HLSL("float4 puffs[900];") R"(
+struct Out {
+    float4 at : SV_Position;
+    float2 part : PART;  // of the ball, -1 to 1
+    nointerpolation uint which : WHICH;
+    nointerpolation float3 all : ALL;    // light from everywhere
+    nointerpolation float3 one : ONE;    // and that which has a side
+    nointerpolation float3 side : SIDE;
+};
+
+static const float3 SKY = float3(0.98, 1.00, 1.05);  // of the lit city, which leaves smoke as light as the console's
+static const float WIDER = 1.7;                        // than its picture: it thins out over a longer way
+
+Out place_puff(uint id : SV_VertexID) {
+    Out o = (Out)0;
+    uint which = id / 6;
+    float2 corner = float2(id % 6 == 1 || id % 6 == 2 || id % 6 == 4 ? 1 : -1, id % 6 == 2 || id % 6 == 4 || id % 6 == 5 ? 1 : -1);
+    float4 a = puffs[which * 3], c = puffs[which * 3 + 2];
+    float high = length(c.xy);
+    float2 along = c.xy / max(high, 1e-4), across = float2(along.y, -along.x);
+    float3 at = a.xyz + float3(across * corner.x * a.w * WIDER + along * corner.y * high * WIDER, 0);
+    o.part = corner;
+    o.which = which;
+    if (at.z > -0.3) {
+        o.at = float4(2, 2, 0, 1);
+        return o;
+    }
+    o.at = Corner(Pixel(at));
+    float3 sum = SKY, one = 0, side = 0;
+    for (uint i = 0; i < uint(lights); i++) {
+        Light l = Sent(i);
+        float3 to = l.lamp - a.xyz;
+        float away = length(to);
+        to /= max(away, 1e-3);
+        // within a cloud light goes everywhere: a lamp right beside it is no brighter than one a little off
+        float3 light = l.colour * InAir(l, to, max(away, 0.7));
+        // smoke sends on more of the light that comes from behind it
+        light *= 0.75 + 0.6 * saturate(dot(to, normalize(a.xyz)));
+        sum += light * 0.7;
+        one += light * 1.4;
+        side += to * max(light.r, max(light.g, light.b));
+    }
+    o.all = sum;
+    o.one = one;
+    o.side = side / max(length(side), 1e-4);
+    return o;
+}
+
+float Noise(float3 p) {
+    float3 cell = floor(p), f = p - cell;
+    f = f * f * (3 - 2 * f);
+    float4 low = float4(Random(cell), Random(cell + float3(1, 0, 0)), Random(cell + float3(0, 1, 0)), Random(cell + float3(1, 1, 0)));
+    float4 high = float4(Random(cell + float3(0, 0, 1)), Random(cell + float3(1, 0, 1)), Random(cell + float3(0, 1, 1)), Random(cell + 1));
+    float4 both = lerp(low, high, f.z);
+    float2 row = lerp(both.xz, both.yw, f.x);
+    return lerp(row.x, row.y, f.y);
+}
+
+float4 puff(Out i) : SV_Target {
+    float inside = 1 - dot(i.part, i.part);
+    if (inside <= 0.22) return 0;  // where next to nothing is left of it
+    float4 a = puffs[i.which * 3], colour = puffs[i.which * 3 + 1], c = puffs[i.which * 3 + 2];
+    float kind = c.z, radius = min(a.w, length(c.xy)) * WIDER;
+    // the ball between its near side and what the picture shows in it
+    float away = -a.z, deep = radius * sqrt(inside);
+    float begin = max(away - deep, 0.4), end = min(away + deep, Ahead(i.at.xy));
+    float chord = (end - begin) / (2 * radius);
+    if (chord <= 0) return 0;
+    float3 way = float3((i.at.xy - middle) / scale * float2(wide, high), -1);
+    float3 there = place + World(way * (begin + (end - begin) * 0.35));
+    // it rises and rolls; spray is finer and falls
+    float by = kind > 2.5 ? 3.2 : 1.7, grain = 0;
+    float3 p = there * by + float3(seconds * 0.35, seconds * (kind > 2.5 ? 1.5 : -0.7), 0);
+    // waves across one another bend it into curls, at far less than another noise takes
+    p += sin(p.yzx * 1.3 + float3(0, 1.9, 4.1)) * 0.75;
+    p += sin(p.zxy * 2.3 + float3(2.7, 0.4, 5.3)) * 0.35;
+    grain = Noise(p) * 0.5 + Noise(p * 2.1 + 7) * 0.3 + Noise(p * 4.3 + 19) * 0.2;
+    grain = smoothstep(0.24, 0.74, grain);
+    if (kind > 3.5) grain = grain * 0.6 + 0.9 * pow(Noise(there * float3(38, 16, 38) + float3(0, seconds * 60, 0)), 4);
+    float thick = saturate(inside * inside * 1.7 - (1 - grain) * 0.75) * 1.5;
+    float strength = colour.a * (kind < 1.5 ? 2.8 : kind < 2.5 ? 2.2 : 1.1);
+    float opaque = 1 - exp(-chord * thick * strength);
+    opaque *= smoothstep(0.5, 6, away);  // the camera is not to be blinded
+    // the ball's own roundness, broken up by the grain
+    float2 along = normalize(c.xy), across = float2(along.y, -along.x);
+    float3 faces = float3(across * i.part.x + along * i.part.y, sqrt(inside));
+    faces = normalize(faces + (grain - 0.5) * 1.6 * float3(i.part, 0));
+    float lit = saturate(dot(faces, i.side) * 0.5 + 0.5);
+    float3 light = i.all + i.one * lit * lit;
+    // the sky lights it from above, and little gets into its folds
+    light *= (0.55 + 0.75 * grain) * lerp(0.75, 1.2, saturate(dot(faces, up) * 0.5 + 0.5));
+    light *= colour.rgb;
+    light /= 1 + max(light.r, max(light.g, light.b)) / 1.1;
+    return float4(light * opaque, opaque);
+}
+)";
+
+struct Collected {
+    bool open = false;
+    Camera camera;
+    air::Air air;
+    std::vector<Puff> puffs;
+};
+Collected g_now;
+
+int Part(float at, int parts) { return int(at * float(parts) + 0.02f); }
+
+// what a quad shows, by the part of its picture
+Kind KindOf(const float* quad) {
+    float left = std::min(quad[4], quad[kVertex * 2 + 4]), right = std::max(quad[4], quad[kVertex * 2 + 4]);
+    float top = std::min(quad[5], quad[kVertex * 2 + 5]);
+    if (left < 0 || top < 0 || right > 1.01f) return kNone;
+    float wide = right - left;
+    if (wide > 0.11f && wide < 0.13f) return OfCity(Part(left, 8) + 8 * Part(top, 8));
+    if (wide > 0.23f && wide < 0.26f) return OfCars(Part(left, 4) + 4 * Part(top, 4));
+    return kNone;
+}
+
+Puff PuffOf(const float* quad, Kind kind) {
+    const Camera& c = g_now.camera;
+    Vec3 corner[4];
+    for (int i = 0; i < 4; i++) {
+        Vec3 to = Vec3{quad[i * kVertex], quad[i * kVertex + 1], quad[i * kVertex + 2]} - c.place;
+        corner[i] = {Dot(to, c.right), Dot(to, c.up), Dot(to, c.back)};
+    }
+    Vec3 middle = (corner[0] + corner[2]) * 0.5f;
+    Vec3 across = (corner[1] - corner[0]) * 0.5f, along = (corner[2] - corner[1]) * 0.5f;
+    uint32_t colour = std::bit_cast<uint32_t>(quad[3]);
+    auto channel = [&](int shift) { return float(colour >> shift & 0xFF) / 255; };
+    return {.place = {middle[0], middle[1], middle[2]},
+            .wide = std::sqrt(Dot(across, across)),
+            .colour = {channel(16), channel(8), channel(0), channel(24)},
+            .along = {along[0], along[1]},
+            .kind = float(kind)};
+}
+
+}  // namespace
+
+namespace puffs {
+
+bool Wanted() { return effects::g_particles && effects::g_real_smoke; }
+
+void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights) {
+    g_now.open = true;
+    g_now.camera = camera;
+    g_now.air = air::Of(camera, lights);
+    g_now.puffs.clear();
+}
+
+bool Take(const gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) {
+    if (!g_now.open || !vertices || stride != kVertex * 4 || state.vs_handle != kFormat || !state.textures[0])
+        return false;
+    if (vertices->empty() || vertices->size() % kQuad) return false;
+    gpu::TextureDesc d;
+    if (!gpu::Describe(state.textures[0], d) || d.width != kSide || d.height != kSide) return false;
+    bool rains = weather::Now() == weather::kRainy;
+    size_t left = 0;
+    for (size_t i = 0; i < vertices->size(); i += kQuad) {
+        float quad[kQuad];
+        std::memcpy(quad, vertices->data() + i, sizeof(quad));
+        Kind kind = KindOf(quad);
+        if (kind == kNone) {
+            left++;
+            continue;
+        }
+        if (kind == kSmoke && rains) kind = kMist;
+        // thinner than the smoke of tyres, and as white in rain
+        float share = kind == kExhaust ? 0.14f : 1;
+        if (kind == kExhaust) kind = kSmoke;
+        Puff puff = PuffOf(quad, kind);
+        puff.colour[3] *= share;
+        if (puff.colour[3] > 0.004f && puff.place[2] < -0.3f) g_now.puffs.push_back(puff);
+        // what stays of the draw must not show it
+        for (size_t j = 1; j < 4; j++)
+            std::copy_n(vertices->begin() + ptrdiff_t(i), 3, vertices->begin() + ptrdiff_t(i + j * kVertex));
+    }
+    return left == 0;
+}
+
+void Send() {
+    if (!g_now.open) return;
+    g_now.open = false;
+    std::vector<Puff>& all = g_now.puffs;
+    if (all.empty()) return;
+    std::ranges::sort(all, {}, [](const Puff& p) { return p.place[2]; });  // the farthest first
+    std::vector<float> values(kAirFloats + all.size() * kFloats);
+    std::memcpy(values.data(), &g_now.air, sizeof(air::Air));
+    std::memcpy(values.data() + kAirFloats, all.data(), all.size() * sizeof(Puff));
+    d3d::Post(scene::kPuffs, values.data(), uint32_t(values.size()));
+}
+
+void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    if (count <= kAirFloats) return;
+    air::Air air;
+    std::memcpy(&air, values, sizeof(air));
+    gpu::TargetBase* picture = nullptr;
+    gpu::PassInfo pass{.hlsl = kHlsl, .vs = "place_puff", .ps = "puff", .blend = gpu::PassBlend::Over};
+    pass.in[0] = air::Fit(context, state, air, picture, pass.rect);
+    if (!pass.in[0]) return;
+    size_t all = (count - kAirFloats) / kFloats;
+    std::vector<uint8_t> bytes(gpu::kPassBytes);
+    std::memcpy(bytes.data(), &air, sizeof(air));
+    pass.constants = bytes.data();
+    for (size_t i = 0; i < all; i += kMost) {
+        size_t some = std::min(all - i, kMost);
+        std::memcpy(bytes.data() + sizeof(air), values + kAirFloats + i * kFloats, some * sizeof(Puff));
+        pass.bytes = sizeof(air) + some * sizeof(Puff);
+        pass.vertices = uint32_t(some * 6);
+        context.RunPass(pass, *picture);
+    }
+}
+
+}  // namespace puffs

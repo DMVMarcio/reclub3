@@ -1,0 +1,246 @@
+// Rain. The console draws a few large sheets with streaks painted on them, of one grey, and flat splashes that nothing
+// lights. Here each drop is a thin streak of its own in a box of air that goes with the camera, as long as it moves
+// while a picture is taken, and has the light of the lamps around: it shows under them and is hardly seen in the dark.
+// Where drops land, small crowns of water stand up from the road.
+#include "game/rain.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "common/effects.h"
+#include "game/air.h"
+#include "game/light_hlsl.h"
+#include "game/weather.h"
+#include "game/wet_road.h"
+#include "gpu/texture.h"
+#include "xdk/d3d8.h"
+#include "xdk/hle.h"
+
+using namespace scene;
+
+namespace {
+
+// the console's pictures of rain, by the hash of their pixels. Its sheets come from a class that also makes the snow of
+// Detroit, with another picture: that stays
+constexpr uint64_t kSheet = 0xCD3FCD1BA28AC94E, kSplash = 0xF56BFE517ECDFE9E;
+constexpr uint32_t kFormat = 0x142;  // of the vertices: place, colour and one texture
+constexpr size_t kVertex = 6;
+constexpr float kSheetAlpha = 137.0f / 255;  // of a sheet at its strongest: the game has less where rain does not reach
+
+constexpr Vec3 kFall = {0.9f, -9.0f, 0.5f};  // metres a second, with a little wind
+constexpr float kShutter = 1.0f / 55;        // seconds a picture takes
+constexpr float kLongest = 1.4f;             // metres of a streak
+constexpr float kFastest = 120;              // of the camera, in metres a second: beyond it, it was moved
+constexpr uint32_t kDrops = 13000;
+
+struct Constants {
+    air::Air air;
+    float moved[3], drops;  // how far the drops have fallen, within their boxes; whether they are drawn
+    float streak[3], splashes;
+};
+constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
+
+const char* const kHlsl = AIR_HLSL("float3 moved; float drops; float3 streak; float splashes;") R"(
+Texture2D<float4> road : register(t1);  // of wet_road.cpp: how wet, and metres ahead
+
+struct Out {
+    float4 at : SV_Position;
+    float2 part : PART;
+    nointerpolation float3 light : LIGHT;
+    nointerpolation float away : AWAY;
+};
+
+static const float3 SKY = float3(0.075, 0.08, 0.095);  // what the night leaves in the air of a lit city
+static const uint NEAR_DROPS = 5000;                   // in the small box, the others are in the large one
+static const float WIDE = 0.0042;                      // metres
+
+float3 Lit(float3 at, float all, float ahead) {
+    float3 sum = SKY;
+    float3 way = normalize(at);
+    for (uint i = 0; i < uint(lights); i++) {
+        Light l = Sent(i);
+        float3 to = l.lamp - at;
+        float away = length(to);
+        to /= max(away, 1e-3);
+        // water sends most of the light on, a little to the side: a drop shows best before a lamp
+        float on = saturate(dot(to, way));
+        sum += l.colour * InAir(l, to, max(away, 0.6)) * (all + ahead * on * on * on);
+    }
+    return sum;
+}
+
+Out place_drop(uint id : SV_VertexID) {
+    Out o = (Out)0;
+    o.at = float4(2, 2, 0, 1);
+    uint which = id / 6, corner = id % 6;
+    float box = which < NEAR_DROPS ? 13 : 40;
+    float3 start = float3(Random(float3(which, 1, 0)), Random(float3(which, 2, 0)), Random(float3(which, 3, 0))) * box;
+    // the box is a little ahead of the camera, and what leaves it on one side comes in on the other
+    float3 middle_of = place - back * box * 0.36;
+    float3 from = frac((start + moved - middle_of) / box + 0.5) * box - 0.5 * box - back * box * 0.36;
+    float3 head = Seen(from), tail = Seen(from - streak);
+    if (head.z > -0.5 || tail.z > -0.5) return o;
+    float2 a = Pixel(head), b = Pixel(tail);
+    float2 way = a - b;
+    float along = length(way);
+    way = along > 0.01 ? way / along : float2(0, 1);
+    float3 mid = (head + tail) * 0.5;
+    float away = length(mid), true_wide = WIDE * (0.6 + 0.8 * Random(float3(which, 4, 0))) / -mid.z / high * abs(scale.y);
+    // a drop thinner than a pixel is a faint one of a whole pixel
+    float wide_ = max(true_wide, 1.3);
+    float strong = true_wide / wide_ * drops * amount;
+    strong *= smoothstep(0.5, 1.6, away) * saturate((box * 0.8 - away) / (box * 0.25));
+    strong *= which < NEAR_DROPS ? 1 : smoothstep(4, 9, away);
+    if (strong < 0.004) return o;
+    float2 side = float2(way.y, -way.x);
+    float x = corner == 1 || corner == 2 || corner == 4 ? 1 : -1, y = corner == 2 || corner == 4 || corner == 5 ? 1 : 0;
+    o.at = Corner(lerp(b - way * wide_ * 0.5, a + way * wide_ * 0.5, y) + side * x * wide_ * 0.5);
+    o.part = float2(x, y);
+    // the longer a streak, the less of its light at each place
+    float3 light = Lit(mid, 0.45, 2.6) * strong / sqrt(1 + length(streak) * 2.5);
+    o.light = light / (1 + max(light.r, max(light.g, light.b)) / 0.8);
+    o.away = -mid.z;
+    return o;
+}
+
+float4 drop(Out i) : SV_Target {
+    float shown = saturate((Ahead(i.at.xy) - i.away) * 4 + 0.5);
+    return float4(i.light * shown * saturate(i.part.y * 4) * saturate((1 - i.part.y) * 8) * 1.5, 0);
+}
+
+// a crown of water where a drop lands: how much of one is at a place this high over the road
+float Crown(float2 at, float height, float cells, float seed_) {
+    float2 cell = floor(at / cells), in_cell = (frac(at / cells) - 0.5) * cells;
+    float beat = seconds * 3.1 + Random(float3(cell, seed_)) * 17, t = frac(beat);
+    float3 seed = float3(cell + floor(beat) * float2(7, 19), seed_ + 1);
+    if (Random(seed) > 0.75 * amount) return 0;
+    float2 from = in_cell - (float2(Random(seed + 11), Random(seed + 23)) - 0.5) * cells * 0.5;
+    float big = 0.6 + 0.8 * Random(seed + 37), away = length(from);
+    // it opens and falls back, in jets of different heights
+    float jet = atan2(from.y, from.x) * 1.7507 + Random(seed + 5) * 11, which = floor(jet);
+    float tall = 0.030 * big * sin(3.14 * min(t * 1.5, 1)) * (0.25 + 0.9 * Random(float3(which, seed.xy)));
+    float ring = (0.005 + 0.030 * sqrt(t)) * big + height * 0.8;
+    float shows = saturate(1 - abs(away - ring) / 0.005) * step(height, tall) * saturate(2 - 5 * abs(frac(jet) - 0.5));
+    // the ring it leaves on the water, and the drop in its middle that jumps back
+    shows += 0.35 * saturate(1 - abs(away - ring) / 0.004) * step(height, 0.004);
+    shows += saturate(1 - away / 0.005) * step(height, 0.022 * big) * step(0.25, t);
+    return shows * (1 - t);
+}
+
+float4 splash(float4 p : SV_Position) : SV_Target {
+    static const float FAR = 24;
+    float away = Ahead(p.xy);
+    if (away > FAR) return 0;
+    float3 at = Place(p.xy);
+    if (dot(Normal(p.xy, at), up) < 0.93) return 0;
+    // not around what stands before the ground, where the depth is of both
+    float nearest = min(min(Ahead(p.xy + float2(2, 0)), Ahead(p.xy - float2(2, 0))), min(Ahead(p.xy + float2(0, 2)), Ahead(p.xy - float2(0, 2))));
+    if (nearest < away * 0.9 - 0.1) return 0;
+    // the road and the pavement only: cars take their drops along
+    float kept = road.Load(int3(p.xy, 0)).g;
+    if (kept > 0 && abs(kept - away) > 0.03 + 0.01 * away) return 0;
+    float3 way = World(normalize(at)), world = place + World(at);
+    float shows = 0;
+    float pixel = away * high / abs(scale.y);
+    [loop] for (int i = 0; i < 6; i++) {
+        float height = (i + Turn(p.xy)) * 0.006;
+        float2 there = world.xz - way.xz / min(way.y, -0.04) * -height;
+        shows += Crown(there, height, 0.21, 3) + Crown(there.yx + 9.1, height, 0.33, 8);
+    }
+    shows *= splashes * saturate((FAR - away) / 10) * saturate(0.012 / pixel);
+    [branch] if (shows < 0.01) return 0;
+    float3 light = Lit(at + up * 0.03, 0.5, 1.6) * min(shows, 1.6) * 0.55;
+    return float4(light / (1 + max(light.r, max(light.g, light.b)) / 0.7), 0);
+}
+)";
+
+struct Collected {
+    bool open = false;
+    float amount = 0;
+    Constants values;
+};
+Collected g_now;
+Vec3 g_last_place;
+float g_last_seconds = 0;
+
+// how fast the camera goes, in the world
+Vec3 Speed(const Camera& camera) {
+    float now = weather::Seconds(), passed = now - g_last_seconds;
+    Vec3 went = camera.place - g_last_place;
+    g_last_place = camera.place;
+    g_last_seconds = now;
+    if (!(passed > 0.001f) || passed > 0.2f) return {};
+    Vec3 speed = went * (1 / passed);
+    return Dot(speed, speed) < kFastest * kFastest ? speed : Vec3{};
+}
+
+}  // namespace
+
+namespace rain {
+
+bool Wanted() {
+    return effects::g_rain && (effects::g_rain_drops || effects::g_rain_splashes) && weather::Now() == weather::kRainy;
+}
+
+void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights) {
+    g_now.open = true;
+    g_now.amount = 0;
+    Constants& c = g_now.values;
+    c = {.air = air::Of(camera, lights),
+         .drops = effects::g_rain_drops ? 1.0f : 0.0f,
+         .splashes = effects::g_rain_splashes ? 1.0f : 0.0f};
+    // a box of 520 holds both boxes of the shader a whole number of times
+    for (int i = 0; i < 3; i++) c.moved[i] = std::fmod(kFall[size_t(i)] * c.air.seconds, 520.0f);
+    Vec3 streak = (kFall - Speed(camera)) * kShutter;
+    float length = std::sqrt(Dot(streak, streak));
+    streak = streak * std::min(1.0f, kLongest / length);
+    std::ranges::copy(streak, c.streak);
+}
+
+bool Take(const gpu::State& state, const std::vector<uint32_t>* vertices, uint32_t stride) {
+    if (!g_now.open || !vertices || vertices->size() < kVertex || stride != kVertex * 4 || state.vs_handle != kFormat ||
+        !state.textures[0])
+        return false;
+    gpu::TextureDesc d;
+    if (!gpu::Describe(state.textures[0], d) || d.width != d.height || (d.width != 128 && d.width != 64)) return false;
+    uint64_t hash = gpu::Hash(kernel::HostPtr(d.data), gpu::LevelSize(d, 0));
+    if (hash == kSplash) return effects::g_rain_splashes;
+    if (hash != kSheet) return false;
+    for (size_t i = 0; i < vertices->size(); i += kVertex)
+        g_now.amount = std::max(g_now.amount, float((*vertices)[i + 3] >> 24) / 255 / kSheetAlpha);
+    return effects::g_rain_drops;
+}
+
+void Send() {
+    if (!g_now.open) return;
+    g_now.open = false;
+    if (g_now.amount <= 0.01f) return;
+    g_now.values.air.amount = std::min(g_now.amount, 1.0f);
+    d3d::Post(scene::kRain, reinterpret_cast<const float*>(&g_now.values), kFloats);
+}
+
+void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    if (count != kFloats) return;
+    Constants c;
+    std::memcpy(&c, values, sizeof(c));
+    gpu::TargetBase* picture = nullptr;
+    gpu::PassInfo pass{.hlsl = kHlsl, .constants = &c, .bytes = sizeof(c), .blend = gpu::PassBlend::Add};
+    pass.in[0] = air::Fit(context, state, c.air, picture, pass.rect);
+    if (!pass.in[0]) return;
+    if (c.splashes > 0) {
+        gpu::Picture* road = wet_road::Road();
+        if (road && road->w == picture->w && road->h == picture->h) pass.in[1] = road;
+        pass.ps = "splash";
+        context.RunPass(pass, *picture);
+        pass.in[1] = nullptr;
+    }
+    if (c.drops > 0) {
+        pass.vs = "place_drop";
+        pass.ps = "drop";
+        pass.vertices = kDrops * 6;
+        context.RunPass(pass, *picture);
+    }
+}
+
+}  // namespace rain

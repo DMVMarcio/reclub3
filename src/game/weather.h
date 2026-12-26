@@ -14,6 +14,9 @@ inline Kind Now() {
     return kind < kKinds ? Kind(kind) : kClear;
 }
 
+// seconds of play, which stand still in a pause
+inline float Seconds() { return kernel::G<float>(0x53475C); }
+
 // one value for each
 inline float Of(const float (&values)[kKinds]) { return values[Now()]; }
 

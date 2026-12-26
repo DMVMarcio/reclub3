@@ -31,9 +31,13 @@ inline uint32_t g_light_beams_percent = 100;
 inline bool g_bounced_light = true;  // of signs and lit surfaces, on what is around them
 inline constexpr uint32_t kBounceStrengths[] = {25, 50, 75, 100, 150, 200};
 inline uint32_t g_bounced_light_percent = 100;
-inline bool g_puddles = true;    // water stands on the wet road
-inline bool g_car_paint = true;  // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
-inline bool g_car_shine = true;  // and lamps shine on them
+inline bool g_real_smoke = true;     // smoke and spray with a shape, lit by lamps (src/game/puffs.cpp)
+inline bool g_rain_drops = true;     // drops one by one, lit by lamps (src/game/rain.cpp)
+inline bool g_rain_splashes = true;  // where they land, and rings in puddles
+inline bool g_wet_cars = true;       // drops and running water on cars (src/game/car_paint.cpp)
+inline bool g_puddles = true;        // water stands on the wet road
+inline bool g_car_paint = true;      // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
+inline bool g_car_shine = true;      // and lamps shine on them
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
 inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 

@@ -17,6 +17,7 @@
 
 #include "common/effects.h"
 #include "game/car_paint_hlsl.h"
+#include "game/weather.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
@@ -76,14 +77,14 @@ constexpr size_t kLightRegisters = 3, kMostLights = 16;
 static_assert(kFirstLight + kLightRegisters * kMostLights <= 58, "58 and 59 are the viewport");
 constexpr float kMarked = 4096;  // more than a bone's matrix ever has there
 
-// a draw's variant: the material, and which of the two settings are on
-constexpr uint32_t kFirstVariant = 0x100, kCoat = 0x10, kShine = 0x20, kMaterialBits = 0xF;
+// a draw's variant: the material, and which of the settings are on
+constexpr uint32_t kFirstVariant = 0x100, kCoat = 0x10, kShine = 0x20, kWet = 0x40, kMaterialBits = 0xF;
 
 constexpr float kGlow = 0.8f;    // the most the lit city shows in the paint
 constexpr float kGlowFrom = 90;  // metres, of the lamps that make it: many, for it to change little as cars move
 constexpr float kShows = 1.5f;   // times its reach, how far a lamp shines on a car
 constexpr size_t kSent = 64;     // lights
-constexpr uint32_t kSentFloats = 12;
+constexpr uint32_t kSentFloats = 12, kHeadFloats = 5;  // of each, and before them: the eye, seconds and rain
 
 struct Lamp {
     Vec3 place;
@@ -103,6 +104,8 @@ std::vector<Light> g_lights;
 
 // on the render thread
 Vec3 g_eye;
+float g_seconds = 0;  // for the water that runs on them
+bool g_rains = false;
 std::vector<Lamp> g_lamps;
 std::array<std::array<float, 4>, kLightRegisters * kMostLights> g_near;  // those that matter most to a car
 Vec3 g_near_to;
@@ -155,6 +158,10 @@ void ChooseNear(const Vec3& place) {
     g_near_known = true;
 }
 
+bool Rains() { return effects::g_rain && effects::g_wet_cars && weather::Now() == weather::kRainy; }
+
+bool HoldsWater(uint32_t material) { return material != kOther && material != kChrome && material != kRubber; }
+
 }  // namespace
 
 // a piece is about to be drawn by its material's class
@@ -163,7 +170,7 @@ void MaterialDrawn(X86Context&, uint8_t*) { g_material = kOther; }
 
 namespace car_paint {
 
-bool Wanted() { return effects::g_car_paint || effects::g_car_shine; }
+bool Wanted() { return effects::g_car_paint || effects::g_car_shine || Rains(); }
 
 void Keep(std::vector<Light> lights) { g_lights = std::move(lights); }
 
@@ -177,6 +184,8 @@ void SendBegin(const scene::Camera& camera) {
     size_t count = std::min(order.size(), kSent);
     std::partial_sort(order.begin(), order.begin() + ptrdiff_t(count), order.end());
     std::vector<float> values(camera.place.begin(), camera.place.end());
+    values.push_back(weather::Seconds());
+    values.push_back(Rains() ? 1.0f : 0.0f);
     for (size_t i = 0; i < count; i++) {
         const Light& l = *order[i].second;
         float length = std::sqrt(Dot(l.direction, l.direction));
@@ -204,16 +213,19 @@ void AfterDraw(gpu::State& state) {
 void Begin(const float* values, uint32_t count) {
     g_lamps.clear();
     g_near_known = false;
-    if (count < 3) return;
+    if (count < kHeadFloats) return;
     std::copy(values, values + 3, g_eye.begin());
-    g_lamps.resize((count - 3) / kSentFloats);
-    std::memcpy(g_lamps.data(), values + 3, g_lamps.size() * sizeof(Lamp));
+    g_seconds = values[3];
+    g_rains = values[4] > 0;
+    g_lamps.resize((count - kHeadFloats) / kSentFloats);
+    std::memcpy(g_lamps.data(), values + kHeadFloats, g_lamps.size() * sizeof(Lamp));
 }
 
 uint32_t Variant(const gpu::State& state) {
     float mark = state.vsc[kMark][0] - kMarked;
     if (!(state.vs_handle & 1) || !(mark >= 1 && mark < float(kMaterialCount))) return 0;
-    return kFirstVariant | uint32_t(mark) | (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0);
+    return kFirstVariant | uint32_t(mark) | (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0) |
+           (g_rains && HoldsWater(uint32_t(mark)) ? kWet : 0);
 }
 
 std::string Vertex(std::string hlsl) {
@@ -234,10 +246,13 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
     std::string material = std::to_string(variant & kMaterialBits);
     std::string start = "    float3 car_at = i.b1.xyz, car_faces = normalize(i.b0.xyz);\n    Finish car = FINISHES[" +
                         material + "];\n";
+    if (variant & kWet) start += "    float car_water = i.b0.w > 0 ? Wet(car, car_at, car_faces) : 0;\n";
     if (variant & kCoat) start += "    if (i.b0.w > 0) v0.a = saturate(v0.a * Reflects(car, car_at, car_faces));\n";
     // before the fog, whose share is in the console's colour already
     std::string end = "outc.rgb = saturate(outc.rgb);\n";
-    if (variant & kShine) {
+    // the rim of a drop shows what is dark
+    if (variant & kWet) end += "outc.rgb *= 1 - 0.22 * car_water;\n";
+    if (variant & (kShine | kWet)) {
         end +=
             "if (i.b0.w > 0) {\n    float3 own = outc.rgb / (max(outc.r, max(outc.g, outc.b)) + 0.1);\n"
             "    outc.rgb += (Shine(car, car_at, car_faces, own) + Horizon(car, car_at, car_faces)) * fogin.a;\n}\n";
@@ -254,6 +269,7 @@ void Constants(float (*registers)[4]) {
     Vec3 moved = place - g_near_to;
     if (!g_near_known || Dot(moved, moved) > 0.01f) ChooseNear(place);
     float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count)};
+    registers[kMark][0] = std::fmod(g_seconds, 600.0f);
     std::copy(g_near_glow.begin(), g_near_glow.end(), registers[kMark] + 1);
     std::memcpy(registers[kEye], eye, sizeof(eye));
     std::memcpy(registers[kFirstLight], g_near.data(), g_near_count * kLightRegisters * sizeof(g_near[0]));

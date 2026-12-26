@@ -49,6 +49,57 @@ float3 Horizon(Finish f, float3 at, float3 normal) {
     float shows = f.mirror + (1 - f.mirror) * (0.14 + slant * slant * slant) * f.horizon;
     return c[0].yzw * (exp(-low * low) * lit + 0.12 * saturate(way.y * 3)) * shows;
 }
+// beads of water in cells of `size` metres: which way each leans over the surface, and where one is
+float3 Beads(float2 at, float size, float left) {
+    float2 cell = floor(at / size), t = frac(at / size) - 0.5;
+    float wide = 0.2 + 0.28 * Random(cell + 0.7);
+    t = (t - (float2(Random(cell + 3.1), Random(cell + 5.9)) - 0.5) * (1 - 2 * wide)) / wide;
+    float away = dot(t, t);
+    return away < 1 && Random(cell + 9.3) > 0.45 ? float3(t * (0.4 + away), 1) * left * saturate(2.5 - 2.5 * away) : 0;
+}
+// water that has gathered and runs down, a drop with its trail in each column
+float3 Runs(float2 at, float left) {
+    static const float WIDE = 0.05, LONG = 0.42;
+    float column = floor(at.x / WIDE), chance = Random(float2(column, 2.3));
+    float down = at.y / LONG + c[0].x * (0.10 + 0.22 * chance) + chance * 7, t = frac(down);
+    float seed = Random(float2(column, floor(down)));
+    float x = (frac(at.x / WIDE) - 0.5 - (seed - 0.5) * 0.4 - 0.10 * sin(at.y * 45 + seed * 6)) * WIDE;
+    float wide = lerp(0.0065, 0.0025, saturate(t * 5)), across = x / wide;
+    return abs(across) < 1 && t < 0.35 + 0.5 * seed && seed > 0.35 ? float3(across, t < 0.02 ? -0.6 : 0, 1) * left : 0;
+}
+// rain on a panel: turns the way it faces where water stands on it, and tells how much does
+float Wet(inout Finish f, float3 at, inout float3 normal) {
+    // the place on the piece itself, for the drops to go along with it
+    float3 from = at - float3(c[134].w, c[135].w, c[136].w);
+    float3x3 axes = float3x3(c[134].xyz, c[135].xyz, c[136].xyz);
+    float3 lengths = float3(length(float3(axes[0].x, axes[1].x, axes[2].x)), length(float3(axes[0].y, axes[1].y, axes[2].y)),
+                            length(float3(axes[0].z, axes[1].z, axes[2].z)));
+    from = mul(from, axes) / lengths;
+    float3 faces = mul(normal, axes) / lengths;
+    float3 by = fwidth(from);
+    float pixel = max(by.x, max(by.y, by.z));
+    float3 water, lean;
+    float up = abs(faces.y);
+    if (up > 0.75) {
+        water = Beads(from.xz * 0.94 + from.zx * 0.34, 0.029, saturate(1.6 - 40 * pixel)) + Beads(from.zx * 0.83 + from.xz * 0.55, 0.013, saturate(1.3 - 130 * pixel));
+        lean = float3(water.x, 0, water.y);
+    } else {
+        bool side = abs(faces.x) > abs(faces.z);
+        float2 on = side ? from.zy : from.xy;
+        water = Beads(on * 0.94 + on.yx * 0.34, 0.025, saturate(1.6 - 45 * pixel)) + Beads(on.yx * 0.83 + on * 0.55, 0.012, saturate(1.3 - 130 * pixel));
+        float3 runs = Runs(on, saturate(1.6 - 70 * pixel));
+        water = lerp(water, runs, runs.z);
+        lean = side ? float3(0, water.y, water.x) : float3(water.xy, 0);
+    }
+    lean = mul(axes, lean / lengths);
+    normal = normalize(normal + (lean - normal * dot(lean, normal)) * 0.9);
+    // a film between them makes it smooth
+    f.rough *= 0.7;
+    f.mirror = max(f.mirror, 0.07) * 1.3;
+    f.horizon = max(f.horizon * 1.25, 0.6);
+    f.most *= 1.2;
+    return saturate(water.z);
+}
 float3 Shine(Finish f, float3 at, float3 normal, float3 own) {
     float3 eye = normalize(c[1].xyz - at), sum = 0;
     float alpha = f.rough * f.rough;

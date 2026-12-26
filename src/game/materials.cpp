@@ -12,7 +12,9 @@
 #include <cstring>
 
 #include "common/effects.h"
+#include "game/rain.h"
 #include "game/view.h"
+#include "game/weather.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
 
@@ -24,13 +26,14 @@ struct Constants {
     float right[3], relief;
     float over[3], grain;
     float back[3], puddles;  // the height of the noise they begin at, 0 for none
-    float place[3], unused;
+    float place[3];
+    float rings;  // seconds of play, where drops make rings in the puddles, 0 when none fall
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
 const char* const kHlsl = VIEW_HLSL(
     "float3 right_; float relief; float3 over; float grain; float3 back; float puddles; float3 place; "
-    "float unused;") FACES_HLSL R"(
+    "float rings;") FACES_HLSL R"(
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> road : register(t2);   // of wet_road.cpp: how wet, and metres ahead
 Texture2D<float4> faces : register(t3);  // what `find` made
@@ -55,6 +58,7 @@ float Noise(float2 p) {
 // how much of a noise with cells of `size` metres is left where a pixel covers `pixel`
 float Left(float size, float pixel) { return saturate(1.5 - 1.6 * pixel / size); }
 
+)" RINGS_HLSL R"(
 struct Surface {
     float3 at, normal;      // as the camera sees them
     float3 across, along;   // to the next pixel
@@ -134,7 +138,13 @@ float4 find(float4 p : SV_Position) : SV_Target {
         leans += float3(dot(lean, right_), dot(lean, over), dot(lean, back));
     }
     leans -= s.normal * dot(leans, s.normal);
-    float3 normal = normalize(s.normal - leans * left * (1 - puddle));
+    leans *= left * (1 - puddle);
+    [branch] if (puddle > 0 && rings > 0) {
+        float2 ring = Rings(s.flat, rings) * puddle * 0.11 * Left(0.03, s.pixel);
+        leans += float3(dot(float3(ring.x, 0, ring.y), right_), dot(float3(ring.x, 0, ring.y), over),
+                        dot(float3(ring.x, 0, ring.y), back));
+    }
+    float3 normal = normalize(s.normal - leans);
     return float4(Packed(normal), away, puddle);
 }
 
@@ -186,6 +196,7 @@ void Send(const scene::Camera& c) {
                      .relief = effects::g_surface_relief ? 1.0f : 0.0f,
                      .grain = effects::g_surface_grain ? 1.0f : 0.0f};
     if (effects::g_puddles && wet_road::Wanted()) values.puddles = wet_road::Raining() ? kPuddlesRain : kPuddlesDry;
+    if (effects::g_rain && effects::g_rain_splashes && wet_road::Raining()) values.rings = weather::Seconds();
     std::ranges::copy(c.right, values.right);
     std::ranges::copy(c.up, values.over);
     std::ranges::copy(c.back, values.back);

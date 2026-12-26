@@ -14,6 +14,8 @@
 #include "game/light_sources.h"
 #include "game/materials.h"
 #include "game/paint_map.h"
+#include "game/puffs.h"
+#include "game/rain.h"
 #include "game/ray_scene.h"
 #include "game/scene_pass.h"
 #include "game/wet_road.h"
@@ -104,7 +106,8 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
-    bool pictured = city_lights::Wanted() || light_beams::Wanted();
+    bool in_air = puffs::Wanted() || rain::Wanted();
+    bool pictured = city_lights::Wanted() || light_beams::Wanted() || in_air;
     if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
@@ -118,6 +121,8 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (bounced_light::Wanted()) bounced_light::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (light_beams::Wanted()) light_beams::Send(camera, seen);
+    if (puffs::Wanted()) puffs::Begin(camera, seen);
+    if (rain::Wanted()) rain::Begin(camera, seen);
 }
 
 // the city, its cars and the glows of its lights are drawn, and no smoke or rain is
@@ -126,6 +131,14 @@ void AfterLights(X86Context& ctx, uint8_t*) {
     SendDrawing(ctx);
     if (wet_road::Wanted()) wet_road::SendScene();
     if (ray_tracing::Any()) d3d::Post(scene::kRaysEnd);
+}
+
+// smoke and rain are drawn too, and no spark, light trail or glare is
+void AfterParticles(X86Context& ctx, uint8_t*) {
+    if (!puffs::Wanted() && !rain::Wanted()) return;
+    SendDrawing(ctx);
+    puffs::Send();
+    rain::Send();
 }
 
 // before each phase of the city, its bit in ebp

@@ -225,7 +225,13 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("HEADLIGHTS", effects::g_headlights));
             out.push_back(Switch("HAZE", effects::g_haze));
             out.push_back(Switch("SMOKE AND SPARKS", effects::g_particles));
+            if (effects::g_particles) out.push_back(Switch("REALISTIC SMOKE", effects::g_real_smoke));
             out.push_back(Switch("RAIN", effects::g_rain));
+            if (effects::g_rain) {
+                out.push_back(Switch("LIT RAIN", effects::g_rain_drops));
+                out.push_back(Switch("RAIN SPLASHES", effects::g_rain_splashes));
+                out.push_back(Switch("WET CARS", effects::g_wet_cars));
+            }
             out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
             break;
         case Page::Display:

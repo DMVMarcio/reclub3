@@ -497,6 +497,11 @@ call = "EndScene"
 at = 0x2BEE57
 call = "AfterLights"
 
+# once smoke and rain are drawn, before sparks (src/game/scene.cpp)
+[[hook]]
+at = 0x2BEEB2
+call = "AfterParticles"
+
 # a piece is drawn by the class of its material, which some keep another inside of, and is done (src/game/car_paint.cpp)
 [[hook]]
 at = 0xDD4D8
