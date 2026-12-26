@@ -16,6 +16,7 @@
 #include "common/effects.h"
 #include "game/air.h"
 #include "game/light_hlsl.h"
+#include "game/tyre_smoke.h"
 #include "game/weather.h"
 #include "gpu/texture.h"
 #include "xdk/d3d8.h"
@@ -24,7 +25,7 @@ using namespace scene;
 
 namespace {
 
-enum Kind : uint32_t { kNone, kSmoke, kDust, kMist, kDrops, kExhaust };
+enum Kind : uint32_t { kNone, kSmoke, kDust, kMist, kDrops, kExhaust, kTyre };
 
 // All particles come from two pictures of 256 x 256: the city's, of 8 x 8 parts, the same ones in every city, and the
 // cars', of 4 x 4
@@ -40,8 +41,9 @@ Kind OfCity(int part) {
         case 41:
         case 42:
         case 43:
-        case 54:
             return kSmoke;
+        case 54:
+            return kTyre;
         case 48:
         case 49:
             return kDust;
@@ -175,6 +177,7 @@ struct Followed {
     float age = 0, left = 1;          // seconds, and the part of it still there once the game has dropped it
     int own = 0;                      // tells its curls from the others'
     bool seen = true, moves = false;  // it was there twice, so its speed is known
+    bool heard = false;               // of a wheel whose smoke tyre_smoke.cpp has
 };
 constexpr int kOwn = 64;                      // of them that differ
 constexpr float kAges = 16;                   // seconds, as the shader has it
@@ -251,9 +254,13 @@ Followed* Before(const Puff& puff, Vec3 place, float passed, size_t many) {
 void Follow(const Camera& camera, std::vector<Puff>& puffs) {
     const float now = weather::Seconds(), passed = now - g_seconds;
     g_seconds = now;
-    if (passed < 0 || passed > kGap) g_followed.clear();
+    if (passed < 0 || passed > kGap) {
+        g_followed.clear();
+        tyre_smoke::Clear();
+    }
     // a second view of the same moment, in split screen, finds them where they are
     if (passed > 0) {
+        tyre_smoke::Step(std::min(passed, kGap), camera.place);
         for (Followed& f : g_followed) {
             if (!f.seen) {
                 f.left -= passed / kFall;
@@ -274,7 +281,10 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
         Vec3 place = InWorld(camera, puff);
         Followed* f = Before(puff, place, std::max(passed, 0.0f), many);
         if (!f) {
-            g_followed.push_back({.place = place, .speed = {}, .puff = puff, .own = g_made++ % kOwn});
+            const bool heard =
+                puff.kind == kTyre &&
+                tyre_smoke::Hear(place, {puff.colour[0], puff.colour[1], puff.colour[2]}, puff.colour[3]);
+            g_followed.push_back({.place = place, .speed = {}, .puff = puff, .own = g_made++ % kOwn, .heard = heard});
             continue;
         }
         // from where it was, as the place was moved on by the speed already
@@ -287,14 +297,27 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
     }
     puffs.clear();
     for (const Followed& f : g_followed) {
+        if (f.heard) continue;
         Vec3 to = f.place - camera.place;
         Puff puff = f.puff;
+        if (puff.kind == kTyre) puff.kind = kSmoke;
         puff.place[0] = Dot(to, camera.right);
         puff.place[1] = Dot(to, camera.up);
         puff.place[2] = Dot(to, camera.back);
         puff.own = float(f.own) + std::min(f.age / kAges, 0.99f);
         float risen = std::min(f.age / kRise, 1.0f);
         puff.colour[3] *= risen * risen * (3 - 2 * risen) * f.left;
+        if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
+    }
+    for (const tyre_smoke::Cloud& cloud : tyre_smoke::All()) {
+        const Vec3 to = cloud.place - camera.place;
+        const float half = tyre_smoke::Half(cloud);
+        Puff puff{.place = {Dot(to, camera.right), Dot(to, camera.up), Dot(to, camera.back)},
+                  .wide = half,
+                  .colour = {cloud.colour[0], cloud.colour[1], cloud.colour[2], tyre_smoke::Strength(cloud)},
+                  .along = {0, half},
+                  .kind = kSmoke,
+                  .own = float(cloud.own) + cloud.age / kAges};
         if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
     }
 }
@@ -328,7 +351,7 @@ bool Take(const gpu::State& state, std::vector<uint32_t>* vertices, uint32_t str
             left++;
             continue;
         }
-        if (kind == kSmoke && rains) kind = kMist;
+        if ((kind == kSmoke || kind == kTyre) && rains) kind = kMist;
         // thinner than the smoke of tyres, and as white in rain
         float share = kind == kExhaust ? 0.35f : 1;
         if (kind == kExhaust) kind = kSmoke;

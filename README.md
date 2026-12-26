@@ -135,7 +135,7 @@ Strength** sets how much. **Beam Shadows** makes cars, poles and trees cut the b
 what is outside the picture.
 
 PC Options > **Effects** has the console's own effects, and what the port draws in place of some. **Realistic Smoke** gives tyre smoke, dust and
-the spray behind cars volume and curls, and the light of the lamps around. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
+the spray behind cars volume and curls, and the light of the lamps around, and lets wheels that spin or slide leave a trail that stays for a few seconds. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
 and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, and **Wet Cars** puts drops on paint and
 windows and water running down the sides. Off, each is as on the console.
 

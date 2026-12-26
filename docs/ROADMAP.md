@@ -120,7 +120,7 @@ With every effect on, what ages the picture is what they are laid on: grey and d
 4. **Light in the air** (done, `src/game/light_beams.cpp`): beams of street lamps and headlights, faint on clear nights and strong in rain.
 5. **Light that bounces** (done, `src/game/bounced_light.cpp`): signs, shop windows and lit walls colour what is around them; ray traced at the
    top (`src/game/ray_bounce.cpp`), from the picture itself on every card.
-6. **Rain** (done, `src/game/rain.cpp`, `puffs.cpp`, `car_paint.cpp`): drops lit one by one by lamps and headlights, splashes and rings on the
+6. **Rain** (done, `src/game/rain.cpp`, `puffs.cpp`, `tyre_smoke.cpp`, `car_paint.cpp`): drops lit one by one by lamps and headlights, splashes and rings on the
    ground, and drops and running water on paint and windows; smoke, dust and spray with volume, soft where they meet things and lit by the
    lamps around; and shadows in the beams of light (4), looked for on the picture on any card and by ray tracing at the top.
 7. **Finish**: motion blur by object, depth of field in replays and photo mode, drops on the lens.

@@ -123,6 +123,9 @@ first, which on 2026-12-25 was San Diego.
   is as before. Smoke comes up and fades away slowly and can be seen through, second by second in Tokyo and after a race's start. The rows of Effects are read in Portuguese in the game. In rain with 200% resolution at 1080p, where the card is the limit, one
   copy at a time in turns, on an RTX 5070: standing, 11.6 ms a frame without the five and 12.2 with them, 11.8 and 12.5 with ray traced
   shadows; in the thick smoke of spinning wheels, 13.0 without and 15.5 with them.
+- Tyre smoke that stays behind the wheels, dry: the car turning on itself and wheels spinning on the spot in San Diego on D3D11, on Vulkan and
+  on D3D12 with all ray tracing and DLSS; bends at 80 to 100 km/h with and without the handbrake in San Diego, and a race's start. On the console a bend leaves
+  next to none. In the smoke of a car turning on itself, at 200% resolution at 1080p on an RTX 5070, a frame takes 14.9 ms without and 17.4 with it.
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
   paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
   Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
@@ -285,6 +288,7 @@ profile loads with three copies of the game running at once.
 - Ray tracing knows what the game drew: the blocks of the last seconds out of view stay, cars and people out of view do not, so none
   of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
+- A car that slides on grass leaves the smoke of a road: what is under its wheels is not looked at. In rain, wheels throw up only the spray the game makes.
 - FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail; with DLSS drops of rain look a little broken along their length.
 - Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are
   stretched with the picture; the city is not, nor the race's display unless `display_keep_shape = false`. A window narrower than 4:3, or over a quarter wider than at the start, gets bars.
