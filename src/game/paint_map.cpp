@@ -8,6 +8,9 @@
 #include "game/view.h"
 #include "gpu/state.h"
 #include "xdk/d3d8.h"
+#include "xdk/hle.h"
+
+using namespace kernel;
 
 namespace {
 
@@ -46,13 +49,34 @@ float4 blur(float4 p : SV_Position) : SV_Target {
 
 gpu::Picture* g_across = nullptr;  // blurred in one direction
 
+// The console paints a hard dot of four pixels in it for each lamp around, white, green and red, last of all: discs on
+// the paint and the glass. With Lights on Cars each lamp shines there by itself, else they are blurred with the rest
+constexpr uint32_t kGlows = 0x50710C, kDots = 0x2C0;  // the glows of lights, and how many dots wait
+constexpr uint32_t kSettings = 0x53F2E0, kPlayers = 0x50;
+
+bool DotsFollow() { return !effects::g_car_shine && R32(R32(kGlows) + kDots) && R32(R32(kSettings) + kPlayers) == 1; }
+
 }  // namespace
+
+// draws the dots, thiscall of the glows
+X86_EXTERN_FUNC(__imp__sub_00095F00);
+X86_FUNC(sub_00095F00) {
+    if (effects::g_car_shine) {
+        W32(ctx.ecx + kDots, 0);
+        return Return(ctx, 0, 0);
+    }
+    bool blurs = paint_map::Wanted() && DotsFollow();
+    __imp__sub_00095F00(ctx, base);
+    if (blurs) d3d::Post(scene::kPaintMap);
+}
 
 namespace paint_map {
 
 bool Wanted() { return effects::g_car_reflections && effects::g_soft_car_reflections; }
 
-void Send() { d3d::Post(scene::kPaintMap); }
+void Send() {
+    if (!DotsFollow()) d3d::Post(scene::kPaintMap);
+}
 
 void Draw(gpu::RenderContext& context, const gpu::State& state) {
     gpu::TargetBase* target = context.FindTarget(state.rt, false);
