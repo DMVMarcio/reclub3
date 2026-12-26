@@ -42,7 +42,8 @@ std::string Summary(const own_profiles::Values& values) {
         return found == values.end() ? 0u : found->second;
     };
     std::vector<std::string> parts;
-    if (of("ray_shadows") || of("ray_occlusion") || of("ray_road_reflections") || of("ray_car_reflections"))
+    if (of("ray_shadows") || of("ray_occlusion") || of("ray_road_reflections") || of("ray_car_reflections") ||
+        of("ray_bounced_light"))
         parts.push_back(words::Get(words::RayTracing));
     constexpr const char* kUpscaling[] = {"", "FSR 1", "FSR 3", "DLSS"};
     if (uint32_t method = of("upscaling"); method && method < std::size(kUpscaling))

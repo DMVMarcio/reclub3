@@ -5,6 +5,7 @@
 
 #include "common/ray_tracing.h"
 #include "game/ambient_occlusion.h"
+#include "game/bounced_light.h"
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
@@ -104,7 +105,7 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
     bool pictured = city_lights::Wanted() || light_beams::Wanted();
-    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted()) return;
+    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
     std::vector<light_sources::Light> seen;
@@ -114,6 +115,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
         car_paint::Keep(std::move(lights));
     }
     if (city_lights::Wanted()) city_lights::SendLights(camera, seen);
+    if (bounced_light::Wanted()) bounced_light::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (light_beams::Wanted()) light_beams::Send(camera, seen);
 }

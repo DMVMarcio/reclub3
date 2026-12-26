@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "game/ambient_occlusion.h"
+#include "game/bounced_light.h"
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
@@ -58,6 +59,7 @@ public:
         wet_road::Reset();
         city_lights::Reset();
         light_beams::Reset();
+        bounced_light::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
         ray_occlusion::Reset();
@@ -125,6 +127,9 @@ public:
                 break;
             case scene::kFog:
                 distance_fog::Draw(context, state, values, count);
+                break;
+            case scene::kBouncedLight:
+                bounced_light::Draw(context, state, values, count);
                 break;
             case scene::kLightBeams:
                 light_beams::Draw(context, state, values, count);

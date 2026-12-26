@@ -150,12 +150,7 @@ float4 shade(float4 p : SV_Position) : SV_Target {
 float4 apply(float4 p : SV_Position) : SV_Target {
     float3 lit = max(Gathered(p), 0);
     float3 seen = first_picture.Load(int3(p.xy, 0)).rgb;
-    // the surface's own colour, as far as a picture taken in the dark tells it. The road is darker in it than walls,
-    // which have the light of windows and signs painted on them
-    float faces_up = dot(third_picture.Load(int3(p.xy, 0)).xyz * 2 - 1, up);
-    float dark = lerp(0.3, 0.14, smoothstep(0.6, 0.9, faces_up));
-    float3 own = seen / (max(seen.r, max(seen.g, seen.b)) + dark);
-    float3 more = own * lit * 1.4;
+    float3 more = Own(seen, dot(third_picture.Load(int3(p.xy, 0)).xyz * 2 - 1, up)) * lit * 1.4;
     more /= 1 + max(more.r, max(more.g, more.b)) / MOST;  // all three alike, for red paint to stay red
     return float4((1 - seen) * more, 0);
 }

@@ -191,6 +191,9 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("NATURAL GLOW", picture_look::g_natural_glow));
             if (picture_look::g_natural_glow)
                 out.push_back(Percent("GLOW STRENGTH", picture_look::g_glow, picture_look::kGlows));
+            out.push_back(Switch("BOUNCED LIGHT", effects::g_bounced_light));
+            if (effects::g_bounced_light || ray_tracing::Bounce())
+                out.push_back(Percent("BOUNCE STRENGTH", effects::g_bounced_light_percent, effects::kBounceStrengths));
             out.push_back(ColourStyle());
             if (picture_look::g_style != picture_look::kOriginal)
                 out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
@@ -209,6 +212,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("RAY TRACED OCCLUSION", ray_tracing::g_occlusion));
             out.push_back(Switch("RAY TRACED ROAD", ray_tracing::g_road_reflections));
             out.push_back(Switch("RAY TRACED CARS", ray_tracing::g_car_reflections));
+            out.push_back(Switch("RAY TRACED LIGHT", ray_tracing::g_bounce));
             break;
         case Page::Effects:
             out.push_back(Switch("GLOW", effects::g_glow));

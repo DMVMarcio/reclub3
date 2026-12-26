@@ -345,6 +345,20 @@
   "Legt fest, wie stark das natürliche Leuchten ist.",
   "Regola la forza del bagliore naturale.",
   "Ajusta a força do brilho natural."}},
+{"BOUNCED LIGHT", 2,
+ {"Lets neon signs, shop windows and lit walls cast their colour on the street, buildings and vehicles around them.",
+  "Hace que neones, escaparates y paredes iluminadas proyecten su color en la calle, los edificios y los vehículos.",
+  "Les néons, vitrines et murs éclairés projettent leur couleur sur la rue, les bâtiments et les véhicules proches.",
+  "Neonschilder, Schaufenster und beleuchtete Wände werfen ihre Farbe auf Straße, Gebäude und Fahrzeuge.",
+  "Neon, vetrine e pareti illuminate proiettano il loro colore su strada, edifici e veicoli vicini.",
+  "Faz neons, vitrines e paredes iluminadas espalharem sua cor na rua, nos prédios e nos veículos em volta."}},
+{"BOUNCE STRENGTH", 0,
+ {"Sets how strong the bounced light is.",
+  "Ajusta la fuerza de la luz rebotada.",
+  "Règle la force de la lumière indirecte.",
+  "Legt fest, wie stark das indirekte Licht ist.",
+  "Regola la forza della luce riflessa.",
+  "Ajusta a força da luz rebatida."}},
 {"COLOUR STYLE", 0,
  {"Sets the contrast and colours of the city. Original keeps those of the console.",
   "Define el contraste y los colores de la ciudad. Original conserva los de la consola.",
@@ -404,6 +418,18 @@
   "scheda grafica compatibile.",
   "Calcula os reflexos do asfalto molhado com ray tracing, incluindo objetos fora da tela. Requer uma placa de "
   "vídeo compatível."}},
+{"RAY TRACED LIGHT", 3,
+ {"Calculates bounced light with ray tracing, including light from outside the screen. Requires a compatible graphics "
+  "card.",
+  "Calcula la luz rebotada con trazado de rayos, incluida la que viene de fuera de la pantalla. Requiere una tarjeta "
+  "gráfica compatible.",
+  "Calcule la lumière indirecte par ray tracing, y compris celle qui vient de l'extérieur de l'écran. Nécessite une "
+  "carte graphique compatible.",
+  "Berechnet indirektes Licht per Raytracing, auch von außerhalb des Bildes. Erfordert eine kompatible Grafikkarte.",
+  "Calcola la luce riflessa con il ray tracing, compresa quella proveniente da fuori schermo. Richiede una scheda "
+  "grafica compatibile.",
+  "Calcula a luz rebatida com ray tracing, incluindo a que vem de fora da tela. Requer uma placa de vídeo "
+  "compatível."}},
 {"RAY TRACED CARS", 3,
  {"Calculates the reflections on vehicle paint and windows with ray tracing, showing the actual surroundings. "
   "Requires a compatible graphics card.",

@@ -44,4 +44,10 @@ float Amount(Light l, float3 up, float3 at, float4 kept) {
     if (kept.a < 0.75) amount *= l.city * lerp(1, l.ground, smoothstep(0.6, 0.9, dot(normal, up)));
     return amount;
 }
+
+// a surface's own colour, as far as a picture taken in the dark tells it. The road is darker in it than walls, which
+// have the light of windows and signs painted on them
+float3 Own(float3 seen, float faces_up) {
+    return seen / (max(seen.r, max(seen.g, seen.b)) + lerp(0.3, 0.14, smoothstep(0.6, 0.9, faces_up)));
+}
 )"

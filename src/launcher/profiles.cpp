@@ -53,6 +53,7 @@ const Flag kFlags[] = {
     {&effects::g_soft_car_reflections, L | B | C | U},
     {&effects::g_distance_fog, L | B | C | U},
     {&effects::g_light_beams, B | C | U},
+    {&effects::g_bounced_light, B | C | U},
     {&effects::g_sharp_car_lamps, L | B | C | U},
     {&effects::g_ambient_occlusion, B | C | U},
     {&effects::g_sharp_reflections, B | C | U},
@@ -70,6 +71,7 @@ const Flag kFlags[] = {
     {&ray_tracing::g_occlusion, U},
     {&ray_tracing::g_road_reflections, U},
     {&ray_tracing::g_car_reflections, U},
+    {&ray_tracing::g_bounce, U},
     {&free_camera::g_enabled, L | B | C | U},
 };
 
@@ -134,6 +136,8 @@ float Estimate(const own_profiles::Values& values) {
                                                         {"effect_headlight_shadows", 0.06f},
                                                         {"effect_lamp_shadows", 0.06f},
                                                         {"effect_distance_fog", 0.02f},
+                                                        {"ray_bounced_light", 0.10f},
+                                                        {"effect_bounced_light", 0.05f},
                                                         {"effect_light_beams", 0.03f},
                                                         {"effect_surface_relief", 0.03f},
                                                         {"effect_surface_grain", 0.03f},

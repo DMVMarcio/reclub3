@@ -2,6 +2,7 @@
 
 #include "common/ray_tracing.h"
 #include "game/materials.h"
+#include "game/ray_look_hlsl.h"
 #include "game/ray_scene.h"
 
 namespace {
@@ -17,20 +18,7 @@ static const float STRETCH = 0.022, SPREAD = 0.004;  // how rough the water is, 
 static const float BENDS = 0.12;                      // how much of the relief a reflection follows
 static const float COVERS = 0.3;                      // how much a reflection takes the place of the console's
 static const float CARS = 80, CARS_FADE = 50;        // metres ahead, where cars no longer reflect
-
-// what a ray sees: the picture itself where it shows the place, or else the shape's own paint
-float3 Look(Hit hit, float3 from, float3 along) {
-    Record r = records[hit.record];
-    float3 paint = Paint(r, hit.triangle_, hit.across, clamp(log2(hit.away / 12), 0, 4)).rgb;
-    float3 there = Seen(from + along * hit.away - eye_place);
-    if (there.z > -0.5) return paint;
-    float2 at = Pixel(there);
-    float2 margin = min(at - first, last - at) / (0.04 * (last - first));
-    float shown = saturate(min(margin.x, margin.y));
-    if (shown <= 0 || abs(Ahead(at) + there.z) > 0.15 + 0.01 * -there.z) return paint;
-    return lerp(paint, scene.Load(int3(at, 0)).rgb, shown);
-}
-
+)" RAY_LOOK_HLSL R"(
 void find(float4 p : SV_Position) {
     float4 found = 0;
     float2 kept = road.Load(int3(p.xy, 0)).rg;

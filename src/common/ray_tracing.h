@@ -12,11 +12,13 @@ inline bool g_shadows = false;           // of headlights and lamps (src/game/ra
 inline bool g_occlusion = false;         // corners and the foot of walls (src/game/ray_occlusion.cpp)
 inline bool g_road_reflections = false;  // in the wet road (src/game/ray_reflections.cpp)
 inline bool g_car_reflections = false;   // in the paint and windows of cars
+inline bool g_bounce = false;            // light from signs and lit surfaces (src/game/ray_bounce.cpp)
 
 inline bool Shadows() { return g_shadows && g_available; }
 inline bool Occlusion() { return g_occlusion && g_available; }
 inline bool RoadReflections() { return g_road_reflections && g_available; }
 inline bool CarReflections() { return g_car_reflections && g_available; }
-inline bool Any() { return Shadows() || Occlusion() || RoadReflections() || CarReflections(); }
+inline bool Bounce() { return g_bounce && g_available; }
+inline bool Any() { return Shadows() || Occlusion() || RoadReflections() || CarReflections() || Bounce(); }
 
 }  // namespace ray_tracing

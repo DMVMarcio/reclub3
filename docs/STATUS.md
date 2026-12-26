@@ -4,6 +4,9 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 
 ## Verified
 
+Where this list says Tokyo in rain, or Tokyo in Arcade, it may have been San Diego: the scripted way in opens the city the game offers
+first, which on 2026-12-25 was San Diego.
+
 - Intro movies, title screen, creating and loading a profile, main menu, buying a car, garage (viewing and managing vehicles).
 - Start of the first career race in San Diego (up to about 13 s), the city in Tokyo Challenge, and the city in Arcade.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
@@ -104,6 +107,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Distance fog: San Diego, Tokyo dry on D3D12, a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan. The row is read in Portuguese,
   French and German, changes at once and is saved. In rain at 2560x1440 with MSAA 4x, two copies at once: 75 fps and an RTX 5070 32%
   busy, with it and without.
+- Bounced light, from the picture and ray traced, beside none: standing and driving in Tokyo, a race's start and the garage on D3D12 with
+  MSAA 4x; from the picture on D3D11 and Vulkan and without HDR lighting; ray traced with all other ray tracing and DLSS. The rows are read
+  in Portuguese, in the game and in the launcher. In Tokyo with 200% resolution at 1080p, where the card is the limit, one copy at a time in
+  turns: 12.1 ms a frame without, 14.0 from the picture, 14.1 to 14.3 ray traced on an RTX 5070.
 - Light beams: with and without them in San Diego, in rain and on a clear night, a race, with dynamic lights off, on D3D12, D3D11
   and Vulkan with MSAA 4x, and with ray tracing and DLSS. The rows are read in Portuguese, in the game and in the launcher. In rain at
   1080p with MSAA 4x and 133% resolution, one copy at a time in turns: a frame takes 6.7 to 7.3 ms without and 7.4 to 7.5 ms with them
@@ -250,7 +257,7 @@ profile loads with three copies of the game running at once.
 - Soft car reflections in split screen, replays and photo mode, and on a modest graphics card.
 - Upscaling in split screen (made to use FSR 1 there), replays, photo mode, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
-- Distance fog, light beams, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
+- Distance fog, light beams, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR and high resolutions with this game.
 - The player's songs by ear and with real music, for a long time, in Atlanta, Detroit, Tokyo and online, in thousands, and from a slow or external

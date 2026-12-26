@@ -143,7 +143,11 @@ garage keeps the console's look.
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
 console's glow, and needs **Glow**, in the Effects page. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
-the city brighter or darker. The garage and the menus keep the console's look.
+the city brighter or darker. The garage and the menus keep the console's look, but for the light below.
+
+**Bounced Light**, on the same page and in the garage too, lets neon signs, shop windows and lit walls colour the street, buildings and cars around them, and
+**Bounce Strength** sets how much. **Ray Traced Light**, on the Ray Tracing page, finds that light in the whole city, not only in what the
+screen shows.
 
 The game's language is in PC Options > **General** and changes at the next start: English, Spanish, French, German,
 Italian or Brazilian Portuguese, a translation of this port (voices, names and words painted in pictures stay in English).
