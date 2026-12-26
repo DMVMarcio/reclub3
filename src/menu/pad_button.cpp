@@ -66,10 +66,12 @@ uint32_t ConsoleBall(const std::string& control, Point p, float radius, const st
         rgb = Mix(rgb, b.edge, Covered((distance - b.stroke - kEdge) * radius));
         return Mix(rgb, b.ink, Covered((distance - b.stroke) * radius));
     }
-    // black and white: a lens with a gleam across it
+    // black and white: a lens with a gleam across it. The console's have no letter; today's controllers have LB and RB in
+    // their place, and a plain ball would say nothing to who holds one
     const bool white = control == "white";
     float gleam = std::exp(-std::pow((p.y + p.x * 0.35f - 0.05f) * 2.2f, 2.0f));
-    return white ? Mix(0xCFC9BE, 0xFFFFFF, gleam) : Mix(0x322F2E, 0x686664, gleam);
+    const uint32_t lens = white ? Mix(0xCFC9BE, 0xFFFFFF, gleam) : Mix(0x322F2E, 0x686664, gleam);
+    return Mix(lens, white ? kBody : kInk, Covered((ToLines(p, letter) - 0.095f) * radius));
 }
 
 uint32_t SymbolBall(const std::string& control, Point p, float radius, const std::vector<Line>& name) {
@@ -83,8 +85,9 @@ uint32_t SymbolBall(const std::string& control, Point p, float radius, const std
 void Round(key_cap::Picture& on, const std::string& control, Point middle, float radius, float ring) {
     const bool symbols = pad_signs::PlayStation();
     std::vector<Line> name;
-    if (symbols && (control == "white" || control == "black")) {
-        name = stroke_letters::Lines(control == "white" ? "L1" : "R1", {0, 0}, 0.72f);
+    if (control == "white" || control == "black") {
+        const bool left = control == "white";
+        name = stroke_letters::Lines(symbols ? left ? "L1" : "R1" : left ? "LB" : "RB", {0, 0}, 0.72f);
     } else if (!symbols) {
         for (const Ball& b : kBalls)
             if (control == b.control) name = stroke_letters::Lines(b.letter, {0, 0}, kLetter);
