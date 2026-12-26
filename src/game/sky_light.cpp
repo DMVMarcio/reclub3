@@ -27,10 +27,10 @@ using namespace scene;
 
 namespace {
 
-constexpr float kSun = 1.2f, kMoon = 1.0f;                // times what a surface has of its own
-constexpr float kThick[] = {0.00045f, 0.0008f, 0.0015f};  // of a metre of air: how much of the light it sends on
-constexpr float kLeast = 0.1f;                            // of the light clouds let through, for any of it to be shown
-constexpr float kMoonAir = 0.5f;                          // of what the sun's beams have
+constexpr float kSun = 1.5f, kMoon = 1.15f;              // times what a surface has of its own
+constexpr float kThick[] = {0.0013f, 0.0020f, 0.0024f};  // of a metre of air: how much of the light it sends on
+constexpr float kLeast = 0.1f;                           // of the light clouds let through, for any of it to be shown
+constexpr float kMoonAir = 0.75f;                        // of what the sun's beams have
 
 struct Constants {
     ray_scene::Eye eye;  // the view first
@@ -192,7 +192,7 @@ void Send(const Camera& c) {
     sun_moon::Body body = sun_moon::Now();
     float light = body.light < kLeast ? 0 : body.light * (body.moon ? kMoon : kSun);
     Constants values{.eye = {.view = view::Of(c)},
-                     .way = {body.way[0], body.way[1], body.way[2]},
+                     .way = {body.lights[0], body.lights[1], body.lights[2]},
                      .thick = weather::Of(kThick) * (body.moon ? kMoonAir : 1)};
     std::ranges::copy(c.right, values.eye.right);
     std::ranges::copy(c.up, values.eye.up);

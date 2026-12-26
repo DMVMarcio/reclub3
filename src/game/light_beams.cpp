@@ -18,6 +18,7 @@
 #include "game/light_hlsl.h"
 #include "game/ray_beams.h"
 #include "game/sky_light.h"
+#include "game/sun_rays.h"
 #include "game/view.h"
 #include "game/weather.h"
 #include "xdk/d3d8.h"
@@ -117,6 +118,8 @@ float4 lay(float4 p : SV_Position) : SV_Target {
 
 gpu::Picture* g_air = nullptr;  // half the picture's size
 
+bool InSky() { return sky_light::WantedInAir() || sun_rays::Wanted(); }
+
 bool Shadowed(std::span<const float> lights) {
     for (size_t i = offsetof(Light, casts) / sizeof(float); i < lights.size(); i += kLightFloats)
         if (lights[i] > 0) return true;
@@ -127,7 +130,7 @@ bool Shadowed(std::span<const float> lights) {
 
 namespace light_beams {
 
-bool Wanted() { return effects::g_light_beams || sky_light::WantedInAir(); }
+bool Wanted() { return effects::g_light_beams || InSky(); }
 
 void Send(const scene::Camera& c, const std::vector<Light>& lights) {
     float strength = float(effects::g_light_beams_percent) / 100;
@@ -142,8 +145,7 @@ void Send(const scene::Camera& c, const std::vector<Light>& lights) {
         light.casts = effects::g_beam_shadows ? near : 0;
         light_sources::Put(c, light, values);
     }
-    if (values.size() > kHeadFloats || sky_light::WantedInAir())
-        d3d::Post(scene::kLightBeams, values.data(), uint32_t(values.size()));
+    if (values.size() > kHeadFloats || InSky()) d3d::Post(scene::kLightBeams, values.data(), uint32_t(values.size()));
 }
 
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
@@ -178,6 +180,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     }
 
     sky_light::AddAir(context, *picture, read, *g_air);
+    sun_rays::AddAir(context, *picture, read, *g_air);
 
     pass.ps = "lay";
     pass.blend = gpu::PassBlend::Add;

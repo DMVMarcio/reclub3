@@ -177,6 +177,7 @@ const app::GameInfo app::kGame = {
                 {"effect_sun_moon", &effects::g_sun_moon, nullptr},
                 {"effect_sky_light", &effects::g_sky_light, nullptr},
                 {"effect_sky_beams", &effects::g_sky_beams, nullptr},
+                {"effect_sun_rays", &effects::g_sun_rays, nullptr},
                 {"effect_clouds", &effects::g_clouds, nullptr},
                 {"effect_lightning", &effects::g_lightning, nullptr},
                 {"effect_car_paint", &effects::g_car_paint, nullptr},

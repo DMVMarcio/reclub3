@@ -23,8 +23,9 @@ constexpr uint32_t kGlare = 0x50710C, kGlareYaw = 0x90, kGlarePitch = 0x94;
 constexpr uint32_t kConditions = 0x53F2E0, kHour = 0x4;
 enum Hour { kDawn, kMidnight, kDusk };
 
-constexpr float kMoonPitch = 0.56f;  // the game's 0.31 is behind the buildings from almost everywhere
-constexpr float kSunPitch = 0.075f;  // the least, for its light to come over the city's edge
+constexpr float kMoonPitch = 0.56f;   // the game's 0.31 is behind the buildings from almost everywhere
+constexpr float kSunPitch = 0.075f;   // the least, for its light to come over the city's edge
+constexpr float kLightPitch = 0.17f;  // lower, and nothing but the highest roofs would be lit
 constexpr Vec3 kDawnLight = {1, 0.66f, 0.40f}, kDuskLight = {1, 0.54f, 0.32f}, kMoonLight = {0.60f, 0.76f, 1};
 constexpr float kThrough[] = {1, 0.45f, 0.04f};  // of its light, clear, cloudy and in rain
 constexpr float kShown[] = {1, 0.8f, 0};         // of the disc, which the clouds cover besides
@@ -146,7 +147,11 @@ Body Now() {
     float yaw = glare ? GF(glare + kGlareYaw) : 0, pitch = glare ? GF(glare + kGlarePitch) : 0;
     bool moon = hour == kMidnight;
     pitch = moon ? std::max(pitch, kMoonPitch) : std::clamp(pitch, kSunPitch, 1.2f);
-    return {.way = {std::cos(pitch) * std::cos(yaw), std::sin(pitch), -std::cos(pitch) * std::sin(yaw)},
+    auto way = [&](float up) {
+        return Vec3{std::cos(up) * std::cos(yaw), std::sin(up), -std::cos(up) * std::sin(yaw)};
+    };
+    return {.way = way(pitch),
+            .lights = way(std::max(pitch, kLightPitch)),
             .colour = moon            ? kMoonLight
                       : hour == kDawn ? kDawnLight
                                       : kDuskLight,

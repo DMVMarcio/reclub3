@@ -45,6 +45,7 @@ inline bool g_window_rooms = true;  // rooms stand back from the glass of the ci
 inline bool g_sun_moon = true;      // a disc for the sun and the moon (src/game/sun_moon.cpp)
 inline bool g_sky_light = true;     // their light on the city, and the shadows of buildings (src/game/sky_light.cpp)
 inline bool g_sky_beams = true;     // and in the air (src/game/sky_light.cpp)
+inline bool g_sun_rays = true;      // rays through the gaps before the sun and the moon (src/game/sun_rays.cpp)
 inline bool g_clouds = true;        // clouds with volume over the city (src/game/clouds.cpp)
 inline bool g_lightning = true;     // lightning in rain, which lights the street (src/game/lightning.cpp)
 inline bool g_event_lights = true;  // light of nitro, sparks, neon and the police (src/game/event_lights.cpp)

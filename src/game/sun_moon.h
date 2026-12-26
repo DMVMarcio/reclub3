@@ -7,6 +7,7 @@ namespace sun_moon {
 
 struct Body {
     scene::Vec3 way;     // towards it, in the world
+    scene::Vec3 lights;  // and where its light comes from, never as low as the sun may be seen
     scene::Vec3 colour;  // of its light, the brightest part 1
     float light;         // how much of it comes through the weather
     bool moon;

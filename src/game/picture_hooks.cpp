@@ -30,6 +30,7 @@
 #include "game/scene_pass.h"
 #include "game/sky_light.h"
 #include "game/sun_moon.h"
+#include "game/sun_rays.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "game/window_rooms.h"
@@ -165,6 +166,9 @@ public:
                 break;
             case scene::kSkyLight:
                 sky_light::Draw(context, state, values, count);
+                break;
+            case scene::kSunRays:
+                sun_rays::Keep(values, count);
                 break;
             case scene::kSunMoon:
                 sun_moon::Draw(context, state, values, count);

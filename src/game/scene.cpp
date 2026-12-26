@@ -23,6 +23,7 @@
 #include "game/scene_pass.h"
 #include "game/sky_light.h"
 #include "game/sun_moon.h"
+#include "game/sun_rays.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -133,6 +134,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (clouds::Wanted()) clouds::Send(camera);
     if (sun_moon::Wanted()) sun_moon::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
+    if (sun_rays::Wanted()) sun_rays::Send(camera);
     if (light_beams::Wanted()) light_beams::Send(camera, seen);
     if (puffs::Wanted()) puffs::Begin(camera, seen);
     if (rain::Wanted()) rain::Begin(camera, seen);
