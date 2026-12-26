@@ -1,13 +1,17 @@
 // Smoke of tyres, dust and the spray behind cars. The console lays flat pictures over the scene, all of one grey
 // whatever light there is, cut in a straight line where they meet the road. The game goes on deciding where each is, how
 // large and how thick: its quads are taken out of its draws, and each is drawn as a ball of smoke, thinner at its edges
-// and where something stands in it, with a grain that stays in its place in the world, and lit by the lamps around.
+// and where something stands in it, with curls that are its own and go with it, and lit by the lamps around.
+//
+// The game makes a puff as thick as it will ever be, and with its 300 all in use takes some away before they are gone.
+// So each is followed from one frame to the next, to come up slowly and to thin out on its own when the game drops it.
 #include "game/puffs.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <span>
 
 #include "common/effects.h"
 #include "game/air.h"
@@ -55,11 +59,12 @@ Kind OfCars(int part) { return part == 9 || part == 12 || part == 13 ? kSmoke : 
 struct Puff {
     float place[3], wide;  // as the camera sees it; half its width
     float colour[4];
-    float along[2];  // half its height, to the right and up
-    float kind, unused;
+    float along[2];   // half its height, to the right and up
+    float kind, own;  // a number that is its own, and its age as the part after the point
 };
 constexpr size_t kFloats = sizeof(Puff) / sizeof(float), kAirFloats = sizeof(air::Air) / sizeof(float);
-constexpr size_t kMost = 300;  // in one pass
+constexpr size_t kMost = 300;                    // in one pass
+constexpr float kLeast = 0.004f, kNear = -0.3f;  // strength that shows, and how far ahead of the camera one has to be
 static_assert(sizeof(air::Air) + kMost * sizeof(Puff) <= gpu::kPassBytes);
 
 const char* const kHlsl = AIR_HLSL("float4 puffs[900];") R"(
@@ -73,6 +78,7 @@ struct Out {
 };
 
 static const float3 SKY = float3(0.98, 1.00, 1.05);  // of the lit city, which leaves smoke as light as the console's
+static const float AGES = 16;                           // seconds in the part after the point
 static const float WIDER = 1.7;                        // than its picture: it thins out over a longer way
 
 Out place_puff(uint id : SV_VertexID) {
@@ -132,17 +138,20 @@ float4 puff(Out i) : SV_Target {
     if (chord <= 0) return 0;
     float3 way = float3((i.at.xy - middle) / scale * float2(wide, high), -1);
     float3 there = place + World(way * (begin + (end - begin) * 0.35));
-    // it rises and rolls; spray is finer and falls
-    float by = kind > 2.5 ? 3.2 : 1.7, grain = 0;
-    float3 p = there * by + float3(seconds * 0.35, seconds * (kind > 2.5 ? 1.5 : -0.7), 0);
+    // The curls are the puff's own: they go where it goes, grow as it does, turn slowly over and, as it gets old, come
+    // apart. Held by the world, they would slide through smoke that stands
+    float own = floor(c.w), age = frac(c.w) * AGES, by = kind > 2.5 ? 2.3 : 1.5, grain = 0;
+    float3 p = World(way * (begin + (end - begin) * 0.35) - a.xyz) / radius * by;
+    p += float3(own * 7.3, own * 3.1 - age * 0.25, own * 5.7 + age * 0.2);
     // waves across one another bend it into curls, at far less than another noise takes
     p += sin(p.yzx * 1.3 + float3(0, 1.9, 4.1)) * 0.75;
     p += sin(p.zxy * 2.3 + float3(2.7, 0.4, 5.3)) * 0.35;
     grain = Noise(p) * 0.5 + Noise(p * 2.1 + 7) * 0.3 + Noise(p * 4.3 + 19) * 0.2;
-    grain = smoothstep(0.24, 0.74, grain);
+    float apart = 0.16 * saturate(age / 3);
+    grain = smoothstep(0.24 + apart, 0.74 + apart, grain);
     if (kind > 3.5) grain = grain * 0.6 + 0.9 * pow(Noise(there * float3(38, 16, 38) + float3(0, seconds * 60, 0)), 4);
     float thick = saturate(inside * inside * 1.7 - (1 - grain) * 0.75) * 1.5;
-    float strength = colour.a * (kind < 1.5 ? 2.8 : kind < 2.5 ? 2.2 : 1.1);
+    float strength = colour.a * (kind < 2.5 ? 0.7 : 0.6);
     float opaque = 1 - exp(-chord * thick * strength);
     opaque *= smoothstep(0.5, 6, away);  // the camera is not to be blinded
     // the ball's own roundness, broken up by the grain
@@ -158,6 +167,22 @@ float4 puff(Out i) : SV_Target {
     return float4(light * opaque, opaque);
 }
 )";
+
+// one followed through the frames
+struct Followed {
+    Vec3 place, speed;                // in the world
+    Puff puff;                        // as the game last had it
+    float age = 0, left = 1;          // seconds, and the part of it still there once the game has dropped it
+    int own = 0;                      // tells its curls from the others'
+    bool seen = true, moves = false;  // it was there twice, so its speed is known
+};
+constexpr int kOwn = 64;                      // of them that differ
+constexpr float kAges = 16;                   // seconds, as the shader has it
+constexpr float kRise = 0.35f, kFall = 0.6f;  // seconds to come up, and to go when dropped
+constexpr float kGap = 0.25f;                 // seconds without a frame after which nothing is the same any more
+std::vector<Followed> g_followed;
+float g_seconds = 0;  // of play, at the last frame
+int g_made = 0;
 
 struct Collected {
     bool open = false;
@@ -198,6 +223,82 @@ Puff PuffOf(const float* quad, Kind kind) {
             .kind = float(kind)};
 }
 
+Vec3 InWorld(const Camera& c, const Puff& p) {
+    return c.place + c.right * p.place[0] + c.up * p.place[1] + c.back * p.place[2];
+}
+
+// The one a puff was a frame ago
+Followed* Before(const Puff& puff, Vec3 place, float passed, size_t many) {
+    constexpr float kFar = 0.15f, kFastest = 8;     // metres, and in a second
+    constexpr float kThicker = 0.001f, kThins = 4;  // of its strength, and in a second
+    Followed* best = nullptr;
+    float least = 1e9f;
+    for (Followed& f : std::span(g_followed).first(many)) {
+        const float thinner = f.puff.colour[3] - puff.colour[3];
+        if (f.seen || f.puff.kind != puff.kind || thinner < -kThicker || thinner > 0.01f + kThins * passed) continue;
+        Vec3 to = place - f.place;
+        float away = Dot(to, to);
+        // where one made a frame ago goes is not known yet
+        float far = kFar + (f.moves ? 0 : kFastest * passed);
+        if (away >= least || away > far * far) continue;
+        least = away;
+        best = &f;
+    }
+    return best;
+}
+
+// what is drawn of the puffs the game has now, and of those it dropped
+void Follow(const Camera& camera, std::vector<Puff>& puffs) {
+    const float now = weather::Seconds(), passed = now - g_seconds;
+    g_seconds = now;
+    if (passed < 0 || passed > kGap) g_followed.clear();
+    // a second view of the same moment, in split screen, finds them where they are
+    if (passed > 0) {
+        for (Followed& f : g_followed) {
+            if (!f.seen) {
+                f.left -= passed / kFall;
+                f.speed = f.speed * (1 - 2 * passed);  // the air slows it
+            } else {
+                f.age += passed;
+            }
+            f.place = f.place + f.speed * passed;
+            f.seen = false;
+        }
+        std::erase_if(g_followed, [](const Followed& f) { return f.left <= 0; });
+    }
+    const size_t many = g_followed.size();
+    // They only get thinner. So the thinnest, which are the oldest, choose first, or one just made would be taken for the
+    // one made before it at the same place
+    std::ranges::sort(puffs, {}, [](const Puff& p) { return p.colour[3]; });
+    for (const Puff& puff : puffs) {
+        Vec3 place = InWorld(camera, puff);
+        Followed* f = Before(puff, place, std::max(passed, 0.0f), many);
+        if (!f) {
+            g_followed.push_back({.place = place, .speed = {}, .puff = puff, .own = g_made++ % kOwn});
+            continue;
+        }
+        // from where it was, as the place was moved on by the speed already
+        if (passed > 0) f->speed = f->speed + (place - f->place) * (1 / passed);
+        f->moves = f->moves || passed > 0;
+        f->place = place;
+        f->puff = puff;
+        f->left = 1;
+        f->seen = true;
+    }
+    puffs.clear();
+    for (const Followed& f : g_followed) {
+        Vec3 to = f.place - camera.place;
+        Puff puff = f.puff;
+        puff.place[0] = Dot(to, camera.right);
+        puff.place[1] = Dot(to, camera.up);
+        puff.place[2] = Dot(to, camera.back);
+        puff.own = float(f.own) + std::min(f.age / kAges, 0.99f);
+        float risen = std::min(f.age / kRise, 1.0f);
+        puff.colour[3] *= risen * risen * (3 - 2 * risen) * f.left;
+        if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
+    }
+}
+
 }  // namespace
 
 namespace puffs {
@@ -229,11 +330,11 @@ bool Take(const gpu::State& state, std::vector<uint32_t>* vertices, uint32_t str
         }
         if (kind == kSmoke && rains) kind = kMist;
         // thinner than the smoke of tyres, and as white in rain
-        float share = kind == kExhaust ? 0.14f : 1;
+        float share = kind == kExhaust ? 0.35f : 1;
         if (kind == kExhaust) kind = kSmoke;
         Puff puff = PuffOf(quad, kind);
         puff.colour[3] *= share;
-        if (puff.colour[3] > 0.004f && puff.place[2] < -0.3f) g_now.puffs.push_back(puff);
+        g_now.puffs.push_back(puff);
         // what stays of the draw must not show it
         for (size_t j = 1; j < 4; j++)
             std::copy_n(vertices->begin() + ptrdiff_t(i), 3, vertices->begin() + ptrdiff_t(i + j * kVertex));
@@ -245,6 +346,7 @@ void Send() {
     if (!g_now.open) return;
     g_now.open = false;
     std::vector<Puff>& all = g_now.puffs;
+    Follow(g_now.camera, all);
     if (all.empty()) return;
     std::ranges::sort(all, {}, [](const Puff& p) { return p.place[2]; });  // the farthest first
     std::vector<float> values(kAirFloats + all.size() * kFloats);

@@ -120,7 +120,7 @@ first, which on 2026-12-25 was San Diego.
 - Rain drops, splashes, rings in puddles, wet cars, and the smoke of tyres, dust and spray with volume: standing, wheels spinning on the
   spot and driving in San Diego's rain on D3D12, D3D11 and Vulkan with MSAA 4x, and with all ray tracing and DLSS; wheels spinning and the car
   turning on itself in Tokyo and a race's start, dry, on D3D12. All of them off, the rain and the spray look as on the console. The garage
-  is as before. The rows of Effects are read in Portuguese in the game. In rain with 200% resolution at 1080p, where the card is the limit, one
+  is as before. Smoke comes up and fades away slowly and can be seen through, second by second in Tokyo and after a race's start. The rows of Effects are read in Portuguese in the game. In rain with 200% resolution at 1080p, where the card is the limit, one
   copy at a time in turns, on an RTX 5070: standing, 11.6 ms a frame without the five and 12.2 with them, 11.8 and 12.5 with ray traced
   shadows; in the thick smoke of spinning wheels, 13.0 without and 15.5 with them.
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
@@ -129,7 +129,7 @@ first, which on 2026-12-25 was San Diego.
 - Controllers simulated by a driver, one at a time: an Xbox 360 pad, a DualShock 4 and one no database knows, with a hat as its D-pad. Each goes
   from the title screen to the city by its own buttons, accelerates and steers there. The unknown one works from its first press, and after
   a restart with the buttons recorded in the setup; that one's Back, Skip, Cancel and Done. The DualShock 4 in the launcher.
-- Button pictures, sharp and as on a PlayStation controller, beside the console's: the menus on the walls, the garage, the city's map and a
+- Button pictures, sharp (the white and the black button with LB and RB, read in a test text of a menu) and as on a PlayStation controller, beside the console's: the menus on the walls, the garage, the city's map and a
   race's introduction, on Direct3D 12, Direct3D 11 and Vulkan. The blue notice's button was checked outside the game, with SELECT, SHARE and
   CREATE. A race takes as long per frame as with the console's pictures.
 - The game's letters in HD, beside the console's: legal screen, menus on the walls and over the city, the city's map and the race's display,
