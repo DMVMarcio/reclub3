@@ -72,6 +72,9 @@ first, which on 2026-12-25 was San Diego.
 - Surfaces (relief, detail, puddles): standing and driving in San Diego and Tokyo, dry and in rain, and a race's start, with MSAA 4x; rain on
   the three renderers and, on Direct3D 12, with all ray tracing and with DLSS. A still scene does not flicker. Rows read in Portuguese in the
   game and the launcher. San Diego at 2560x1440 with MSAA 4x: 75 fps with and without, an RTX 5070 48% busy instead of 45%.
+- Window depth: along the shops and offices of downtown San Diego, at a race's start by a liquor store, and in a street of Tokyo, beside the console's
+  look, and downtown on the three renderers; frames, doors and posters pass before what is inside. At 200% resolution at 1080p on an RTX 5070, standing
+  downtown, a frame takes 12.9 to 13.7 ms without and 12.6 to 13.8 with it: too little to tell. Row read in Portuguese and English.
 - Car paint and lights on cars: standing seen from behind and from the side, and driving, in San Diego and Tokyo, dry and in rain, and a
   race's start, beside the console's look, with MSAA 4x; on the three renderers, with all ray tracing and DLSS, and without HDR lighting.
   Rows read in Portuguese in the game and the launcher. San Diego on an RTX 5070 with no frame limit, MSAA 4x, all else on: a frame takes
@@ -277,6 +280,10 @@ profile loads with three copies of the game running at once.
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
 - Rain, wet cars and smoke in split screen, replays, in Atlanta, in Detroit's snow, with FSR, in a long race, with dust off the road, and on a modest
   graphics card, and their rows in English, Spanish and Italian. How they look in motion is for the player to judge.
+- Window depth in Atlanta and Detroit, whose pictures are all taken for shops, in split screen, replays and rain, with upscaling and ray tracing. Whether
+  it looks true in motion is for the player to judge.
+- One of some 25 runs of the port on 2026-12-26 died 18 s after it opened, in Windows' own `dxilconv.dll`, which Direct3D 12 turns shaders with. It did not
+  come again, eight runs up to the menu included, and its cause is not known.
 - Motion blur, replay focus and lens drops with motorcycles, in split screen, in Tokyo, Atlanta and Detroit, and on a modest graphics card; the replay of a
   long race, one with **Console Timing**, and the menu page in English, Spanish and Italian. How they look in motion is for the player to judge.
 - Distance fog, light beams and their shadows, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays, in Atlanta and Detroit, and on a modest graphics card.

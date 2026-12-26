@@ -147,7 +147,8 @@ PC Options > **Surfaces** is about what the city and its cars are made of. **Sur
 headlights and reflections follow. **Surface Detail** adds grain and stains finer than the game's textures, so that asphalt and walls are
 not blurred up close. **Puddles** puts standing water on the road, a little on dry nights and much in rain; it needs **Road Reflections**
 and **Sharp Reflections**, or their ray traced version. **Car Paint** puts a clear coat over the paint of cars and tells chrome, glass and
-plastic apart. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. The
+plastic apart. **Window Depth** sets shops and offices back from the glass, so that they move behind frames and posters as you drive
+by, and reflects the street in the glass when seen from the side. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. The
 garage keeps the console's look.
 
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;

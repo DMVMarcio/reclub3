@@ -27,6 +27,7 @@
 #include "game/scene_pass.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
+#include "game/window_rooms.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
 
@@ -34,17 +35,25 @@ namespace {
 
 constexpr uint64_t kSceneCopy = 1ull << 62;  // of a target's key: above the sizes the runtime puts there
 
-constexpr uint32_t kDisplay = 1;  // a pixel shader's variant; the others are of car_paint
+// a pixel shader's variant and a vertex shader's; the others are of window_rooms and car_paint
+constexpr uint32_t kDisplay = 1, kPainted = 1;
 
 class Shaders final : public gpu::ShaderHooks {
 public:
-    uint32_t VertexVariant(const gpu::State& state) const override { return car_paint::Variant(state) ? 1 : 0; }
-    std::string Vertex(std::string hlsl, uint32_t) const override { return car_paint::Vertex(std::move(hlsl)); }
+    uint32_t VertexVariant(const gpu::State& state) const override {
+        return car_paint::Variant(state) ? kPainted : window_rooms::Variant(state);
+    }
+    std::string Vertex(std::string hlsl, uint32_t variant) const override {
+        return variant == kPainted ? car_paint::Vertex(std::move(hlsl)) : window_rooms::Vertex(std::move(hlsl));
+    }
     uint32_t PixelVariant(const gpu::State& state) const override {
-        return display_shader::Wanted(state) ? kDisplay : car_paint::Variant(state);
+        if (display_shader::Wanted(state)) return kDisplay;
+        uint32_t paint = car_paint::Variant(state);
+        return paint ? paint : window_rooms::Variant(state);
     }
     std::string Pixel(std::string hlsl, uint32_t variant) const override {
         if (variant == kDisplay) return display_shader::Pixel(std::move(hlsl));
+        if (variant == window_rooms::kVariant) return window_rooms::Pixel(std::move(hlsl));
         return car_paint::Pixel(std::move(hlsl), variant);
     }
 };
@@ -184,9 +193,11 @@ public:
         gauges::Draw(state);
         scene_pass::BeforeDraw(state);
         car_paint::BeforeDraw(state);
+        window_rooms::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
+        window_rooms::AfterDraw(state);
         car_paint::AfterDraw(state);
         scene_pass::AfterDraw(state);
         gauges::Drawn(state);

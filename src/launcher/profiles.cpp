@@ -69,6 +69,7 @@ const Flag kFlags[] = {
     {&effects::g_surface_relief, B | C | U},
     {&effects::g_surface_grain, B | C | U},
     {&effects::g_puddles, B | C | U},
+    {&effects::g_window_rooms, B | C | U},
     {&effects::g_car_paint, B | C | U},
     {&effects::g_car_shine, B | C | U},
     {&picture_look::g_hdr, B | C | U},

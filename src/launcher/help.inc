@@ -311,6 +311,19 @@
   "sulla strada e quelli nitidi, o la loro versione in ray tracing.",
   "A água se acumula na rua: poucas poças em noites secas, muitas na chuva. Precisa dos reflexos na rua e dos "
   "reflexos nítidos, ou da versão deles em ray tracing."}},
+{"WINDOW DEPTH", 0,
+ {"Shops and offices stand back from the glass instead of being painted on it, so they move behind frames and posters as "
+  "you drive by. The glass reflects the street when seen from the side.",
+  "Las tiendas y oficinas quedan detrás del cristal en vez de pintadas en él, y se mueven tras marcos y carteles al "
+  "pasar. El cristal refleja la calle visto de lado.",
+  "Les boutiques et bureaux sont en retrait derrière la vitre au lieu d'y être peints, et défilent derrière cadres et "
+  "affiches quand on passe. La vitre reflète la rue vue de côté.",
+  "Läden und Büros liegen hinter dem Glas, statt darauf gemalt zu sein, und bewegen sich beim Vorbeifahren hinter "
+  "Rahmen und Plakaten. Von der Seite spiegelt das Glas die Straße.",
+  "Negozi e uffici stanno dietro il vetro invece di esservi dipinti sopra, e scorrono dietro cornici e manifesti quando "
+  "si passa. Visto di lato, il vetro riflette la strada.",
+  "Lojas e escritórios ficam atrás do vidro, em vez de pintados nele, e se movem por trás de molduras e cartazes quando "
+  "você passa. Visto de lado, o vidro reflete a rua."}},
 {"CAR PAINT", 0,
  {"Gives paint a clear coat, with deeper colour and stronger reflections at the edges, and tells chrome, glass and "
   "plastic apart.",

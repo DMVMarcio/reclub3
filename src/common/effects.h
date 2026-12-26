@@ -39,11 +39,12 @@ inline bool g_beam_shadows = true;   // what stands in the way of a beam cuts it
 inline bool g_motion_blur = true;    // what moves blurs along its way (src/game/motion_blur.cpp), in place of the edges
 inline constexpr uint32_t kMotionBlurStrengths[] = {25, 50, 75, 100, 150, 200};
 inline uint32_t g_motion_blur_percent = 100;
-inline bool g_depth_blur = true;  // in replays, what is far from the car is out of focus (src/game/depth_blur.cpp)
-inline bool g_lens_drops = true;  // rain on the lens (src/game/lens_drops.cpp)
-inline bool g_puddles = true;     // water stands on the wet road
-inline bool g_car_paint = true;   // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
-inline bool g_car_shine = true;   // and lamps shine on them
+inline bool g_depth_blur = true;    // in replays, what is far from the car is out of focus (src/game/depth_blur.cpp)
+inline bool g_lens_drops = true;    // rain on the lens (src/game/lens_drops.cpp)
+inline bool g_window_rooms = true;  // rooms stand back from the glass of the city's windows, which reflects the street
+inline bool g_puddles = true;       // water stands on the wet road
+inline bool g_car_paint = true;     // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
+inline bool g_car_shine = true;     // and lamps shine on them
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
 inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 
