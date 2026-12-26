@@ -11,6 +11,7 @@
 #include "common/ray_tracing.h"
 #include "game/car_paint.h"
 #include "game/city_lights.h"
+#include "game/light_beams.h"
 #include "game/race_cars.h"
 #include "xdk/hle.h"
 
@@ -222,7 +223,7 @@ void CastShadows(const Camera& c, std::vector<Light>& lights) {
 // how strong a glow is from where the camera stands, thiscall(glow)
 X86_EXTERN_FUNC(__imp__sub_00095F50);
 X86_FUNC(sub_00095F50) {
-    if (city_lights::Wanted() || car_paint::Wanted()) Offer(R32(ctx.esp), R32(ctx.esp + 4));
+    if (city_lights::Wanted() || light_beams::Wanted() || car_paint::Wanted()) Offer(R32(ctx.esp), R32(ctx.esp + 4));
     __imp__sub_00095F50(ctx, base);
 }
 
@@ -251,6 +252,39 @@ std::vector<Light> Seen(const Camera& camera, std::vector<Light> all) {
     for (auto [weight, i] : order) out.push_back(all[i]);
     CastShadows(camera, out);
     return out;
+}
+
+void Put(const Camera& c, Light light, std::vector<float>& out) {
+    auto seen = [&](const Vec3& v) { return Vec3{Dot(v, c.right), Dot(v, c.up), Dot(v, c.back)}; };
+    light.place = seen(light.place - c.place);
+    light.direction = seen(light.direction);
+    const float* floats = reinterpret_cast<const float*>(&light);
+    out.insert(out.end(), floats, floats + sizeof(light) / sizeof(float));
+}
+
+bool Bounds(const view::View& v, const Light& light, int32_t rect[4]) {
+    float low[2] = {1e9f, 1e9f}, high[2] = {-1e9f, -1e9f};
+    int behind = 0;
+    for (int i = 0; i < 8; i++) {
+        float at[3];
+        for (int j = 0; j < 3; j++) at[j] = light.place[j] + (i >> j & 1 ? light.reach : -light.reach);
+        float away = -at[2];
+        if (away < 0.2f) {
+            behind++;
+            continue;
+        }
+        float slopes[2] = {v.wide, v.high};
+        for (int j = 0; j < 2; j++) {
+            float pixel = v.middle[j] + at[j] / away / slopes[j] * v.scale[j];
+            low[j] = std::min(low[j], pixel), high[j] = std::max(high[j], pixel);
+        }
+    }
+    if (behind) return behind < 8;
+    for (int j = 0; j < 2; j++) {
+        rect[j] = int32_t(std::clamp(std::floor(low[j]), float(rect[j]), float(rect[j + 2])));
+        rect[j + 2] = int32_t(std::clamp(std::ceil(high[j]), float(rect[j]), float(rect[j + 2])));
+    }
+    return rect[0] < rect[2] && rect[1] < rect[3];
 }
 
 }  // namespace light_sources

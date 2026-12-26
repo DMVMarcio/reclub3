@@ -175,6 +175,8 @@ const app::GameInfo app::kGame = {
                 {"effect_car_paint", &effects::g_car_paint, nullptr},
                 {"effect_car_shine", &effects::g_car_shine, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
+                {"effect_light_beams", &effects::g_light_beams, nullptr},
+                {"light_beams_percent", nullptr, &effects::g_light_beams_percent},
                 {"effect_sharp_car_lamps", &effects::g_sharp_car_lamps, nullptr},
                 {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},
                 {"ray_shadows", &ray_tracing::g_shadows, nullptr},

@@ -8,16 +8,13 @@
 
 #include "common/effects.h"
 #include "game/view.h"
+#include "game/weather.h"
 #include "gpu/state.h"
 #include "xdk/d3d8.h"
-#include "xdk/hle.h"
-
-using namespace kernel;
 
 namespace {
 
-constexpr uint32_t kConditions = 0x53F2E0, kWeather = 0x8;  // pointer; 0 clear, 1 cloudy, 2 rainy
-constexpr float kDensity[] = {0.0028f, 0.0042f, 0.0060f};   // of each, per metre at the camera's height
+constexpr float kDensity[] = {0.0028f, 0.0042f, 0.0060f};  // clear, cloudy and rainy, per metre at the camera's height
 
 struct Constants {
     view::View view;
@@ -51,10 +48,7 @@ namespace distance_fog {
 bool Wanted() { return effects::g_distance_fog; }
 
 void Send(const scene::Camera& c) {
-    uint32_t conditions = R32(kConditions), weather = conditions ? R32(conditions + kWeather) : 0;
-    Constants values{.view = view::Of(c),
-                     .up = {c.right[1], c.up[1], c.back[1]},
-                     .density = kDensity[weather < std::size(kDensity) ? weather : 0]};
+    Constants values{.view = view::Of(c), .up = {c.right[1], c.up[1], c.back[1]}, .density = weather::Of(kDensity)};
     d3d::Post(scene::kFog, reinterpret_cast<const float*>(&values), kFloats);
 }
 

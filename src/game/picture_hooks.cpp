@@ -8,6 +8,7 @@
 #include "game/city_lights.h"
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
+#include "game/light_beams.h"
 #include "game/gauges.h"
 #include "game/fill_window.h"
 #include "game/key_prompts.h"
@@ -56,6 +57,7 @@ public:
         materials::Reset();
         wet_road::Reset();
         city_lights::Reset();
+        light_beams::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
         ray_occlusion::Reset();
@@ -123,6 +125,9 @@ public:
                 break;
             case scene::kFog:
                 distance_fog::Draw(context, state, values, count);
+                break;
+            case scene::kLightBeams:
+                light_beams::Draw(context, state, values, count);
                 break;
             case scene::kPaintMap:
                 paint_map::Draw(context, state);

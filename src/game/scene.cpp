@@ -9,6 +9,7 @@
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
+#include "game/light_beams.h"
 #include "game/light_sources.h"
 #include "game/materials.h"
 #include "game/paint_map.h"
@@ -102,15 +103,19 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
-    if (!city_lights::Wanted() && !car_paint::Wanted() && !distance_fog::Wanted()) return;
+    bool pictured = city_lights::Wanted() || light_beams::Wanted();
+    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
-    if (city_lights::Wanted() || car_paint::Wanted()) {
+    std::vector<light_sources::Light> seen;
+    if (pictured || car_paint::Wanted()) {
         std::vector<light_sources::Light> lights = light_sources::Take(ctx, camera);
-        if (city_lights::Wanted()) city_lights::SendLights(camera, light_sources::Seen(camera, lights));
+        if (pictured) seen = light_sources::Seen(camera, lights);
         car_paint::Keep(std::move(lights));
     }
+    if (city_lights::Wanted()) city_lights::SendLights(camera, seen);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
+    if (light_beams::Wanted()) light_beams::Send(camera, seen);
 }
 
 // the city, its cars and the glows of its lights are drawn, and no smoke or rain is

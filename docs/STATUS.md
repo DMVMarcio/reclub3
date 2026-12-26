@@ -104,6 +104,10 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Distance fog: San Diego, Tokyo dry on D3D12, a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan. The row is read in Portuguese,
   French and German, changes at once and is saved. In rain at 2560x1440 with MSAA 4x, two copies at once: 75 fps and an RTX 5070 32%
   busy, with it and without.
+- Light beams: with and without them in San Diego, in rain and on a clear night, a race, with dynamic lights off, on D3D12, D3D11
+  and Vulkan with MSAA 4x, and with ray tracing and DLSS. The rows are read in Portuguese, in the game and in the launcher. In rain at
+  1080p with MSAA 4x and 133% resolution, one copy at a time in turns: a frame takes 6.7 to 7.3 ms without and 7.4 to 7.5 ms with them
+  on an RTX 5070.
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
   paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
   Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
@@ -246,7 +250,7 @@ profile loads with three copies of the game running at once.
 - Soft car reflections in split screen, replays and photo mode, and on a modest graphics card.
 - Upscaling in split screen (made to use FSR 1 there), replays, photo mode, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
-- Distance fog, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
+- Distance fog, light beams, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
 - Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR and high resolutions with this game.
 - The player's songs by ear and with real music, for a long time, in Atlanta, Detroit, Tokyo and online, in thousands, and from a slow or external

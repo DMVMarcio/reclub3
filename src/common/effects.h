@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 // The game's own effects, each with a setting: on, the picture is the console's (src/game/effects.cpp).
 namespace effects {
@@ -24,7 +25,10 @@ inline bool g_lamp_shadows = true;       // the same for the nearest street lamp
 inline bool g_distance_fog = true;       // the city fades with the distance (src/game/distance_fog.cpp)
 inline bool g_surface_relief = true;     // joints and cracks of walls and streets stand out (src/game/materials.cpp)
 inline bool g_surface_grain = true;      // stones and stains finer than the city's textures
-inline bool g_puddles = true;            // water stands on the wet road
+inline bool g_light_beams = true;        // of lamps and headlights, in the air
+inline constexpr uint32_t kBeamStrengths[] = {25, 50, 75, 100, 150, 200};
+inline uint32_t g_light_beams_percent = 100;
+inline bool g_puddles = true;    // water stands on the wet road
 inline bool g_car_paint = true;  // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
 inline bool g_car_shine = true;  // and lamps shine on them
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)

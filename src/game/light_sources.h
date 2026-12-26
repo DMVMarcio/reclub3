@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "game/scene.h"
+#include "game/view.h"
 #include "kernel/kernel.h"
 
 // The lights around the camera: street lamps and signs, the lamps of the traffic and of the race's cars.
@@ -25,5 +26,10 @@ constexpr float kAllAround = -2;
 std::vector<Light> Take(X86Context& ctx, const scene::Camera& camera);
 // of them, the ones that matter most to the picture
 std::vector<Light> Seen(const scene::Camera& camera, std::vector<Light> all);
+
+// for the render thread, its place and direction as the camera sees them: right, up and back
+void Put(const scene::Camera& camera, Light light, std::vector<float>& out);
+// the pixels such a light can reach, inside `rect`; false when none
+bool Bounds(const view::View& view, const Light& light, int32_t rect[4]);
 
 }  // namespace light_sources

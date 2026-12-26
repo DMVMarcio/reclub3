@@ -117,12 +117,15 @@ With every effect on, what ages the picture is what they are laid on: grey and d
    colour styles. First, because it changes every scene and the next steps need it.
 2. **Materials** (done, `src/game/materials.cpp`): relief of asphalt and walls, worked out from the game's own textures, and uneven puddles, which rain (6) fills.
 3. **Car paint** (done, `src/game/car_paint.cpp`): clear coat, the lamps' light running over the body, metal and glass told apart.
-4. **Light in the air**: beams of street lamps and headlights in fog and rain.
+4. **Light in the air** (done, `src/game/light_beams.cpp`): beams of street lamps and headlights, faint on clear nights and strong in rain.
 5. **Light that bounces**: neon that colours streets and walls; ray traced at the top, a lighter form for every card.
 6. **Rain** (asked for by the user): finer streaks lit by lamps and headlights, splashes and rings on the ground, spray behind cars, and wet
    cars: drops and running water on paint and windows, darker and shinier. The game's spray ends in a
    straight line where it meets the ground: fade it there. The car's drawing tells paint from glass (step 3).
 7. **Finish**: motion blur by object, depth of field in replays and photo mode, drops on the lens.
+
+Left from step 4: nothing stands in the way of a beam, so a car or a pole leaves no shadow in it, and the light close to the camera is
+left out, or driving within a beam would veil the whole picture.
 
 Left from step 3: the garage's cars are of other classes and keep the console's look; lamps shine through what stands between them and
 a car; the lit city in the paint is made up, not the one around, which only the ray traced reflections show.

@@ -14,6 +14,7 @@
 #include "game/materials.h"
 #include "game/ray_reflections.h"
 #include "game/view.h"
+#include "game/weather.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
@@ -28,7 +29,6 @@ struct Constants {
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
-constexpr uint32_t kConditions = 0x53F2E0, kWeather = 8, kRainy = 2;  // 0 clear, 1 cloudy
 constexpr float kInRain = 1, kInDry = 0.5f;
 
 const char* const kHlsl = VIEW_HLSL("float3 up; float strength; float faces; float3 unused;") FACES_HLSL R"(
@@ -160,7 +160,7 @@ bool Wanted() {
     return effects::g_road_reflections && (effects::g_sharp_reflections || ray_tracing::RoadReflections());
 }
 
-bool Raining() { return kernel::R32(kernel::R32(kConditions) + kWeather) == kRainy; }
+bool Raining() { return weather::Now() == weather::kRainy; }
 
 void SendRoad(const scene::Camera& c) {
     Constants values{

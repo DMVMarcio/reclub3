@@ -185,34 +185,6 @@ void PutHead(const scene::Camera& c, std::vector<float>& out) {
     out.assign(floats, floats + kHeadFloats);
 }
 
-Vec3 Seen(const scene::Camera& c, const Vec3& v) { return {Dot(v, c.right), Dot(v, c.up), Dot(v, c.back)}; }
-
-// the pixels a light can reach, inside `rect`; false when none
-bool Bounds(const view::View& v, const Light& light, int32_t rect[4]) {
-    float low[2] = {1e9f, 1e9f}, high[2] = {-1e9f, -1e9f};
-    int behind = 0;
-    for (int i = 0; i < 8; i++) {
-        float at[3];
-        for (int j = 0; j < 3; j++) at[j] = light.place[j] + (i >> j & 1 ? light.reach : -light.reach);
-        float away = -at[2];
-        if (away < 0.2f) {
-            behind++;
-            continue;
-        }
-        float slopes[2] = {v.wide, v.high};
-        for (int j = 0; j < 2; j++) {
-            float pixel = v.middle[j] + at[j] / away / slopes[j] * v.scale[j];
-            low[j] = std::min(low[j], pixel), high[j] = std::max(high[j], pixel);
-        }
-    }
-    if (behind) return behind < 8;
-    for (int j = 0; j < 2; j++) {
-        rect[j] = int32_t(std::clamp(std::floor(low[j]), float(rect[j]), float(rect[j + 2])));
-        rect[j + 2] = int32_t(std::clamp(std::ceil(high[j]), float(rect[j]), float(rect[j + 2])));
-    }
-    return rect[0] < rect[2] && rect[1] < rect[3];
-}
-
 void AddLights(gpu::RenderContext& context, gpu::PassInfo pass, Constants c, std::span<const float> lights) {
     pass.ps = "light";
     pass.in[1] = g_surface;
@@ -223,7 +195,7 @@ void AddLights(gpu::RenderContext& context, gpu::PassInfo pass, Constants c, std
     for (size_t i = 0; i < lights.size(); i += kLightFloats) {
         std::memcpy(&c.light, &lights[i], sizeof(c.light));
         std::copy(whole, whole + 4, pass.rect);
-        if (Bounds(c.view, c.light, pass.rect)) context.RunPass(pass, *g_light);
+        if (light_sources::Bounds(c.view, c.light, pass.rect)) context.RunPass(pass, *g_light);
     }
 }
 
@@ -239,16 +211,11 @@ void SendCity(const scene::Camera& c) {
     d3d::Post(scene::kCityDrawn, values.data(), uint32_t(values.size()));
 }
 
-void SendLights(const scene::Camera& c, std::vector<Light> lights) {
+void SendLights(const scene::Camera& c, const std::vector<Light>& lights) {
     if (lights.empty()) return;
     std::vector<float> values;
     PutHead(c, values);
-    for (Light& light : lights) {
-        light.place = Seen(c, light.place - c.place);
-        light.direction = Seen(c, light.direction);
-        const float* floats = reinterpret_cast<const float*>(&light);
-        values.insert(values.end(), floats, floats + kLightFloats);
-    }
+    for (const Light& light : lights) light_sources::Put(c, light, values);
     d3d::Post(scene::kLights, values.data(), uint32_t(values.size()));
 }
 
