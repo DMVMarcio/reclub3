@@ -11,10 +11,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "common/effects.h"
 #include "game/race_cars.h"
+#include "gpu/simple_dirty.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
@@ -159,14 +161,29 @@ bool Make(const Camera& c, const race_cars::Car& car, Shadow& out) {
     return true;
 }
 
+// The game's flat shadows lie a hand above the road and write their depth, which made a plate of the whole square they are
+// painted on: headlights lit it as a dry thing on the road, and puddles and reflections ended at its edge
+uint32_t g_wrote_depth = 1;
+uint32_t WriteDepth(uint32_t value) {
+    std::swap(value, d3d::State().simple[gpu::kMZWriteEnable / 4]);
+    gpu::MarkSimple(gpu::kMZWriteEnable / 4);
+    return value;
+}
+
 }  // namespace
 
 // the game's shadow of a car, thiscall of the car's model and two
 X86_EXTERN_FUNC(__imp__sub_00106E30);
 X86_FUNC(sub_00106E30) {
     if (std::find(g_models.begin(), g_models.end(), ctx.ecx) != g_models.end()) return Return(ctx, 0, 2);
+    uint32_t kept = WriteDepth(0);
     __imp__sub_00106E30(ctx, base);
+    WriteDepth(kept);
 }
+
+// Hooks before and after the draw of the shadow of a car in traffic
+void TrafficShadow(X86Context&, uint8_t*) { g_wrote_depth = WriteDepth(0); }
+void TrafficShadowDrawn(X86Context&, uint8_t*) { WriteDepth(g_wrote_depth); }
 
 namespace car_shadow {
 

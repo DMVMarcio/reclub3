@@ -150,6 +150,8 @@ first, which on 2026-12-25 was San Diego.
   with FSR 3 and with neither, on D3D12: whole and smooth, where they had teeth and stripes. The race's start on D3D11 and Vulkan. A single
   frame smeared by motion blur, as the camera of the introduction jumps, no longer comes.
 - The reflection of a pale car in traffic, in Tokyo's evening with all ray tracing: no longer a white block below it, while those of its lamps, of signs and of coloured cars stay.
+- Traffic without the light square around it, in Tokyo's evening with all ray tracing and DLSS: a temporary build that changed between the game's way and
+  ours a few times a second showed the square beside the same car only in the game's way.
 - Replay focus and lens drops: a whole replay on D3D12 and on Vulkan; standing and driving in San Diego's rain on D3D12 and D3D11. The page Lens and
   Rain is read whole in Portuguese, German and French in the game and in Portuguese in the launcher.At 200% resolution at 1080p on an RTX 5070, driving in rain, a frame takes 18.0 to 18.2 ms without
   the three and 19.2 to 19.3 with them; in a replay the focus adds some 2 to 3.5 ms, roughly, as two replays never show the same.

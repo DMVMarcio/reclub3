@@ -254,6 +254,7 @@ The race's frame `0x2BE8E0` draws the city (`0x9B360`, `0x92960`) and then each 
 | Smoke, sparks | `0x337D0`, `0x382A0` | Skipped |
 | Rain | `0x337820` sheets of falling rain, `0x335430` splashes | Skipped |
 | Traffic shadows | byte `0x4AFD01` | The game's own switch, always on |
+| Flat shadows and depth | `0x7561A`, `0x106E30` | A car's flat shadow, in traffic drawn by the call at `0x7561A`, is a square above the road that writes its depth, which every pass that goes by the road's depth took for a thing of its own. `src/game/car_shadow.cpp` keeps both from writing it |
 | Shadow of the race's cars | `0x106E30` | thiscall of the car's model and two, phase 0x400: a flat outline of 7 corners that moves with the car. `src/game/car_shadow.cpp` leaves it out for the cars it gave the soft one |
 
 - Particles are quads of 24-byte vertices (place, colour, uv) of two pictures of 256 x 256. The city's has 8 x 8 parts: 48 and 49 dust, 54 tyre smoke and, in rain, spray, 34 exhaust, 29, 30 and 40 to 43 smoke of broken things, 32 and 33 water, the rest things with a shape (leaves, glass, cans). The cars', `fx_carparticles_4x4`, has 4 x 4: 9, 12 and 13 smoke, 10 drops, the rest flames. Smoke of tyres comes from class vtable `0x46E690`, in the group `[0x536704]` drawn by `0x21E110`; its rules are `tune/effects/*.asbirthrule`. Most others go through `0x138020`, cdecl(frame, angle, x, y, z, width, height, colour).
