@@ -470,6 +470,41 @@
   "Verwischt die Bildränder bei hoher Geschwindigkeit.",
   "Sfoca i bordi dello schermo ad alta velocità.",
   "Desfoca as bordas da tela em alta velocidade."}},
+{"MOTION BLUR", 1,
+ {"The city, each vehicle and each wheel blur along their own way, as on film. Your own car stays sharp. Takes the place "
+  "of Speed Blur.",
+  "La ciudad, cada vehículo y cada rueda se desenfocan en su propia dirección, como en el cine. Tu coche sigue nítido. "
+  "Sustituye al desenfoque de velocidad.",
+  "La ville, chaque véhicule et chaque roue deviennent flous dans leur propre direction, comme au cinéma. Votre voiture "
+  "reste nette. Remplace le flou de vitesse.",
+  "Stadt, Fahrzeuge und Räder verwischen in ihrer eigenen Richtung, wie im Film. Dein Auto bleibt scharf. Ersetzt die "
+  "Tempo-Unschärfe.",
+  "La città, ogni veicolo e ogni ruota si sfocano nella propria direzione, come al cinema. La tua auto resta nitida. "
+  "Sostituisce la sfocatura di velocità.",
+  "A cidade, cada veículo e cada roda desfocam na própria direção, como em um filme. Seu carro continua nítido. "
+  "Substitui o desfoque nas bordas."}},
+{"BLUR STRENGTH", 0,
+ {"Sets how much of each movement is blurred.",
+  "Ajusta cuánto se desenfoca cada movimiento.",
+  "Règle la part de chaque mouvement qui devient floue.",
+  "Legt fest, wie stark jede Bewegung verwischt.",
+  "Regola quanto si sfoca ogni movimento.",
+  "Ajusta o quanto cada movimento desfoca."}},
+{"REPLAY FOCUS", 1,
+ {"In replays the car is in focus, and what is far before or behind it is blurred. Nothing changes while you drive.",
+  "En las repeticiones el coche está enfocado, y lo que queda lejos delante o detrás se ve borroso. Al conducir no cambia "
+  "nada.",
+  "Dans les replays, la voiture est nette et ce qui est loin devant ou derrière est flou. Rien ne change en conduisant.",
+  "In Replays ist das Auto scharf, und was weit davor oder dahinter liegt, unscharf. Beim Fahren ändert sich nichts.",
+  "Nei replay l'auto è a fuoco, e ciò che è lontano davanti o dietro è sfocato. Alla guida non cambia nulla.",
+  "Nos replays o carro fica em foco, e o que está longe na frente ou atrás dele fica desfocado. Nada muda ao dirigir."}},
+{"LENS DROPS", 1,
+ {"In rain, drops land on the camera, run down it and are blown aside at speed. It needs Rain.",
+  "Con lluvia caen gotas en la cámara, que resbalan y se apartan con la velocidad. Necesita Lluvia.",
+  "Sous la pluie, des gouttes tombent sur la caméra, coulent et sont chassées par la vitesse. Demande Pluie.",
+  "Bei Regen fallen Tropfen auf die Kamera, laufen herab und werden vom Fahrtwind verweht. Braucht Regen.",
+  "Con la pioggia cadono gocce sulla telecamera, che scorrono e volano via con la velocità. Richiede Pioggia.",
+  "Na chuva caem gotas na câmera, que escorrem e são levadas para os lados pela velocidade. Precisa de Chuva."}},
 {"LIGHT TRAILS", 0,
  {"Adds light trails to lamps and signs at high speed.",
   "Añade estelas de luz a farolas y carteles a gran velocidad.",

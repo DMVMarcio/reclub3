@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "common/effects.h"
 #include "game/air.h"
@@ -163,6 +164,7 @@ struct Collected {
 Collected g_now;
 Vec3 g_last_place;
 float g_last_seconds = 0;
+float g_fell = 0;
 
 // how fast the camera goes, in the world
 Vec3 Speed(const Camera& camera) {
@@ -180,7 +182,8 @@ Vec3 Speed(const Camera& camera) {
 namespace rain {
 
 bool Wanted() {
-    return effects::g_rain && (effects::g_rain_drops || effects::g_rain_splashes) && weather::Now() == weather::kRainy;
+    return effects::g_rain && (effects::g_rain_drops || effects::g_rain_splashes || effects::g_lens_drops) &&
+           weather::Now() == weather::kRainy;
 }
 
 void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights) {
@@ -216,9 +219,12 @@ void Send() {
     if (!g_now.open) return;
     g_now.open = false;
     if (g_now.amount <= 0.01f) return;
+    g_fell = std::min(g_now.amount, 1.0f);
     g_now.values.air.amount = std::min(g_now.amount, 1.0f);
     d3d::Post(scene::kRain, reinterpret_cast<const float*>(&g_now.values), kFloats);
 }
+
+float Fell() { return std::exchange(g_fell, 0.0f); }
 
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
     if (count != kFloats) return;

@@ -12,6 +12,7 @@
 {SubColour, {"Light and colour", "Luz y color", "Lumière et couleur", "Licht und Farbe", "Luce e colore", "Luz e cor"}},
 {SubSurfaces, {"Surfaces", "Superficies", "Surfaces", "Oberflächen", "Superfici", "Superfícies"}},
 {SubEffects, {"Effects", "Efectos", "Effets", "Effekte", "Effetti", "Efeitos"}},
+{SubLens, {"Lens & Rain", "Lente y lluvia", "Objectif et pluie", "Linse & Regen", "Obiettivo e pioggia", "Lente e chuva"}},
 {SubRays, {"Ray tracing", "Ray tracing", "Ray tracing", "Raytracing", "Ray tracing", "Ray tracing"}},
 {Tagline, {"Rule the streets of San Diego, Atlanta, Detroit and Tokyo.", "Domina las calles de San Diego, Atlanta, Detroit y Tokio.", "Règne sur les rues de San Diego, Atlanta, Detroit et Tokyo.", "Beherrsche die Straßen von San Diego, Atlanta, Detroit und Tokio.", "Domina le strade di San Diego, Atlanta, Detroit e Tokyo.", "Domine as ruas de San Diego, Atlanta, Detroit e Tóquio."}},
 {ChooseProfile, {"Graphics profiles", "Perfiles gráficos", "Profils graphiques", "Grafikprofile", "Profili grafici", "Perfis gráficos"}},

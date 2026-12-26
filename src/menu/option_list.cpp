@@ -217,7 +217,6 @@ std::vector<Option> List(Page page) {
             break;
         case Page::Effects:
             out.push_back(Switch("GLOW", effects::g_glow));
-            out.push_back(Switch("SPEED BLUR", effects::g_speed_blur));
             out.push_back(Switch("LIGHT TRAILS", effects::g_light_trails));
             out.push_back(Switch("LIGHT GLOWS", effects::g_light_glows));
             out.push_back(Switch("SUN GLARE", effects::g_sun_glare));
@@ -227,13 +226,23 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("HAZE", effects::g_haze));
             out.push_back(Switch("SMOKE AND SPARKS", effects::g_particles));
             if (effects::g_particles) out.push_back(Switch("REALISTIC SMOKE", effects::g_real_smoke));
+            out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
+            break;
+        case Page::Lens:
+            out.push_back(Switch("MOTION BLUR", effects::g_motion_blur));
+            if (effects::g_motion_blur) {
+                out.push_back(Percent("BLUR STRENGTH", effects::g_motion_blur_percent, effects::kMotionBlurStrengths));
+            } else {
+                out.push_back(Switch("SPEED BLUR", effects::g_speed_blur));
+            }
+            out.push_back(Switch("REPLAY FOCUS", effects::g_depth_blur));
             out.push_back(Switch("RAIN", effects::g_rain));
             if (effects::g_rain) {
                 out.push_back(Switch("LIT RAIN", effects::g_rain_drops));
                 out.push_back(Switch("RAIN SPLASHES", effects::g_rain_splashes));
                 out.push_back(Switch("WET CARS", effects::g_wet_cars));
+                out.push_back(Switch("LENS DROPS", effects::g_lens_drops));
             }
-            out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
             break;
         case Page::Display:
             out.push_back(Switch("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));

@@ -7,7 +7,7 @@
 // (options_rows.h) and the launcher (src/launcher/option_page.cpp).
 namespace option_list {
 
-enum class Page { Video, Graphics, Light, Colour, Surfaces, Rays, Effects, Display, Camera, General };
+enum class Page { Video, Graphics, Light, Colour, Surfaces, Rays, Effects, Lens, Display, Camera, General };
 
 struct Option {
     const char* label;              // as menu_text knows it

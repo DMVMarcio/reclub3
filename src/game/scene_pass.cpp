@@ -11,13 +11,17 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <iterator>
 #include <utility>
 
 #include "common/picture_look.h"
 #include "common/upscaling.h"
+#include "game/depth_blur.h"
+#include "game/lens_drops.h"
 #include "game/motion.h"
+#include "game/motion_blur.h"
 #include "game/picture_look.h"
 #include "game/view.h"
 #include "gpu/state.h"
@@ -47,6 +51,13 @@ float4 show(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target {
     return float4(saturate(picture.Load(int3(p.xy, 0)).rgb), scene.SampleLevel(smooth, at, 0).a);
 }
 )";
+
+// what goes with the end of a view
+struct Closing {
+    depth_blur::Focus focus;
+    lens_drops::Water water;
+    motion::Movement movement;  // and its bodies after it
+};
 
 struct Open {
     uint32_t picture = 0, depth = 0;  // the game's surfaces, 0 while the scene is not being drawn
@@ -96,16 +107,14 @@ float Milliseconds() {
 
 // false when the picture is to be enlarged by itself after all
 bool Gather(gpu::RenderContext& context, gpu::TargetBase& smaller, gpu::Picture& picture, gpu::Picture& far_near,
-            const view::View& fitted, gpu::TargetBase& whole, const fsr1::Rect& place, const motion::Movement& movement,
-            const motion::Body* bodies) {
+            const view::View& fitted, gpu::TargetBase& whole, const fsr1::Rect& place,
+            const motion::Movement& movement) {
     uint32_t w = smaller.w, h = smaller.h;
     if (!view::Ensure(context, g_depth, w, h, DXGI_FORMAT_R32_FLOAT) ||
-        !view::Ensure(context, g_motion, w, h, DXGI_FORMAT_R16G16_FLOAT) ||
         !view::Ensure(context, g_large, whole.w, whole.h, DXGI_FORMAT_R16G16B16A16_FLOAT)) {
         return false;
     }
     if (!context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {&far_near}}, *g_depth)) return false;
-    if (!motion::Draw(context, *g_depth, fitted, g_open.jitter, movement, bodies, *g_motion)) return false;
 
     auto native = context.Native();
     if (!native.list) return false;
@@ -141,7 +150,10 @@ bool Gather(gpu::RenderContext& context, gpu::TargetBase& smaller, gpu::Picture&
 
 namespace scene_pass {
 
-bool Wanted() { return upscaling::Usable() != upscaling::kOff || picture_look::Wanted(); }
+bool Wanted() {
+    return upscaling::Usable() != upscaling::kOff || picture_look::Wanted() || motion_blur::Wanted() ||
+           depth_blur::Wanted() || lens_drops::Wanted();
+}
 
 bool Drawing() { return g_drawing; }
 
@@ -153,8 +165,12 @@ void SendBegin(const scene::Camera& camera) {
 
 void SendEnd() {
     g_drawing = false;
-    std::vector<float> movement = motion::Of(g_camera);
-    d3d::Post(scene::kSceneEnd, movement.data(), uint32_t(movement.size()));
+    Closing closing{.focus = depth_blur::Of(g_camera), .water = lens_drops::Of(g_camera)};
+    constexpr size_t kBefore = offsetof(Closing, movement) / sizeof(float);
+    std::vector<float> values(kBefore), movement = motion::Of(g_camera);
+    std::memcpy(values.data(), &closing, kBefore * sizeof(float));
+    values.insert(values.end(), movement.begin(), movement.end());
+    d3d::Post(scene::kSceneEnd, values.data(), uint32_t(values.size()));
 }
 
 void BeforeDraw(gpu::State& state) {
@@ -205,10 +221,11 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
 }
 
 void End(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
-    motion::Movement movement;
-    constexpr uint32_t kHead = sizeof(movement) / sizeof(float), kBody = sizeof(motion::Body) / sizeof(float);
+    Closing closing;
+    constexpr uint32_t kHead = sizeof(closing) / sizeof(float), kBefore = kHead - motion::kMovementFloats;
     if (!g_open.picture || count < kHead) return;
-    std::memcpy(&movement, values, sizeof(movement));
+    std::memcpy(&closing, values, sizeof(closing));
+    const motion::Movement& movement = closing.movement;
     gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
     gpu::TargetBase* depth = context.FindTarget(state.zs, true);
     gpu::Picture* picture = smaller ? context.ReadTarget(*smaller) : nullptr;
@@ -221,13 +238,23 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
     if (fits && whole && Place(*whole, unused, place)) {
         bool same = depth && depth->w == smaller->w && depth->h == smaller->h;
         const auto* bodies = reinterpret_cast<const motion::Body*>(values + kHead);
+        const bool sent = count == kBefore + motion::Floats(movement);
+        const bool seen = far_near && same && sent;
+        // the lens before the film: what is out of focus is still brighter than white
+        if (gpu::Picture* soft = closing.focus.strength > 0 && seen
+                                     ? depth_blur::Draw(context, *picture, *far_near, fitted, closing.focus)
+                                     : nullptr)
+            picture = soft;
         // before it is enlarged: what does that expects colours that end at white
         if (gpu::Picture* finished =
                 picture_look::Wanted() ? picture_look::Finish(context, *picture, &part.left) : nullptr)
             picture = finished;
-        bool sent = count == kHead + uint32_t(movement.bodies) * kBody;
-        bool gathered = g_open.gathers && far_near && same && sent &&
-                        Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement, bodies);
+        const bool blurs = movement.frames > 0;
+        const bool moved = (g_open.gathers || blurs) && seen &&
+                           view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
+                           motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, *g_motion);
+        const bool gathered =
+            g_open.gathers && moved && Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement);
         if (g_method == upscaling::kOff && smaller->w == whole->w && smaller->h == whole->h) {
             context.RunPass({.hlsl = kHlsl,
                              .ps = "copy",
@@ -237,6 +264,11 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
         } else if (!gathered) {
             fsr1::Draw(context, *picture, part, *whole, place);
         }
+        if (blurs && moved) {
+            const auto* wheels = reinterpret_cast<const motion::Wheel*>(bodies + size_t(movement.bodies));
+            motion_blur::Draw(context, *whole, &place.left, *far_near, *g_motion, fitted, movement, wheels);
+        }
+        lens_drops::Draw(context, *whole, &place.left, closing.water);
     }
     g_open = {};
 }
@@ -271,6 +303,8 @@ void Reset(gpu::RenderContext& context) {
     g_depth = g_motion = g_large = nullptr;
     g_last = 0;
     picture_look::Reset();
+    motion_blur::Reset();
+    depth_blur::Reset();
     fsr1::Reset();
     fsr3::Reset();
     dlss::Reset();

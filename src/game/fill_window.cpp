@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "common/picture_shape.h"
-#include "game/race_cars.h"
 #include "game/scene.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -46,7 +45,6 @@ X86_FUNC(sub_002BD990) {
     if (!Near(now, pixel)) g_changed = true;
     pixel = g_now = now;
     d3d::Post(scene::kShape, &shape, 1);
-    race_cars::NextFrame();
     __imp__sub_002BD990(ctx, base);
 }
 

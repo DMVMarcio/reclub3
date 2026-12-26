@@ -15,7 +15,14 @@ struct Car {
     scene::Vec3 low, high;  // corners of its box in those axes; it begins above the wheels
 };
 
+struct Wheel {
+    std::array<scene::Vec3, 3> axes;  // as the car's, but for the steering: it does not turn as it rolls
+    scene::Vec3 place;
+    float radius, width;
+    float spin;  // radians in a second about the first axis, less than 0 as the car goes forward
+};
+
 std::vector<Car> List();
-void NextFrame();  // before anything of a frame is drawn
+std::vector<Wheel> Wheels(const Car& car);
 
 }  // namespace race_cars

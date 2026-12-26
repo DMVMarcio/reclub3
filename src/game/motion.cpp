@@ -1,5 +1,5 @@
 // People, wheels and what the wind moves are taken for part of the city: they are small, and the ways of enlarging let go
-// of what does not match.
+// of what does not match. The wheels of the race's cars come apart, for motion_blur.cpp alone.
 #include "game/motion.h"
 
 #include <algorithm>
@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "game/city_parts.h"
+#include "game/motion_blur.h"
 #include "game/race_cars.h"
 
 using kernel::G;
@@ -20,14 +21,16 @@ using scene::Dot;
 using scene::Vec3;
 using scene::operator+;
 using scene::operator-;
+using scene::operator*;
 
 namespace {
 
 constexpr float kFarCut = 15, kTurnCut = 0.7f, kZoomCut = 1.3f;  // a camera that goes further in a frame is another one
 constexpr float kFarBody = 15;                                   // and a vehicle, one put somewhere else
-constexpr size_t kMostBodies = 64;
+constexpr size_t kMostBodies = 96;
 constexpr float kSpare = 0.1f;  // what roofs, wings and bumpers put on by the player reach out of a race car's box
 constexpr Vec3 kAllSpare{kSpare, kSpare, kSpare};
+constexpr float kTyresSeen = 40;      // metres
 constexpr float kOverGround = 0.08f;  // the road under a vehicle stays the city's
 
 // drawings of traffic: axes and place, the model, and in it how far the vehicle reaches from its middle
@@ -36,12 +39,23 @@ constexpr uint32_t kTrain = 0x44D230, kTrainAxes = 0x40;
 constexpr float kTrafficHalfWidth = 1.7f, kTrafficHeight = 4.5f;
 constexpr float kTrainHalfWidth = 2.2f, kTrainHalfLength = 14, kTrainHeight = 5;
 
+constexpr float kAll = std::numeric_limits<float>::max();  // of the city, whose box holds everything
+
 struct Pose {
     std::array<Vec3, 3> axes;
     Vec3 place;
 };
-std::optional<Camera> g_camera;                 // the last frame's
-std::unordered_map<uint32_t, Pose> g_vehicles;  // by drawing
+// what a view last showed: two players have one each
+struct Shown {
+    Camera camera;
+    std::unordered_map<uint32_t, Pose> vehicles;  // by drawing
+    uint32_t when = 0;
+};
+std::unordered_map<int, Shown> g_views;  // by where they are in the picture
+uint32_t g_shown = 0;                    // views so far
+constexpr uint32_t kPlayers = 4;
+constexpr uint32_t kFrameSeconds = 0x4B2D58;  // that this frame lasts, as src/game/frame_rate.cpp has it
+constexpr float kMostTurn = 1.5f;             // radians of a wheel in a picture: from there on it is a smear anyway
 
 Pose ReadPose(uint32_t va) {
     using city_parts::Read;
@@ -61,6 +75,14 @@ struct Box {
     Vec3 low, high;
 };
 
+// where a vehicle was a frame ago, or where it is when that is not known
+Pose Was(const std::unordered_map<uint32_t, Pose>& before, uint32_t drawing, const Pose& pose) {
+    auto last = before.find(drawing);
+    if (last == before.end()) return pose;
+    Vec3 way = pose.place - last->second.place;
+    return Dot(way, way) < kFarBody * kFarBody ? last->second : pose;
+}
+
 motion::Body MakeBody(const Camera& now, const Camera& before, const Pose& pose, const Pose& was, const Box& box) {
     motion::Body body{};
     auto seen = Axes(now), seen_before = Axes(before);
@@ -76,6 +98,17 @@ motion::Body MakeBody(const Camera& now, const Camera& before, const Pose& pose,
         body.high[i] = box.high[i];
     }
     return body;
+}
+
+motion::Wheel Rolling(const Camera& now, const race_cars::Wheel& wheel) {
+    const float turn = std::clamp(wheel.spin * motion_blur::Seconds(), -kMostTurn, kMostTurn);
+    motion::Wheel out{.half = wheel.width * 0.5f, .radius = wheel.radius, .turn = turn};
+    const auto seen = Axes(now);
+    for (size_t i = 0; i < 3; i++) {
+        for (size_t j = 0; j < 3; j++) out.own[i][j] = Dot(wheel.axes[i], seen[j]);
+        out.own[i][3] = Dot(wheel.axes[i], now.place - wheel.place);
+    }
+    return out;
 }
 
 const char* const kHlsl = VIEW_HLSL(R"(
@@ -102,15 +135,99 @@ struct Constants {
 };
 static_assert(sizeof(Constants) <= gpu::kPassBytes);
 
-// the pixels a body's box may show in; false when none
-bool Bounds(const view::View& v, const motion::Body& body, const gpu::Picture& out, int32_t rect[4]) {
+}  // namespace
+
+namespace motion {
+
+std::vector<float> Of(const Camera& now) {
+    const int where = int(now.middle[0]) * 4096 + int(now.middle[1]);
+    auto kept = g_views.find(where);
+    const bool known = kept != g_views.end() && g_shown - kept->second.when < kPlayers;
+    Shown last = known ? std::move(kept->second) : Shown{.camera = now};
+    const Camera& before = last.camera;
+    std::vector<Body> bodies;
+    const Pose still{{Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}}, now.place};
+    bodies.push_back(MakeBody(now, before, still, still, {{-kAll, -kAll, -kAll}, {kAll, kAll, kAll}}));
+
+    std::unordered_map<uint32_t, Pose> vehicles;
+    auto add = [&](uint32_t drawing, const Pose& pose, const Box& box) {
+        vehicles[drawing] = pose;
+        const Pose was = Was(last.vehicles, drawing, pose);
+        if (bodies.size() < kMostBodies) bodies.push_back(MakeBody(now, before, pose, was, box));
+    };
+    // the race's cars first and drawn last: theirs is the box that fits
+    std::vector<race_cars::Car> cars = race_cars::List();
+    for (const race_cars::Car& car : cars) {
+        add(car.drawing, {car.axes, car.place},
+            {{car.low[0] - kSpare, kOverGround, car.low[2] - kSpare}, car.high + kAllSpare});
+        // the tyres go down to the road, below the car's box
+        const Vec3 to = car.place - now.place;
+        if (Dot(to, to) > kTyresSeen * kTyresSeen) continue;
+        const Pose pose{car.axes, car.place}, was = Was(last.vehicles, car.drawing, pose);
+        for (const race_cars::Wheel& wheel : race_cars::Wheels(car)) {
+            if (bodies.size() == kMostBodies) break;
+            const Vec3 from = wheel.place - car.place;
+            const Vec3 at{Dot(from, car.axes[0]), Dot(from, car.axes[1]), Dot(from, car.axes[2])};
+            const float half = wheel.width * 0.5f + 0.05f, r = wheel.radius;
+            bodies.push_back(MakeBody(now, before, pose, was, {at - Vec3{half, r - 0.015f, r}, at + Vec3{half, 0, r}}));
+        }
+    }
+    city_parts::ForEach(city_parts::kTraffic, kTraffic, [&](uint32_t it) {
+        uint32_t model = R32(it + kTrafficModel);
+        if (!model) return;
+        float along = G<float>(model + kTrafficRadius);
+        add(it, ReadPose(it + kTrafficAxes),
+            {{-kTrafficHalfWidth, kOverGround, -along}, {kTrafficHalfWidth, kTrafficHeight, along}});
+    });
+    city_parts::ForEach(city_parts::kTrains, kTrain, [&](uint32_t it) {
+        add(it, ReadPose(it + kTrainAxes),
+            {{-kTrainHalfWidth, kOverGround, -kTrainHalfLength}, {kTrainHalfWidth, kTrainHeight, kTrainHalfLength}});
+    });
+    std::reverse(bodies.begin() + 1, bodies.end());
+
+    const float step = G<float>(kFrameSeconds);
+    Movement movement{.wide = before.wide,
+                      .high = before.high,
+                      .cut = !known || Cut(now, before) ? 1.0f : 0.0f,
+                      .bodies = float(bodies.size())};
+    std::vector<Wheel> wheels;
+    if (motion_blur::Wanted() && step > 0 && !movement.cut) {
+        movement.frames = motion_blur::Seconds() / step;
+        for (const race_cars::Car& car : cars)
+            for (const race_cars::Wheel& wheel : race_cars::Wheels(car)) wheels.push_back(Rolling(now, wheel));
+        movement.wheels = float(wheels.size());
+    }
+    g_views[where] = {.camera = now, .vehicles = std::move(vehicles), .when = g_shown++};
+    std::vector<float> out(Floats(movement));
+    std::memcpy(out.data(), &movement, sizeof(movement));
+    std::memcpy(out.data() + kMovementFloats, bodies.data(), bodies.size() * sizeof(Body));
+    if (!wheels.empty())
+        std::memcpy(out.data() + kMovementFloats + bodies.size() * kBodyFloats, wheels.data(),
+                    wheels.size() * sizeof(Wheel));
+    return out;
+}
+
+bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
+          const Movement& movement, const Body* bodies, gpu::Picture& out) {
+    Constants c{.view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}};
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "move", .in = {&depth}, .constants = &c, .bytes = sizeof(c)};
+    for (size_t i = 0; i < size_t(movement.bodies); i++) {
+        c.body = bodies[i];
+        if (i && !Bounds(fitted, c.body.own, c.body.low, c.body.high, out, pass.rect)) continue;
+        if (!context.RunPass(pass, out)) return false;
+    }
+    return true;
+}
+
+bool Bounds(const view::View& v, const float own[3][4], const float low[3], const float high[3],
+            const gpu::Picture& out, int32_t rect[4]) {
     float least[2] = {float(out.w), float(out.h)}, most[2] = {0, 0};
     int behind = 0;
     for (int corner = 0; corner < 8; corner++) {
         float from[3], seen[3];
-        for (int i = 0; i < 3; i++) from[i] = (corner >> i & 1 ? body.high[i] : body.low[i]) - body.own[i][3];
+        for (int i = 0; i < 3; i++) from[i] = (corner >> i & 1 ? high[i] : low[i]) - own[i][3];
         for (int j = 0; j < 3; j++) {
-            seen[j] = body.own[0][j] * from[0] + body.own[1][j] * from[1] + body.own[2][j] * from[2];
+            seen[j] = own[0][j] * from[0] + own[1][j] * from[1] + own[2][j] * from[2];
         }
         if (seen[2] > -0.1f) {
             behind++;
@@ -130,64 +247,6 @@ bool Bounds(const view::View& v, const motion::Body& body, const gpu::Picture& o
         rect[i + 2] = int32_t(behind ? size[i] : std::clamp(most[i] + 2, 0.0f, size[i]));
     }
     return rect[0] < rect[2] && rect[1] < rect[3];
-}
-
-}  // namespace
-
-namespace motion {
-
-std::vector<float> Of(const Camera& now) {
-    const Camera before = std::exchange(g_camera, now).value_or(now);
-    std::vector<Body> bodies;
-    constexpr float kAll = std::numeric_limits<float>::max();
-    const Pose still{{Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}}, now.place};
-    bodies.push_back(MakeBody(now, before, still, still, {{-kAll, -kAll, -kAll}, {kAll, kAll, kAll}}));
-
-    std::unordered_map<uint32_t, Pose> vehicles;
-    auto add = [&](uint32_t drawing, const Pose& pose, const Box& box) {
-        vehicles[drawing] = pose;
-        auto last = g_vehicles.find(drawing);
-        Vec3 way = last == g_vehicles.end() ? Vec3{} : pose.place - last->second.place;
-        bool same = last != g_vehicles.end() && Dot(way, way) < kFarBody * kFarBody;
-        if (bodies.size() < kMostBodies) bodies.push_back(MakeBody(now, before, pose, same ? last->second : pose, box));
-    };
-    // the race's cars first and drawn last: theirs is the box that fits
-    std::vector<race_cars::Car> cars = race_cars::List();
-    for (const race_cars::Car& car : cars) {
-        add(car.drawing, {car.axes, car.place},
-            {{car.low[0] - kSpare, kOverGround, car.low[2] - kSpare}, car.high + kAllSpare});
-    }
-    city_parts::ForEach(city_parts::kTraffic, kTraffic, [&](uint32_t it) {
-        uint32_t model = R32(it + kTrafficModel);
-        if (!model) return;
-        float along = G<float>(model + kTrafficRadius);
-        add(it, ReadPose(it + kTrafficAxes),
-            {{-kTrafficHalfWidth, kOverGround, -along}, {kTrafficHalfWidth, kTrafficHeight, along}});
-    });
-    city_parts::ForEach(city_parts::kTrains, kTrain, [&](uint32_t it) {
-        add(it, ReadPose(it + kTrainAxes),
-            {{-kTrainHalfWidth, kOverGround, -kTrainHalfLength}, {kTrainHalfWidth, kTrainHeight, kTrainHalfLength}});
-    });
-    std::reverse(bodies.begin() + 1, bodies.end());
-    g_vehicles = std::move(vehicles);
-
-    Movement movement{before.wide, before.high, Cut(now, before) ? 1.0f : 0.0f, float(bodies.size())};
-    std::vector<float> out((sizeof(movement) + bodies.size() * sizeof(Body)) / sizeof(float));
-    std::memcpy(out.data(), &movement, sizeof(movement));
-    std::memcpy(out.data() + sizeof(movement) / sizeof(float), bodies.data(), bodies.size() * sizeof(Body));
-    return out;
-}
-
-bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
-          const Movement& movement, const Body* bodies, gpu::Picture& out) {
-    Constants c{.view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}};
-    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "move", .in = {&depth}, .constants = &c, .bytes = sizeof(c)};
-    for (size_t i = 0; i < size_t(movement.bodies); i++) {
-        c.body = bodies[i];
-        if (i && !Bounds(fitted, c.body, out, pass.rect)) continue;
-        if (!context.RunPass(pass, out)) return false;
-    }
-    return true;
 }
 
 }  // namespace motion

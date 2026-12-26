@@ -5,6 +5,7 @@
 
 #include <bit>
 
+#include "game/motion_blur.h"
 #include "game/picture_look.h"
 #include "game/scene_pass.h"
 #include "xdk/hle.h"
@@ -48,7 +49,6 @@ bool IsCity(uint32_t part) {
 
 }  // namespace
 
-LEAVE_OUT_WHEN_OFF(000463D0, g_speed_blur, 1)
 LEAVE_OUT_WHEN_OFF(00032220, g_light_trails, 0)
 LEAVE_OUT_WHEN_OFF(000992C0, g_sun_glare, 6)
 LEAVE_OUT_WHEN_OFF(003316F0, g_road_reflections, 0)
@@ -59,6 +59,13 @@ LEAVE_OUT_WHEN_OFF(000337D0, g_particles, 0)
 LEAVE_OUT_WHEN_OFF(000382A0, g_particles, 0)
 LEAVE_OUT_WHEN_OFF(00337820, g_rain, 0)
 LEAVE_OUT_WHEN_OFF(00335430, g_rain, 0)
+
+// the blur at the edges of the picture, thiscall(1): with motion_blur.cpp it would be there twice
+X86_EXTERN_FUNC(__imp__sub_000463D0);
+X86_FUNC(sub_000463D0) {
+    if (!effects::g_speed_blur || (motion_blur::Wanted() && scene_pass::Drawing())) return Return(ctx, 0, 1);
+    __imp__sub_000463D0(ctx, base);
+}
 
 // the glow, thiscall(), the last thing over the scene. It leaves the texture stages plain, and the garage's frame counts
 // on it: with the ones of the last car part drawn, it would be painted white

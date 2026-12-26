@@ -12,7 +12,8 @@ namespace rain {
 bool Wanted();
 void Begin(const scene::Camera& camera, const std::vector<light_sources::Light>& lights);    // the city is drawn
 bool Take(const gpu::State& state, const std::vector<uint32_t>* vertices, uint32_t stride);  // a draw to leave out
-void Send();  // the game has drawn its rain
+void Send();   // the game has drawn its rain
+float Fell();  // how strong it was since the last call, 0 to 1
 
 // render thread
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);

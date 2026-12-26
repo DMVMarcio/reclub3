@@ -15,17 +15,35 @@ struct Body {
     float low[4], high[4];  // its box in its own axes, the fourth unused
 };
 
+// a wheel of the race's cars, for motion_blur.h
+struct Wheel {
+    float own[3][4];  // from places seen by the camera to its axes, the first of them its axle
+    float half, radius;
+    float turn;  // radians while the film is open
+    float unused;
+};
+
 struct Movement {
     float wide, high;  // the last frame's, as in scene::Camera
     float cut;         // not 0 when the last frame showed something else
     float bodies;      // how many follow, the city first
+    float wheels;      // after them, 0 without that blur
+    float frames;      // of this movement while its film is open, 0 without it
 };
 
-// game thread: the movement since the last call, and its bodies after it
+constexpr size_t kMovementFloats = sizeof(Movement) / 4, kBodyFloats = sizeof(Body) / 4;
+inline size_t Floats(const Movement& m) {
+    return kMovementFloats + size_t(m.bodies) * kBodyFloats + size_t(m.wheels) * (sizeof(Wheel) / 4);
+}
+
+// game thread: the movement since the last call, its bodies and wheels after it
 std::vector<float> Of(const scene::Camera& camera);
 
 // render thread: into a picture of pixels to the right and down, from `depth`, whose colour was moved by `jitter`
 bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
           const Movement& movement, const Body* bodies, gpu::Picture& out);
+// the pixels a box may show in, `own` as in the two above; false when none
+bool Bounds(const view::View& view, const float own[3][4], const float low[3], const float high[3],
+            const gpu::Picture& out, int32_t rect[4]);
 
 }  // namespace motion
