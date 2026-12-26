@@ -7,9 +7,11 @@
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/clouds.h"
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
 #include "game/light_beams.h"
+#include "game/lightning.h"
 #include "game/gauges.h"
 #include "game/fill_window.h"
 #include "game/key_prompts.h"
@@ -70,6 +72,7 @@ public:
         wet_road::Reset();
         city_lights::Reset();
         light_beams::Reset();
+        clouds::Reset();
         bounced_light::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
@@ -150,6 +153,12 @@ public:
                 break;
             case scene::kRain:
                 rain::Draw(context, state, values, count);
+                break;
+            case scene::kClouds:
+                clouds::Draw(context, state, values, count);
+                break;
+            case scene::kFlash:
+                lightning::Draw(context, state, values, count);
                 break;
             case scene::kPaintMap:
                 paint_map::Draw(context, state);

@@ -155,7 +155,8 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
 1. **Windows with depth** (first version, `src/game/window_rooms.cpp`; the user judges it before the rest, as a depth that looks false is worse
    than none): the game's own pictures stand back from the glass, shops by more than a metre and curtains and posters by a hand, and the glass
    reflects the street when seen from the side. A closed box with the picture on its walls was tried and left: it smeared the shops into streaks.
-2. **A new sky**: clouds with volume that move, lit by the city and the moon, and lightning in rain that lights the street.
+2. **A new sky** (done, `src/game/clouds.cpp`, `src/game/lightning.cpp`): clouds with volume that move, lit by the city and the moon, and lightning in rain that lights the street.
+   Left as they are: the sky in the console's own pictures for wet roads and cars, no moon to be seen, and no thunder, as the game has no sound of one.
 3. **Light of what happens**: nitro, sparks, neon and the police's lamps light the road, cars and smoke.
 4. **Garage**: the car paint of the streets there too.
 5. **Shadows of buildings and by the sun**, at dawn and dusk most of all. The hardest.

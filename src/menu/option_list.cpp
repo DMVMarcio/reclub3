@@ -199,6 +199,7 @@ std::vector<Option> List(Page page) {
             if (picture_look::g_style != picture_look::kOriginal)
                 out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
             out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
+            out.push_back(Switch("CLOUDS", effects::g_clouds));
             break;
         case Page::Surfaces:
             out.push_back(Switch("SURFACE RELIEF", effects::g_surface_relief));
@@ -244,6 +245,7 @@ std::vector<Option> List(Page page) {
                 out.push_back(Switch("WET CARS", effects::g_wet_cars));
                 out.push_back(Switch("LENS DROPS", effects::g_lens_drops));
             }
+            out.push_back(Switch("LIGHTNING", effects::g_lightning));
             break;
         case Page::Display:
             out.push_back(Switch("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));

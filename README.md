@@ -141,7 +141,8 @@ PC Options > **Lens and Rain**: **Motion Blur** blurs the city, each car and eac
 stays sharp; **Blur Strength** sets how much, and off, the console's **Speed Blur** at the edges is back. **Replay Focus** keeps the car sharp in
 replays and softens what is before and behind it. **Lens Drops** puts drops of rain on the camera. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
 and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, and **Wet Cars** puts drops on paint and
-windows and water running down the sides. Off, each is as on the console.
+windows and water running down the sides. **Lightning** strikes now and then when it rains and lights clouds and street for a moment; turn it off
+if flashing lights bother you. Off, each is as on the console.
 
 PC Options > **Surfaces** is about what the city and its cars are made of. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,
 headlights and reflections follow. **Surface Detail** adds grain and stains finer than the game's textures, so that asphalt and walls are
@@ -153,7 +154,8 @@ garage keeps the console's look.
 
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
-console's glow, and needs **Glow**, in the Effects page. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
+console's glow, and needs **Glow**, in the Effects page. **Clouds** puts clouds with volume over the city, which drift with the wind and are
+lit by the moon and the streets, in place of those painted on the sky, whose colours they keep. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
 the city brighter or darker. The garage and the menus keep the console's look, but for the light below.
 
 **Bounced Light**, on the same page and in the garage too, lets neon signs, shop windows and lit walls colour the street, buildings and cars around them, and

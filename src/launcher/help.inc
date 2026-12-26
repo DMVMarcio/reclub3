@@ -311,6 +311,31 @@
   "sulla strada e quelli nitidi, o la loro versione in ray tracing.",
   "A água se acumula na rua: poucas poças em noites secas, muitas na chuva. Precisa dos reflexos na rua e dos "
   "reflexos nítidos, ou da versão deles em ray tracing."}},
+{"CLOUDS", 1,
+ {"Clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in place "
+  "of those painted on the sky.",
+  "Nubes con volumen sobre la ciudad, que se mueven con el viento y reciben la luz de la luna y de las calles, en "
+  "vez de las pintadas en el cielo.",
+  "Des nuages en volume au-dessus de la ville, poussés par le vent et éclairés par la lune et les rues, à la place "
+  "de ceux peints sur le ciel.",
+  "Wolken mit Volumen über der Stadt, die mit dem Wind ziehen und von Mond und Straßen beleuchtet werden, statt "
+  "der auf den Himmel gemalten.",
+  "Nuvole con volume sopra la città, che si muovono col vento e sono illuminate dalla luna e dalle strade, al "
+  "posto di quelle dipinte sul cielo.",
+  "Nuvens com volume sobre a cidade, que andam com o vento e recebem a luz da lua e das ruas, no lugar das "
+  "pintadas no céu."}},
+{"LIGHTNING", 0,
+ {"Lightning strikes when it rains, and lights the clouds and the street for a moment. Turn it off if flashing "
+  "lights bother you.",
+  "Caen relámpagos cuando llueve, que iluminan las nubes y la calle por un momento. Desactívalo si te molestan los "
+  "destellos.",
+  "Des éclairs tombent quand il pleut et illuminent un instant les nuages et la rue. À désactiver si les flashs "
+  "vous gênent.",
+  "Bei Regen blitzt es, und Wolken und Straße leuchten kurz auf. Ausschalten, wenn aufblitzendes Licht stört.",
+  "Quando piove cadono fulmini, che illuminano per un attimo le nuvole e la strada. Disattivali se i lampi ti "
+  "danno fastidio.",
+  "Caem relâmpagos quando chove, que iluminam as nuvens e a rua por um instante. Desligue se luzes piscando "
+  "incomodam você."}},
 {"WINDOW DEPTH", 0,
  {"Shops and offices stand back from the glass instead of being painted on it, so they move behind frames and posters as "
   "you drive by. The glass reflects the street when seen from the side.",

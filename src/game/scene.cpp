@@ -9,9 +9,11 @@
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/clouds.h"
 #include "game/distance_fog.h"
 #include "game/light_beams.h"
 #include "game/light_sources.h"
+#include "game/lightning.h"
 #include "game/materials.h"
 #include "game/paint_map.h"
 #include "game/puffs.h"
@@ -72,6 +74,7 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 // a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use
 void BeginScene(X86Context& ctx, uint8_t*) {
+    lightning::Step(CameraToCome());
     if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = CameraToCome();
@@ -108,7 +111,8 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 void AfterCity(X86Context& ctx, uint8_t*) {
     bool in_air = puffs::Wanted() || rain::Wanted();
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || in_air;
-    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted()) return;
+    bool sky = clouds::Wanted() || lightning::Wanted();
+    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
     std::vector<light_sources::Light> seen;
@@ -119,6 +123,8 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     }
     if (city_lights::Wanted()) city_lights::SendLights(camera, seen);
     if (bounced_light::Wanted()) bounced_light::Send(camera);
+    if (lightning::Wanted()) lightning::Send(camera);
+    if (clouds::Wanted()) clouds::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (light_beams::Wanted()) light_beams::Send(camera, seen);
     if (puffs::Wanted()) puffs::Begin(camera, seen);

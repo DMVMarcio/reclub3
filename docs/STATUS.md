@@ -77,6 +77,10 @@ first, which on 2026-12-25 was San Diego.
 - Window depth: along the shops and offices of downtown San Diego, at a race's start by a liquor store, and in a street of Tokyo, beside the console's
   look, and downtown on the three renderers; frames, doors and posters pass before what is inside. At 200% resolution at 1080p on an RTX 5070, standing
   downtown, a frame takes 12.9 to 13.7 ms without and 12.6 to 13.8 with it: too little to tell. Row read in Portuguese and English.
+- Clouds: standing in San Diego at dawn, midnight and dusk, clear and cloudy, and in rain, looking four ways; in Tokyo at midnight, and in a race; Direct3D 11
+  and Vulkan as Direct3D 12. At 3840x2160 with MSAA 4x on an RTX 5070, looking up at a cloudy sky, a frame takes 5.9 ms without and 6.55 with them.
+- Lightning: strikes in San Diego at dawn, midnight and dusk held at one strength, on sky, street, walls and cars, and strikes going off by themselves. Rows of both
+  read in Portuguese in the game and the launcher.
 - Car paint and lights on cars: standing seen from behind and from the side, and driving, in San Diego and Tokyo, dry and in rain, and a
   race's start, beside the console's look, with MSAA 4x; on the three renderers, with all ray tracing and DLSS, and without HDR lighting.
   Rows read in Portuguese in the game and the launcher. San Diego on an RTX 5070 with no frame limit, MSAA 4x, all else on: a frame takes
@@ -284,6 +288,8 @@ profile loads with three copies of the game running at once.
   graphics card, and their rows in English, Spanish and Italian. How they look in motion is for the player to judge.
 - Window depth in Atlanta and Detroit, whose pictures are all taken for shops, in split screen, replays and rain, with upscaling and ray tracing. Whether
   it looks true in motion is for the player to judge.
+- Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
+  Vulkan. How they look in motion is for the player to judge.
 - A frame rate that falls the longer a menu is open, as seen once by the player. Not reproduced on 2026-12-26: the main menu, the pause menu, PC Options and
   Light and Colour stayed within 2% for 90 to 145 s, left alone, browsed, or with ray tracing and DLSS, and memory stood still.
 - The pause menu closed by itself in one test with no frame limit, some seconds into the city; nine later runs kept it open. Cause not known.

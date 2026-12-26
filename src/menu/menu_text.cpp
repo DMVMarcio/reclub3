@@ -183,6 +183,8 @@ const Word kWords[] = {
       u"Respingos da chuva"}},
     {"WET CARS",
      {u"Wet Cars", u"Coches mojados", u"Voitures mouillées", u"Nasse Autos", u"Auto bagnate", u"Carros molhados"}},
+    {"CLOUDS", {u"Clouds", u"Nubes", u"Nuages", u"Wolken", u"Nuvole", u"Nuvens"}},
+    {"LIGHTNING", {u"Lightning", u"Relámpagos", u"Éclairs", u"Blitze", u"Fulmini", u"Relâmpagos"}},
     {"LENS DROPS",
      {u"Lens Drops", u"Gotas en la lente", u"Gouttes objectif", u"Linsentropfen", u"Gocce sulla lente",
       u"Gotas na lente"}},
