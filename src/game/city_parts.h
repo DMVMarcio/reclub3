@@ -14,6 +14,9 @@ inline scene::Vec3 Read(uint32_t va) {
     return {kernel::G<float>(va), kernel::G<float>(va + 4), kernel::G<float>(va + 8)};
 }
 
+// a pointer that was filled in: the game's allocator marks fresh memory
+inline bool Filled(uint32_t pointer) { return pointer && pointer != 0xCDCDCDCD; }
+
 // every drawing of a kind, told by its vtable, in the part when it is shown
 template <typename F>
 void ForEach(Part part, uint32_t vtable, F&& each) {
@@ -25,6 +28,21 @@ void ForEach(Part part, uint32_t vtable, F&& each) {
         for (uint32_t it = kernel::R32(group + kFirstDrawing); it; it = kernel::R32(it + kNextDrawing)) {
             if (kernel::R32(it) == vtable) each(it);
         }
+    }
+}
+
+// every prop of the city: they lie in lists, one for each cell of its grid and the first for those of none
+template <typename F>
+void ForEachProp(F&& each) {
+    constexpr uint32_t kCity = 0x50715C, kParts = 0x507104, kProps = 4, kColumns = 0x4D4, kRows = 0x4D8;
+    constexpr uint32_t kCells = 0x28, kNextProp = 0x8;
+    uint32_t city = kernel::R32(kCity), parts = kernel::R32(kParts),
+             props = parts ? kernel::R32(parts + kProps * 4) : 0;
+    uint32_t cells = props ? kernel::R32(props + kCells) : 0;
+    if (!city || !Filled(cells)) return;
+    const uint32_t count = kernel::R32(city + kColumns) * kernel::R32(city + kRows) + 1;
+    for (uint32_t i = 0; i < count; i++) {
+        for (uint32_t prop = kernel::R32(cells + i * 4); Filled(prop); prop = kernel::R32(prop + kNextProp)) each(prop);
     }
 }
 

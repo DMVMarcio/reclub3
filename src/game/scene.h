@@ -33,6 +33,7 @@ enum Command : uint32_t {
     kSunMoon,
     kSkyLight,
     kSunRays,
+    kLitter,
     kFlash
 };
 

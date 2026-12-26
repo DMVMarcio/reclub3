@@ -15,6 +15,7 @@
 #include "game/light_beams.h"
 #include "game/light_sources.h"
 #include "game/lightning.h"
+#include "game/litter_pass.h"
 #include "game/materials.h"
 #include "game/paint_map.h"
 #include "game/puffs.h"
@@ -22,6 +23,8 @@
 #include "game/ray_scene.h"
 #include "game/scene_pass.h"
 #include "game/sky_light.h"
+#include "game/steam.h"
+#include "game/street_air.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
 #include "game/wet_road.h"
@@ -115,7 +118,8 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
-    bool in_air = puffs::Wanted() || rain::Wanted();
+    const bool streets = litter_pass::Wanted() || steam::Wanted();
+    bool in_air = puffs::Wanted() || rain::Wanted() || litter_pass::Wanted();
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || in_air;
     bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any();
     if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky) return;
@@ -134,6 +138,9 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (clouds::Wanted()) clouds::Send(camera);
     if (sun_moon::Wanted()) sun_moon::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
+    if (streets) street_air::Step(camera.place);
+    if (steam::Wanted()) steam::Step(camera.place);
+    if (litter_pass::Wanted()) litter_pass::Send(camera, seen);
     if (sun_rays::Wanted()) sun_rays::Send(camera);
     if (light_beams::Wanted()) light_beams::Send(camera, seen);
     if (puffs::Wanted()) puffs::Begin(camera, seen);

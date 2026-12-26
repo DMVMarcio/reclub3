@@ -13,6 +13,7 @@
 #include "game/distance_fog.h"
 #include "game/light_beams.h"
 #include "game/lightning.h"
+#include "game/litter_pass.h"
 #include "game/gauges.h"
 #include "game/fill_window.h"
 #include "game/key_prompts.h"
@@ -169,6 +170,9 @@ public:
                 break;
             case scene::kSunRays:
                 sun_rays::Keep(values, count);
+                break;
+            case scene::kLitter:
+                litter_pass::Draw(context, state, values, count);
                 break;
             case scene::kSunMoon:
                 sun_moon::Draw(context, state, values, count);

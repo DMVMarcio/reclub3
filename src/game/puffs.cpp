@@ -16,6 +16,7 @@
 #include "common/effects.h"
 #include "game/air.h"
 #include "game/light_hlsl.h"
+#include "game/steam.h"
 #include "game/tyre_smoke.h"
 #include "game/weather.h"
 #include "gpu/texture.h"
@@ -196,6 +197,9 @@ struct Collected {
 };
 Collected g_now;
 
+// the game's own puffs are to be drawn here
+bool RealSmoke() { return effects::g_particles && effects::g_real_smoke; }
+
 int Part(float at, int parts) { return int(at * float(parts) + 0.02f); }
 
 // what a quad shows, by the part of its picture
@@ -262,7 +266,7 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
     // In a second view of the same moment, in split screen, and in every picture of a pause they are where they were
     for (Followed& f : g_followed) f.taken = false;
     if (passed > 0) {
-        tyre_smoke::Step(std::min(passed, kGap), camera.place);
+        if (RealSmoke()) tyre_smoke::Step(std::min(passed, kGap), camera.place);
         for (Followed& f : g_followed) {
             if (!f.seen) {
                 f.left -= passed / kFall;
@@ -311,16 +315,23 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
         puff.colour[3] *= risen * risen * (3 - 2 * risen) * f.left;
         if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
     }
-    for (const tyre_smoke::Cloud& cloud : tyre_smoke::All()) {
+    auto add = [&](const auto& cloud, const Vec3& colour, float half, float strength) {
         const Vec3 to = cloud.place - camera.place;
-        const float half = tyre_smoke::Half(cloud);
         Puff puff{.place = {Dot(to, camera.right), Dot(to, camera.up), Dot(to, camera.back)},
                   .wide = half,
-                  .colour = {cloud.colour[0], cloud.colour[1], cloud.colour[2], tyre_smoke::Strength(cloud)},
+                  .colour = {colour[0], colour[1], colour[2], strength},
                   .along = {0, half},
                   .kind = kSmoke,
                   .own = float(cloud.own) + cloud.age / kAges};
         if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
+    };
+    if (RealSmoke()) {
+        for (const tyre_smoke::Cloud& cloud : tyre_smoke::All())
+            add(cloud, cloud.colour, tyre_smoke::Half(cloud), tyre_smoke::Strength(cloud));
+    }
+    if (steam::Wanted()) {
+        for (const steam::Cloud& cloud : steam::All())
+            add(cloud, {0.86f, 0.89f, 0.93f}, steam::Half(cloud), steam::Strength(cloud));
     }
 }
 
@@ -328,7 +339,7 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
 
 namespace puffs {
 
-bool Wanted() { return effects::g_particles && effects::g_real_smoke; }
+bool Wanted() { return RealSmoke() || steam::Wanted(); }
 
 void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights) {
     g_now.open = true;
@@ -338,7 +349,8 @@ void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights
 }
 
 bool Take(const gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) {
-    if (!g_now.open || !vertices || stride != kVertex * 4 || state.vs_handle != kFormat || !state.textures[0])
+    if (!g_now.open || !RealSmoke() || !vertices || stride != kVertex * 4 || state.vs_handle != kFormat ||
+        !state.textures[0])
         return false;
     if (vertices->empty() || vertices->size() % kQuad) return false;
     gpu::TextureDesc d;
