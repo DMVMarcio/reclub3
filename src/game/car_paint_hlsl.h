@@ -17,6 +17,7 @@ static const Finish FINISHES[8] = {
     {0.5, 0, 0, 1, 1, 0, 0},              {0.18, 0.05, 0.6, 0.7, 1.7, 1.6, 0.8}, {0.16, 0.05, 0.3, 0.8, 1.6, 1.6, 0.8},
     {0.22, 0.5, 0, 1, 1, 0.5, 1.5},       {0.12, 0.06, 0, 0.8, 1.6, 0.8, 0.8},   {0.4, 0.04, 0.2, 0.8, 1.3, 0.3, 0.3},
     {0.6, 0.03, 0.15, 0.8, 1.2, 0, 0.1},  {0.14, 0.06, 0, 0.8, 1.4, 0.5, 0.8}};
+static const float TUBE = 1.2, TUBES = 14;  // metres from its middle to its ends, and how bright one is
 static const float STREET = 14, FRONT = 5;  // metres from a car to what lines the street, and that a front is wide
 float Lobe(float alpha, float along) {
     float a = alpha * alpha, d = along * along * (a - 1) + 1;
@@ -48,6 +49,37 @@ float3 Horizon(Finish f, float3 at, float3 normal) {
     lit *= lerp(1, 0.4, top);
     float shows = f.mirror + (1 - f.mirror) * (0.14 + slant * slant * slant) * f.horizon;
     return c[0].yzw * (exp(-low * low) * lit + 0.12 * saturate(way.y * 3)) * shows;
+}
+// The garage: a dark ceiling with the tubes on it, walls that are lightest at the height of the eyes and the floor
+// they shine on. What it adds is how much of it the clear coat shows
+static const float CEILING = 4.5, WALLS = 7;  // metres
+float3 Room(Finish f, float3 at, float3 normal) {
+    float3 eye = normalize(c[1].xyz - at), way = reflect(-eye, normal);
+    float slant = 1 - saturate(dot(normal, eye));
+    float shows = f.mirror + (1 - f.mirror) * (0.03 + 0.97 * slant * slant * slant * slant * slant);
+    float turns = length(fwidth(way));  // within a pixel
+    float3 tubes = 0;
+    for (int i = 0; i < (int)c[1].w; i++) {
+        float4 lamp = c[2 + i * 3], colour = c[3 + i * 3], along = c[4 + i * 3];
+        if (along.w > -2.5 || dot(lamp.xyz - at, normal) < -0.5) continue;
+        // where the way to it passes nearest to the tube
+        float3 to = lamp.xyz - at;
+        float a = dot(way, along.xyz), b = dot(way, to), e = dot(along.xyz, to);
+        float on = clamp((a * b - e) / max(1 - a * a, 1e-3), -TUBE, TUBE);
+        float3 there = to + along.xyz * on;
+        float away = max(dot(there, way), 0.05), off = length(there - way * dot(there, way));
+        if (dot(there, way) <= 0) continue;
+        // rougher paint, and paint that turns away within a pixel, spreads the same light wider
+        float wide = 0.1, soft = away * (f.rough * f.rough * 1.6 + 0.6 * turns);
+        tubes += colour.rgb * (smoothstep(wide + soft, max(wide - soft, 0), off) * wide / (wide + soft));
+    }
+    float up = way.y / max(length(way.xz), 0.05), top = (CEILING - at.y) / WALLS;
+    float wall = up > 0 ? lerp(0.95, 0.30, saturate(up / top)) : 0.95;
+    float room = lerp(wall, 0.08, smoothstep(top * 0.9, top * 1.15, up));
+    room = lerp(room, lerp(0.16, 0.45, saturate(-way.y)), smoothstep(0.12, 0.24, -up));  // the floor, dark by the walls
+    // the console's own reflection has the room in it already, which is most of what chrome shows
+    float3 sum = (tubes * TUBES + room * float3(1, 0.95, 0.9)) * shows * (f.horizon / 1.6);
+    return sum / (1 + max(sum.r, max(sum.g, sum.b)) / f.most);
 }
 // beads of water in cells of `size` metres: which way each leans over the surface, and where one is
 float3 Beads(float2 at, float size, float left) {
@@ -110,6 +142,7 @@ float3 Shine(Finish f, float3 at, float3 normal, float3 own) {
         to /= max(away, 0.01);
         float faces = dot(normal, to);
         if (faces <= 0) continue;
+        bool tube = way.w < -2.5;  // seen by Room, as what it is
         float end = saturate(1 - away / (lamp.w * 1.5));  // kShows: from a little beyond where it lights
         float light = end * end / (1 + away * away / (colour.w * colour.w)), lights = light;
         if (way.w > -1) {
@@ -122,7 +155,7 @@ float3 Shine(Finish f, float3 at, float3 normal, float3 own) {
         float along = saturate(dot(normal, middle)), turned = 1 - saturate(dot(eye, middle));
         float fresnel = f.mirror + (1 - f.mirror) * turned * turned * turned * turned * turned;
         float wide = saturate(alpha + 0.15 / max(away, 1));  // a lamp is not a point
-        float spot = (Lobe(wide, along) + Lobe(wide * 3, along)) * alpha / wide * fresnel * 0.5;
+        float spot = tube ? 0 : (Lobe(wide, along) + Lobe(wide * 3, along)) * alpha / wide * fresnel * 0.5;
         float spread = Lobe(0.3, along) * f.under * 0.25 * faces;
         sum += colour.rgb * (light * saturate(faces * 4) * min(spot, 6) + lights * spread * own);
     }

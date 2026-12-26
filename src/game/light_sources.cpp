@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string_view>
 
 #include "common/effects.h"
 #include "common/ray_tracing.h"
@@ -13,6 +15,7 @@
 #include "game/city_lights.h"
 #include "game/event_lights.h"
 #include "game/light_beams.h"
+#include "game/menus.h"
 #include "game/puffs.h"
 #include "game/race_cars.h"
 #include "game/rain.h"
@@ -58,6 +61,17 @@ constexpr uint8_t kBlinks = 1, kOneWay = 2;
 constexpr uint32_t kGlows = 0x50710C, kAllStrength = 0xB0, kAllSize = 0xA4;  // the last of the city
 constexpr uint32_t kBlinkTime = 0x53475C;
 
+// The garage is a room of the city. Its props share a place and an angle, by the name each begins with, but for the
+// marks of the tubes on its ceiling, which only have places: the tubes lie along the room
+constexpr uint32_t kRoomProp = 0x465DB8;  // a vtable
+constexpr uint32_t kPropAngle = 0x20, kKindName = 0xC;
+constexpr std::string_view kRoom = "s_prop_garage_", kTubeMark = "s_prop_garage_glow";
+
+bool Named(uint32_t kind, std::string_view start) {
+    uint32_t name = R32(kind + kKindName);
+    return name && std::string_view(&G<char>(name), start.size()) == start;
+}
+
 void AddLamp(uint32_t lamp, std::vector<Light>& out) {
     if (!(G<uint8_t>(lamp + kLampFlags) & kLit)) return;
     uint32_t kind = R32(lamp + kLampKind);
@@ -93,10 +107,16 @@ void AddCity(X86Context& ctx, const Camera& camera, std::vector<Light>& out) {
     uint32_t cells = props ? R32(props + kCells) : 0;
     if (!city || !cells) return;
     uint32_t kept = ctx.ecx;
+    const bool in_garage = menus::InGarage();
+    std::optional<float> room;
+    std::vector<size_t> tubes;
     auto add = [&](int cell) {
         for (uint32_t prop = R32(cells + uint32_t(cell) * 4); prop; prop = R32(prop + kNextProp)) {
             if (!(G<uint8_t>(prop + kPropFlags) & kShown)) continue;
-            int lamps = G<int8_t>(R32(prop + kPropKind) + kKindLamps);
+            uint32_t kind = R32(prop + kPropKind);
+            int lamps = G<int8_t>(kind + kKindLamps);
+            if (in_garage && !lamps && R32(prop) == kRoomProp && Named(kind, kRoom)) room = G<float>(prop + kPropAngle);
+            const size_t before = out.size();
             for (int i = 0; i < lamps; i++) {
                 ctx.ecx = prop;
                 uint32_t lamp = CallGuest(ctx, R32(R32(prop) + kGetLamp), {uint32_t(i)});
@@ -104,6 +124,7 @@ void AddCity(X86Context& ctx, const Camera& camera, std::vector<Light>& out) {
                 Vec3 to = Read(lamp) - camera.place;
                 if (Dot(to, to) < kFar * kFar) AddLamp(lamp, out);
             }
+            if (in_garage && out.size() > before && Named(kind, kTubeMark)) tubes.push_back(before);
         }
     };
     add(0);
@@ -118,6 +139,11 @@ void AddCity(X86Context& ctx, const Camera& camera, std::vector<Light>& out) {
         for (int x = std::max(first(0, kFirstColumn, -kFar), 0); x <= last_x; x++)
             if (int cell = z * columns + x; cell > 0) add(cell);
     ctx.ecx = kept;
+    if (!room) return;
+    for (size_t tube : tubes) {
+        out[tube].cone = light_sources::kTube;
+        out[tube].direction = {std::cos(*room), 0, -std::sin(*room)};
+    }
 }
 
 void AddCarLight(const Light& light) {
@@ -177,6 +203,7 @@ void Offer(uint32_t from, uint32_t glow) {
 
 // the headlights of the race's cars have no glow of the same kind: they are at the front of the car's box
 void AddRaceCars(const Camera& camera, std::vector<Light>& out) {
+    if (menus::InGarage()) return;  // their lamps are off
     const race_cars::Car* own = nullptr;
     std::vector<race_cars::Car> cars = race_cars::List();
     float nearest = 12;
