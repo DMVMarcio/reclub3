@@ -199,10 +199,10 @@ std::vector<Option> List(Page page) {
             if (picture_look::g_style != picture_look::kOriginal)
                 out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
             out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
-            out.push_back(Switch("CLOUDS", effects::g_clouds));
             out.push_back(Switch("SUN AND MOON", effects::g_sun_moon));
             out.push_back(Switch("SKY LIGHT", effects::g_sky_light));
             out.push_back(Switch("SKY BEAMS", effects::g_sky_beams));
+            out.push_back(Switch("SUN RAYS", effects::g_sun_rays));
             break;
         case Page::Surfaces:
             out.push_back(Switch("SURFACE RELIEF", effects::g_surface_relief));
@@ -211,6 +211,10 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("WINDOW DEPTH", effects::g_window_rooms));
             out.push_back(Switch("CAR PAINT", effects::g_car_paint));
             out.push_back(Switch("LIGHTS ON CARS", effects::g_car_shine));
+            out.push_back(Switch("STREET STEAM", effects::g_steam));
+            out.push_back(Switch("STREET LITTER", effects::g_litter));
+            out.push_back(Switch("SWAYING TREES", effects::g_trees));
+            out.push_back(Percent("PEOPLE AMOUNT", draw_distance::g_people_many, draw_distance::kManyChoices));
             break;
         case Page::Rays:
             if (!ray_tracing::g_available) break;
@@ -250,6 +254,7 @@ std::vector<Option> List(Page page) {
                 out.push_back(Switch("LENS DROPS", effects::g_lens_drops));
             }
             out.push_back(Switch("LIGHTNING", effects::g_lightning));
+            out.push_back(Switch("CLOUDS", effects::g_clouds));
             break;
         case Page::Display:
             out.push_back(Switch("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));

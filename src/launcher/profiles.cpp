@@ -75,6 +75,10 @@ const Flag kFlags[] = {
     {&effects::g_sun_moon, B | C | U},
     {&effects::g_sky_light, B | C | U},
     {&effects::g_sky_beams, B | C | U},
+    {&effects::g_sun_rays, B | C | U},
+    {&effects::g_steam, B | C | U},
+    {&effects::g_litter, B | C | U},
+    {&effects::g_trees, L | B | C | U},
     {&effects::g_lightning, B | C | U},
     {&effects::g_car_paint, B | C | U},
     {&effects::g_car_shine, B | C | U},
@@ -102,7 +106,8 @@ const std::vector<Number>& Numbers() {
                                                 {&picture_look::g_exposure, {100, 100, 100, 100, 100}},
                                                 {&draw_distance::g_percent, {100, 100, 200, 200, 300}},
                                                 {&draw_distance::g_car_percent, {100, 150, 300, 300, 400}},
-                                                {&draw_distance::g_people_percent, {100, 150, 300, 300, 400}}};
+                                                {&draw_distance::g_people_percent, {100, 150, 300, 300, 400}},
+                                                {&draw_distance::g_people_many, {100, 100, 150, 200, 200}}};
     return numbers;
 }
 
@@ -163,6 +168,8 @@ float Estimate(const own_profiles::Values& values) {
                                                         {"effect_clouds", 0.03f},
                                                         {"effect_sky_light", 0.03f},
                                                         {"effect_sky_beams", 0.02f},
+                                                        {"effect_sun_rays", 0.01f},
+                                                        {"effect_litter", 0.01f},
                                                         {"effect_surface_relief", 0.03f},
                                                         {"effect_surface_grain", 0.03f},
                                                         {"effect_car_shine", 0.03f},

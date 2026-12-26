@@ -176,18 +176,12 @@
   "Define até que distância os carros da corrida mantêm o modelo detalhado. Acima de 100%, eles também continuam "
   "visíveis ao longe. 100% equivale à versão de console."}},
 {"PEOPLE DISTANCE", 1,
- {"Sets how far away pedestrians appear. The number of people in the city does not change. 100% matches the console "
-  "version.",
-  "Define a qué distancia aparecen los peatones. El número de personas en la ciudad no cambia. 100% equivale a la "
-  "versión de consola.",
-  "Définit la distance d'affichage des piétons. Leur nombre dans la ville ne change pas. 100 % correspond à la "
-  "version console.",
-  "Legt fest, ab welcher Entfernung Fußgänger zu sehen sind. Ihre Anzahl in der Stadt bleibt gleich. 100 % entspricht "
-  "der Konsolenversion.",
-  "Imposta la distanza a cui appaiono i pedoni. Il numero di persone in città non cambia. 100% equivale alla versione "
-  "console.",
-  "Define a distância em que os pedestres aparecem. A quantidade de pessoas na cidade não muda. 100% equivale à "
-  "versão de console."}},
+ {"Sets how far away pedestrians appear. 100% matches the console version.",
+  "Define a qué distancia aparecen los peatones. 100% equivale a la versión de consola.",
+  "Définit la distance d'affichage des piétons. 100 % correspond à la version console.",
+  "Legt fest, ab welcher Entfernung Fußgänger zu sehen sind. 100 % entspricht der Konsolenversion.",
+  "Imposta la distanza a cui appaiono i pedoni. 100% equivale alla versione console.",
+  "Define a distância em que os pedestres aparecem. 100% equivale à versão de console."}},
 {"SOFT CAR SHADOW", 1,
  {"Adds soft shadows beneath the vehicles in a race, adapting to kerbs and ramps.",
   "Añade sombras suaves bajo los vehículos de la carrera, adaptadas a bordillos y rampas.",
@@ -372,6 +366,50 @@
   "Das Licht von Sonne und Mond ist in der Luft zwischen den Gebäuden zu sehen, stärker bei bewölktem Himmel.",
   "La luce del sole e della luna si vede nell'aria tra gli edifici, di più col tempo nuvoloso.",
   "A luz do sol e da lua aparece no ar entre os prédios, mais com o tempo nublado."}},
+{"SUN RAYS", 1,
+ {"Rays of light spread from the sun and the moon through gaps in the clouds and between buildings when they are in "
+  "view.",
+  "Rayos de luz salen del sol y de la luna por los huecos de las nubes y entre los edificios cuando están a la vista.",
+  "Des rayons de lumière partent du soleil et de la lune à travers les nuages et entre les bâtiments quand ils sont "
+  "visibles.",
+  "Lichtstrahlen fächern sich von Sonne und Mond durch Wolkenlücken und zwischen Gebäuden auf, wenn sie im Bild "
+  "sind.",
+  "Raggi di luce si aprono dal sole e dalla luna tra le nuvole e gli edifici quando sono in vista.",
+  "Raios de luz se abrem do sol e da lua pelos vãos das nuvens e entre os prédios quando eles estão à vista."}},
+{"STREET STEAM", 0,
+ {"Steam rises from manholes in the streets, drifts with the wind and takes on the colour of the lights around it.",
+  "Sale vapor de las alcantarillas, que se mueve con el viento y toma el color de las luces cercanas.",
+  "De la vapeur sort des plaques d'égout, dérive avec le vent et prend la couleur des lumières proches.",
+  "Dampf steigt aus Kanaldeckeln auf, zieht mit dem Wind und nimmt die Farbe der Lichter in der Nähe an.",
+  "Dai tombini sale vapore, che si muove col vento e prende il colore delle luci vicine.",
+  "Sai vapor dos bueiros nas ruas, que anda com o vento e pega a cor das luzes por perto."}},
+{"STREET LITTER", 1,
+ {"Leaves and paper lie by the kerbs and under the trees, and fly up when cars pass by.",
+  "Hay hojas y papeles junto a los bordillos y bajo los árboles, que se levantan al pasar los coches.",
+  "Des feuilles et des papiers traînent le long des trottoirs et sous les arbres, et s'envolent au passage des "
+  "voitures.",
+  "Laub und Papier liegen am Bordstein und unter Bäumen und wirbeln auf, wenn Autos vorbeifahren.",
+  "Foglie e cartacce si trovano lungo i marciapiedi e sotto gli alberi, e si alzano al passaggio delle auto.",
+  "Folhas e papéis ficam junto ao meio-fio e embaixo das árvores, e voam quando os carros passam."}},
+{"SWAYING TREES", 0,
+ {"Trees sway in the wind, more in bad weather. Palm trees stay still.",
+  "Los árboles se mecen con el viento, más con mal tiempo. Las palmeras no se mueven.",
+  "Les arbres se balancent au vent, davantage par mauvais temps. Les palmiers restent immobiles.",
+  "Bäume wiegen sich im Wind, bei schlechtem Wetter stärker. Palmen bleiben starr.",
+  "Gli alberi ondeggiano al vento, di più col maltempo. Le palme restano ferme.",
+  "As árvores balançam com o vento, mais com o tempo ruim. As palmeiras ficam paradas."}},
+{"PEOPLE AMOUNT", 1,
+ {"Sets how many pedestrians walk around the city. 100% matches the console version. Changes apply when a city "
+  "loads.",
+  "Define cuántos peatones hay en la ciudad. 100% equivale a la versión de consola. Se aplica al cargar una ciudad.",
+  "Définit le nombre de piétons dans la ville. 100 % correspond à la version console. S'applique au chargement d'une "
+  "ville.",
+  "Legt fest, wie viele Fußgänger in der Stadt unterwegs sind. 100 % entspricht der Konsolenversion. Gilt ab dem "
+  "nächsten Laden einer Stadt.",
+  "Imposta quanti pedoni ci sono in città. 100% equivale alla versione console. Si applica al caricamento di una "
+  "città.",
+  "Define quantos pedestres andam pela cidade. 100% equivale à versão de console. Vale a partir do carregamento de "
+  "uma cidade."}},
 {"LIGHTNING", 0,
  {"Lightning strikes when it rains, and lights the clouds and the street for a moment. Turn it off if flashing "
   "lights bother you.",

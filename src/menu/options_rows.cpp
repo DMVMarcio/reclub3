@@ -22,11 +22,18 @@ struct Item {
     const char* title;
     std::optional<Page> page;  // none for the controller's screen
 };
-constexpr Item kItems[] = {
-    {"VIDEO SETTINGS", Page::Video},    {"GRAPHICS", Page::Graphics},  {"LIGHTING", Page::Light},
-    {"LIGHT AND COLOUR", Page::Colour}, {"SURFACES", Page::Surfaces},  {"RAY TRACING", Page::Rays},
-    {"EFFECTS", Page::Effects},         {"LENS AND RAIN", Page::Lens}, {"RACE DISPLAY", Page::Display},
-    {"CONTROLS", std::nullopt},         {"CAMERA", Page::Camera},      {"GENERAL", Page::General}};
+constexpr Item kItems[] = {{"VIDEO SETTINGS", Page::Video},
+                           {"GRAPHICS", Page::Graphics},
+                           {"LIGHTING", Page::Light},
+                           {"LIGHT AND COLOUR", Page::Colour},
+                           {"SURFACES AND STREET", Page::Surfaces},
+                           {"RAY TRACING", Page::Rays},
+                           {"EFFECTS", Page::Effects},
+                           {"LENS AND WEATHER", Page::Lens},
+                           {"RACE DISPLAY", Page::Display},
+                           {"CONTROLS", std::nullopt},
+                           {"CAMERA", Page::Camera},
+                           {"GENERAL", Page::General}};
 const Item* g_page = nullptr;    // the page shown, or none for the first
 const Item* g_opened = nullptr;  // the row of the first page that the player comes back to
 
