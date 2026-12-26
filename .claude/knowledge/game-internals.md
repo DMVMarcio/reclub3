@@ -265,6 +265,7 @@ Object matrices, vehicle data in memory, the game's file layer, network session 
 ### A player's cameras
 
 - `[0x558814]`: how many players at `+0x28`, each at `+0x8 + i * 4` (`0x2BD910`), its cameras at `+0x54`. In these: the player's own things `+0x4` (its car at `+0x14`), the view `+0xC`, nine cameras from `+0x28`, the number of the one chosen `+0x4C` (0 inside the car, 1 to 4 behind it), the one of pursuits and ends of races `+0x50`, the player `+0x5C`. Updated by `0x2C6300`; `0x2C43B0` looks back.
+- The camera at `+0x50` is also that of what happens to the car, reached and left through the view's own camera in 0.7 s: the event is at its `+0x270` (set by `0x2CE310`; -1 none, 4 wheels spinning on the spot, 10 to 12 scenes before and after a race), and is over as the way back begins.
 - The view (`camViewCS`): the camera shown `+0x2C`, its own `+0x34`, which goes from the camera at `+0x98` to the one at `+0x9C`.
 - A camera: matrix `+0xC` (rows of three), the same pushed out of a wall `+0x3C` when `+0x78` is not 0, height of the view in degrees `+0x84`, the point of the car it looks at `+0xDC`, what it takes for a wall `+0x244` and `+0x248`. Those behind the car are `camTrackCS`, `0x2CF760` each frame.
 - The car: controls `+0x4` (port, 16 bits, at `+0xA`; throttle `+0xC`, reverse `+0x10`), body `+0x8` (metres a second at `+0xB0`), itself for a search `+0x1C`.

@@ -185,7 +185,8 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
 `free_camera_invert`). Off, and in the Original profile, the camera is the console's.
 - Done: the right stick or the mouse turns the camera around the car. It stays while the car stands, comes back softly while it moves, and
   the player's hand always goes first. Walls shorten its way.
-- Only the four cameras behind the car: inside it, in crashes, pursuits and replays the game's own stay.
+- Only the four cameras behind the car and the one of wheels spinning on the spot: inside it, in crashes, pursuits and replays the game's own
+  stay, and where it goes to one gradually, the turn is undone on the way.
 
 ## Beyond the List: Launcher
 

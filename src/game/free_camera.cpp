@@ -26,6 +26,9 @@ namespace {
 // one inside the car, 1 to 4 follow it, and the rest are the game's for crashes, pursuits and the ends of races
 constexpr uint32_t kOwner = 0x4, kView = 0xC, kCameras = 0x28, kNumber = 0x4C, kPlayer = 0x5C;
 constexpr uint32_t kFirstBehind = 1, kLastBehind = 4;
+// one more, for what happens to the car, and what that is
+constexpr uint32_t kEvents = 0x50, kEvent = 0x270, kNoEvent = 0xFFFFFFFF;
+constexpr uint32_t kBurnout = 4;  // wheels spinning on the spot: farther behind and higher
 // of the view: the camera shown, and its own, which goes from one camera to another
 constexpr uint32_t kShown = 0x2C, kBetween = 0x34, kFrom = 0x98, kTo = 0x9C;
 // of a camera: rows across, up, back and place, then the point of the car it follows, and what it takes for a wall
@@ -58,6 +61,9 @@ struct Player {
     Vec3 before{};    // from the car to the game's camera, a frame ago
     std::chrono::steady_clock::time_point last{};
 
+    bool burnout = false;  // the last event was one: it is over before the way back from its camera is
+    uint32_t leaving = 0;  // the camera of the game's own that it goes to, still turned
+
     bool turned = false;  // in this frame, and then the camera and the view shown in its place
     uint32_t camera = 0;
     std::array<Vec3, 4> view{};
@@ -77,20 +83,40 @@ Vec3 Turned(const Vec3& a, const Vec3& axis, float angle) {
     return a * c + side * s + axis * (scene::Dot(axis, a) * (1 - c));
 }
 
-// one of the four behind the car, or on the way between two of them; 0 when the game shows anything else
-uint32_t Behind(uint32_t cameras) {
+bool BehindIsChosen(uint32_t cameras) {
     uint32_t number = R32(cameras + kNumber);
-    if (number < kFirstBehind || number > kLastBehind) return 0;
-    auto follows = [&](uint32_t camera) {
-        for (uint32_t i = kFirstBehind; i <= kLastBehind; i++)
-            if (R32(cameras + kCameras + i * 4) == camera) return true;
-        return false;
-    };
+    return number >= kFirstBehind && number <= kLastBehind;
+}
+
+// one of the four behind the car, or that of a burnout, which is behind it too
+bool Follows(const Player& p, uint32_t cameras, uint32_t camera) {
+    for (uint32_t i = kFirstBehind; i <= kLastBehind; i++)
+        if (R32(cameras + kCameras + i * 4) == camera) return true;
+    return camera && camera == R32(cameras + kEvents) && p.burnout;
+}
+
+// the camera shown when it is one of those, or on the way between two of them; 0 when the game shows anything else
+uint32_t Behind(Player& p, uint32_t cameras) {
+    if (!BehindIsChosen(cameras)) return 0;
+    uint32_t events = R32(cameras + kEvents), event = events ? R32(events + kEvent) : kNoEvent;
+    if (event != kNoEvent) p.burnout = event == kBurnout;
     uint32_t view = R32(cameras + kView), shown = R32(view + kShown);
-    if (shown && shown == R32(view + kBetween) ? follows(R32(shown + kFrom)) && follows(R32(shown + kTo))
-                                               : follows(shown))
+    if (shown && shown == R32(view + kBetween)
+            ? Follows(p, cameras, R32(shown + kFrom)) && Follows(p, cameras, R32(shown + kTo))
+            : Follows(p, cameras, shown))
         return shown;
     return 0;
+}
+
+// the camera shown when the game has gone from one behind the car to another of its own, gradually and not by a cut
+uint32_t Leaving(Player& p, uint32_t cameras) {
+    uint32_t view = R32(cameras + kView), shown = R32(view + kShown);
+    if (!BehindIsChosen(cameras) || !shown) return 0;
+    if (shown == R32(view + kBetween) && Follows(p, cameras, R32(shown + kFrom))) {
+        p.leaving = R32(shown + kTo);
+        return shown;
+    }
+    return shown == p.leaving ? shown : 0;
 }
 
 // some of the game's layouts drive with the right stick, which is then no camera's
@@ -131,6 +157,12 @@ void Settle(float& at, float& speed, float time, float seconds) {
     at = (at + step) * left;
 }
 
+void GoBack(Player& p, float seconds) {
+    constexpr float kBack = 0.6f;
+    Settle(p.yaw, p.yaw_speed, kBack, seconds);
+    Settle(p.pitch, p.pitch_speed, kBack, seconds);
+}
+
 // what the player asks for, and the way back while driving
 void Steer(X86Context& ctx, Player& p, uint32_t cameras, float seconds) {
     uint32_t car = R32(R32(cameras + kOwner) + kCar), controls = R32(car + kControls);
@@ -161,9 +193,7 @@ void Steer(X86Context& ctx, Player& p, uint32_t cameras, float seconds) {
     }
     constexpr float kMoves = 2, kPressed = 0.1f;
     if (G<float>(controls + kThrottle) > kPressed || std::abs(G<float>(R32(car + kBody) + kSpeed)) > kMoves) {
-        constexpr float kBack = 0.6f;
-        Settle(p.yaw, p.yaw_speed, kBack, seconds);
-        Settle(p.pitch, p.pitch_speed, kBack, seconds);
+        GoBack(p, seconds);
     } else {
         p.yaw_speed = p.pitch_speed = 0;
     }
@@ -174,9 +204,12 @@ bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     auto now = std::chrono::steady_clock::now();
     float seconds = std::min(std::chrono::duration<float>(now - p.last).count(), 0.1f);
     p.last = now;
-    uint32_t shown = free_camera::g_enabled ? Behind(cameras) : 0;
+    uint32_t shown = free_camera::g_enabled ? Behind(p, cameras) : 0;
+    if (shown) p.leaving = 0;
+    bool leaving = !shown && free_camera::g_enabled && (shown = Leaving(p, cameras));
     if (!shown) {
         p.Forget();
+        p.leaving = 0;
         return false;
     }
     uint32_t follower = R32(cameras + kCameras + R32(cameras + kNumber) * 4);
@@ -186,7 +219,13 @@ bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     bool cut = scene::Dot(way, p.before) < 0.5f * Length(way) * Length(p.before);
     p.before = way;
     if (cut) p.Forget();
-    if (!menus::InFront()) Steer(ctx, p, cameras, seconds);
+    if (!menus::InFront()) {
+        if (leaving) {
+            GoBack(p, seconds);
+        } else {
+            Steer(ctx, p, cameras, seconds);
+        }
+    }
     if (Length(way) < 0.5f || (std::abs(p.yaw) < 1e-4f && std::abs(p.pitch) < 1e-4f)) {
         p.reach = 1;
         return false;
