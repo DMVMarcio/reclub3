@@ -22,7 +22,8 @@ enum Command : uint32_t {
     kRaysBegin,
     kRaysEnd,
     kMaterials,
-    kDisplayPart
+    kDisplayPart,
+    kCarPaint
 };
 
 using Vec3 = std::array<float, 3>;

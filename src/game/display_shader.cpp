@@ -47,29 +47,20 @@ float4 displaytap(Texture2D t, SamplerState s, float2 uv) {
 }
 )";
 
-class Shaders final : public gpu::ShaderHooks {
-public:
-    // the display is drawn without vertex programs, those are of the city in its mirror
-    uint32_t PixelVariant(const gpu::State& state) const override {
-        return hud::g_sharp && race_display::Drawing() && !(state.vs_handle & 1);
-    }
-    std::string Pixel(std::string hlsl, uint32_t) const override {
-        for (char stage : {'0', '1', '2', '3'}) {
-            std::string texture = std::string("tex") + stage;
-            if (hlsl.find("Texture2D " + texture + " ") == std::string::npos) continue;
-            std::string call = texture + ".Sample(";
-            for (size_t at = 0; (at = hlsl.find(call, at)) != std::string::npos;)
-                hlsl.replace(at, call.size(), "displaytap(" + texture + ", ");
-        }
-        return std::string(kTap) + hlsl;
-    }
-};
-
 }  // namespace
 
-const gpu::ShaderHooks* Hooks() {
-    static const Shaders shaders;
-    return &shaders;
+// the display is drawn without vertex programs, those are of the city in its mirror
+bool Wanted(const gpu::State& state) { return hud::g_sharp && race_display::Drawing() && !(state.vs_handle & 1); }
+
+std::string Pixel(std::string hlsl) {
+    for (char stage : {'0', '1', '2', '3'}) {
+        std::string texture = std::string("tex") + stage;
+        if (hlsl.find("Texture2D " + texture + " ") == std::string::npos) continue;
+        std::string call = texture + ".Sample(";
+        for (size_t at = 0; (at = hlsl.find(call, at)) != std::string::npos;)
+            hlsl.replace(at, call.size(), "displaytap(" + texture + ", ");
+    }
+    return std::string(kTap) + hlsl;
 }
 
 }  // namespace display_shader

@@ -10,6 +10,7 @@
 
 #include "common/effects.h"
 #include "common/ray_tracing.h"
+#include "game/car_paint.h"
 #include "game/city_lights.h"
 #include "game/race_cars.h"
 #include "xdk/hle.h"
@@ -182,7 +183,7 @@ void CastShadows(const Camera& c, std::vector<Light>& lights) {
 // how strong a glow is from where the camera stands, thiscall(glow)
 X86_EXTERN_FUNC(__imp__sub_00095F50);
 X86_FUNC(sub_00095F50) {
-    if (city_lights::Wanted()) Offer(R32(ctx.esp), R32(ctx.esp + 4));
+    if (city_lights::Wanted() || car_paint::Wanted()) Offer(R32(ctx.esp), R32(ctx.esp + 4));
     __imp__sub_00095F50(ctx, base);
 }
 
@@ -213,7 +214,10 @@ std::vector<Light> Take(const Camera& camera) {
         all.back().colour = lamp.light.colour * lamp.level;
         ++it;
     }
+    return all;
+}
 
+std::vector<Light> Seen(const Camera& camera, std::vector<Light> all) {
     std::vector<std::pair<float, size_t>> order;
     for (size_t i = 0; i < all.size(); i++)
         if (float weight = Weight(camera, all[i]); weight > 0.02f) order.push_back({weight, i});

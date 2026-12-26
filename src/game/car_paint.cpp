@@ -1,0 +1,258 @@
+// The console mixes one picture of the city, a grey one, into every painted panel at nearly the same strength, which
+// leaves the colour milky, and no lamp shines on a car. Here the reflection is weak where a panel is seen straight and
+// strong where it is grazed, as under a clear coat, and each lamp around shines on it, in a sharp spot of its own colour
+// and a wide one of the paint's.
+//
+// The game has a class for each material and draws each piece of a car by its class: that names the material, and the
+// draw takes the name along in a register that only people's bones use. The shaders are the console's, written to at
+// their ends: the vertex program hands on which way the surface faces and where it is, for each pixel to be lit.
+#include "game/car_paint.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <string_view>
+#include <vector>
+
+#include "common/effects.h"
+#include "game/car_paint_hlsl.h"
+#include "xdk/d3d8.h"
+#include "xdk/hle.h"
+
+using namespace kernel;
+using namespace scene;
+using light_sources::Light;
+
+namespace {
+
+enum Material : uint32_t { kOther, kPaint, kCarbon, kChrome, kGlass, kPlastic, kRubber, kLamp, kMaterialCount };
+
+struct Class {
+    uint32_t vtable;
+    Material material;
+};
+// those of 0x1BED20, which makes a material by its name. Hoods, decals and the casings of tail lamps have another inside
+constexpr Class kClasses[] = {
+    {0x467888, kPaint},    // carpaint
+    {0x4679F0, kPaint},    // carpaint_novinyl
+    {0x468650, kPaint},    // ambient_body, of the traffic
+    {0x4679A8, kCarbon},   // carbon_fiber
+    {0x467960, kChrome},   // chrome
+    {0x467FB8, kChrome},   // exhaust_chrome
+    {0x468000, kChrome},   // masked_chrome
+    {0x468530, kChrome},   // aa_chrome
+    {0x4680D8, kChrome},   // more_chrome_wheel
+    {0x468128, kChrome},   // more_chrome_wheel_hi_lod
+    {0x468170, kChrome},   // more_chrome_wheel_hi_lod_aa
+    {0x4681B8, kChrome},   // tex_overlay_chrome_wheel_hi_lod
+    {0x468200, kChrome},   // single_pass_wheel
+    {0x468250, kChrome},   // davin_speed_reflector_insert
+    {0x468090, kChrome},   // brake_rotor
+    {0x467A50, kGlass},    // car_window
+    {0x467F28, kGlass},    // colored_glass
+    {0x4684E8, kPlastic},  // aa_trim
+    {0x4682F0, kPlastic},  // default_shiny and default_shiny_rim
+    {0x468048, kPlastic},  // brake_caliper
+    {0x468578, kPlastic},  // lit_textured
+    {0x4683C8, kRubber},   // rubber
+    {0x467B20, kRubber},   // tire
+    {0x467EE0, kLamp},     // emissive_headlight
+    {0x467DC0, kLamp},     // emissive_taillight
+    {0x467E08, kLamp},     // emissive_brakelight
+    {0x467E50, kLamp},     // emissive_thirdbrakelight
+    {0x467E98, kLamp},     // emissive_reverselight
+};
+
+Material Find(uint32_t vtable) {
+    for (const Class& c : kClasses)
+        if (c.vtable == vtable) return c.material;
+    return kOther;
+}
+
+// registers of the vertex programs, D3D's and 96: cars leave free those that hold the bones of people
+constexpr size_t kMark = 0, kEye = 1, kFirstLight = 2, kWorld = 96 + 38;  // the last, rows of the piece's matrix
+constexpr size_t kLightRegisters = 3, kMostLights = 16;
+static_assert(kFirstLight + kLightRegisters * kMostLights <= 58, "58 and 59 are the viewport");
+constexpr float kMarked = 4096;  // more than a bone's matrix ever has there
+
+// a draw's variant: the material, and which of the two settings are on
+constexpr uint32_t kFirstVariant = 0x100, kCoat = 0x10, kShine = 0x20, kMaterialBits = 0xF;
+
+constexpr float kGlow = 0.8f;  // the most the lit city shows in the paint
+constexpr size_t kSent = 64;   // lights
+constexpr uint32_t kSentFloats = 12;
+
+struct Lamp {
+    Vec3 place;
+    float reach;
+    Vec3 colour;
+    float core;
+    Vec3 direction;
+    float cone;
+};
+static_assert(sizeof(Lamp) == kSentFloats * sizeof(float));
+
+// on the game's thread
+Material g_material = kOther;  // of the piece being drawn
+bool g_in_view = false, g_changed = false;
+std::array<float, 4> g_kept;
+std::vector<Light> g_lights;
+
+// on the render thread
+Vec3 g_eye;
+std::vector<Lamp> g_lamps;
+std::array<std::array<float, 4>, kLightRegisters * kMostLights> g_near;  // those that matter most to a car
+Vec3 g_near_to;
+uint32_t g_near_count = 0;
+Vec3 g_near_glow;  // the colour of their light together
+bool g_near_known = false;
+
+// replaces one text once, false when it is not there
+bool Put(std::string& in, std::string_view what, std::string_view by) {
+    size_t at = in.find(what);
+    if (at == std::string::npos) return false;
+    in.replace(at, what.size(), by);
+    return true;
+}
+
+// how much a lamp matters to a place
+float Weight(const Lamp& lamp, const Vec3& place) {
+    Vec3 to = lamp.place - place;
+    float away = std::sqrt(Dot(to, to)), bright = std::max({lamp.colour[0], lamp.colour[1], lamp.colour[2]});
+    float end = std::max(1 - away / (lamp.reach * 3), 0.0f);
+    return bright * end * end / (1 + away * away / (lamp.core * lamp.core));
+}
+
+void ChooseNear(const Vec3& place) {
+    std::vector<std::pair<float, const Lamp*>> order;
+    for (const Lamp& lamp : g_lamps)
+        if (float weight = Weight(lamp, place); weight > 0.002f) order.push_back({weight, &lamp});
+    std::sort(order.begin(), order.end(), std::greater<>());
+    // the last ones fade, or they would come and go as others take their place
+    g_near_glow = {};
+    for (auto [weight, lamp] : order) {
+        float bright = std::max({lamp->colour[0], lamp->colour[1], lamp->colour[2]});
+        g_near_glow = g_near_glow + lamp->colour * (weight / bright);
+    }
+    float most = std::max({g_near_glow[0], g_near_glow[1], g_near_glow[2], 0.001f});
+    g_near_glow = g_near_glow * (kGlow / (most + 1));
+    float cut = order.size() > kMostLights ? order[kMostLights].first : 0;
+    g_near_count = uint32_t(std::min(order.size(), kMostLights));
+    for (size_t i = 0; i < g_near_count; i++) {
+        auto [weight, lamp] = order[i];
+        float level = cut > 0 ? std::min((weight - cut) / cut, 1.0f) : 1;
+        Vec3 colour = lamp->colour * level;
+        g_near[i * 3] = {lamp->place[0], lamp->place[1], lamp->place[2], lamp->reach};
+        g_near[i * 3 + 1] = {colour[0], colour[1], colour[2], lamp->core};
+        g_near[i * 3 + 2] = {lamp->direction[0], lamp->direction[1], lamp->direction[2], lamp->cone};
+    }
+    g_near_to = place;
+    g_near_known = true;
+}
+
+}  // namespace
+
+// a piece is about to be drawn by its material's class
+void DrawMaterial(X86Context& ctx, uint8_t*) { g_material = Find(R32(ctx.ecx)); }
+void MaterialDrawn(X86Context&, uint8_t*) { g_material = kOther; }
+
+namespace car_paint {
+
+bool Wanted() { return effects::g_car_paint || effects::g_car_shine; }
+
+void Keep(std::vector<Light> lights) { g_lights = std::move(lights); }
+
+void SendBegin(const scene::Camera& camera) {
+    g_in_view = true;
+    std::vector<std::pair<float, const Light*>> order;
+    for (const Light& light : g_lights) {
+        Vec3 to = light.place - camera.place;
+        order.push_back({Dot(to, to), &light});
+    }
+    size_t count = std::min(order.size(), kSent);
+    std::partial_sort(order.begin(), order.begin() + ptrdiff_t(count), order.end());
+    std::vector<float> values(camera.place.begin(), camera.place.end());
+    for (size_t i = 0; i < count; i++) {
+        const Light& l = *order[i].second;
+        float length = std::sqrt(Dot(l.direction, l.direction));
+        Lamp lamp{l.place, l.reach, l.colour, l.core, length > 0 ? l.direction * (1 / length) : l.direction, l.cone};
+        const float* floats = reinterpret_cast<const float*>(&lamp);
+        values.insert(values.end(), floats, floats + kSentFloats);
+    }
+    d3d::Post(scene::kCarPaint, values.data(), uint32_t(values.size()));
+}
+
+void SendEnd() { g_in_view = false; }
+
+void BeforeDraw(gpu::State& state) {
+    g_changed = g_in_view && g_material != kOther && (state.vs_handle & 1) && Wanted();
+    if (!g_changed) return;
+    g_kept = state.vsc[kMark];
+    state.vsc[kMark] = {kMarked + float(g_material), 0, 0, 0};
+}
+
+void AfterDraw(gpu::State& state) {
+    if (g_changed) state.vsc[kMark] = g_kept;
+    g_changed = false;
+}
+
+void Begin(const float* values, uint32_t count) {
+    g_lamps.clear();
+    g_near_known = false;
+    if (count < 3) return;
+    std::copy(values, values + 3, g_eye.begin());
+    g_lamps.resize((count - 3) / kSentFloats);
+    std::memcpy(g_lamps.data(), values + 3, g_lamps.size() * sizeof(Lamp));
+}
+
+uint32_t Variant(const gpu::State& state) {
+    float mark = state.vsc[kMark][0] - kMarked;
+    if (!(state.vs_handle & 1) || !(mark >= 1 && mark < float(kMaterialCount))) return 0;
+    return kFirstVariant | uint32_t(mark) | (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0);
+}
+
+std::string Vertex(std::string hlsl) {
+    // programs without a normal light nothing: their pieces stay as they are, as COLOR3's w of 0 says
+    if (hlsl.find("float4 v2;") == std::string::npos) return hlsl;
+    Put(hlsl, "    o.b0 = saturate(oB0);\n    o.b1 = saturate(oB1);\n", R"(
+    float3 across = float3(c[134].x, c[135].x, c[136].x), upward = float3(c[134].y, c[135].y, c[136].y),
+           along = float3(c[134].z, c[135].z, c[136].z);
+    o.b0 = float4(across * i.v2.x / dot(across, across) + upward * i.v2.y / dot(upward, upward) +
+                      along * i.v2.z / dot(along, along), 1);
+    o.b1 = float4(dot(c[134], float4(i.v0.xyz, 1)), dot(c[135], float4(i.v0.xyz, 1)),
+                  dot(c[136], float4(i.v0.xyz, 1)), 1);
+)");
+    return hlsl;
+}
+
+std::string Pixel(std::string hlsl, uint32_t variant) {
+    std::string material = std::to_string(variant & kMaterialBits);
+    std::string start = "    float3 car_at = i.b1.xyz, car_faces = normalize(i.b0.xyz);\n    Finish car = FINISHES[" +
+                        material + "];\n";
+    if (variant & kCoat) start += "    if (i.b0.w > 0) v0.a = saturate(v0.a * Reflects(car, car_at, car_faces));\n";
+    // before the fog, whose share is in the console's colour already
+    std::string end = "outc.rgb = saturate(outc.rgb);\n";
+    if (variant & kShine) {
+        end +=
+            "if (i.b0.w > 0) {\n    float3 own = outc.rgb / (max(outc.r, max(outc.g, outc.b)) + 0.1);\n"
+            "    outc.rgb += (Shine(car, car_at, car_faces, own) + Horizon(car, car_at, car_faces)) * fogin.a;\n}\n";
+    }
+    const std::string head = "    float4 fogin = float4(fogcolor.rgb, saturate(i.fogamt));\n";
+    if (!Put(hlsl, head, head + start) || !Put(hlsl, "outc.rgb = saturate(outc.rgb);\n", end)) return hlsl;
+    Put(hlsl, "float4 main(", std::string(CAR_PAINT_HLSL) + "float4 main(");
+    return hlsl;
+}
+
+void Constants(float (*registers)[4]) {
+    if (!(registers[kMark][0] > kMarked)) return;
+    Vec3 place{registers[kWorld][3], registers[kWorld + 1][3], registers[kWorld + 2][3]};
+    Vec3 moved = place - g_near_to;
+    if (!g_near_known || Dot(moved, moved) > 0.01f) ChooseNear(place);
+    float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count)};
+    std::copy(g_near_glow.begin(), g_near_glow.end(), registers[kMark] + 1);
+    std::memcpy(registers[kEye], eye, sizeof(eye));
+    std::memcpy(registers[kFirstLight], g_near.data(), g_near_count * kLightRegisters * sizeof(g_near[0]));
+}
+
+}  // namespace car_paint

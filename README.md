@@ -130,10 +130,12 @@ street lamps. Both need **Dynamic Lights**.
 **Distance Fog**, on that page too, makes the city fade with the distance, near the ground more than up high, faintly on a clear night
 and strongly in rain. Off, there is only the console's, which is hardly seen.
 
-PC Options > **Surfaces** is about what the city is made of. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,
+PC Options > **Surfaces** is about what the city and its cars are made of. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,
 headlights and reflections follow. **Surface Detail** adds grain and stains finer than the game's textures, so that asphalt and walls are
 not blurred up close. **Puddles** puts standing water on the road, a little on dry nights and much in rain; it needs **Road Reflections**
-and **Sharp Reflections**, or their ray traced version.
+and **Sharp Reflections**, or their ray traced version. **Car Paint** puts a clear coat over the paint of cars and tells chrome, glass and
+plastic apart. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. The
+garage keeps the console's look.
 
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the

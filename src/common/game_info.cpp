@@ -172,6 +172,8 @@ const app::GameInfo app::kGame = {
                 {"effect_surface_relief", &effects::g_surface_relief, nullptr},
                 {"effect_surface_grain", &effects::g_surface_grain, nullptr},
                 {"effect_puddles", &effects::g_puddles, nullptr},
+                {"effect_car_paint", &effects::g_car_paint, nullptr},
+                {"effect_car_shine", &effects::g_car_shine, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
                 {"effect_sharp_car_lamps", &effects::g_sharp_car_lamps, nullptr},
                 {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},

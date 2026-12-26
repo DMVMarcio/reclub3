@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "game/ambient_occlusion.h"
+#include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/display_shader.h"
@@ -29,9 +30,27 @@ namespace {
 
 constexpr uint64_t kSceneCopy = 1ull << 62;  // of a target's key: above the sizes the runtime puts there
 
+constexpr uint32_t kDisplay = 1;  // a pixel shader's variant; the others are of car_paint
+
+class Shaders final : public gpu::ShaderHooks {
+public:
+    uint32_t VertexVariant(const gpu::State& state) const override { return car_paint::Variant(state) ? 1 : 0; }
+    std::string Vertex(std::string hlsl, uint32_t) const override { return car_paint::Vertex(std::move(hlsl)); }
+    uint32_t PixelVariant(const gpu::State& state) const override {
+        return display_shader::Wanted(state) ? kDisplay : car_paint::Variant(state);
+    }
+    std::string Pixel(std::string hlsl, uint32_t variant) const override {
+        if (variant == kDisplay) return display_shader::Pixel(std::move(hlsl));
+        return car_paint::Pixel(std::move(hlsl), variant);
+    }
+};
+
 class Hooks final : public gpu::RenderHooks {
 public:
-    const gpu::ShaderHooks* Shaders() const override { return display_shader::Hooks(); }
+    const gpu::ShaderHooks* Shaders() const override {
+        static const ::Shaders shaders;
+        return &shaders;
+    }
     void Reset(gpu::RenderContext& context) override {
         ambient_occlusion::Reset();
         materials::Reset();
@@ -75,6 +94,9 @@ public:
         race_display::Viewport(target, view, scissor);
         if (scene_pass::Mine(state.rt.data)) scene_pass::Shift(view, flat_);
     }
+    void Constants(float (*registers)[4], gpu::DrawConstants&, const gpu::TargetBase*, uint32_t) override {
+        car_paint::Constants(registers);
+    }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
         switch (id) {
@@ -117,6 +139,9 @@ public:
             case scene::kRaysBegin:
                 ray_scene::Begin(context, state, values, count);
                 break;
+            case scene::kCarPaint:
+                car_paint::Begin(values, count);
+                break;
             case scene::kDisplayPart:
                 race_display::Place(values, count);
                 break;
@@ -139,9 +164,11 @@ public:
         wide_picture::Draw(state, vertices, stride);
         gauges::Draw(state);
         scene_pass::BeforeDraw(state);
+        car_paint::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
+        car_paint::AfterDraw(state);
         scene_pass::AfterDraw(state);
         gauges::Drawn(state);
         key_prompts::Drawn(state);

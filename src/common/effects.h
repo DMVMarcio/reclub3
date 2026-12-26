@@ -25,6 +25,8 @@ inline bool g_distance_fog = true;       // the city fades with the distance (sr
 inline bool g_surface_relief = true;     // joints and cracks of walls and streets stand out (src/game/materials.cpp)
 inline bool g_surface_grain = true;      // stones and stains finer than the city's textures
 inline bool g_puddles = true;            // water stands on the wet road
+inline bool g_car_paint = true;  // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
+inline bool g_car_shine = true;  // and lamps shine on them
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
 inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 

@@ -239,8 +239,7 @@ void SendCity(const scene::Camera& c) {
     d3d::Post(scene::kCityDrawn, values.data(), uint32_t(values.size()));
 }
 
-void SendLights(const scene::Camera& c) {
-    std::vector<Light> lights = light_sources::Take(c);
+void SendLights(const scene::Camera& c, std::vector<Light> lights) {
     if (lights.empty()) return;
     std::vector<float> values;
     PutHead(c, values);

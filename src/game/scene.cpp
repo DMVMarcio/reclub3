@@ -5,9 +5,11 @@
 
 #include "common/ray_tracing.h"
 #include "game/ambient_occlusion.h"
+#include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
 #include "game/distance_fog.h"
+#include "game/light_sources.h"
 #include "game/materials.h"
 #include "game/paint_map.h"
 #include "game/ray_scene.h"
@@ -66,9 +68,10 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 // a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use
 void BeginScene(X86Context& ctx, uint8_t*) {
-    if (!scene_pass::Wanted() && !ray_tracing::Any()) return;
+    if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = CameraToCome();
+    if (car_paint::Wanted()) car_paint::SendBegin(camera);
     if (ray_tracing::Any()) ray_scene::SendBegin(camera);
     if (!scene_pass::Wanted()) return;
     scene_pass::SendBegin(camera);
@@ -77,6 +80,7 @@ void BeginScene(X86Context& ctx, uint8_t*) {
 
 // all of the view is drawn but the display that goes over it
 void EndScene(X86Context& ctx, uint8_t*) {
+    car_paint::SendEnd();
     if (!scene_pass::Wanted()) return;
     SendDrawing(ctx);
     scene_pass::SendEnd();
@@ -98,10 +102,14 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
-    if (!city_lights::Wanted() && !distance_fog::Wanted()) return;
+    if (!city_lights::Wanted() && !car_paint::Wanted() && !distance_fog::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
-    if (city_lights::Wanted()) city_lights::SendLights(camera);
+    if (city_lights::Wanted() || car_paint::Wanted()) {
+        std::vector<light_sources::Light> lights = light_sources::Take(camera);
+        if (city_lights::Wanted()) city_lights::SendLights(camera, light_sources::Seen(camera, lights));
+        car_paint::Keep(std::move(lights));
+    }
     if (distance_fog::Wanted()) distance_fog::Send(camera);
 }
 

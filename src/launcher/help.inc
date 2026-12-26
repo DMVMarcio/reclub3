@@ -284,6 +284,26 @@
   "sulla strada e quelli nitidi, o la loro versione in ray tracing.",
   "A água se acumula na rua: poucas poças em noites secas, muitas na chuva. Precisa dos reflexos na rua e dos "
   "reflexos nítidos, ou da versão deles em ray tracing."}},
+{"CAR PAINT", 0,
+ {"Gives paint a clear coat, with deeper colour and stronger reflections at the edges, and tells chrome, glass and "
+  "plastic apart.",
+  "Da a la pintura una capa de barniz, con color más profundo y reflejos más fuertes en los bordes, y distingue "
+  "cromado, vidrio y plástico.",
+  "Donne à la peinture une couche de vernis, avec une couleur plus profonde et des reflets plus forts sur les bords, "
+  "et distingue chrome, verre et plastique.",
+  "Gibt dem Lack eine Klarschicht mit tieferer Farbe und stärkeren Spiegelungen an den Kanten und unterscheidet "
+  "Chrom, Glas und Kunststoff.",
+  "Dà alla vernice uno strato trasparente, con colore più profondo e riflessi più forti ai bordi, e distingue cromo, "
+  "vetro e plastica.",
+  "Dá verniz à pintura, com cor mais profunda e reflexos mais fortes nas bordas, e diferencia cromado, vidro e "
+  "plástico."}},
+{"LIGHTS ON CARS", 1,
+ {"Street lamps, headlights and the lit city shine on the bodies of cars and run over them as they move.",
+  "Farolas, faros y la ciudad iluminada brillan en la carrocería y la recorren al moverse el coche.",
+  "Lampadaires, phares et ville éclairée brillent sur la carrosserie et la parcourent quand la voiture roule.",
+  "Straßenlaternen, Scheinwerfer und die beleuchtete Stadt glänzen auf der Karosserie und gleiten bei Fahrt darüber.",
+  "Lampioni, fari e città illuminata brillano sulla carrozzeria e la percorrono quando l'auto si muove.",
+  "Postes, faróis e a cidade iluminada brilham na lataria e correm por ela quando o carro anda."}},
 {"HDR LIGHTING", 1,
  {"Keeps the detail of paint and walls where strong lights meet, instead of a white patch.",
   "Conserva el detalle de la pintura y las paredes donde se juntan luces fuertes, en lugar de una mancha blanca.",
