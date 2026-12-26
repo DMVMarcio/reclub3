@@ -49,6 +49,7 @@ Keep this table complete: every change under `sdk/` adds or updates a row here.
 - Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`; `--instance N` runs several copies for system link.
 
 ## 5. Known Limitations
+- The shader compiler gives wrong results for calls nested in one another that take an array of matrix rows: write the row product as a macro, or one call at a time.
 - Four of the game's sound effect blocks are not reproduced (`dsound: ... not reproduced` in the log, from `xdk/dsp_image.cpp`).
 - A blend operation, format or state the runtime does not know may only show as a wrong picture: check the log with `XBE_VERBOSE=1` and an F3 capture.
 

@@ -163,7 +163,10 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
    and a moon at midnight that clouds cover, whose light falls on the city from where they stand, with the shadows of all its buildings and beams
    between them; with ray tracing cars, trees and people cast shadows too. Left as they are: the console paints its own light of the hour on the
    city, shadows or not, and ours comes on top; without ray tracing cars and trees cast none; the sky's pictures for wet roads and cars show no disc.
-6. **Life in the street**: steam from the ground, litter and leaves that cars raise, trees that sway, more people than the 50 of now.
+   Later: rays that spread from the disc through clouds and roofs (`sun_rays.cpp`), and stronger beams.
+6. **Life in the street** (done, `src/game/steam.cpp`, `litter.cpp`, `trees.cpp`, `people.cpp`, all moved by the air of `street_air.cpp`): steam from
+   manholes, leaves and paper that cars raise, trees that sway, and up to 100 people. Left as they are: palms, which are part of the city's
+   blocks, and people beyond 100, as the game keeps a place for only so many on each stretch of pavement.
 7. **Details of cars**: glowing brake discs, hot air behind exhausts, dirt that gathers, better tyre marks.
 
 ## 7. Multiplayer

@@ -85,6 +85,12 @@ first, which on 2026-12-25 was San Diego.
   clear; driving at dawn beside the picture without; Direct3D 12 with and without ray traced shadows, 11, and Vulkan at dusk; the garage stays as it was. The
   shadows with and without rays fall in the same places. At 3840x2160 on an RTX 5070, standing downtown with ray traced shadows, a frame takes 15.4 ms without
   the three and 17.3 with them; at 1080p with DLSS too little to tell. Rows read in Portuguese in the game, texts of the launcher not looked at.
+- Rays from the sun and moon and stronger beams: standing in San Diego at dawn, midnight and dusk, clear and cloudy, on Direct3D 12.
+- Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
+  and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
+  1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93
+  are there at 200%. San Diego to the garage, and to the menus and back, without an error. At 1080p with DLSS and ray tracing on an RTX 5070, on a computer busy with other
+  work, frames take 11 to 14 ms with and without: too little to tell. Rows read in Portuguese in the game and the launcher.
 - Lightning: strikes in San Diego at dawn, midnight and dusk held at one strength, on sky, street, walls and cars, and strikes going off by themselves. Rows of both
   read in Portuguese in the game and the launcher.
 - Light of nitro, sparks, neon and light bars: a car in San Diego and in a race, standing, driving and scraping along a wall, beside the picture without; Direct3D 11
@@ -309,6 +315,8 @@ profile loads with three copies of the game running at once.
 - Car paint in the garages of the other cities, and while a car is bought, changed or painted.
 - Window depth in Atlanta and Detroit, whose pictures are all taken for shops, in split screen, replays and rain, with upscaling and ray tracing. Whether
   it looks true in motion is for the player to judge.
+- Life in the street in Atlanta and Detroit, in split screen, replays, a long race and on a modest graphics card; litter raised by the traffic was only measured, not
+  seen. How trees, steam and litter look in motion, and rays from the sky in play, are for the player to judge.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.
 - Sun, moon and their light in Atlanta and Detroit, which the test save has not opened, in split screen, replays, a long race, and on a modest graphics card.
