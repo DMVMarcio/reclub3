@@ -146,8 +146,13 @@ float4 Reflected(float4 p, out float2 far) {
     metres /= max(sum.a, 1e-4);
     float4 light = sum / weights;
     float bright = max(light.r, max(light.g, light.b));
-    far = float2(metres, bright * (0.8 + 0.8 * bright) * share.y);
-    return float4(light.rgb * (0.8 + 0.8 * bright), light.a * 0.8) * (wet_here ? share.x : 0);
+    // Lamps are brighter than white and signs have strong colours. A pale car is neither, and stood out as they do its
+    // reflection would be a white block where its shadow belongs
+    float whole = bright / max(light.a, 0.05), pale = min(light.r, min(light.g, light.b)) / max(bright, 1e-3);
+    float shines = max(smoothstep(0.85, 1.25, whole), 0.8 * smoothstep(0.4, 0.8, 1 - pale));
+    float strong = 0.75 + (0.05 + 0.8 * bright) * shines;
+    far = float2(metres, bright * strong * share.y);
+    return float4(light.rgb * strong, light.a * 0.8) * (wet_here ? share.x : 0);
 }
 
 float4 apply(float4 p : SV_Position) : SV_Target {
