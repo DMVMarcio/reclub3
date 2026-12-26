@@ -10,6 +10,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "game/replay.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -118,6 +119,7 @@ X86_FUNC(sub_0020B6F0) {
         if (R32(kInterval) == kOneBlank) CallGuest(ctx, kSetInterval, {kTwoBlanks, 0});
         G<float>(kFixedStep) = g_console_step;
     }
+    if (std::optional<float> recorded = replay::NextStep()) G<float>(kFixedStep) = *recorded;
     was_console = frame_rate::g_console;
     float before = GF(kGameClock);
     __imp__sub_0020B6F0(ctx, base);
