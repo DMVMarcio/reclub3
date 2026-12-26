@@ -21,6 +21,7 @@
 #include <thread>
 #include <vector>
 
+#include "game/city_blocks.h"
 #include "game/ray_mesh.h"
 #include "game/scene.h"
 #include "xdk/d3d8.h"
@@ -30,20 +31,12 @@ using namespace kernel;
 
 namespace {
 
-constexpr uint32_t kCity = 0x50715C, kBlocks = 0x1C;         // the city, and in it what holds its blocks
-constexpr uint32_t kCount = 0x4, kList = 0x8;                // in that
-constexpr uint32_t kPlaced = 0x44E79C, kInPlace = 0x44E73C;  // vtables of a block with a matrix of its own, and without
-constexpr uint32_t kDraw = 0x10;                             // in them: thiscall(phase)
-constexpr uint32_t kPhases = 0xF, kModel = 0x10, kMatrix = 0x20;  // in a block
-constexpr uint32_t kShapes = 0x3C, kShapeCount = 10;              // in a model: five for each of its two details
-constexpr uint32_t kSolidPhases[] = {2, 8};                       // the ground, and the rest
-constexpr uint32_t kDrawnWith = 0x507BB0;  // the matrix of what is being drawn: three axes and the place
-constexpr uint32_t kCached = 0x80000000;   // where the console sees its memory, besides 0
-constexpr uint32_t kMakeSpace = 0x416850;  // D3DDevice_MakeSpace, stdcall()
+constexpr uint32_t kSolidPhases[] = {2, 8};  // the ground, and the rest
+constexpr uint32_t kDrawnWith = 0x507BB0;    // the matrix of what is being drawn: three axes and the place
+constexpr uint32_t kMakeSpace = 0x416850;    // D3DDevice_MakeSpace, stdcall()
 
-constexpr uint32_t kAFrame = 64;    // blocks taken in one
-constexpr uint32_t kMost = 0x4000;  // more blocks than any city has
-constexpr uint32_t kSettled = 90;   // frames without a new block, after which what is known is all there is to know
+constexpr uint32_t kAFrame = 64;   // blocks taken in one
+constexpr uint32_t kSettled = 90;  // frames without a new block, after which what is known is all there is to know
 
 constexpr int kSide = 2048;     // cells
 constexpr float kMargin = 60;   // metres around the blocks' middles
@@ -226,27 +219,9 @@ void Post(Order order, const float* rows = nullptr) {
     d3d::Post(scene::kCityShape, reinterpret_cast<const float*>(&s), sizeof(s) / sizeof(float));
 }
 
-bool Placed(uint32_t block) { return R32(block) == kPlaced; }
-
-// whether the game has the shape it would draw: the city comes from the disc bit by bit
-bool Loaded(uint32_t block) {
-    uint32_t model = R32(block + kModel);
-    if (!model) return false;
-    for (uint32_t i = 0; i < kShapeCount; i++)
-        if (R32(model + kShapes + i * 4)) return true;
-    return false;
-}
-
-// The list is there before the blocks are, and some places of Tokyo's are never filled: what memory holds in these leads
-// nowhere
-bool Is(uint32_t block) {
-    if (!block || block & 3 || (block & ~kCached) >= mem::kPhysicalSize) return false;
-    return R32(block) == kPlaced || R32(block) == kInPlace;
-}
-
 uint32_t Known(uint32_t list, uint32_t count) {
     uint32_t known = 0;
-    for (uint32_t i = 0; i < count; i++) known += Is(R32(list + i * 4));
+    for (uint32_t i = 0; i < count; i++) known += city_blocks::Is(R32(list + i * 4));
     return known;
 }
 
@@ -255,11 +230,12 @@ void Begin(uint32_t list, uint32_t count, uint32_t known) {
     float least[2] = {1e9f, 1e9f}, most[2] = {-1e9f, -1e9f};
     for (uint32_t i = 0; i < count; i++) {
         uint32_t block = R32(list + i * 4);
-        if (!Is(block)) continue;
-        if (G<uint8_t>(block + kPhases) & (kSolidPhases[0] | kSolidPhases[1])) g_city.left.push_back(block);
-        if (!Placed(block)) continue;
+        if (!city_blocks::Is(block)) continue;
+        if (G<uint8_t>(block + city_blocks::kPhases) & (kSolidPhases[0] | kSolidPhases[1]))
+            g_city.left.push_back(block);
+        if (!city_blocks::Placed(block)) continue;
         for (uint32_t k = 0; k < 2; k++) {
-            float at = GF(block + kMatrix + 0x24 + k * 8);
+            float at = GF(block + city_blocks::kMatrix + 0x24 + k * 8);
             least[k] = std::min(least[k], at);
             most[k] = std::max(most[k], at);
         }
@@ -284,9 +260,8 @@ city_shape::Land g_land{};
 namespace city_shape {
 
 void Gather(X86Context& ctx) {
-    uint32_t city = R32(kCity), blocks = city ? R32(city + kBlocks) : 0;
-    uint32_t list = blocks ? R32(blocks + kList) : 0, count = blocks ? R32(blocks + kCount) : 0;
-    if (!list || !count || count > kMost) return;
+    auto [list, count] = city_blocks::All();
+    if (!list || !count) return;
     uint32_t known = Known(list, count);
     if (list != g_city.list || count != g_city.count || R32(list) != g_city.first || known != g_city.known)
         Begin(list, count, known);
@@ -300,16 +275,16 @@ void Gather(X86Context& ctx) {
     for (size_t i = 0; i < looks && taken < kAFrame && !g_city.left.empty(); i++) {
         if (g_city.next >= g_city.left.size()) g_city.next = 0;
         uint32_t block = g_city.left[g_city.next];
-        if (!Loaded(block)) {
+        if (!city_blocks::Loaded(block)) {
             g_city.next++;
             continue;
         }
         g_city.left[g_city.next] = g_city.left.back();
         g_city.left.pop_back();
         for (uint32_t phase : kSolidPhases) {
-            if (!(G<uint8_t>(block + kPhases) & phase)) continue;
+            if (!(G<uint8_t>(block + city_blocks::kPhases) & phase)) continue;
             ctx.ecx = block;
-            CallGuest(ctx, R32(R32(block) + kDraw), {phase});
+            CallGuest(ctx, R32(R32(block) + city_blocks::kDraw), {phase});
             CallGuest(ctx, kMakeSpace, {});
         }
         taken++;

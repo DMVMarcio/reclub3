@@ -18,8 +18,11 @@ void SendBegin(const scene::Camera& camera);  // a view's picture is cleared and
 void Begin(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);
 void Draw(const gpu::State& state, const gpu::Assembled& geometry);  // before each draw
 void Drawn(gpu::RenderContext& context, const gpu::State& state);    // and after it
-void End();                                                          // nothing more of the view is wanted
-void Reset(gpu::RenderContext& context);                             // a renderer started, or dropped its pictures
+// what comes between is a block to be kept while it is near, and not drawn where anyone sees it: of scene::kRayBlock
+void Learn(const float* values, uint32_t count);
+bool Learning();
+void End();                               // nothing more of the view is wanted
+void Reset(gpu::RenderContext& context);  // a renderer started, or dropped its pictures
 
 // the first constants of a pass that follows rays
 struct Eye {

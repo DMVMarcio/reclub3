@@ -7,7 +7,12 @@
 
 namespace {
 
-const std::string kHlsl = RAY_VIEW_HLSL("") FACES_HLSL R"(
+struct Constants {
+    ray_scene::Eye eye;
+    float sky[3], unused;  // its colour over the roofs
+};
+
+const std::string kHlsl = RAY_VIEW_HLSL("float3 sky; float un4;") FACES_HLSL SKY_OVER_HLSL R"(
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> road : register(t2);  // how wet, and metres ahead
 
@@ -40,6 +45,8 @@ void find(float4 p : SV_Position) {
                 if (hit.away >= 0) {
                     float share = saturate(2 - 2 * hit.away / REACH);
                     found = float4(Look(hit, from, way) * share, Packed(share, hit.away));
+                } else if (face.w > 0) {
+                    found = float4(SkyOver(sky, way.y) * face.w, Packed(face.w, REACH));
                 }
             }
         }
@@ -82,11 +89,13 @@ gpu::Picture* g_cars = nullptr;
 gpu::Picture* g_none = nullptr;  // a black pixel: reads beyond it are 0
 
 bool Trace(gpu::RenderContext& context, const char* ps, const gpu::TargetBase& target,
-           std::initializer_list<gpu::Picture*> in, gpu::Picture*& out, DXGI_FORMAT format, int32_t rect[4]) {
+           std::initializer_list<gpu::Picture*> in, gpu::Picture*& out, DXGI_FORMAT format, int32_t rect[4],
+           const float* sky = nullptr) {
     const ray_scene::Eye* eye = ray_scene::View();
     if (!eye || !view::Ensure(context, out, target.w, target.h, format)) return false;
-    ray_scene::Eye c = *eye;
-    if (!view::Fit(c.view, target, rect)) return false;
+    Constants c{.eye = *eye};
+    if (sky) std::copy(sky, sky + 3, c.sky);
+    if (!view::Fit(c.eye.view, target, rect)) return false;
     ray_scene::Pass pass{
         .hlsl = &kHlsl, .ps = ps, .in = {}, .out = out, .constants = &c, .bytes = sizeof(c), .rect = rect};
     std::copy(in.begin(), in.end(), pass.in);
@@ -98,11 +107,11 @@ bool Trace(gpu::RenderContext& context, const char* ps, const gpu::TargetBase& t
 namespace ray_reflections {
 
 gpu::Picture* FindRoad(gpu::RenderContext& context, const gpu::TargetBase& target, gpu::Picture* depth,
-                       gpu::Picture* scene, gpu::Picture* road, gpu::Picture* faces) {
+                       gpu::Picture* scene, gpu::Picture* road, gpu::Picture* faces, const float sky[3]) {
     int32_t rect[4];
     if (!faces && !(faces = view::Ensure(context, g_none, 1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT))) return nullptr;
     const DXGI_FORMAT format = DXGI_FORMAT_R32G32B32A32_FLOAT;  // for Packed
-    return Trace(context, "find", target, {depth, scene, road, faces}, g_road, format, rect) ? g_road : nullptr;
+    return Trace(context, "find", target, {depth, scene, road, faces}, g_road, format, rect, sky) ? g_road : nullptr;
 }
 
 void DrawCars(gpu::RenderContext& context, const gpu::State& state) {

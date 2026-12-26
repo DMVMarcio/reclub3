@@ -244,6 +244,11 @@ void World::NewFrame(uint64_t frame) {
 
 bool World::Has(uint64_t mesh) const { return parts_->meshes.contains(mesh); }
 
+void World::Keep(uint64_t mesh) {
+    auto it = parts_->meshes.find(mesh);
+    if (it != parts_->meshes.end()) it->second.used = parts_->frame;
+}
+
 bool World::Room() const {
     const Parts& p = *parts_;
     return p.mesh_bytes < kMeshUploadBytes && p.scratch_used < kScratchBytes * 3 / 4;

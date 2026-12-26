@@ -20,6 +20,7 @@
 #include "game/paint_map.h"
 #include "game/puffs.h"
 #include "game/rain.h"
+#include "game/ray_blocks.h"
 #include "game/ray_scene.h"
 #include "game/scene_pass.h"
 #include "game/sky_light.h"
@@ -168,6 +169,7 @@ void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
     if (sky_light::Any()) city_shape::Gather(ctx);
+    if (ray_tracing::Any()) ray_blocks::Teach(ctx, ReadCamera());
     if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();

@@ -118,6 +118,7 @@ public:
     }
     void Viewport(const gpu::State& state, const gpu::TargetBase& target, float view[4], tagRECT& scissor) override {
         race_display::Viewport(target, view, scissor);
+        if (ray_scene::Learning()) scissor = {};  // it is not to be seen
         if (scene_pass::Mine(state.rt.data)) scene_pass::Shift(view, flat_);
     }
     void Constants(float (*registers)[4], gpu::DrawConstants&, const gpu::TargetBase*, uint32_t) override {
@@ -203,6 +204,9 @@ public:
                 break;
             case scene::kDisplayPart:
                 race_display::Place(values, count);
+                break;
+            case scene::kRayBlock:
+                ray_scene::Learn(values, count);
                 break;
             case scene::kRaysEnd:
                 ray_reflections::DrawCars(context, state);

@@ -5,9 +5,12 @@
 #include <cstring>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/ray_tracing.h"
+#include "game/ray_blocks.h"
 #include "game/ray_mesh.h"
 #include "gpu/shaders.h"
 #include "raytracing/pass.h"
@@ -42,12 +45,22 @@ struct Thing {
     float middle[3];
 };
 
+// a block of the city that stays though it is out of the picture
+struct Learned {
+    Vec3 place;  // its matrix's, by which the game's own drawings of it are told
+    std::vector<Thing> things;
+};
+
 rays::World g_world;
 rays::Passes g_passes;
 bool g_started = false;
 
 std::unordered_map<uint64_t, Thing> g_things;
-Thing* g_drawing = nullptr;  // of the draw going on; the map keeps its things in place
+std::unordered_map<uint32_t, Learned> g_learned;
+std::unordered_set<uint64_t> g_places;  // the cells of what the game drew in this view
+uint32_t g_learning = 0;                // the block being learned
+uint32_t g_left = 0;                    // its draws that did not end
+Thing* g_drawing = nullptr;             // of the draw going on; the map keeps its things in place
 std::optional<Camera> g_camera;
 ray_scene::Eye g_eye;
 uint32_t g_target = 0;  // the view's picture
@@ -77,6 +90,30 @@ void Place(const gpu::State& s, float out[12], bool& stays) {
             out[r * 4 + i] = c.right[r] * right + c.up[r] * up + c.back[r] * back + (i == 3 ? c.place[r] : 0);
         }
     }
+}
+
+// Tyre marks, glows and bits of dust: squares painted over the picture, of new vertices in each frame. Kept as shapes
+// they took all of the world's memory within a minute, and no building found room in it
+bool Loose(const gpu::State& s, const gpu::Assembled& a, uint32_t flags) {
+    constexpr uint32_t kPlaceColourTexture = 0x142;
+    return s.vs_handle == kPlaceColourTexture && !a.index_count && (flags & rays::kSeeThrough);
+}
+
+// Of half a metre. Vertex programs are given a matrix with the camera's, and the place that is left of it is near enough
+uint64_t Cell(const Vec3& place) {
+    int64_t at[3];
+    for (size_t i = 0; i < 3; i++) at[i] = int64_t(std::floor(place[i] * 2));
+    return uint64_t(at[0] & 0x1FFFFF) << 42 | uint64_t(at[1] & 0x1FFFFF) << 21 | uint64_t(at[2] & 0x1FFFFF);
+}
+
+bool IsShown(const Vec3& place) {
+    constexpr float kOff = 0.06f;
+    for (int i = 0; i < 8; i++) {
+        Vec3 at = place;
+        for (size_t k = 0; k < 3; k++) at[k] += i >> k & 1 ? kOff : -kOff;
+        if (g_places.contains(Cell(at))) return true;
+    }
+    return false;
 }
 
 rays::Native Native(gpu::RenderContext& context) {
@@ -112,6 +149,42 @@ void Collect(std::vector<rays::Instance>& out) {
         out.push_back(t.instance);
         ++it;
     }
+    // What the game draws itself is as detailed as it is seen, and leans in the wind: that goes first
+    for (auto it = g_learned.begin(); it != g_learned.end();) {
+        const Learned& l = it->second;
+        if (std::ranges::any_of(l.things, [](const Thing& t) { return !g_world.Has(t.instance.mesh); })) {
+            ray_blocks::Answer(it->first, false);
+            it = g_learned.erase(it);
+            continue;
+        }
+        const bool shown = IsShown(l.place);
+        for (const Thing& t : l.things) {
+            if (shown) {
+                g_world.Keep(t.instance.mesh);
+            } else {
+                out.push_back(t.instance);
+            }
+        }
+        ++it;
+    }
+}
+
+void ForgetAll() {
+    g_things.clear();
+    g_learned.clear();
+    g_learning = 0;
+    ray_blocks::ForgetAll();
+}
+
+// the texture and the lamp it is drawn under
+void Light(Thing& t, const gpu::State& s, uint32_t flags, float hole) {
+    t.instance.flags = flags;
+    t.instance.hole = hole;
+    if (!s.ps) {
+        uint32_t op = s.tss[0][gpu::kTssColorOp];
+        t.instance.bright = op == kModulate2x ? 2.0f : op == kModulate4x ? 4.0f : 1.0f;
+    }
+    if (s.vs_handle & 1) t.instance.bright = kUnlit;
 }
 
 }  // namespace
@@ -127,7 +200,7 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
     g_drawing = nullptr;
     if (count != kCameraFloats || !ray_tracing::Any() || !Start(context)) return;
     uint64_t frame = context.Presents() + kInFlight;
-    if (frame > g_frame + kLongAgo) g_things.clear();
+    if (frame > g_frame + kLongAgo) ForgetAll();
     g_frame = frame;
     g_world.NewFrame(frame);
     Camera c;
@@ -135,6 +208,7 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
     g_camera = c;
     g_target = state.rt.data;
     g_view++;
+    g_places.clear();
     g_changed = true;
     g_eye = {.view = view::Of(c)};
     std::ranges::copy(c.right, g_eye.right);
@@ -149,19 +223,29 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     uint32_t flags = rays::kNoTexture;
     float hole = 0;
     if (!ray_mesh::Solid(s, flags, hole)) return;
+    if (!g_learning && Loose(s, a, flags)) return;
     ray_mesh::Bones bones = ray_mesh::FindBones(s, a);
     uint64_t mesh = ray_mesh::Key(a, bones);
     if (!mesh) return;
     rays::Instance instance{.mesh = mesh, .flags = flags, .bright = 1, .hole = hole};
     bool stays;
     Place(s, instance.world, stays);
+    if (!g_learning) g_places.insert(Cell({instance.world[3], instance.world[7], instance.world[11]}));
     uint64_t key = gpu::Hash(instance.world, sizeof(instance.world), mesh);
+    g_left += g_learning != 0;
     if (!g_world.Has(mesh)) {
         static ray_mesh::Mesh made;
         if (!g_world.Room()) return;
         if (!ray_mesh::Read(a, bones, made)) return;
         g_world.Add(mesh, made.vertices, made.triangles, bones != nullptr);
         if (!g_world.Has(mesh)) return;
+    }
+    if (g_learning) {
+        std::vector<Thing>& things = g_learned[g_learning].things;
+        g_drawing = &things.emplace_back(Thing{.instance = instance});
+        Light(*g_drawing, s, flags, hole);
+        if (s.vs_handle & 1) g_drawing->instance.bright = 1;  // it has its light in its colours, whatever draws it
+        return;
     }
     auto it = g_things.find(key);
     if (it == g_things.end()) {
@@ -176,13 +260,7 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     t.view = g_view;
     if (t.frame != g_frame) t.seen++;
     t.frame = g_frame;
-    t.instance.flags = flags;
-    t.instance.hole = hole;
-    if (!s.ps) {
-        uint32_t op = s.tss[0][gpu::kTssColorOp];
-        t.instance.bright = op == kModulate2x ? 2.0f : op == kModulate4x ? 4.0f : 1.0f;
-    }
-    if (s.vs_handle & 1) t.instance.bright = kUnlit;
+    Light(t, s, flags, hole);
     g_drawing = &t;
     g_changed = true;
 }
@@ -191,6 +269,7 @@ void Drawn(gpu::RenderContext& context, const gpu::State& s) {
     if (!g_drawing) return;
     Thing& t = *g_drawing;
     g_drawing = nullptr;
+    if (g_learning) g_left--;
     for (int i = 0; i < 4; i++) {
         gpu::TextureDesc d;
         if (!s.textures[size_t(i)] || !gpu::DescribeStage(s, i, d)) continue;
@@ -211,6 +290,27 @@ void Drawn(gpu::RenderContext& context, const gpu::State& s) {
     }
 }
 
+void Learn(const float* values, uint32_t count) {
+    ray_blocks::Order o;
+    if (count != sizeof(o) / sizeof(float)) return;
+    std::memcpy(&o, values, sizeof(o));
+    if (o.what == ray_blocks::Order::kForget) {
+        g_learned.erase(o.block);
+    } else if (o.what == ray_blocks::Order::kLearn) {
+        g_drawing = nullptr;
+        g_left = 0;
+        g_learning = g_camera ? o.block : 0;
+        if (g_learning) g_learned[g_learning] = {.place = {o.place[0], o.place[1], o.place[2]}};
+    } else {
+        const bool known = std::exchange(g_learning, 0) && !g_left;
+        if (!known) g_learned.erase(o.block);
+        g_changed = true;
+        ray_blocks::Answer(o.block, known);
+    }
+}
+
+bool Learning() { return g_learning != 0; }
+
 void End() {
     g_camera.reset();
     g_drawing = nullptr;
@@ -218,7 +318,7 @@ void End() {
 
 void Reset(gpu::RenderContext& context) {
     End();
-    g_things.clear();
+    ForgetAll();
     g_passes.Stop();
     g_world.Stop();
     g_started = false;

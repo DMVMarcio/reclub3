@@ -1,5 +1,15 @@
 #pragma once
 
+// the sky that still water shows: brightest over the roofs. `rises`: how steeply it is looked at
+#define SKY_OVER_HLSL \
+    R"(
+float3 SkyOver(float3 colour, float rises) {
+    // the haze over a street has more of the lamps' colour than what is above it
+    float3 pale = dot(colour, 1.0 / 3) * float3(0.92, 0.94, 1.14);
+    return lerp(colour, pale, 0.75) * lerp(1.3, 0.6, saturate(rises));
+}
+)"
+
 // After RAY_VIEW_HLSL and a `Texture2D<float4> scene`, a copy of the picture: what a ray sees where it hits, which is
 // the picture itself where it shows the place, or else the shape's own paint.
 #define RAY_LOOK_HLSL \

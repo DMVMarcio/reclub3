@@ -6,6 +6,8 @@
 // later. So the alpha and the depth are kept as soon as the road is there, and tell afterwards where it is still seen.
 #include "game/wet_road.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <utility>
 
@@ -14,9 +16,11 @@
 #include "common/upscaling.h"
 #include "game/materials.h"
 #include "game/motion_blur.h"
+#include "game/ray_look_hlsl.h"
 #include "game/ray_reflections.h"
 #include "game/view.h"
 #include "game/weather.h"
+#include "gpu/state.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
@@ -27,13 +31,13 @@ struct Constants {
     float up[3];     // of the world, as the camera sees it
     float strength;  // of the reflections, by the weather
     float faces;     // 1 when materials.cpp told the relief and the puddles; the renderer's to set, like the next
-    float unused[3];
+    float sky[3];    // its colour over the roofs
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
 constexpr float kInRain = 1, kInDry = 0.5f;
 
-const char* const kHlsl = VIEW_HLSL("float3 up; float strength; float faces; float3 unused;") FACES_HLSL R"(
+const char* const kHlsl = VIEW_HLSL("float3 up; float strength; float faces; float3 sky;") FACES_HLSL SKY_OVER_HLSL R"(
 Texture2D<float4> scene : register(t1);   // for `apply`, the faces
 Texture2D<float4> road : register(t2);   // how wet, and metres ahead
 Texture2D<float4> found : register(t3);  // for `find`, the faces
@@ -102,7 +106,11 @@ float4 find(float4 p : SV_Position) : SV_Target {
         }
         before = t;
     }
-    return 0;
+    // it left the picture. Still water shows the sky then, though a roof may be there
+    float2 end_at = from + by * whole;
+    if (face.w <= 0 || all(abs(end_at - clamp(end_at, first + 2, last - 2)) < 0.01)) return 0;
+    float share = 0.6 * face.w;
+    return float4(SkyOver(sky, dot(ray, up)) * share, Packed(share, REACH));
 }
 
 // What goes over the road. `far`: how many metres from it what is reflected is, and how bright that would be without
@@ -142,7 +150,7 @@ float4 Reflected(float4 p, out float2 far) {
     float slant = 1 - saturate(dot(-normalize(Place(p.xy)), up));
     float2 share = saturate(float2(lerp(wet / places, kept.r, 0.3), wet / places) * WETNESS) * strength *
                    (0.25 + 0.75 * slant * slant * slant);
-    float mirror = 0.10 + 0.90 * slant * slant * slant * slant;
+    float mirror = 0.34 + 0.66 * slant * slant * slant * slant;  // more than water has, looked at from above
     share = lerp(share, max(share, mirror), puddle);
     share *= saturate((FAR - away) / (FAR - FADE));
     metres /= max(sum.a, 1e-4);
@@ -184,6 +192,17 @@ struct Targets {
 bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
     t = {context.FindTarget(state.rt, false), context.FindTarget(state.zs, true)};
     return t.picture && t.depth && t.picture->w == t.depth->w && t.picture->h == t.depth->h;
+}
+
+// the game's haze has the colour of its sky, and the darker the hour the more of it is the city's light
+void ReadSky(const gpu::State& state, float sky[3]) {
+    const uint32_t colour = state.rs[gpu::kRsFogColor];
+    float most = 0.01f;
+    for (int i = 0; i < 3; i++) {
+        sky[i] = float(colour >> (16 - 8 * i) & 0xFF) / 255;
+        most = std::max(most, sky[i]);
+    }
+    for (int i = 0; i < 3; i++) sky[i] *= std::pow(most, -0.4f);
 }
 
 }  // namespace
@@ -228,15 +247,16 @@ void Draw(gpu::RenderContext& context, const gpu::State& state) {
     gpu::Picture* faces = materials::Faces();
     if (faces && (faces->w != g_road->w || faces->h != g_road->h)) faces = nullptr;
     g_view.faces = faces ? 1.0f : 0.0f;
+    ReadSky(state, g_view.sky);
     gpu::PassInfo pass{
         .hlsl = kHlsl, .ps = "find", .in = {depth, picture, g_road, faces}, .constants = &g_view, .bytes = kFloats * 4};
     for (int i = 0; i < 2; i++) {
         pass.rect[i] = int32_t(g_view.view.first[i]);
         pass.rect[i + 2] = int32_t(g_view.view.last[i]) + 1;
     }
-    gpu::Picture* found = ray_tracing::RoadReflections()
-                              ? ray_reflections::FindRoad(context, *t.picture, depth, picture, g_road, faces)
-                              : nullptr;
+    gpu::Picture* found = ray_tracing::RoadReflections() ? ray_reflections::FindRoad(context, *t.picture, depth,
+                                                                                     picture, g_road, faces, g_view.sky)
+                                                         : nullptr;
     if (!found && !context.RunPass(pass, *g_found)) return;
     pass.ps = "apply";
     pass.in[1] = faces;

@@ -47,6 +47,7 @@ public:
     bool Room() const;  // for one more mesh in this frame
     // passing: a shape of this frame alone, not to be kept
     void Add(uint64_t mesh, std::span<const Vertex> vertices, std::span<const uint32_t> triangles, bool passing);
+    void Keep(uint64_t mesh);  // it will be wanted again, though not in this frame
     // false when nothing is there to hit. Every mesh must be in; the textures stay alive while it uses them
     bool Build(ID3D12GraphicsCommandList4* list, std::span<const Instance> instances, Addresses& out);
 
