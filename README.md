@@ -149,8 +149,8 @@ headlights and reflections follow. **Surface Detail** adds grain and stains fine
 not blurred up close. **Puddles** puts standing water on the road, a little on dry nights and much in rain; it needs **Road Reflections**
 and **Sharp Reflections**, or their ray traced version. **Car Paint** puts a clear coat over the paint of cars and tells chrome, glass and
 plastic apart. **Window Depth** sets shops and offices back from the glass, so that they move behind frames and posters as you drive
-by, and reflects the street in the glass when seen from the side. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. The
-garage keeps the console's look.
+by, and reflects the street in the glass when seen from the side. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. In
+the garage the two show its walls and its fluorescent tubes on your car.
 
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the

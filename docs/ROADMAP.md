@@ -138,7 +138,7 @@ view. A sign's light is judged by its colour on the screen, as the game does not
 
 Left from step 4: the light close to the camera is left out, or driving within a beam would veil the whole picture.
 
-Left from step 3: the garage's cars are of other classes and keep the console's look; lamps shine through what stands between them and
+Left from step 3: the cars that decorate the garage's shop keep the console's look; lamps shine through what stands between them and
 a car; the lit city in the paint is made up, not the one around, which only the ray traced reflections show.
 
 Left from step 2: the relief comes from the finished picture, so painted shadows count as height too.
@@ -158,8 +158,10 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
 2. **A new sky** (done, `src/game/clouds.cpp`, `src/game/lightning.cpp`): clouds with volume that move, lit by the city and the moon, and lightning in rain that lights the street.
    Left as they are: the sky in the console's own pictures for wet roads and cars, no moon to be seen, and no thunder, as the game has no sound of one.
 3. **Light of what happens** (done, `src/game/event_lights.cpp`): nitro, sparks, neon and the police's lamps light the road, walls, cars and smoke.
-4. **Garage**: the car paint of the streets there too.
-5. **Shadows of buildings and by the sun**, at dawn and dusk most of all. The hardest.
+4. **Garage** (done, `src/game/car_paint.cpp`): the car paint of the streets there too, which reflects its walls and tubes.
+5. **Sun, moon and the shadows of buildings**, at dawn and dusk most of all. The hardest. The user also wants a sun and a moon of our own, which the
+   game only paints on its sky or does not show: a disc that clouds cover, whose light falls on the city from where it stands, with shadows and beams
+   between the buildings. The game keeps a direction for the glare of either (`game-internals.md`, 7, Lightning).
 6. **Life in the street**: steam from the ground, litter and leaves that cars raise, trees that sway, more people than the 50 of now.
 7. **Details of cars**: glowing brake discs, hot air behind exhausts, dirt that gathers, better tyre marks.
 

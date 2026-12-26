@@ -144,6 +144,12 @@ first, which on 2026-12-25 was San Diego.
 - Motion blur: from the side at 60 and 30 fps on D3D12, where the city runs off sideways, the car stays sharp and its wheels blur around their
   axles, with no stripe under the tyres; the same with all ray tracing and DLSS, on rivals' SUVs and on a Hummer; rain on D3D11 and D3D12, a replay on
   Vulkan. Off, the picture is as before.
+- Car paint in the garage: the player's car turning in the career's garage in San Diego, with and without it, on D3D12, also with all ray tracing
+  and DLSS; with it on D3D11 and Vulkan.
+- Reflections of cars in the road as the camera moves, frame by frame at a race's start (150 frames) with all ray tracing and motion blur, with DLSS,
+  with FSR 3 and with neither, on D3D12: whole and smooth, where they had teeth and stripes. The race's start on D3D11 and Vulkan. A single
+  frame smeared by motion blur, as the camera of the introduction jumps, no longer comes.
+- The reflection of a pale car in traffic, in Tokyo's evening with all ray tracing: no longer a white block below it, while those of its lamps, of signs and of coloured cars stay.
 - Replay focus and lens drops: a whole replay on D3D12 and on Vulkan; standing and driving in San Diego's rain on D3D12 and D3D11. The page Lens and
   Rain is read whole in Portuguese, German and French in the game and in Portuguese in the launcher.At 200% resolution at 1080p on an RTX 5070, driving in rain, a frame takes 18.0 to 18.2 ms without
   the three and 19.2 to 19.3 with them; in a replay the focus adds some 2 to 3.5 ms, roughly, as two replays never show the same.
@@ -292,6 +298,7 @@ profile loads with three copies of the game running at once.
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
 - Rain, wet cars and smoke in split screen, replays, in Atlanta, in Detroit's snow, with FSR, in a long race, with dust off the road, and on a modest
   graphics card, and their rows in English, Spanish and Italian. How they look in motion is for the player to judge.
+- Car paint in the garages of the other cities, and while a car is bought, changed or painted.
 - Window depth in Atlanta and Detroit, whose pictures are all taken for shops, in split screen, replays and rain, with upscaling and ray tracing. Whether
   it looks true in motion is for the player to judge.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
@@ -301,6 +308,8 @@ profile loads with three copies of the game running at once.
 - The pause menu closed by itself in one test with no frame limit, some seconds into the city; nine later runs kept it open. Cause not known.
 - One of some 25 runs of the port on 2026-12-26 died 18 s after it opened, in Windows' own `dxilconv.dll`, which Direct3D 12 turns shaders with. It did not
   come again, eight runs up to the menu included, and its cause is not known.
+- On 2026-12-26 the graphics card was lost once (`Direct3D 12 lost the GPU` in the log), in two copies of the port at the same moment, with all ray tracing.
+  It did not come again in some twenty runs with the same settings, up to three at once, and its cause is not known.
 - Motion blur, replay focus and lens drops with motorcycles, in split screen, in Tokyo, Atlanta and Detroit, and on a modest graphics card; the replay of a
   long race, one with **Console Timing**, and the menu page in English, Spanish and Italian. How they look in motion is for the player to judge.
 - Distance fog, light beams and their shadows, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays, in Atlanta and Detroit, and on a modest graphics card.
