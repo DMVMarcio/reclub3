@@ -94,8 +94,8 @@ PC Options > **Race Display** is about what is drawn over a race. **Speed Unit**
 they are a few metres beside, so that your car seems to be off the road. **Notice at Edge** puts the blue notice of a race against the
 side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
 
-PC Options > **Effects** turns each of the game's effects on or off at once: glow, speed blur, light trails, light glows, sun glare,
-road and car reflections, headlights, haze, smoke and sparks, rain and traffic shadows. All on is the original look.
+PC Options > **Effects** turns each of the game's effects on or off at once: glow, light trails, light glows, sun glare,
+road and car reflections, headlights, haze, smoke and sparks and traffic shadows; PC Options > **Lens and Rain** has the speed blur and the rain.
 
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%. Above 100% the cars of the traffic keep their wheels as far as they show; the console leaves them out
@@ -135,7 +135,11 @@ Strength** sets how much. **Beam Shadows** makes cars, poles and trees cut the b
 what is outside the picture.
 
 PC Options > **Effects** has the console's own effects, and what the port draws in place of some. **Realistic Smoke** gives tyre smoke, dust and
-the spray behind cars volume and curls, and the light of the lamps around, and lets wheels that spin or slide leave a trail that stays for a few seconds. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
+the spray behind cars volume and curls, and the light of the lamps around, and lets wheels that spin or slide leave a trail that stays for a few seconds.
+
+PC Options > **Lens and Rain**: **Motion Blur** blurs the city, each car and each turning wheel along its own way, as a film camera does, and your car
+stays sharp; **Blur Strength** sets how much, and off, the console's **Speed Blur** at the edges is back. **Replay Focus** keeps the car sharp in
+replays and softens what is before and behind it. **Lens Drops** puts drops of rain on the camera. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
 and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, and **Wet Cars** puts drops on paint and
 windows and water running down the sides. Off, each is as on the console.
 

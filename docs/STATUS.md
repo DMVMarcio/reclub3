@@ -126,6 +126,13 @@ first, which on 2026-12-25 was San Diego.
 - Tyre smoke that stays behind the wheels, dry: the car turning on itself and wheels spinning on the spot in San Diego on D3D11, on Vulkan and
   on D3D12 with all ray tracing and DLSS; bends at 80 to 100 km/h with and without the handbrake in San Diego, and a race's start. On the console a bend leaves
   next to none. In the smoke of a car turning on itself, at 200% resolution at 1080p on an RTX 5070, a frame takes 14.9 ms without and 17.4 with it.
+- Motion blur: from the side at 60 and 30 fps on D3D12, where the city runs off sideways, the car stays sharp and its wheels blur around their
+  axles, with no stripe under the tyres; the same with all ray tracing and DLSS, on rivals' SUVs and on a Hummer; rain on D3D11 and D3D12, a replay on
+  Vulkan. Off, the picture is as before.
+- Replay focus and lens drops: a whole replay on D3D12 and on Vulkan; standing and driving in San Diego's rain on D3D12 and D3D11. The page Lens and
+  Rain is read whole in Portuguese, German and French in the game and in Portuguese in the launcher.At 200% resolution at 1080p on an RTX 5070, driving in rain, a frame takes 18.0 to 18.2 ms without
+  the three and 19.2 to 19.3 with them; in a replay the focus adds some 2 to 3.5 ms, roughly, as two replays never show the same.
+- Replays run to their end. Before, with frames of any length, one ended by itself after half a second, as the car no longer came out at the same place.
 - Soft car reflections: a paused car by a building in Tokyo on D3D12, where the building's windows made a pattern of stripes in the
   paint that is gone with it, and one standing in San Diego; a race on D3D11 with MSAA 4x, rain at 21:9 on Vulkan, driving at 2560x1440. The row is read in
   Portuguese and French, changes and is saved. How it looks in motion is for the player to judge.
@@ -243,7 +250,7 @@ profile loads with three copies of the game running at once.
 - The race display in split screen, on the large map, with police and in the career's races; the speed in km/h against the distance
   covered; the maps of Atlanta and Detroit, corrected by the same measure but not seen in the game.
 - How gradual steering feels; its speeds were chosen by calculation.
-- Key prompts in the photo mode, the online lobbies, the tutorials and split screen, whose texts have the same signs.
+- Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - System link and Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
@@ -252,26 +259,28 @@ profile loads with three copies of the game running at once.
   and Tokyo, where the wall it is written on is another; the controls screen on the walls of Atlanta and Detroit, and a real
   mouse on it.
 - Voices, movies and saved games in the game's languages other than English.
-- Most of the Portuguese on its screens: results, customization, tuning, career messages, online, photo mode, split screen. A long
+- Most of the Portuguese on its screens: results, customization, tuning, career messages, online, split screen. A long
   text may not fit its place there. The subtitles were timed for English and are cut where the original cuts them.
-- Ultrawide in a full screen of that shape, in replays, cutscenes, results, photo mode, the customization shop and split screen.
-- Effects off in the career's races, split screen, replays and photo mode; sparks and traffic shadows were not compared side by
+- Ultrawide in a full screen of that shape, in replays, cutscenes, results, the customization shop and split screen.
+- Effects off in the career's races, split screen, replays; sparks and traffic shadows were not compared side by
   side. What they save on a modest graphics card: here only the processor's time per frame was measured, and it hardly changes.
-- Surfaces in split screen, replays, photo mode, Atlanta and Detroit, with FSR 1 and FSR 3, on a modest graphics card, and the rows in languages other than
+- Surfaces in split screen, replays, Atlanta and Detroit, with FSR 1 and FSR 3, on a modest graphics card, and the rows in languages other than
   Portuguese.
-- Light and colour in split screen, replays, photo mode, Atlanta and Detroit, with FSR 1, on a monitor in HDR, on a modest graphics card, and its rows in
+- Light and colour in split screen, replays, Atlanta and Detroit, with FSR 1, on a monitor in HDR, on a modest graphics card, and its rows in
   languages other than Portuguese.
 - Draw distance in split screen (its lists keep the console's length there), in Atlanta and Detroit, and in the career's races.
-- Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays and photo mode.
-- Ambient occlusion in split screen, replays and photo mode, in Atlanta and Detroit, and what it costs a modest graphics card.
-- Sharp reflections in replays and photo mode, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
-- Soft car reflections in split screen, replays and photo mode, and on a modest graphics card.
-- Upscaling in split screen (made to use FSR 1 there), replays, photo mode, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
+- Soft car shadow in a real jump, on its roof or side, with motorcycles, in split screen, replays.
+- Ambient occlusion in split screen, replays, in Atlanta and Detroit, and what it costs a modest graphics card.
+- Sharp reflections in replays, in Atlanta and Detroit, on steep streets, and on a modest graphics card.
+- Soft car reflections in split screen, replays, and on a modest graphics card.
+- Upscaling in split screen (made to use FSR 1 there), replays, the garage, Atlanta and Detroit; how it looks in long play, FSR 3
   on AMD and Intel cards, and what it gains on a modest graphics card, the one it is for.
-- Rain, wet cars and smoke in split screen, replays and photo mode, in Atlanta, in Detroit's snow, with FSR, in a long race, with dust off the road, and on a modest
-  graphics card, and their rows in languages other than Portuguese. How they look in motion is for the player to judge.
-- Distance fog, light beams and their shadows, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays and photo mode, in Atlanta and Detroit, and on a modest graphics card.
-- Ray tracing in split screen, replays, photo mode, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
+- Rain, wet cars and smoke in split screen, replays, in Atlanta, in Detroit's snow, with FSR, in a long race, with dust off the road, and on a modest
+  graphics card, and their rows in English, Spanish and Italian. How they look in motion is for the player to judge.
+- Motion blur, replay focus and lens drops with motorcycles, in split screen, in Tokyo, Atlanta and Detroit, and on a modest graphics card; the replay of a
+  long race, one with **Console Timing**, and the menu page in English, Spanish and Italian. How they look in motion is for the player to judge.
+- Distance fog, light beams and their shadows, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays, in Atlanta and Detroit, and on a modest graphics card.
+- Ray tracing in split screen, replays, Atlanta and Detroit, on AMD and Intel cards, and how it looks in motion and in long play.
 - MSAA, HDR and high resolutions with this game.
 - The player's songs by ear and with real music, for a long time, in Atlanta, Detroit, Tokyo and online, in thousands, and from a slow or external
   drive (they are read four seconds ahead). AAC, WMA and Opus files are not read.

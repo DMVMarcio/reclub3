@@ -45,7 +45,8 @@ What is missing is in [STATUS.md](STATUS.md).
   rate: 30, 60, the monitor's, or more. `console_frame_rate = true` in `settings.toml` brings the console's timing back.
 - Interpolation was planned and is not needed: the engine was built for 30 and 60 fps, and the car covers the same distance at 30,
   60, 75 and 120. The few values it counts in frames are scaled by hooks in `config/game.toml`.
-- Missing: long races, replays, system link and police at high rates (see [STATUS.md](STATUS.md)).
+- Replays are the race driven again from its buttons, so each frame gets the length it had (`src/game/replay.cpp`).
+- Missing: long races, system link and police at high rates (see [STATUS.md](STATUS.md)).
 
 ## 4. Higher Resolutions and Ultrawide
 
@@ -123,7 +124,11 @@ With every effect on, what ages the picture is what they are laid on: grey and d
 6. **Rain** (done, `src/game/rain.cpp`, `puffs.cpp`, `tyre_smoke.cpp`, `car_paint.cpp`): drops lit one by one by lamps and headlights, splashes and rings on the
    ground, and drops and running water on paint and windows; smoke, dust and spray with volume, soft where they meet things and lit by the
    lamps around; and shadows in the beams of light (4), looked for on the picture on any card and by ray tracing at the top.
-7. **Finish**: motion blur by object, depth of field in replays and photo mode, drops on the lens.
+7. **Finish** (done, `src/game/motion_blur.cpp`, `depth_blur.cpp`, `lens_drops.cpp`): motion blur by object, wheels turning included; a blurred
+   background in replays; drops on the lens. The game has no photo mode: a paused replay, with its cameras, is the nearest to one.
+
+Left from step 7: motion blur knows what FSR 3 and DLSS know, so people, and smoke and rain by themselves, are not blurred, and a car in front leaves no
+blur past its outline on what it uncovers but a guess.
 
 Left from step 6: smoke and spray cast no shadow and nothing stands in the way of the light on them; the wind of a car does not push the water
 on it; it rains into places with a roof, as on the console; the night of Detroit keeps its snow as it was.
