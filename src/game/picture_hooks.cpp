@@ -7,6 +7,7 @@
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/city_shape.h"
 #include "game/clouds.h"
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
@@ -27,6 +28,8 @@
 #include "game/ray_scene.h"
 #include "game/scene.h"
 #include "game/scene_pass.h"
+#include "game/sky_light.h"
+#include "game/sun_moon.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "game/window_rooms.h"
@@ -73,6 +76,8 @@ public:
         city_lights::Reset();
         light_beams::Reset();
         clouds::Reset();
+        city_shape::Reset();
+        sky_light::Reset();
         bounced_light::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
@@ -97,6 +102,7 @@ public:
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
     }
     bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
+        if (city_shape::Take(state, geometry)) return false;
         ray_scene::Draw(state, geometry);
         return true;
     }
@@ -157,8 +163,17 @@ public:
             case scene::kClouds:
                 clouds::Draw(context, state, values, count);
                 break;
+            case scene::kSkyLight:
+                sky_light::Draw(context, state, values, count);
+                break;
+            case scene::kSunMoon:
+                sun_moon::Draw(context, state, values, count);
+                break;
             case scene::kFlash:
                 lightning::Draw(context, state, values, count);
+                break;
+            case scene::kCityShape:
+                city_shape::Command(values, count);
                 break;
             case scene::kPaintMap:
                 paint_map::Draw(context, state);
@@ -196,6 +211,7 @@ public:
         return race_display::Clear(state, count, rects);
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
+        city_shape::BeforeDraw();
         if (puffs::Take(state, vertices, stride) || rain::Take(state, vertices, stride)) return false;
         bool kept = key_prompts::Draw(state, vertices, stride);
         wide_picture::Draw(state, vertices, stride);

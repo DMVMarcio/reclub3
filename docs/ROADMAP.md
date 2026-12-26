@@ -156,12 +156,13 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
    than none): the game's own pictures stand back from the glass, shops by more than a metre and curtains and posters by a hand, and the glass
    reflects the street when seen from the side. A closed box with the picture on its walls was tried and left: it smeared the shops into streaks.
 2. **A new sky** (done, `src/game/clouds.cpp`, `src/game/lightning.cpp`): clouds with volume that move, lit by the city and the moon, and lightning in rain that lights the street.
-   Left as they are: the sky in the console's own pictures for wet roads and cars, no moon to be seen, and no thunder, as the game has no sound of one.
+   Left as they are: the sky in the console's own pictures for wet roads and cars, and no thunder, as the game has no sound of one.
 3. **Light of what happens** (done, `src/game/event_lights.cpp`): nitro, sparks, neon and the police's lamps light the road, walls, cars and smoke.
 4. **Garage** (done, `src/game/car_paint.cpp`): the car paint of the streets there too, which reflects its walls and tubes.
-5. **Sun, moon and the shadows of buildings**, at dawn and dusk most of all. The hardest. The user also wants a sun and a moon of our own, which the
-   game only paints on its sky or does not show: a disc that clouds cover, whose light falls on the city from where it stands, with shadows and beams
-   between the buildings. The game keeps a direction for the glare of either (`game-internals.md`, 7, Lightning).
+5. **Sun, moon and the shadows of buildings** (done, `src/game/sun_moon.cpp`, `sky_light.cpp`, `city_shade.cpp`, `city_shape.cpp`): a sun at dawn and dusk
+   and a moon at midnight that clouds cover, whose light falls on the city from where they stand, with the shadows of all its buildings and beams
+   between them; with ray tracing cars, trees and people cast shadows too. Left as they are: the console paints its own light of the hour on the
+   city, shadows or not, and ours comes on top; without ray tracing cars and trees cast none; the sky's pictures for wet roads and cars show no disc.
 6. **Life in the street**: steam from the ground, litter and leaves that cars raise, trees that sway, more people than the 50 of now.
 7. **Details of cars**: glowing brake discs, hot air behind exhausts, dirt that gathers, better tyre marks.
 

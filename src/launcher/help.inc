@@ -339,6 +339,39 @@
   "posto di quelle dipinte sul cielo.",
   "Nuvens com volume sobre a cidade, que andam com o vento e recebem a luz da lua e das ruas, no lugar das "
   "pintadas no céu."}},
+{"SUN AND MOON", 0,
+ {"Puts a sun in the sky at dawn and dusk and a moon at midnight, behind the clouds. The original game shows only "
+  "a glow where the sun is, and no moon.",
+  "Pone un sol en el cielo al amanecer y al anochecer y una luna a medianoche, tras las nubes. El juego original "
+  "solo muestra un resplandor donde está el sol, y ninguna luna.",
+  "Place un soleil dans le ciel à l'aube et au crépuscule et une lune à minuit, derrière les nuages. Le jeu "
+  "d'origine ne montre qu'une lueur à la place du soleil, et pas de lune.",
+  "Zeigt in der Morgen- und Abenddämmerung eine Sonne und um Mitternacht einen Mond hinter den Wolken. Das "
+  "Originalspiel zeigt nur einen Schein, wo die Sonne steht, und keinen Mond.",
+  "Mette un sole nel cielo all'alba e al tramonto e una luna a mezzanotte, dietro le nuvole. Il gioco originale "
+  "mostra solo un bagliore dove si trova il sole, e nessuna luna.",
+  "Coloca um sol no céu ao amanhecer e ao anoitecer e uma lua à meia-noite, atrás das nuvens. O jogo original só "
+  "mostra um clarão onde fica o sol, e não tem lua."}},
+{"SKY LIGHT", 1,
+ {"The sun and the moon light the streets, walls and cars that face them, and buildings cast shadows across the "
+  "city. With Ray Traced Shadows, cars, trees and people cast theirs too.",
+  "El sol y la luna iluminan las calles, paredes y coches que tienen delante, y los edificios proyectan sombras "
+  "sobre la ciudad. Con las sombras por trazado de rayos, también los coches, árboles y personas.",
+  "Le soleil et la lune éclairent les rues, les murs et les voitures qui leur font face, et les bâtiments "
+  "projettent leur ombre sur la ville. Avec les ombres en ray tracing, les voitures, arbres et passants aussi.",
+  "Sonne und Mond beleuchten Straßen, Wände und Autos, die ihnen zugewandt sind, und Gebäude werfen Schatten über "
+  "die Stadt. Mit Raytracing-Schatten tun das auch Autos, Bäume und Menschen.",
+  "Il sole e la luna illuminano strade, muri e auto rivolti verso di loro, e gli edifici proiettano ombre sulla "
+  "città. Con le ombre in ray tracing, anche auto, alberi e persone.",
+  "O sol e a lua iluminam as ruas, paredes e carros virados para eles, e os prédios fazem sombra pela cidade. Com "
+  "as sombras em ray tracing, carros, árvores e pessoas também fazem."}},
+{"SKY BEAMS", 1,
+ {"The light of the sun and the moon shows in the air between the buildings, more in cloudy weather.",
+  "La luz del sol y de la luna se ve en el aire entre los edificios, más con tiempo nublado.",
+  "La lumière du soleil et de la lune se voit dans l'air entre les bâtiments, davantage par temps couvert.",
+  "Das Licht von Sonne und Mond ist in der Luft zwischen den Gebäuden zu sehen, stärker bei bewölktem Himmel.",
+  "La luce del sole e della luna si vede nell'aria tra gli edifici, di più col tempo nuvoloso.",
+  "A luz do sol e da lua aparece no ar entre os prédios, mais com o tempo nublado."}},
 {"LIGHTNING", 0,
  {"Lightning strikes when it rains, and lights the clouds and the street for a moment. Turn it off if flashing "
   "lights bother you.",

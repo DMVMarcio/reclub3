@@ -29,6 +29,9 @@ enum Command : uint32_t {
     kPuffs,
     kRain,
     kClouds,
+    kCityShape,
+    kSunMoon,
+    kSkyLight,
     kFlash
 };
 

@@ -19,6 +19,9 @@ struct Mesh {
 using Bones = const std::array<float, 4>*;
 Bones FindBones(const gpu::State& state, const gpu::Assembled& draw);
 
+// whether the draw is something solid; adds rays::kSeeThrough to flags when its alpha has holes, where it is under `hole`
+bool Solid(const gpu::State& state, uint32_t& flags, float& hole);
+
 // the same for each drawing of the same shape; 0 when it is none that rays can hit
 uint64_t Key(const gpu::Assembled& draw, Bones bones);
 bool Read(const gpu::Assembled& draw, Bones bones, Mesh& out);

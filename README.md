@@ -134,7 +134,8 @@ and strongly in rain. Off, there is only the console's, which is hardly seen.
 Strength** sets how much. **Beam Shadows** makes cars, poles and trees cut the beams of the nearest ones; with **Ray Traced Shadows**, also
 what is outside the picture.
 
-PC Options > **Effects** has the console's own effects, and what the port draws in place of some. **Realistic Smoke** gives tyre smoke, dust and
+PC Options > **Effects** has the console's own effects, and what the port draws in place of some. **Nitro and Neon Light** lets the flames of nitro,
+sparks, neon under cars and the lamps of police cars light what is around them; the road and walls need **Dynamic Lights**. **Realistic Smoke** gives tyre smoke, dust and
 the spray behind cars volume and curls, and the light of the lamps around, and lets wheels that spin or slide leave a trail that stays for a few seconds.
 
 PC Options > **Lens and Rain**: **Motion Blur** blurs the city, each car and each turning wheel along its own way, as a film camera does, and your car
@@ -155,8 +156,10 @@ the garage the two show its walls and its fluorescent tubes on your car.
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
 console's glow, and needs **Glow**, in the Effects page. **Clouds** puts clouds with volume over the city, which drift with the wind and are
-lit by the moon and the streets, in place of those painted on the sky, whose colours they keep. **Nitro and Neon Light** lets the flames of
-nitro, sparks, neon under cars and the lamps of police cars light what is around them; the road and walls need **Dynamic Lights**. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
+lit by the moon and the streets, in place of those painted on the sky, whose colours they keep. **Sun and Moon** puts a sun in
+the sky at dawn and dusk and a moon at midnight, **Sun & Moon Light** lights the streets, walls and cars that face them, with the shadows of
+buildings across the city, and **Sun & Moon Beams** shows that light in the air. With **Ray Traced Shadows** cars, trees and people cast
+shadows in it too. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
 the city brighter or darker. The garage and the menus keep the console's look, but for the light below.
 
 **Bounced Light**, on the same page and in the garage too, lets neon signs, shop windows and lit walls colour the street, buildings and cars around them, and

@@ -81,6 +81,10 @@ first, which on 2026-12-25 was San Diego.
   downtown, a frame takes 12.9 to 13.7 ms without and 12.6 to 13.8 with it: too little to tell. Row read in Portuguese and English.
 - Clouds: standing in San Diego at dawn, midnight and dusk, clear and cloudy, and in rain, looking four ways; in Tokyo at midnight, and in a race; Direct3D 11
   and Vulkan as Direct3D 12. At 3840x2160 with MSAA 4x on an RTX 5070, looking up at a cloudy sky, a frame takes 5.9 ms without and 6.55 with them.
+- Sun, moon, their light and beams: standing in San Diego at dawn, midnight and dusk, clear, cloudy and in rain, in its downtown and from above, and in Tokyo
+  clear; driving at dawn beside the picture without; Direct3D 12 with and without ray traced shadows, 11, and Vulkan at dusk; the garage stays as it was. The
+  shadows with and without rays fall in the same places. At 3840x2160 on an RTX 5070, standing downtown with ray traced shadows, a frame takes 15.4 ms without
+  the three and 17.3 with them; at 1080p with DLSS too little to tell. Rows read in Portuguese in the game, texts of the launcher not looked at.
 - Lightning: strikes in San Diego at dawn, midnight and dusk held at one strength, on sky, street, walls and cars, and strikes going off by themselves. Rows of both
   read in Portuguese in the game and the launcher.
 - Light of nitro, sparks, neon and light bars: a car in San Diego and in a race, standing, driving and scraping along a wall, beside the picture without; Direct3D 11
@@ -307,13 +311,13 @@ profile loads with three copies of the game running at once.
   it looks true in motion is for the player to judge.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.
+- Sun, moon and their light in Atlanta and Detroit, which the test save has not opened, in split screen, replays, a long race, and on a modest graphics card.
+  How they look in motion is for the player to judge.
 - Light of nitro, neon and light bars on cars that have them, in a chase by the police, in split screen and replays, and that of an engine on fire. How they look in
   motion is for the player to judge.
 - The pause menu closed by itself in one test with no frame limit, some seconds into the city; nine later runs kept it open. Cause not known.
 - One of some 25 runs of the port on 2026-12-26 died 18 s after it opened, in Windows' own `dxilconv.dll`, which Direct3D 12 turns shaders with. It did not
   come again, eight runs up to the menu included, and its cause is not known.
-- On 2026-12-26 the graphics card was lost once (`Direct3D 12 lost the GPU` in the log), in two copies of the port at the same moment, with all ray tracing.
-  It did not come again in some twenty runs with the same settings, up to three at once, and its cause is not known.
 - Motion blur, replay focus and lens drops with motorcycles, in split screen, in Tokyo, Atlanta and Detroit, and on a modest graphics card; the replay of a
   long race, one with **Console Timing**, and the menu page in English, Spanish and Italian. How they look in motion is for the player to judge.
 - Distance fog, light beams and their shadows, bounced light, shadows of headlights and street lamps, and dynamic lights, in split screen, replays, in Atlanta and Detroit, and on a modest graphics card.

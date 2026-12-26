@@ -9,6 +9,7 @@
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
 #include "game/city_lights.h"
+#include "game/city_shape.h"
 #include "game/clouds.h"
 #include "game/distance_fog.h"
 #include "game/light_beams.h"
@@ -20,6 +21,8 @@
 #include "game/rain.h"
 #include "game/ray_scene.h"
 #include "game/scene_pass.h"
+#include "game/sky_light.h"
+#include "game/sun_moon.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -111,7 +114,7 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 void AfterCity(X86Context& ctx, uint8_t*) {
     bool in_air = puffs::Wanted() || rain::Wanted();
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || in_air;
-    bool sky = clouds::Wanted() || lightning::Wanted();
+    bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any();
     if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
@@ -121,10 +124,12 @@ void AfterCity(X86Context& ctx, uint8_t*) {
         if (pictured) seen = light_sources::Seen(camera, lights);
         car_paint::Keep(std::move(lights));
     }
+    if (sky_light::Any()) sky_light::Send(camera);
     if (city_lights::Wanted()) city_lights::SendLights(camera, seen);
     if (bounced_light::Wanted()) bounced_light::Send(camera);
     if (lightning::Wanted()) lightning::Send(camera);
     if (clouds::Wanted()) clouds::Send(camera);
+    if (sun_moon::Wanted()) sun_moon::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (light_beams::Wanted()) light_beams::Send(camera, seen);
     if (puffs::Wanted()) puffs::Begin(camera, seen);
@@ -151,6 +156,7 @@ void AfterParticles(X86Context& ctx, uint8_t*) {
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
+    if (sky_light::Any()) city_shape::Gather(ctx);
     if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();

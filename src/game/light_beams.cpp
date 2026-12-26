@@ -17,6 +17,7 @@
 #include "game/beam_hlsl.h"
 #include "game/light_hlsl.h"
 #include "game/ray_beams.h"
+#include "game/sky_light.h"
 #include "game/view.h"
 #include "game/weather.h"
 #include "xdk/d3d8.h"
@@ -126,7 +127,7 @@ bool Shadowed(std::span<const float> lights) {
 
 namespace light_beams {
 
-bool Wanted() { return effects::g_light_beams; }
+bool Wanted() { return effects::g_light_beams || sky_light::WantedInAir(); }
 
 void Send(const scene::Camera& c, const std::vector<Light>& lights) {
     float strength = float(effects::g_light_beams_percent) / 100;
@@ -135,19 +136,20 @@ void Send(const scene::Camera& c, const std::vector<Light>& lights) {
     const float* floats = reinterpret_cast<const float*>(&head);
     std::vector<float> values(floats, floats + kHeadFloats);
     for (Light light : lights) {
-        if (light.reach <= kLeast) continue;
+        if (light.reach <= kLeast || !effects::g_light_beams) continue;
         Vec3 to = light.place - c.place;
         float near = std::clamp((kShadowFar - std::sqrt(Dot(to, to))) / kShadowFade, 0.0f, 1.0f);
         light.casts = effects::g_beam_shadows ? near : 0;
         light_sources::Put(c, light, values);
     }
-    if (values.size() > kHeadFloats) d3d::Post(scene::kLightBeams, values.data(), uint32_t(values.size()));
+    if (values.size() > kHeadFloats || sky_light::WantedInAir())
+        d3d::Post(scene::kLightBeams, values.data(), uint32_t(values.size()));
 }
 
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
     gpu::TargetBase* picture = context.FindTarget(state.rt, false);
     gpu::TargetBase* depth = context.FindTarget(state.zs, true);
-    if (count < kFloats || !picture || !depth || picture->w != depth->w || picture->h != depth->h) return;
+    if (count < kHeadFloats || !picture || !depth || picture->w != depth->w || picture->h != depth->h) return;
     gpu::Picture* read = context.ReadTarget(*depth);
     if (!read ||
         !view::Ensure(context, g_air, (picture->w + 1) / 2, (picture->h + 1) / 2, DXGI_FORMAT_R16G16B16A16_FLOAT))
@@ -174,6 +176,8 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
         for (int j = 0; j < 4; j++) pass.rect[j] = (rect[j] + j / 2) / 2;
         if (pass.rect[0] < pass.rect[2] && pass.rect[1] < pass.rect[3]) context.RunPass(pass, *g_air);
     }
+
+    sky_light::AddAir(context, *picture, read, *g_air);
 
     pass.ps = "lay";
     pass.blend = gpu::PassBlend::Add;

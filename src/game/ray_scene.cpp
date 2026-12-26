@@ -20,12 +20,10 @@ namespace {
 
 // D3DTRANSFORMSTATETYPE, and where cars and wheels have their matrix, already with the camera's: rows of x, y, z and w
 constexpr size_t kWorld = 256, kProgramMatrix = 96 + 4;
-constexpr uint32_t kGreater = 0x204, kAtLeast = 0x206;  // alpha tests
 // The city's light is in its textures and colours. That of cars and people is worked out as they are drawn: where the
 // picture does not show them they are taken for things in the dark, and paint, whose colour comes from elsewhere, more so
 constexpr float kUnlit = 0.25f, kPaint = 0.08f;
-constexpr uint32_t kZero = 0, kOne = 1;
-constexpr uint32_t kSrcAlpha = 0x302, kInvSrcAlpha = 0x303, kModulate2x = 5, kModulate4x = 6;
+constexpr uint32_t kModulate2x = 5, kModulate4x = 6;
 
 constexpr uint32_t kCameraFloats = sizeof(Camera) / sizeof(float);
 constexpr uint64_t kKept = 600;    // frames a block out of the picture is kept
@@ -56,27 +54,6 @@ uint32_t g_target = 0;  // the view's picture
 uint64_t g_view = 0, g_frame = 0;
 bool g_changed = false;  // since the world was last built
 rays::Addresses g_addresses;
-
-// whether the draw is something solid, and how its alpha tells where it has holes
-bool Solid(const gpu::State& s, uint32_t& flags, float& hole) {
-    auto simple = [&](uint32_t method) { return s.simple[method >> 2]; };
-    if (!simple(gpu::kMZWriteEnable) || !simple(gpu::kMColorWriteEnable) || !s.rs[gpu::kRsZEnable]) return false;
-    uint32_t from = simple(gpu::kMSrcBlend), to = simple(gpu::kMDestBlend);
-    if (!simple(gpu::kMBlendEnable) || (from == kOne && to == kZero)) {
-        uint32_t test = simple(gpu::kMAlphaFunc), limit = simple(gpu::kMAlphaRef);
-        if (simple(gpu::kMAlphaTestEnable) && (test == kGreater || (test == kAtLeast && limit))) {
-            flags |= rays::kSeeThrough;
-            hole = float(limit) / 255;
-        }
-        return true;
-    }
-    // the road, windows and paint: alpha is how much of the reflection under them shows
-    if (from == kInvSrcAlpha && to == kSrcAlpha) return true;
-    // what is painted over the rest, not light added to it
-    flags |= rays::kSeeThrough;
-    hole = 0.5f;
-    return from == kSrcAlpha && to == kInvSrcAlpha;
-}
 
 // where the draw's vertices stand in the world, as rows
 void Place(const gpu::State& s, float out[12], bool& stays) {
@@ -171,7 +148,7 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     if (!g_camera || s.rt.data != g_target) return;
     uint32_t flags = rays::kNoTexture;
     float hole = 0;
-    if (!Solid(s, flags, hole)) return;
+    if (!ray_mesh::Solid(s, flags, hole)) return;
     ray_mesh::Bones bones = ray_mesh::FindBones(s, a);
     uint64_t mesh = ray_mesh::Key(a, bones);
     if (!mesh) return;

@@ -16,6 +16,7 @@
 
 #include "common/effects.h"
 #include "game/lightning.h"
+#include "game/sun_moon.h"
 #include "game/view.h"
 #include "game/weather.h"
 #include "xdk/d3d8.h"
@@ -23,11 +24,6 @@
 using namespace kernel;
 
 namespace {
-
-// what the game shines the glare of its sun or moon with
-constexpr uint32_t kGlare = 0x50710C, kGlareYaw = 0x90, kGlarePitch = 0x94, kGlareStrength = 0x74;
-constexpr uint32_t kConditions = 0x53F2E0, kHour = 0x4;
-enum Hour { kDawn, kMidnight, kDusk };
 
 constexpr float kCover[] = {0.36f, 0.66f, 0.96f};   // of the sky, clear, cloudy and in rain
 constexpr float kSoften[] = {0.35f, 0.85f, 0.95f};  // how much of the painted clouds goes
@@ -298,11 +294,10 @@ namespace clouds {
 bool Wanted() { return effects::g_clouds; }
 
 void Send(const scene::Camera& c) {
-    uint32_t conditions = R32(kConditions), glare = R32(kGlare);
-    uint32_t hour = conditions ? R32(conditions + kHour) : kMidnight;
-    float yaw = glare ? GF(glare + kGlareYaw) : 0, pitch = glare ? GF(glare + kGlarePitch) : 0;
-    // one behind the horizon, or in the way of nothing, lights no cloud from above
-    pitch = std::clamp(std::abs(pitch), 0.3f, 1.2f);
+    sun_moon::Body body = sun_moon::Now();
+    // one close to the horizon lights no cloud from above
+    float rise = std::max(body.way[1], 0.3f), flat = std::hypot(body.way[0], body.way[2]);
+    float across = std::sqrt(1 - rise * rise) / std::max(flat, 1e-3f);
     const lightning::Strike& strike = lightning::Now();
     Constants values{.view = view::Of(c),
                      .right = {c.right[0], c.right[1], c.right[2]},
@@ -313,9 +308,9 @@ void Send(const scene::Camera& c) {
                      .soften = weather::Of(kSoften),
                      .place = {c.place[0], c.place[1], c.place[2]},
                      .base = weather::Of(kBase),
-                     .moon = {std::cos(pitch) * std::cos(yaw), std::sin(pitch), -std::cos(pitch) * std::sin(yaw)},
+                     .moon = {body.way[0] * across, rise, body.way[2] * across},
                      .moonlight = weather::Now() == weather::kRainy ? 0.15f
-                                  : hour == kMidnight               ? 0.9f
+                                  : body.moon                       ? 0.9f
                                                                     : 0.5f,
                      .strike = {strike.place[0], strike.place[1], strike.place[2]},
                      .flash = lightning::Wanted() ? strike.flash : 0,
@@ -364,6 +359,8 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     std::copy(rect, rect + 4, pass.rect);
     context.RunPass(pass, *picture);
 }
+
+gpu::Picture* Found() { return g_found; }
 
 void Reset() { g_map = g_soft = g_dome = g_found = nullptr; }
 

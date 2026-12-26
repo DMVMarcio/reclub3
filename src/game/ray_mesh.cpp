@@ -15,6 +15,8 @@ constexpr size_t kPlace = 0, kWeights = 1, kNormal = 2, kColour = 3, kCoordinate
 constexpr int kBoneRows = 96;        // vertex shader constants, from the first one
 constexpr size_t kIndexScale = 105;  // the one whose last number turns an index into a row
 constexpr uint32_t kMostVertices = 1u << 16;
+constexpr uint32_t kGreater = 0x204, kAtLeast = 0x206;  // alpha tests
+constexpr uint32_t kZero = 0, kOne = 1, kSrcAlpha = 0x302, kInvSrcAlpha = 0x303;
 
 template <typename T>
 void Numbers(const uint8_t* from, int n, float scale, float* out) {
@@ -113,6 +115,26 @@ uint32_t Index(const gpu::Assembled& a, uint32_t i) {
 }  // namespace
 
 namespace ray_mesh {
+
+bool Solid(const gpu::State& s, uint32_t& flags, float& hole) {
+    auto simple = [&](uint32_t method) { return s.simple[method >> 2]; };
+    if (!simple(gpu::kMZWriteEnable) || !simple(gpu::kMColorWriteEnable) || !s.rs[gpu::kRsZEnable]) return false;
+    uint32_t from = simple(gpu::kMSrcBlend), to = simple(gpu::kMDestBlend);
+    if (!simple(gpu::kMBlendEnable) || (from == kOne && to == kZero)) {
+        uint32_t test = simple(gpu::kMAlphaFunc), limit = simple(gpu::kMAlphaRef);
+        if (simple(gpu::kMAlphaTestEnable) && (test == kGreater || (test == kAtLeast && limit))) {
+            flags |= rays::kSeeThrough;
+            hole = float(limit) / 255;
+        }
+        return true;
+    }
+    // the road, windows and paint: alpha is how much of the reflection under them shows
+    if (from == kInvSrcAlpha && to == kSrcAlpha) return true;
+    // what is painted over the rest, not light added to it
+    flags |= rays::kSeeThrough;
+    hole = 0.5f;
+    return from == kSrcAlpha && to == kInvSrcAlpha;
+}
 
 Bones FindBones(const gpu::State& s, const gpu::Assembled& a) {
     constexpr uint32_t kBoth = 1u << kWeights | 1u << kIndices;

@@ -199,8 +199,10 @@ std::vector<Option> List(Page page) {
             if (picture_look::g_style != picture_look::kOriginal)
                 out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
             out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
-            out.push_back(Switch("EVENT LIGHTS", effects::g_event_lights));
             out.push_back(Switch("CLOUDS", effects::g_clouds));
+            out.push_back(Switch("SUN AND MOON", effects::g_sun_moon));
+            out.push_back(Switch("SKY LIGHT", effects::g_sky_light));
+            out.push_back(Switch("SKY BEAMS", effects::g_sky_beams));
             break;
         case Page::Surfaces:
             out.push_back(Switch("SURFACE RELIEF", effects::g_surface_relief));
@@ -230,6 +232,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("SMOKE AND SPARKS", effects::g_particles));
             if (effects::g_particles) out.push_back(Switch("REALISTIC SMOKE", effects::g_real_smoke));
             out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
+            out.push_back(Switch("EVENT LIGHTS", effects::g_event_lights));
             break;
         case Page::Lens:
             out.push_back(Switch("MOTION BLUR", effects::g_motion_blur));
