@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "game/scene.h"
+#include "kernel/kernel.h"
 
 // The lights around the camera: street lamps and signs, the lamps of the traffic and of the race's cars.
 namespace light_sources {
@@ -21,7 +22,7 @@ struct Light {
 constexpr float kAllAround = -2;
 
 // those around the view just drawn, behind the camera too; forgets what the game has offered since the last call
-std::vector<Light> Take(const scene::Camera& camera);
+std::vector<Light> Take(X86Context& ctx, const scene::Camera& camera);
 // of them, the ones that matter most to the picture
 std::vector<Light> Seen(const scene::Camera& camera, std::vector<Light> all);
 

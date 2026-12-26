@@ -72,7 +72,8 @@ Measured on 2026-12-24: Ryzen 7 5700X3D, RTX 5070, Windows 11, 1280x720 window, 
 - Car paint and lights on cars: standing seen from behind and from the side, and driving, in San Diego and Tokyo, dry and in rain, and a
   race's start, beside the console's look, with MSAA 4x; on the three renderers, with all ray tracing and DLSS, and without HDR lighting.
   Rows read in Portuguese in the game and the launcher. San Diego on an RTX 5070 with no frame limit, MSAA 4x, all else on: a frame takes
-  6.8 ms instead of 6.6 at 1920x1080, 7.2 instead of 6.6 at 133% of it. Split screen and replays were not looked at.
+  6.8 ms instead of 6.6 at 1920x1080, 7.2 instead of 6.6 at 133% of it. Split screen and replays were not looked at. The camera
+  turned around a still car changes nothing of its light, and its roof is lit only near lamps.
 - Light and colour: a race's start, driving in San Diego and rain in Tokyo, with MSAA 4x; rain on the three renderers, with FSR 3 and
   with DLSS; a race at 21:9. The four styles, HDR and the glow were changed one after the other over one standing scene. Rows read in
   Portuguese in the game and the launcher. San Diego at 2560x1440 with MSAA 4x, all off and all on: 75 fps in both, an RTX 5070 as busy with

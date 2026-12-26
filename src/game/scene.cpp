@@ -106,7 +106,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
     if (city_lights::Wanted() || car_paint::Wanted()) {
-        std::vector<light_sources::Light> lights = light_sources::Take(camera);
+        std::vector<light_sources::Light> lights = light_sources::Take(ctx, camera);
         if (city_lights::Wanted()) city_lights::SendLights(camera, light_sources::Seen(camera, lights));
         car_paint::Keep(std::move(lights));
     }

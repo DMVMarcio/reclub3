@@ -1,12 +1,11 @@
-// Where the lights are. The game keeps no list of them: it has glows, drawn where a lamp is, and each part of the city
-// offers its own as it is drawn. All pass by one function, which decides how strong each is from where the camera
-// stands, and it is there that they are read: a headlight seen from behind has no glow, but lights the wall ahead.
+// Where the lights are. The game keeps no list of them. Those of cars are read from their glows, all of which pass by one
+// function as they are offered, before it decides how strong each is from where the camera stands: a headlight seen from
+// behind has no glow, but lights the wall ahead. Lamps of the city are offered only while the camera sees them, and would
+// light a car or not by where one looks: they are read from the city's props, which know theirs.
 #include "game/light_sources.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <unordered_map>
 
 #include "common/effects.h"
 #include "common/ray_tracing.h"
@@ -21,59 +20,100 @@ using light_sources::Light;
 
 namespace {
 
-// a glow: its colour and strength, the matrix's last rows, its size, and what it is like
-constexpr uint32_t kColour = 0x0, kStrength = 0xC, kForward = 0x58, kPlace = 0x64, kSize = 0x70;
-constexpr uint32_t kOneWay = 0xA4, kShape = 0xA7;  // bytes; shape 8: a cone of light hangs from it
+// a glow: its colour and strength, and the matrix's last rows
+constexpr uint32_t kColour = 0x0, kStrength = 0xC, kForward = 0x58, kPlace = 0x64;
 
 // who offers it, by where the call returns
-constexpr uint32_t kCityLamp = 0x99B89, kTrafficHead = 0x97637;
+constexpr uint32_t kTrafficHead = 0x97637;
 constexpr uint32_t kTrafficTail = 0x9781B, kTrafficBrake = 0x979EB, kRaceTail = 0x97216;
 
 constexpr float kFar = 130, kFadeFrom = 90;  // metres from the camera
-constexpr float kRemembered = 50;            // a lamp behind the camera, which the game leaves out
+constexpr float kFaintest = 0.03f;
 constexpr size_t kMost = 40;
 constexpr float kLampFollow = 9;                    // see Light::follow; what stands on the street
 constexpr size_t kMostShadows = 6;                  // street lamps that cast them, the nearest
 constexpr float kShadowFar = 45, kShadowFade = 15;  // metres from the camera, and over which they come
 constexpr float kPair = 2.4f;                       // metres between the two lamps of a car, which make one light
 
-struct Lamp {
-    Light light;
-    float level;
-    bool offered;
-};
-std::unordered_map<uint64_t, Lamp> g_lamps;  // of the city, by place
-std::vector<Light> g_cars;                   // lamps of cars, offered since the last call
+std::vector<Light> g_cars;  // lamps of cars, offered since the last call
 
 Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
 
-uint64_t Key(const Vec3& p) {
-    uint64_t key = 0;
-    for (float f : p) key = key << 21 | (uint64_t(int64_t(std::lround(f * 4))) & 0x1FFFFF);
-    return key;
-}
+// The city's props lie in lists, one for each cell of its grid and the first for those of none. A lamp that is out, as
+// that of a pole knocked down, has no kLit
+constexpr uint32_t kCity = 0x50715C, kParts = 0x507104, kProps = 4, kCellSize = 0x4B01A4;
+constexpr uint32_t kColumns = 0x4D4, kRows = 0x4D8, kFirstColumn = 0x4DC, kFirstRow = 0x4E0;  // of the city
+constexpr uint32_t kCells = 0x28;                                                             // of the props' part
+constexpr uint32_t kNextProp = 0x8, kPropFlags = 0xC, kPropKind = 0x10, kShown = 0x80;
+constexpr uint32_t kKindLamps = 0x97;  // a byte, how many
+constexpr uint32_t kGetLamp = 0x24;    // in the vtable: thiscall(index)
+constexpr uint32_t kFacing = 0x10, kPhase = 0x18, kLampKind = 0x1C, kLampFlags = 0x22, kLit = 4;
+// what the lamps of a kind are like: colour and strength, then bytes, the last for a cone of light that hangs
+constexpr uint32_t kLampColour = 0x60, kLampBits = 0x80, kLampHangs = 0x82, kLampSize = 0xA4;
+constexpr uint8_t kBlinks = 1, kOneWay = 2;
+constexpr uint32_t kGlows = 0x50710C, kAllStrength = 0xB0, kAllSize = 0xA4;  // the last of the city
+constexpr uint32_t kBlinkTime = 0x53475C;
 
-void AddLamp(uint32_t glow, float strength) {
-    Light light{.place = Read(glow + kPlace), .colour = Read(glow + kColour) * strength, .city = 0.5f, .ground = 0.5f};
-    float size = G<float>(glow + kSize);
-    light.reach = std::clamp(4 + 5 * size, 8.0f, 22.0f);
+void AddLamp(uint32_t lamp, std::vector<Light>& out) {
+    if (!(G<uint8_t>(lamp + kLampFlags) & kLit)) return;
+    uint32_t kind = R32(lamp + kLampKind);
+    uint8_t bits = G<uint8_t>(kind + kLampBits);
+    float strength = G<float>(kind + kLampColour + 0xC) * G<float>(R32(kGlows) + kAllStrength);
+    Vec3 place = Read(lamp);
+    if (bits & kBlinks) {
+        // as at 0xA0257: neighbours do not blink together
+        strength *= std::cos((place[0] + place[2]) * G<float>(0x44E804) +
+                             (G<float>(lamp + kPhase) + G<float>(0x44ABEC)) * G<float>(kBlinkTime));
+    }
+    if (!(strength > kFaintest)) return;
+    Light light{.place = place, .colour = Read(kind + kLampColour) * strength, .city = 0.5f, .ground = 0.5f};
+    light.reach = std::clamp(4 + 5 * G<float>(kind + kLampSize) * G<float>(R32(kCity) + kAllSize), 8.0f, 22.0f);
     light.core = 4;
     light.cone = light_sources::kAllAround;
-    if (G<uint8_t>(glow + kShape) & 8) {
+    if (G<uint8_t>(kind + kLampHangs)) {
         light.direction = {0, -1, 0};
         light.cone = 0.2f;
         light.reach = 26;
         light.core = 9;
         light.follow = kLampFollow;
-    } else if (G<uint8_t>(glow + kOneWay)) {
-        light.direction = Read(glow + kForward) * -1;
+    } else if (bits & kOneWay) {
+        light.direction = Read(lamp + kFacing) * -1;
         light.cone = 0.1f;
         light.reach = 8;
     }
-    auto [it, fresh] = g_lamps.try_emplace(Key(light.place), Lamp{light, 0, true});
-    if (fresh) return;
-    it->second.light = light;
-    it->second.offered = true;
+    out.push_back(light);
+}
+
+void AddCity(X86Context& ctx, const Camera& camera, std::vector<Light>& out) {
+    uint32_t city = R32(kCity), parts = R32(kParts), props = parts ? R32(parts + kProps * 4) : 0;
+    uint32_t cells = props ? R32(props + kCells) : 0;
+    if (!city || !cells) return;
+    uint32_t kept = ctx.ecx;
+    auto add = [&](int cell) {
+        for (uint32_t prop = R32(cells + uint32_t(cell) * 4); prop; prop = R32(prop + kNextProp)) {
+            if (!(G<uint8_t>(prop + kPropFlags) & kShown)) continue;
+            int lamps = G<int8_t>(R32(prop + kPropKind) + kKindLamps);
+            for (int i = 0; i < lamps; i++) {
+                ctx.ecx = prop;
+                uint32_t lamp = CallGuest(ctx, R32(R32(prop) + kGetLamp), {uint32_t(i)});
+                if (!lamp) continue;
+                Vec3 to = Read(lamp) - camera.place;
+                if (Dot(to, to) < kFar * kFar) AddLamp(lamp, out);
+            }
+        }
+    };
+    add(0);
+    float size = G<float>(kCellSize);
+    int columns = G<int32_t>(city + kColumns), rows = G<int32_t>(city + kRows);
+    auto first = [&](int axis, uint32_t from, float by) {
+        return int(std::floor((camera.place[axis] + by) / size)) - G<int32_t>(city + from);
+    };
+    int last_x = std::min(first(0, kFirstColumn, kFar), columns - 1),
+        last_z = std::min(first(2, kFirstRow, kFar), rows - 1);
+    for (int z = std::max(first(2, kFirstRow, -kFar), 0); z <= last_z; z++)
+        for (int x = std::max(first(0, kFirstColumn, -kFar), 0); x <= last_x; x++)
+            if (int cell = z * columns + x; cell > 0) add(cell);
+    ctx.ecx = kept;
 }
 
 void AddCarLight(const Light& light) {
@@ -121,8 +161,7 @@ Light Taillights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
 
 void Offer(uint32_t from, uint32_t glow) {
     float strength = G<float>(glow + kStrength);
-    if (!(strength > 0.03f)) return;
-    if (from == kCityLamp) return AddLamp(glow, strength);
+    if (!(strength > kFaintest)) return;
     Vec3 place = Read(glow + kPlace), direction = Read(glow + kForward) * -1;
     Vec3 colour = Read(glow + kColour) * strength;
     if (from == kTrafficHead) AddCarLight(Headlights(place, direction, colour));
@@ -189,31 +228,11 @@ X86_FUNC(sub_00095F50) {
 
 namespace light_sources {
 
-std::vector<Light> Take(const Camera& camera) {
-    static auto before = std::chrono::steady_clock::now();
-    auto now = std::chrono::steady_clock::now();
-    float step = std::min(std::chrono::duration<float>(now - before).count() * 4, 1.0f);
-    before = now;
-
+std::vector<Light> Take(X86Context& ctx, const Camera& camera) {
     std::vector<Light> all;
     all.swap(g_cars);
     AddRaceCars(camera, all);
-    for (auto it = g_lamps.begin(); it != g_lamps.end();) {
-        Lamp& lamp = it->second;
-        Vec3 to = lamp.light.place - camera.place;
-        float distance = std::sqrt(Dot(to, to));
-        // one that went out of the picture still shines; one in it that is no longer offered went out, or blinks
-        bool on = lamp.offered || (distance < kRemembered && -Dot(to, camera.back) < distance * 0.6f);
-        lamp.level = std::clamp(lamp.level + (on ? step : -step), 0.0f, 1.0f);
-        lamp.offered = false;
-        if (lamp.level == 0 || distance > kFar * 1.2f) {
-            it = g_lamps.erase(it);
-            continue;
-        }
-        all.push_back(lamp.light);
-        all.back().colour = lamp.light.colour * lamp.level;
-        ++it;
-    }
+    AddCity(ctx, camera, all);
     return all;
 }
 

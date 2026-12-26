@@ -79,8 +79,10 @@ constexpr float kMarked = 4096;  // more than a bone's matrix ever has there
 // a draw's variant: the material, and which of the two settings are on
 constexpr uint32_t kFirstVariant = 0x100, kCoat = 0x10, kShine = 0x20, kMaterialBits = 0xF;
 
-constexpr float kGlow = 0.8f;  // the most the lit city shows in the paint
-constexpr size_t kSent = 64;   // lights
+constexpr float kGlow = 0.8f;    // the most the lit city shows in the paint
+constexpr float kGlowFrom = 90;  // metres, of the lamps that make it: many, for it to change little as cars move
+constexpr float kShows = 1.5f;   // times its reach, how far a lamp shines on a car
+constexpr size_t kSent = 64;     // lights
 constexpr uint32_t kSentFloats = 12;
 
 struct Lamp {
@@ -120,7 +122,7 @@ bool Put(std::string& in, std::string_view what, std::string_view by) {
 float Weight(const Lamp& lamp, const Vec3& place) {
     Vec3 to = lamp.place - place;
     float away = std::sqrt(Dot(to, to)), bright = std::max({lamp.colour[0], lamp.colour[1], lamp.colour[2]});
-    float end = std::max(1 - away / (lamp.reach * 3), 0.0f);
+    float end = std::max(1 - away / (lamp.reach * kShows), 0.0f);
     return bright * end * end / (1 + away * away / (lamp.core * lamp.core));
 }
 
@@ -129,14 +131,16 @@ void ChooseNear(const Vec3& place) {
     for (const Lamp& lamp : g_lamps)
         if (float weight = Weight(lamp, place); weight > 0.002f) order.push_back({weight, &lamp});
     std::sort(order.begin(), order.end(), std::greater<>());
-    // the last ones fade, or they would come and go as others take their place
     g_near_glow = {};
-    for (auto [weight, lamp] : order) {
-        float bright = std::max({lamp->colour[0], lamp->colour[1], lamp->colour[2]});
-        g_near_glow = g_near_glow + lamp->colour * (weight / bright);
+    for (const Lamp& lamp : g_lamps) {
+        Vec3 to = lamp.place - place;
+        float end = std::max(1 - std::sqrt(Dot(to, to)) / kGlowFrom, 0.0f);
+        // a car's own move with it, and those of others pass by
+        if (lamp.direction[1] < -0.9f || lamp.cone < -1) g_near_glow = g_near_glow + lamp.colour * (end * end);
     }
     float most = std::max({g_near_glow[0], g_near_glow[1], g_near_glow[2], 0.001f});
     g_near_glow = g_near_glow * (kGlow / (most + 1));
+    // the last ones fade, or they would come and go as others take their place
     float cut = order.size() > kMostLights ? order[kMostLights].first : 0;
     g_near_count = uint32_t(std::min(order.size(), kMostLights));
     for (size_t i = 0; i < g_near_count; i++) {

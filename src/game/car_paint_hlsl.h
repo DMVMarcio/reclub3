@@ -42,7 +42,10 @@ float3 Horizon(Finish f, float3 at, float3 normal) {
     float2 front = (at.xz + way.xz * (STREET / max(length(way.xz), 0.2))) / FRONT;
     float2 by = fwidth(front);
     float clear = saturate(1.5 - 2 * max(by.x, by.y));
-    float lit = lerp(0.6, smoothstep(0.35, 0.8, Smooth(front) * 0.7 + Smooth(front * 3.1) * 0.3) * 1.6, clear);
+    // what faces the sky shows far streets, where no front is told from another, and little of them
+    float top = saturate(normal.y * 1.3);
+    float lit = lerp(0.6, smoothstep(0.35, 0.8, Smooth(front) * 0.7 + Smooth(front * 3.1) * 0.3) * 1.6, clear * (1 - top));
+    lit *= lerp(1, 0.4, top);
     float shows = f.mirror + (1 - f.mirror) * (0.14 + slant * slant * slant) * f.horizon;
     return c[0].yzw * (exp(-low * low) * lit + 0.12 * saturate(way.y * 3)) * shows;
 }
@@ -56,8 +59,8 @@ float3 Shine(Finish f, float3 at, float3 normal, float3 own) {
         to /= max(away, 0.01);
         float faces = dot(normal, to);
         if (faces <= 0) continue;
-        float end = saturate(1 - away / (lamp.w * 3));  // a lamp shows in the coat from where it no longer lights
-        float light = end / (1 + away * away / (colour.w * colour.w)), lights = light * end;
+        float end = saturate(1 - away / (lamp.w * 1.5));  // kShows: from a little beyond where it lights
+        float light = end * end / (1 + away * away / (colour.w * colour.w)), lights = light;
         if (way.w > -1) {
             float inside = smoothstep(way.w, lerp(way.w, 1, 0.75), dot(-to, way.xyz));
             lights *= inside;
