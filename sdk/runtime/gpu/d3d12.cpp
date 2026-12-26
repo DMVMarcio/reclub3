@@ -1384,7 +1384,8 @@ Picture* D3D12Backend::MakePicture(uint32_t w, uint32_t h, DXGI_FORMAT fmt, cons
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td = Texture2DDesc(fmt, w, h);
     td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    if (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT) td.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    if (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT || fmt == DXGI_FORMAT_R32G32B32A32_FLOAT)
+        td.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, p->own_state, nullptr,
                                              IID_PPV_ARGS(&p->own)))) {
         return nullptr;

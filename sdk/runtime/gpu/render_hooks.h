@@ -101,7 +101,7 @@ public:
     // starts reading one texel of a MakePicture picture; true when texel got one asked for some frames before
     virtual bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) = 0;
     // for libraries that record into the renderer's own command list, on Direct3D 12 alone: the device and the list, null
-    // elsewhere; a picture's resource, ready for shaders to read or, a R16G16B16A16_FLOAT one, to write in any order; and
+    // elsewhere; a picture's resource, ready for shaders to read or, one of four floats of 16 or 32 bits, to write in any order; and
     // after such a library, which leaves its own state bound, NativeDone
     struct NativeList {
         void* device = nullptr;
