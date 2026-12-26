@@ -180,6 +180,7 @@ const app::GameInfo app::kGame = {
                 {"effect_rain_drops", &effects::g_rain_drops, nullptr},
                 {"effect_rain_splashes", &effects::g_rain_splashes, nullptr},
                 {"effect_wet_cars", &effects::g_wet_cars, nullptr},
+                {"effect_beam_shadows", &effects::g_beam_shadows, nullptr},
                 {"effect_bounced_light", &effects::g_bounced_light, nullptr},
                 {"bounced_light_percent", nullptr, &effects::g_bounced_light_percent},
                 {"light_beams_percent", nullptr, &effects::g_light_beams_percent},

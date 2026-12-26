@@ -184,6 +184,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("LIGHT BEAMS", effects::g_light_beams));
             if (effects::g_light_beams)
                 out.push_back(Percent("BEAM STRENGTH", effects::g_light_beams_percent, effects::kBeamStrengths));
+            if (effects::g_light_beams) out.push_back(Switch("BEAM SHADOWS", effects::g_beam_shadows));
             out.push_back(Switch("SHARP CAR LAMPS", effects::g_sharp_car_lamps));
             break;
         case Page::Colour:

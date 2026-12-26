@@ -271,6 +271,19 @@
   "Legt fest, wie stark die Lichtkegel zu sehen sind.",
   "Imposta l'intensità dei fasci di luce.",
   "Define a intensidade dos feixes de luz."}},
+{"BEAM SHADOWS", 1,
+ {"Cars, poles and trees cut the light beams of the nearest lamps and headlights. With Ray Traced Shadows, also what is "
+  "outside the picture.",
+  "Coches, postes y árboles cortan los haces de las luces más cercanas. Con las sombras en ray tracing, también lo que "
+  "queda fuera de la imagen.",
+  "Voitures, poteaux et arbres coupent les faisceaux des lumières les plus proches. Avec les ombres en ray tracing, "
+  "même ce qui est hors de l'image.",
+  "Autos, Masten und Bäume schneiden die Lichtkegel der nächsten Lichter. Mit Raytracing-Schatten auch, was außerhalb "
+  "des Bildes liegt.",
+  "Auto, pali e alberi tagliano i fasci delle luci più vicine. Con le ombre in ray tracing, anche ciò che è fuori "
+  "dall'immagine.",
+  "Carros, postes e árvores cortam os feixes das luzes mais próximas. Com as sombras em ray tracing, também o que está "
+  "fora da imagem."}},
 {"SURFACE RELIEF", 1,
  {"Gives depth to bricks, joints and cracks. Lights and reflections follow it.",
   "Da profundidad a ladrillos, juntas y grietas. Las luces y los reflejos la siguen.",

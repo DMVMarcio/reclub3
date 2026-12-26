@@ -35,6 +35,7 @@ inline bool g_real_smoke = true;     // smoke and spray with a shape, lit by lam
 inline bool g_rain_drops = true;     // drops one by one, lit by lamps (src/game/rain.cpp)
 inline bool g_rain_splashes = true;  // where they land, and rings in puddles
 inline bool g_wet_cars = true;       // drops and running water on cars (src/game/car_paint.cpp)
+inline bool g_beam_shadows = true;   // what stands in the way of a beam cuts it (src/game/light_beams.cpp)
 inline bool g_puddles = true;        // water stands on the wet road
 inline bool g_car_paint = true;      // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
 inline bool g_car_shine = true;      // and lamps shine on them
