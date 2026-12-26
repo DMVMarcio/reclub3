@@ -49,7 +49,7 @@ constexpr uint64_t kUploadSize = 64ull << 20;
 constexpr uint64_t kUploadReserve = 8ull << 20;
 constexpr VkDeviceSize kBlockBytes = 64ull << 20;  // device memory taken at a time
 constexpr size_t kSamplersMax = 2048;
-constexpr uint32_t kPassConstantBytes = 256;
+constexpr uint32_t kPassConstantBytes = uint32_t(kPassBytes);
 constexpr uint32_t kStages = 4;
 constexpr uint64_t kStaleFrames = 8;  // frames a target may go unused and still be read back
 constexpr uint32_t kQueries = 8192;  // occlusion queries in flight, several frames of counted draws
@@ -661,7 +661,8 @@ private:
     VkShaderModule EnsureModule(uint64_t hash, ID3DBlob* code);
     VkPipeline CreateGraphicsPipeline(const PipelineParts& p);
     VkPipeline EnsurePassPipeline(const PassKey& k);
-    void DrawFullScreen(VkPipeline p, const void* constants, size_t bytes, const VkImageView views[kStages]);
+    void DrawFullScreen(VkPipeline p, const void* constants, size_t bytes, const VkImageView views[kStages],
+                        uint32_t vertices = 3);
     void Blit(VkImageView src, const float uvrect[4], const BlitOptions& o = {});
     void ClearImage(Image& img);
     // the hooks' pictures and passes
@@ -1852,7 +1853,8 @@ bool VulkanBackend::DrawPass(const PassInfo& p, Image& out) {
     }
     SetBlitTarget(out);
     if (p.rect[2]) SetScissor({p.rect[0], p.rect[1], p.rect[2], p.rect[3]});
-    DrawFullScreen(pipeline, p.constants, std::min<size_t>(p.bytes, kPassConstantBytes), views);
+    DrawFullScreen(pipeline, p.constants, std::min<size_t>(p.bytes, kPassConstantBytes), views,
+                   p.vertices);
     return true;
 }
 
@@ -2008,18 +2010,19 @@ VkPipeline VulkanBackend::EnsurePassPipeline(const PassKey& k) {
 }
 
 // the full screen triangle into the open target: constants at b0 and b1, views at t0 to t3, the clamp samplers
-void VulkanBackend::DrawFullScreen(VkPipeline p, const void* constants, size_t bytes,
-                                   const VkImageView views[kStages]) {
-    Alloc cb = Upload(kPassConstantBytes, ubo_align_);
+void VulkanBackend::DrawFullScreen(VkPipeline p, const void* constants, size_t bytes, const VkImageView views[kStages],
+                                   uint32_t vertices) {
+    uint32_t room = std::max((uint32_t(bytes) + 255) & ~255u, 256u);
+    Alloc cb = Upload(room, ubo_align_);
     if (!cb.cpu) return;
-    std::memcpy(cb.cpu, constants, bytes);
+    if (bytes) std::memcpy(cb.cpu, constants, bytes);
     vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, p);
     Bindings b{};
-    b.cb[0] = b.cb[1] = {cb.buffer, cb.offset, kPassConstantBytes};
+    b.cb[0] = b.cb[1] = {cb.buffer, cb.offset, room};
     for (uint32_t i = 0; i < kStages; i++) b.views[i] = views[i];
     b.samplers[0] = linear_;
     PushBindings(b);
-    vkCmdDraw(Cmd(), 3, 1, 0, 0);
+    vkCmdDraw(Cmd(), vertices, 1, 0, 0);
 }
 
 // into the open target, which SetBlitTarget or the caller set with its viewport; src readable

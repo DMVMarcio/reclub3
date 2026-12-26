@@ -345,7 +345,7 @@ private:
     void Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect[4], const BlitOptions& o, uint32_t samples = 1);
     uint32_t EnsureBlitSamplers();
     void DrawFullScreen(ID3D12PipelineState* pso, D3D12_GPU_VIRTUAL_ADDRESS cb, uint32_t srv_slot,
-                        std::optional<uint32_t> sampler_slot = {});
+                        std::optional<uint32_t> sampler_slot = {}, uint32_t vertices = 3);
     ID3D12Resource* Feedback(Target& t);
     // what a read of a target takes and its state: the target itself, or a multisampled one's resolved copy
     struct Readable {
@@ -1292,7 +1292,7 @@ uint32_t D3D12Backend::EnsureBlitSamplers() {
 
 // the full screen triangle: cb at b0 and b1, views at srv_slot; without a sampler slot EnsureBlitSamplers gives it
 void D3D12Backend::DrawFullScreen(ID3D12PipelineState* pso, D3D12_GPU_VIRTUAL_ADDRESS cb, uint32_t srv_slot,
-                                  std::optional<uint32_t> sampler_slot) {
+                                  std::optional<uint32_t> sampler_slot, uint32_t vertices) {
     binds_ = {};
     cl_->SetPipelineState(pso);
     cl_->SetGraphicsRootConstantBufferView(0, cb);
@@ -1302,7 +1302,7 @@ void D3D12Backend::DrawFullScreen(ID3D12PipelineState* pso, D3D12_GPU_VIRTUAL_AD
     uint32_t si = sampler_slot ? *sampler_slot : EnsureBlitSamplers();
     cl_->SetGraphicsRootDescriptorTable(3, Gpu(smp_heap_.Get(), si, smp_inc_));
     cl_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    cl_->DrawInstanced(3, 1, 0, 0);
+    cl_->DrawInstanced(vertices, 1, 0, 0);
 }
 
 // samples: those of the bound target
@@ -1576,14 +1576,15 @@ bool D3D12Backend::DrawPass(const PassInfo& p, D3D12_CPU_DESCRIPTOR_HANDLE rtv, 
         D3D12_SHADER_RESOURCE_VIEW_DESC sv = PictureViewDesc(in);
         dev_->CreateShaderResourceView(in ? in->res : nullptr, &sv, Cpu(srv_heap_.Get(), slot + i, srv_inc_));
     }
-    Alloc cb = Upload(kPassBytes, 256);
-    if (p.bytes) std::memcpy(cb.cpu, p.constants, std::min(p.bytes, kPassBytes));
+    size_t bytes = std::min(p.bytes, kPassBytes);
+    Alloc cb = Upload(std::max<uint64_t>((bytes + 255) & ~size_t(255), 256), 256);
+    if (bytes) std::memcpy(cb.cpu, p.constants, bytes);
     SetBlitTarget(rtv, w, h);
     if (p.rect[2]) {
         D3D12_RECT r{p.rect[0], p.rect[1], p.rect[2], p.rect[3]};
         cl_->RSSetScissorRects(1, &r);
     }
-    DrawFullScreen(pso, cb.gpu, slot);
+    DrawFullScreen(pso, cb.gpu, slot, {}, p.vertices);
     return true;
 }
 

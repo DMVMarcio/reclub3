@@ -33,6 +33,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `core/log.cpp` | `XBE_VERBOSE` | Full log in a release build |
 | `kernel/xboxkrnl.cpp`, `kernel/kernel.h` | `FormatGuest` exported | Used by `src/game/debug.cpp` |
 | `gpu/render_hooks.h`, `gpu/d3d12.cpp` | `RenderContext::Native`, `NativePicture`, `NativeDone`; pictures of R16G16B16A16_FLOAT can be written in any order | FSR 3 and DLSS record into the renderer's own command list |
+| `gpu/render_hooks.h`, `gpu/d3d12.cpp`, `gpu/d3d11.cpp`, `gpu/vulkan.cpp` | `PassInfo::vertices`; a pass takes up to 16 KB of constants (`kPassBytes`) and uploads only what it is given. Vertex shaders of passes see no pictures on Direct3D 12 | Rain and smoke draw thousands of drops and puffs that their vertex shader places |
 | `gpu/render_hooks.h`, `gpu/d3d12.cpp` | `RenderContext::NativeTexture`: from `Drawn`, the texture a stage read | Rays read the texture of what they hit |
 | `kernel/threads.cpp` | `KTHREAD.ApcState.Process` (`+0x44`) points to one process for all | `XSetProcessQuantumLength` (`0x1354A`) writes through it, from the network thread `0x1B15D0` |
 | `xdk/xnet.cpp` | `WSAStartup` returns the requested version | The game rejected the network stack |

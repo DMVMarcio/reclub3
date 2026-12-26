@@ -52,7 +52,7 @@ constexpr int kLateCopies = 3;           // copies in flight per surface locked 
 constexpr uint64_t kStaleFrames = 8;     // frames a target may go unused and still be read back
 constexpr UINT kRingBytes = 64u << 20;   // vertices and indices between wraps
 constexpr size_t kStateObjectsMax = 4000;  // Direct3D 11 keeps at most 4096 of each kind
-constexpr UINT kPassConstantBytes = 256;
+constexpr UINT kPassConstantBytes = UINT(kPassBytes);
 constexpr uint32_t kQueries = 8192;  // occlusion queries in flight, several frames of counted draws
 constexpr uint32_t kNoQuery = ~0u;
 constexpr float kLodBiasMin = -16.0f;  // D3D11_MIP_LOD_BIAS_MIN and MAX
@@ -896,15 +896,13 @@ bool D3D11Backend::DrawPass(const PassInfo& p, ID3D11RenderTargetView* rtv, uint
         if (p.in[i]) views[i] = static_cast<const Pic*>(p.in[i])->srv.Get();
     }
     ctx_->PSSetShaderResources(0, 4, views);
-    uint8_t constants[kPassConstantBytes] = {};
-    if (p.bytes) std::memcpy(constants, p.constants, std::min(p.bytes, sizeof(constants)));
-    BindPass(*pass, constants, sizeof(constants));
+    BindPass(*pass, p.constants, std::min<size_t>(p.bytes, kPassConstantBytes));
     ctx_->OMSetBlendState(pass_blend_[size_t(p.blend)].Get(), nullptr, 0xFFFFFFFF);
     if (p.rect[2]) {
         D3D11_RECT r{p.rect[0], p.rect[1], p.rect[2], p.rect[3]};
         ctx_->RSSetScissorRects(1, &r);
     }
-    ctx_->Draw(3, 0);
+    ctx_->Draw(p.vertices, 0);
     return true;
 }
 
@@ -922,7 +920,7 @@ bool D3D11Backend::RunPass(const PassInfo& p, TargetBase& out) {
 
 void D3D11Backend::WriteConstants(ID3D11Buffer* b, const void* p, size_t n) {
     D3D11_MAPPED_SUBRESOURCE m;
-    if (FAILED(ctx_->Map(b, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+    if (!n || FAILED(ctx_->Map(b, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
     std::memcpy(m.pData, p, n);
     ctx_->Unmap(b, 0);
 }

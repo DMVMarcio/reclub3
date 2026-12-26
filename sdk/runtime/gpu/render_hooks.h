@@ -40,7 +40,8 @@ enum class PassBlend : uint8_t {
     Add,
 };
 
-// a full screen triangle in shader model 5 HLSL: constants at b1, pictures at t0 to t3, a linear sampler at s0 and a
+// a full screen triangle, or `vertices` of triangles its vertex shader places by SV_VertexID, in shader model 5 HLSL:
+// constants at b1, pictures at t0 to t3, a linear sampler at s0 and a
 // point one at s1
 struct PassInfo {
     const char* hlsl = nullptr;
@@ -51,8 +52,9 @@ struct PassInfo {
     size_t bytes = 0;  // of constants, up to kPassBytes
     PassBlend blend = PassBlend::None;
     int32_t rect[4] = {};  // left, top, right and bottom of what it draws, all of the target when right is 0
+    uint32_t vertices = 3;
 };
-constexpr size_t kPassBytes = 256;
+constexpr size_t kPassBytes = 16384;  // the least that Vulkan lets a shader see at once
 
 // by the source's text, which a game may build as it runs
 inline uint64_t PassSourceHash(const PassInfo& p) {
