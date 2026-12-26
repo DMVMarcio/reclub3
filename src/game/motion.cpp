@@ -130,7 +130,10 @@ const char* const kHlsl = VIEW_HLSL(R"(
 )") R"(
 Texture2D<float2> mirrored : register(t1);  // metres to what the road reflects, and how bright it is
 
-float3 By(float4 rows[3], float4 v) { return float3(dot(rows[0], v), dot(rows[1], v), dot(rows[2], v)); }
+// Three rows by themselves and never one call within another: given arrays, Microsoft's compiler makes the inner call of
+// By(b, By(a, v)) wrong by metres
+#define BY(rows, v) By(rows[0], rows[1], rows[2], v)
+float3 By(float4 x, float4 y, float4 z, float4 v) { return float3(dot(x, v), dot(y, v), dot(z, v)); }
 
 float2 move(float4 p : SV_Position) : SV_Target {
     float2 at = p.xy - jitter;
@@ -151,10 +154,12 @@ float2 mirror(float4 p : SV_Position) : SV_Target {
     float2 at = p.xy - jitter;
     float3 road = float3((at - middle) / scale * float2(wide, high), -1) * Ahead(p.xy);
     float3 normal = Normal(p.xy, Place(p.xy));
-    float4 mine = float4(By(own, float4(road + reflect(normalize(road), normal) * far.x, 1)), 1);
+    float4 mine = float4(BY(own, float4(road + reflect(normalize(road), normal) * far.x, 1)), 1);
     if (any(mine.xyz < low.xyz) || any(mine.xyz > high_.xyz)) discard;
-    float3 was = By(before, mine), road_was = By(city_before, float4(By(city_own, float4(road, 1)), 1));
-    normal = By(city_before, float4(By(city_own, float4(normal, 0)), 0));
+    float3 was = BY(before, mine);
+    float4 road_there = float4(BY(city_own, float4(road, 1)), 1), way = float4(BY(city_own, float4(normal, 0)), 0);
+    float3 road_was = BY(city_before, road_there);
+    normal = BY(city_before, way);
     was -= 2 * dot(was - road_was, normal) * normal;
     if (was.z > -0.05) return 0;
     return middle + was.xy / -was.z / slopes * scale - at;

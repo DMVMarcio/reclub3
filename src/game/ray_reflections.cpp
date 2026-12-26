@@ -14,7 +14,7 @@ Texture2D<float4> road : register(t2);  // how wet, and metres ahead
 Texture2D<float4> faces : register(t3);  // of materials.cpp
 
 static const float FAR = 180, REACH = 200;           // metres ahead, and that a ray goes
-static const float STRETCH = 0.022, SPREAD = 0.004;  // how rough the water is, along the view and across it
+static const float STRETCH = 0.009, SPREAD = 0.002;  // how rough the water is, along the view and across it
 static const float BENDS = 0.12;                      // how much of the relief a reflection follows
 static const float COVERS = 0.3;                      // how much a reflection takes the place of the console's
 static const float CARS = 80, CARS_FADE = 50;        // metres ahead, where cars no longer reflect

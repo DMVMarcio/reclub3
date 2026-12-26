@@ -41,7 +41,7 @@ Texture2D<float4> found : register(t3);  // for `find`, the faces
 static const float FADE = 90, FAR = 180;   // metres ahead, where it begins to go and is gone
 static const float REACH = 150;            // metres a ray goes
 static const int STEPS = 32, HALVINGS = 5;
-static const float STRETCH = 0.022, SPREAD = 0.004;  // how rough the water is, along the view and across it
+static const float STRETCH = 0.009, SPREAD = 0.002;  // how rough the water is, along the view and across it
 static const float BENDS = 0.12;            // how much of the relief a reflection follows
 static const float WETNESS = 8;             // makes the console's faint alpha a share of the light
 
@@ -125,6 +125,8 @@ float4 Reflected(float4 p, out float2 far) {
             float2 there = road.Load(at).rg;
             float weight = IsRoad(there, away) ? 1 : 1e-3;
             weight *= 1.001 - abs(Faces(scene, at.xy, up).w - puddle);
+            // still water shows shapes sharp: its rays hardly differ
+            weight *= lerp(1, saturate(1.6 - length(float2(x, y))) + 1e-3, puddle);
             float4 one = found.Load(at);
             metres += Metres(one.a) * Share(one.a) * weight;
             sum += float4(one.rgb, Share(one.a)) * weight;
