@@ -37,6 +37,8 @@ constexpr float kThrown = 1.8f;                   // metres a second at which su
 constexpr float kPull = 0.4f;                     // part of the car's speed that its smoke takes on
 constexpr float kDrag = 1.6f;                     // of its speed that a cloud loses in a second, as a power of e
 constexpr float kRises = 0.3f;                    // metres a second
+// A rival that slides ahead leaves its smoke in the player's way: it stays lower than the player's, and thinner
+constexpr float kRivalGrows = 0.55f, kRivalStrength = 0.6f;
 
 struct Wheel {
     float quiet = 1e9f;  // seconds since the game last made a puff at it
@@ -69,7 +71,7 @@ Vec3 InWorld(const race_cars::Car& car, const Vec3& at) {
     return car.place + car.axes[0] * at[0] + car.axes[1] * at[1] + car.axes[2] * at[2];
 }
 
-void Leave(const Wheel& wheel, const Vec3& place, const Vec3& going, float strength, float age) {
+void Leave(const Wheel& wheel, const Vec3& place, const Vec3& going, float strength, float age, float grows = 1) {
     Vec3 aside{Any() - 0.5f, Any() * 0.5f, Any() - 0.5f};
     g_clouds.push_back({.place = place + aside * 0.25f,
                         .going = going + aside * 1.4f,
@@ -77,7 +79,8 @@ void Leave(const Wheel& wheel, const Vec3& place, const Vec3& going, float stren
                         .strength = strength,
                         .life = 2.4f + 1.2f * Any(),
                         .age = age,
-                        .own = g_made++ % kOwn});
+                        .own = g_made++ % kOwn,
+                        .grows = grows});
 }
 
 // not in a jump nor on its side, and on a road whose water does not cool the tyres
@@ -85,7 +88,7 @@ bool Grounded(const race_cars::Car& car, const Vec3& speed) {
     return car.axes[1][1] > 0.85f && std::abs(speed[1]) < 1.5f && weather::Now() != weather::kRainy;
 }
 
-void Roll(Wheel& wheel, bool rear, const race_cars::Car& car, const Vec3& speed, float passed) {
+void Roll(Wheel& wheel, bool rear, bool rival, const race_cars::Car& car, const Vec3& speed, float passed) {
     wheel.quiet += passed;
     wheel.since += passed;
     const Vec3 now = InWorld(car, wheel.at);
@@ -112,12 +115,17 @@ void Roll(Wheel& wheel, bool rear, const race_cars::Car& car, const Vec3& speed,
     if (!many && wheel.since < kPause) return;
     const float stays = many ? 0 : 1 - far / kApart;
     const float fast = std::min(std::sqrt(Dot(speed, speed)) / kFast, 1.0f);
-    const float strength = (kStacked + (kAlone - kStacked) * fast) * much * (1 + (kThick - 1) * stays);
+    float strength = (kStacked + (kAlone - kStacked) * fast) * much * (1 + (kThick - 1) * stays);
+    float grows = 1;
+    if (rival) {
+        strength *= 1 - (1 - kRivalStrength) * fast;
+        grows = 1 - (1 - kRivalGrows) * fast;
+    }
     const Vec3 going = speed * kPull + car.axes[2] * (kThrown * stays);
     // the first of them were left earlier in the frame
     for (int i = 1; i <= std::max(many, 1); i++) {
         float part = float(i) / float(std::max(many, 1));
-        Leave(wheel, wheel.last + way * part, going, strength, (1 - part) * passed);
+        Leave(wheel, wheel.last + way * part, going, strength, (1 - part) * passed, grows);
     }
     wheel.last = now;
     wheel.since = 0;
@@ -127,7 +135,7 @@ void Roll(Wheel& wheel, bool rear, const race_cars::Car& car, const Vec3& speed,
 
 namespace tyre_smoke {
 
-float Half(const Cloud& c) { return 0.3f + 0.95f * (1 - std::exp(-c.age / 1.1f)) + 0.1f * c.age; }
+float Half(const Cloud& c) { return 0.3f + c.grows * (0.95f * (1 - std::exp(-c.age / 1.1f)) + 0.1f * c.age); }
 
 float Strength(const Cloud& c) {
     constexpr float kRise = 0.12f;
@@ -162,9 +170,10 @@ void Step(float passed, const Vec3& viewer) {
     for (Cloud& c : g_clouds) {
         c.age += passed;
         c.going = c.going * std::exp(-kDrag * passed);
-        c.place = c.place + c.going * passed + Vec3{0, kRises * passed, 0};
+        c.place = c.place + c.going * passed + Vec3{0, kRises * c.grows * passed, 0};
     }
     std::erase_if(g_clouds, [](const Cloud& c) { return c.age >= c.life; });
+    const race_cars::Car* own = race_cars::Followed(g_list, viewer);
     for (const race_cars::Car& car : g_list) {
         Driven& d = g_cars[car.drawing];
         const Vec3 way = car.place - d.place;
@@ -181,7 +190,7 @@ void Step(float passed, const Vec3& viewer) {
         }
         d.speed = way * (1 / passed);
         d.place = car.place;
-        for (int i = 0; i < 4; i++) Roll(d.wheels[i], i & 2, car, d.speed, passed);
+        for (int i = 0; i < 4; i++) Roll(d.wheels[i], i & 2, &car != own, car, d.speed, passed);
     }
     std::erase_if(g_cars, [](auto& it) { return !std::exchange(it.second.seen, false); });
     if (g_clouds.size() > kMost) g_clouds.erase(g_clouds.begin(), g_clouds.end() - ptrdiff_t(kMost));

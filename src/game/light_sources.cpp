@@ -204,14 +204,8 @@ void Offer(uint32_t from, uint32_t glow) {
 // the headlights of the race's cars have no glow of the same kind: they are at the front of the car's box
 void AddRaceCars(const Camera& camera, std::vector<Light>& out) {
     if (menus::InGarage()) return;  // their lamps are off
-    const race_cars::Car* own = nullptr;
-    std::vector<race_cars::Car> cars = race_cars::List();
-    float nearest = 12;
-    for (const race_cars::Car& car : cars) {
-        Vec3 to = car.place - camera.place;
-        float distance = std::sqrt(Dot(to, to));
-        if (distance < nearest) nearest = distance, own = &car;
-    }
+    const std::vector<race_cars::Car> cars = race_cars::List();
+    const race_cars::Car* own = race_cars::Followed(cars, camera.place);
     for (const race_cars::Car& car : cars) {
         Vec3 middle = (car.low + car.high) * 0.5f;
         middle[1] = 0.65f;

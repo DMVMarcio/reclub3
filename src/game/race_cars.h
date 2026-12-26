@@ -23,6 +23,8 @@ struct Wheel {
 };
 
 std::vector<Car> List();
+// the one of `cars` that a camera there follows, or none
+const Car* Followed(const std::vector<Car>& cars, const scene::Vec3& viewer);
 std::vector<Wheel> Wheels(const Car& car);
 
 }  // namespace race_cars

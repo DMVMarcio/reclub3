@@ -40,6 +40,17 @@ uint32_t BoxOf(uint32_t drawing) {
 
 namespace race_cars {
 
+const Car* Followed(const std::vector<Car>& cars, const Vec3& viewer) {
+    constexpr float kFarthest = 12;  // metres
+    const Car* followed = nullptr;
+    float nearest = kFarthest * kFarthest;
+    for (const Car& car : cars) {
+        const Vec3 to = car.place - viewer;
+        if (Dot(to, to) < nearest) nearest = Dot(to, to), followed = &car;
+    }
+    return followed;
+}
+
 std::vector<Car> List() {
     std::vector<Car> cars;
     city_parts::ForEach(city_parts::kRaceCars, kCarDrawing, [&](uint32_t it) {

@@ -10,9 +10,10 @@ struct Cloud {
     scene::Vec3 place, going;  // metres, and in a second
     scene::Vec3 colour;
     float strength;
-    float life;     // seconds it lasts
-    float age = 0;  // of them
-    int own = 0;    // tells its curls from the others'
+    float life;       // seconds it lasts
+    float age = 0;    // of them
+    int own = 0;      // tells its curls from the others'
+    float grows = 1;  // how large it becomes, for its kind
 };
 float Half(const Cloud& cloud);      // of its width, which grows
 float Strength(const Cloud& cloud);  // at its age
