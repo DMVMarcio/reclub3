@@ -23,6 +23,8 @@ first, which on 2026-12-25 was San Diego.
 - Menus run at the speed they were drawn for: 15 pictures a second in the Flash menus. The original code makes them run at half
   speed, since it advances 1/60 s per frame and asks for 30 frames a second; Console Timing keeps that. Turned on and off in the
   pause menu: 30 fps with 5.0 s of game in 5.0 s, then 75 fps with the same.
+- A paused game keeps its frame rate with Realistic Smoke on: Light and Colour open for 25 s in San Diego stays at 4 ms a frame with a limit of 60 fps, and at
+  some 124 fps with none. It rose from 5 to 38 ms in the same time, as every puff of the exhaust was taken for a new one in every picture of the pause.
 - Options > PC Options in the main menu and in the pause menu, in five languages: its pages, going back with B, changing the frame
   rate, MSAA, the renderer and the pause in the background, and `settings.toml` written each time. Opening it does not stall.
 - The controls screen, from PC Options and in place of the game's controller screen, on the three renderers, in five languages, in
@@ -290,8 +292,6 @@ profile loads with three copies of the game running at once.
   it looks true in motion is for the player to judge.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.
-- A frame rate that falls the longer a menu is open, as seen once by the player. Not reproduced on 2026-12-26: the main menu, the pause menu, PC Options and
-  Light and Colour stayed within 2% for 90 to 145 s, left alone, browsed, or with ray tracing and DLSS, and memory stood still.
 - The pause menu closed by itself in one test with no frame limit, some seconds into the city; nine later runs kept it open. Cause not known.
 - One of some 25 runs of the port on 2026-12-26 died 18 s after it opened, in Windows' own `dxilconv.dll`, which Direct3D 12 turns shaders with. It did not
   come again, eight runs up to the menu included, and its cause is not known.

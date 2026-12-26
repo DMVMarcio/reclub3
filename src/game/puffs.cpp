@@ -177,6 +177,7 @@ struct Followed {
     float age = 0, left = 1;          // seconds, and the part of it still there once the game has dropped it
     int own = 0;                      // tells its curls from the others'
     bool seen = true, moves = false;  // it was there twice, so its speed is known
+    bool taken = true;                // by a puff of the picture being made
     bool heard = false;               // of a wheel whose smoke tyre_smoke.cpp has
 };
 constexpr int kOwn = 64;                      // of them that differ
@@ -238,7 +239,7 @@ Followed* Before(const Puff& puff, Vec3 place, float passed, size_t many) {
     float least = 1e9f;
     for (Followed& f : std::span(g_followed).first(many)) {
         const float thinner = f.puff.colour[3] - puff.colour[3];
-        if (f.seen || f.puff.kind != puff.kind || thinner < -kThicker || thinner > 0.01f + kThins * passed) continue;
+        if (f.taken || f.puff.kind != puff.kind || thinner < -kThicker || thinner > 0.01f + kThins * passed) continue;
         Vec3 to = place - f.place;
         float away = Dot(to, to);
         // where one made a frame ago goes is not known yet
@@ -258,7 +259,8 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
         g_followed.clear();
         tyre_smoke::Clear();
     }
-    // a second view of the same moment, in split screen, finds them where they are
+    // In a second view of the same moment, in split screen, and in every picture of a pause they are where they were
+    for (Followed& f : g_followed) f.taken = false;
     if (passed > 0) {
         tyre_smoke::Step(std::min(passed, kGap), camera.place);
         for (Followed& f : g_followed) {
@@ -293,7 +295,7 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
         f->place = place;
         f->puff = puff;
         f->left = 1;
-        f->seen = true;
+        f->seen = f->taken = true;
     }
     puffs.clear();
     for (const Followed& f : g_followed) {
