@@ -44,6 +44,7 @@ inline bool g_lens_drops = true;    // rain on the lens (src/game/lens_drops.cpp
 inline bool g_window_rooms = true;  // rooms stand back from the glass of the city's windows, which reflects the street
 inline bool g_clouds = true;        // clouds with volume over the city (src/game/clouds.cpp)
 inline bool g_lightning = true;     // lightning in rain, which lights the street (src/game/lightning.cpp)
+inline bool g_event_lights = true;  // light of nitro, sparks, neon and the police (src/game/event_lights.cpp)
 inline bool g_puddles = true;       // water stands on the wet road
 inline bool g_car_paint = true;     // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
 inline bool g_car_shine = true;     // and lamps shine on them

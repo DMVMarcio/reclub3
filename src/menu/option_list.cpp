@@ -199,6 +199,7 @@ std::vector<Option> List(Page page) {
             if (picture_look::g_style != picture_look::kOriginal)
                 out.push_back(Percent("STYLE STRENGTH", picture_look::g_strength, picture_look::kStrengths));
             out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
+            out.push_back(Switch("EVENT LIGHTS", effects::g_event_lights));
             out.push_back(Switch("CLOUDS", effects::g_clouds));
             break;
         case Page::Surfaces:

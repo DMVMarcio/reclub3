@@ -11,6 +11,7 @@
 #include "common/ray_tracing.h"
 #include "game/car_paint.h"
 #include "game/city_lights.h"
+#include "game/event_lights.h"
 #include "game/light_beams.h"
 #include "game/puffs.h"
 #include "game/race_cars.h"
@@ -170,6 +171,8 @@ void Offer(uint32_t from, uint32_t glow) {
     if (from == kTrafficHead) AddCarLight(Headlights(place, direction, colour));
     if (from == kTrafficTail || from == kTrafficBrake || from == kRaceTail)
         AddCarLight(Taillights(place, direction, colour));
+    if (event_lights::Wanted() && event_lights::IsLightBar())
+        g_cars.push_back(event_lights::LightBar(place, direction, colour));
 }
 
 // the headlights of the race's cars have no glow of the same kind: they are at the front of the car's box
@@ -235,6 +238,7 @@ namespace light_sources {
 std::vector<Light> Take(X86Context& ctx, const Camera& camera) {
     std::vector<Light> all;
     all.swap(g_cars);
+    event_lights::Add(all);
     AddRaceCars(camera, all);
     AddCity(ctx, camera, all);
     return all;

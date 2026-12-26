@@ -155,7 +155,8 @@ garage keeps the console's look.
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
 console's glow, and needs **Glow**, in the Effects page. **Clouds** puts clouds with volume over the city, which drift with the wind and are
-lit by the moon and the streets, in place of those painted on the sky, whose colours they keep. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
+lit by the moon and the streets, in place of those painted on the sky, whose colours they keep. **Nitro and Neon Light** lets the flames of
+nitro, sparks, neon under cars and the lamps of police cars light what is around them; the road and walls need **Dynamic Lights**. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
 the city brighter or darker. The garage and the menus keep the console's look, but for the light below.
 
 **Bounced Light**, on the same page and in the garage too, lets neon signs, shop windows and lit walls colour the street, buildings and cars around them, and

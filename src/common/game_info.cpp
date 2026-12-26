@@ -173,6 +173,7 @@ const app::GameInfo app::kGame = {
                 {"effect_surface_grain", &effects::g_surface_grain, nullptr},
                 {"effect_window_rooms", &effects::g_window_rooms, nullptr},
                 {"effect_puddles", &effects::g_puddles, nullptr},
+                {"effect_event_lights", &effects::g_event_lights, nullptr},
                 {"effect_clouds", &effects::g_clouds, nullptr},
                 {"effect_lightning", &effects::g_lightning, nullptr},
                 {"effect_car_paint", &effects::g_car_paint, nullptr},

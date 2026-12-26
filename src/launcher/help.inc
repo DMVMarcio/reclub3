@@ -311,6 +311,21 @@
   "sulla strada e quelli nitidi, o la loro versione in ray tracing.",
   "A água se acumula na rua: poucas poças em noites secas, muitas na chuva. Precisa dos reflexos na rua e dos "
   "reflexos nítidos, ou da versão deles em ray tracing."}},
+{"EVENT LIGHTS", 1,
+ {"Nitro flames, sparks, neon under cars and the lamps of police cars light the road, walls, vehicles and "
+  "smoke around them. The road and walls need Dynamic Lights.",
+  "Las llamas del nitro, las chispas, el neón bajo los coches y las luces de la policía iluminan la calle, las "
+  "paredes, los vehículos y el humo a su alrededor. La calle y las paredes necesitan "
+  "Luces dinámicas.",
+  "Les flammes de nitro, les étincelles, les néons sous les voitures et les gyrophares de la police éclairent "
+  "la route, les murs, les véhicules et la fumée autour d'eux. La route et les murs ont besoin "
+  "de Lumières dynamiques.",
+  "Nitroflammen, Funken, Neonröhren unter Autos und das Blaulicht der Polizei beleuchten Straße, Wände, "
+  "Fahrzeuge und Rauch in ihrer Nähe. Straße und Wände brauchen Dynamisches Licht.",
+  "Le fiamme del nitro, le scintille, i neon sotto le auto e i lampeggianti della polizia illuminano la "
+  "strada, i muri, i veicoli e il fumo intorno. La strada e i muri richiedono Luci dinamiche.",
+  "Chamas do nitro, faíscas, neon embaixo dos carros e o giroflex da polícia iluminam a rua, as paredes, os "
+  "veículos e a fumaça em volta. A rua e as paredes precisam de Luzes dinâmicas."}},
 {"CLOUDS", 1,
  {"Clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in place "
   "of those painted on the sky.",

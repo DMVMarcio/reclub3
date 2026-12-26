@@ -83,6 +83,10 @@ first, which on 2026-12-25 was San Diego.
   and Vulkan as Direct3D 12. At 3840x2160 with MSAA 4x on an RTX 5070, looking up at a cloudy sky, a frame takes 5.9 ms without and 6.55 with them.
 - Lightning: strikes in San Diego at dawn, midnight and dusk held at one strength, on sky, street, walls and cars, and strikes going off by themselves. Rows of both
   read in Portuguese in the game and the launcher.
+- Light of nitro, sparks, neon and light bars: a car in San Diego and in a race, standing, driving and scraping along a wall, beside the picture without; Direct3D 11
+  and Vulkan as Direct3D 12. Only the sparks came from play: the cars of the test save have no nitro nor neon and no police showed up, so a test build held the
+  nitro open, gave the car a neon and put a light bar on the traffic, through the game's own drawing of each. Switched on and off every 2 s in one run at
+  1080p on an RTX 5070, with the nitro burning, frames differ by less than 1%. Row read in Portuguese in the game and the launcher.
 - Car paint and lights on cars: standing seen from behind and from the side, and driving, in San Diego and Tokyo, dry and in rain, and a
   race's start, beside the console's look, with MSAA 4x; on the three renderers, with all ray tracing and DLSS, and without HDR lighting.
   Rows read in Portuguese in the game and the launcher. San Diego on an RTX 5070 with no frame limit, MSAA 4x, all else on: a frame takes
@@ -292,6 +296,8 @@ profile loads with three copies of the game running at once.
   it looks true in motion is for the player to judge.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.
+- Light of nitro, neon and light bars on cars that have them, in a chase by the police, in split screen and replays, and that of an engine on fire. How they look in
+  motion is for the player to judge.
 - The pause menu closed by itself in one test with no frame limit, some seconds into the city; nine later runs kept it open. Cause not known.
 - One of some 25 runs of the port on 2026-12-26 died 18 s after it opened, in Windows' own `dxilconv.dll`, which Direct3D 12 turns shaders with. It did not
   come again, eight runs up to the menu included, and its cause is not known.
