@@ -4,6 +4,7 @@
 #include "common/frame_rate.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -63,11 +64,8 @@ uint32_t Interval() {
     return cap > app::kFpsCapRefresh && cap <= 30 ? kTwoBlanks : kOneBlank;
 }
 
-// 1 at the console's 30 fps, 0.5 at 60
-float ConsoleFrames() { return float(GF(kFixedStep) / kConsoleStep); }
-
 // frames in a console frame, at least one
-uint32_t FramesPerConsoleFrame() { return std::max(uint32_t(std::lround(1 / ConsoleFrames())), 1u); }
+uint32_t FramesPerConsoleFrame() { return std::max(uint32_t(std::lround(1 / frame_rate::ConsoleFrames())), 1u); }
 
 // A float clock loses part of each small step hours in: the sum is kept in double precision. The game starts the clock
 // over on its own.
@@ -101,7 +99,15 @@ void LogClock() {
     frames = 0;
 }
 
+// The menus' camera flies from wall to wall along an animation, which the game shows a whole frame of at a time
+constexpr uint32_t kFlown = 0x50F160, kFlight = 0x50F168;  // seconds, of all
+constexpr uint32_t kFlightFrame = 0x15A885;                // returns there from asking for a frame of it
+constexpr uint32_t kFrames = 0x4, kInSeconds = 0x8;        // of an animation: 16 bits each, the second's bit 12
+constexpr uint32_t kFrameAt = 0x220480;                    // thiscall(out, seconds)
+
 }  // namespace
+
+float frame_rate::ConsoleFrames() { return g_console ? 1 : float(GF(kFixedStep) / kConsoleStep); }
 
 // the game's clock, once a frame
 X86_EXTERN_FUNC(__imp__sub_0020B6F0);
@@ -159,10 +165,42 @@ void MarkFramesEax(X86Context& ctx, uint8_t*) {
 
 // share of the new value in an average kept from frame to frame (sub at 0x12D9xx): 0.1 at 30 fps, 0.05 at 60
 void AverageShare(X86Context& ctx, uint8_t*) {
-    if (!frame_rate::g_console) ctx.xmm[2].f[0] = 0.1f * ConsoleFrames();
+    if (!frame_rate::g_console) ctx.xmm[2].f[0] = 0.1f * frame_rate::ConsoleFrames();
 }
 
 // the same for 0x3555xx, its share at 30 fps in [esi + 0x1B8], half of it at 60
 void TunedShare(X86Context& ctx, uint8_t*) {
-    if (!frame_rate::g_console) ctx.xmm[1].f[0] = GF(ctx.esi + 0x1B8) * ConsoleFrames();
+    if (!frame_rate::g_console) ctx.xmm[1].f[0] = GF(ctx.esi + 0x1B8) * frame_rate::ConsoleFrames();
+}
+
+// Seconds flown, to which the game has just added 0.033: twice as fast at 60 fps
+void FlyOn(X86Context& ctx, uint8_t*) {
+    if (!frame_rate::g_console) ctx.xmm[1].f[0] = GF(kFlown) + GF(kFixedStep);
+}
+
+// a frame of an animation: thiscall(out, index). The flight's is taken between two, for the rate it is seen at
+X86_EXTERN_FUNC(__imp__sub_00220EA0);
+X86_FUNC(sub_00220EA0) {
+    uint32_t animation = ctx.ecx, out = R32(ctx.esp + 4);
+    if (frame_rate::g_console || R32(ctx.esp) != kFlightFrame || !(R32(animation + kInSeconds) & 1u << 12))
+        return __imp__sub_00220EA0(ctx, base);
+    float last = float(G<uint16_t>(animation + kFrames) - 1), at = GF(kFlown) / GF(kFlight) * (last + 1);
+    float seconds = std::clamp(at, 0.0f, last) * float(kConsoleStep);
+    CallGuest(ctx, kFrameAt, {out, std::bit_cast<uint32_t>(seconds)});
+    Return(ctx, ctx.eax, 2);
+}
+
+// The music gets quieter by 0.033 a frame. The one other caller waits 30 ms between two in a loop of its own
+void QuietMusic(X86Context& ctx, uint8_t*) {
+    constexpr uint32_t kVolume = 0x8, kFromLoop = 0x23B6E;
+    if (!frame_rate::g_console && R32(ctx.esp + 8) != kFromLoop)
+        ctx.xmm[0].f[0] = GF(ctx.esi + kVolume) - GF(kFixedStep);
+}
+
+// A car's timer (+0x148) goes on by the console's frame, twice each time, next to one that goes on by the frame's length
+void TimerStep(X86Context& ctx, uint8_t*) {
+    if (!frame_rate::g_console) G<float>(ctx.esp) = GF(kFixedStep);
+}
+void TimerAgain(X86Context& ctx, uint8_t*) {
+    if (!frame_rate::g_console) ctx.xmm[0].f[0] = GF(ctx.esi + 0x148) + GF(kFixedStep);
 }

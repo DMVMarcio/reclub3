@@ -24,6 +24,10 @@ The game advances a **fixed step per presented frame**, written to `0x4B2D58` fo
 
 **A replay is the race driven again** from the recorded buttons and random seed, so it only comes out the same with the same steps; every 30 frames the player's place is compared (`0x2DAC0`), and a difference ends it. On the console the step never varies; here `src/game/replay.cpp` keeps the length of each frame. Play state `[0x557ED0] + 4`: 2 race, 3 replay. Manager `[0x4CBAE0]`: recorder `+0xC` (its `+8` seed, `+0x10` frames since the last check, `+0x14` it came out different), `+0x38` the replay is over, set by `0x23C80`. `0x23DC0` begins recording, `0x23D50` the replay.
 
+**Logic by the frame, scaled to its length** (hooks of `frame_rate.cpp`, unless Console Timing is on). The menus' camera, flying from wall to wall: seconds `0x50F160` of `0x50F168`, plus 0.033 at `0x15A799`; the animation's frame asked for at `0x15A880`, or a place between two by `0x220480`, thiscall(animation, out, seconds). The radio's fade, 0.033 at `0x1D21F`; its loop at `0x23B69` sleeps 30 ms and keeps it. A car's timer `+0x148`, `0x2CDAB0`.
+
+**People** walk by their animation (`src/game/people_steps.cpp`): `0x22B150`, thiscall(player, out), goes on by `+0x10` frames an update from `+0xC` and gives the way between two whole frames, which `0x224EE0` adds to the person's place `+0x108`. Not one of them looks at the delta.
+
 Flash movies keep their own rate: header `+0x28` is 8.8 fixed point (menus 15 fps), played by `0x64670` from the delta.
 
 `[[p + 0x14] + 0x1C] + 0x34`, with `p = [[0x558814] + 8]`, is the player's car position (three floats): useful to compare physics.

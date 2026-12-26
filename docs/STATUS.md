@@ -11,6 +11,8 @@ first, which on 2026-12-25 was San Diego.
 - Start of the first career race in San Diego (up to about 13 s), the city in Tokyo Challenge, and the city in Arcade.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
+- People walk at 1.1 m/s at 30 fps, 60 fps and with no limit (some 200 fps); they did 2.1 at 60 and 6.5 with no limit. The menus' camera takes the same
+  3.0 s from wall to wall at the three.
 - Frame rates of 30, 60, 75 and 120: 5.0 s of game in 5.0 s real, and after 5 s of full throttle the car is within 2.7 m of the
   same place (about 0.1 s of driving, and the runs are not captured at the same instant). 60 on the three renderers, in San Diego,
   Tokyo and Arcade.
@@ -282,6 +284,9 @@ profile loads with three copies of the game running at once.
   graphics card, and their rows in English, Spanish and Italian. How they look in motion is for the player to judge.
 - Window depth in Atlanta and Detroit, whose pictures are all taken for shops, in split screen, replays and rain, with upscaling and ray tracing. Whether
   it looks true in motion is for the player to judge.
+- A frame rate that falls the longer a menu is open, as seen once by the player. Not reproduced on 2026-12-26: the main menu, the pause menu, PC Options and
+  Light and Colour stayed within 2% for 90 to 145 s, left alone, browsed, or with ray tracing and DLSS, and memory stood still.
+- The pause menu closed by itself in one test with no frame limit, some seconds into the city; nine later runs kept it open. Cause not known.
 - One of some 25 runs of the port on 2026-12-26 died 18 s after it opened, in Windows' own `dxilconv.dll`, which Direct3D 12 turns shaders with. It did not
   come again, eight runs up to the menu included, and its cause is not known.
 - Motion blur, replay focus and lens drops with motorcycles, in split screen, in Tokyo, Atlanta and Detroit, and on a modest graphics card; the replay of a
