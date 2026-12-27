@@ -55,6 +55,8 @@ struct Job {
     uint32_t city;  // counts them
     city_shape::Land land;
     std::vector<Point> corners;  // of triangles, three by three
+    // of those drawn with holes. Whole buildings are, with none in their pictures: what of them lies flat keeps rain off
+    std::vector<Point> holed;
 };
 
 std::mutex g_lock;
@@ -110,7 +112,7 @@ public:
         cells_.assign(size_t(kSide) * kSide, {});
     }
     // x and z in cells from here on
-    void Lay(const Point* corner) {
+    void Lay(const Point* corner, bool holed) {
         if (cells_.empty()) return;
         Shape whole;
         whole.count = 3;
@@ -124,8 +126,9 @@ public:
                 most[k] = std::max(most[k], p[size_t(k) * 2]);
             }
         }
+        const bool wall = Wall(corner);
+        if (holed && wall) return;
         if (!(least[0] >= 0 && least[1] >= 0 && most[0] < kSide && most[1] < kSide)) return;
-        bool wall = Wall(corner);
         Shape row, cut, part;
         for (int z = int(least[1]); z <= int(most[1]); z++) {
             Cut(whole, 2, float(z), 1, cut);
@@ -140,7 +143,9 @@ public:
                     low = std::min(low, part.at[size_t(i)][1]);
                     high = std::max(high, part.at[size_t(i)][1]);
                 }
-                Put(cells_[size_t(z) * kSide + size_t(x)], wall, Kept(low), Kept(high));
+                Cell& cell = cells_[size_t(z) * kSide + size_t(x)];
+                cell.top = std::max(cell.top, Kept(high));
+                if (!holed) Put(cell, wall, Kept(low), Kept(high));
             }
         }
     }
@@ -166,7 +171,6 @@ private:
         return std::abs(y) < kSteep * std::sqrt(x * x + y * y + z * z);
     }
     static void Put(Cell& c, bool wall, int16_t low, int16_t high) {
-        c.top = std::max(c.top, high);
         if (!wall) {
             c.floor = c.floor == kNone ? high : std::min(c.floor, high);
             return;
@@ -188,7 +192,8 @@ void Work() {
         g_jobs.pop_front();
         lock.unlock();
         if (job.order == kBegin) grid.Begin(job.land);
-        for (size_t i = 0; i + 2 < job.corners.size(); i += 3) grid.Lay(&job.corners[i]);
+        for (size_t i = 0; i + 2 < job.corners.size(); i += 3) grid.Lay(&job.corners[i], false);
+        for (size_t i = 0; i + 2 < job.holed.size(); i += 3) grid.Lay(&job.holed[i], true);
         if (job.order != kAll) continue;
         std::vector<uint16_t> heights, tops;
         city_shape::Land land;
@@ -325,6 +330,7 @@ void Command(const float* values, uint32_t count) {
     g_job.order = order;
     if (order == kBegin) {
         g_job.corners.clear();
+        g_job.holed.clear();
         g_begun++;
     }
     g_job.city = g_begun;
@@ -336,14 +342,15 @@ void Command(const float* values, uint32_t count) {
 bool Take(const gpu::State& state, const gpu::Assembled& geometry) {
     if (!g_taking) return false;
     static ray_mesh::Mesh mesh;
-    // glass, leaves and railings let the light through
+    // glass, leaves and railings let the light through, and are kept apart
     uint32_t flags = 0;
     float hole = 0;
-    if (!ray_mesh::Solid(state, flags, hole) || (flags & rays::kSeeThrough)) return true;
+    if (!ray_mesh::Solid(state, flags, hole)) return true;
     if (!ray_mesh::Key(geometry, nullptr) || !ray_mesh::Read(geometry, nullptr, mesh)) return true;
+    std::vector<Point>& corners = flags & rays::kSeeThrough ? g_job.holed : g_job.corners;
     for (uint32_t i : mesh.triangles) {
         const float* p = mesh.vertices[i].place;
-        Point& to = g_job.corners.emplace_back();
+        Point& to = corners.emplace_back();
         for (size_t k = 0; k < 3; k++)
             to[k] = p[0] * g_rows[k] + p[1] * g_rows[3 + k] + p[2] * g_rows[6 + k] + g_rows[9 + k];
     }
