@@ -165,6 +165,7 @@ void AddCarLight(const Light& light) {
 // The road is dark, and headlights only graze it: at its true share it would stay black beside a bright wall. The game
 // lights it for the player's car alone, faintly and as a flat patch, which counts for a part of this
 constexpr float kRoadShare = 0.6f, kPlayerRoadShare = 1.5f;
+constexpr float kHeadlightFollow = 45;
 
 Light Headlights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
     Vec3 down = direction + Vec3{0, -0.05f, 0};
@@ -177,7 +178,7 @@ Light Headlights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
             .ground = kRoadShare,
             .core = 9,
             .casts = effects::g_headlight_shadows ? 1.0f : 0.0f,
-            .follow = 45};
+            .follow = kHeadlightFollow};
 }
 
 Light Taillights(const Vec3& place, const Vec3& direction, const Vec3& colour) {
@@ -258,6 +259,8 @@ X86_FUNC(sub_00095F50) {
 }
 
 namespace light_sources {
+
+bool IsHeadlight(const Light& light) { return light.follow == kHeadlightFollow; }
 
 std::vector<Light> Take(X86Context& ctx, const Camera& camera) {
     std::vector<Light> all;

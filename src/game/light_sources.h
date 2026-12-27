@@ -23,6 +23,8 @@ struct Light {
 constexpr float kAllAround = -2;
 constexpr float kTube = -3;  // all around too, from a tube that lies along the direction, as on the garage's ceiling
 
+bool IsHeadlight(const Light& light);
+
 // those around the view just drawn, behind the camera too; forgets what the game has offered since the last call
 std::vector<Light> Take(X86Context& ctx, const scene::Camera& camera);
 // of them, the ones that matter most to the picture

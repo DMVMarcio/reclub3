@@ -22,6 +22,8 @@ namespace {
 constexpr float kThick[] = {0.17f, 0.25f, 0.20f};  // of a metre's light it takes at its densest: clear, cloudy, rain
 constexpr float kDrift = 0.35f;                    // of the wind's speed
 constexpr float kWrap = 4096;                      // metres, after which the noise repeats
+constexpr float kHeadlightScatter = 0.22f;
+constexpr float kHeadlightCone = 0.42f;  // cosine of the softer edge in mist
 
 struct Constants {
     air::Air air;
@@ -144,6 +146,13 @@ bool Wanted() { return effects::g_low_mist; }
 void Send(const scene::Camera& camera, const std::vector<light_sources::Light>& lights) {
     if (menus::InGarage() || menus::InFrontEnd()) return;
     Constants c{.air = air::Of(camera, lights), .thick = weather::Of(kThick)};
+    // Headlights are tuned to light surfaces. Putting that full beam into dense mist makes a bright patch near the car.
+    for (uint32_t i = 0; i < uint32_t(c.air.lights); i++) {
+        auto& light = c.air.light[i];
+        if (!light_sources::IsHeadlight(light)) continue;
+        light.colour = scene::operator*(light.colour, kHeadlightScatter);
+        light.cone = kHeadlightCone;
+    }
     // carried on by the wind of the moment, so that a change of it does not move all of the noise at once
     static float drift[4] = {};
     const scene::Vec3 wind = street_air::Wind(camera.place);

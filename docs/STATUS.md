@@ -100,7 +100,9 @@ first, which on 2026-12-25 was San Diego.
   standing, at 80 km/h, in a race, and on the three renderers. 7.5 ms a frame with and without it, near the car. Splashes do not show on the race's cars; on the ground they
   are a thin torn sheet, small drops thrown around it and a faint ring, seen close up in the headlights on the three renderers.
 - Low mist in San Diego (the sunken motorway, the bay, downtown) at dawn, dusk and midnight, clear, cloudy, and driving; on the moat of Tokyo's castle
-  at midnight; the three renderers alike. Its cost is within what differs from run to run (6.2 to 7.0 ms a frame with it and without).
+  at midnight; the three renderers alike. At a clear midnight in San Diego, a fixed camera and a headlight placed from a capture reproduced
+  the bright patch with light beams and manhole steam disabled. After the change, Direct3D 12, Direct3D 11 and Vulkan show a softer
+  headlight glow and the mist still picks up the street lamps.
 - Stars, the city's far lamps and towns on the horizon: San Diego at midnight from the street, from above and driving, at dusk and dawn, Tokyo at midnight; the
   three renderers alike. Over the city at midnight a frame takes 18.0 to 19.2 ms with and without.
 - Grass on the lawns and verges of San Diego at dawn, dusk and midnight and in rain, on the three renderers. It bends with the wind; pressed down and pulled along by a
@@ -288,6 +290,8 @@ first, which on 2026-12-25 was San Diego.
 The last two were measured with four copies running at once. The budget is 16.7 ms at 60 fps. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
 profile loads with three copies of the game running at once.
 
+- Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the
+  fixed view, two-second frame medians after loading were 3.66 to 3.76 ms with mist and 3.69 to 4.08 ms without it.
 - Upscaling. Direct3D 12: FSR 1, FSR 3 and DLSS, driving in Tokyo, resizing the window meanwhile; FSR 3 also in a race and at 21:9,
   DLSS also in a race and in rain. FSR 1 on Direct3D 11 with MSAA 4x and on Vulkan. The method and the renderer change at once from the
   menu; without Direct3D 12, FSR 3 and DLSS become FSR 1. Rows read in English and Portuguese. Paused in San Diego at 2560x1440
