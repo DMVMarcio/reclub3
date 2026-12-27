@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common/ray_tracing.h"
+#include "game/picture_holes.h"
 #include "game/ray_blocks.h"
 #include "game/ray_mesh.h"
 #include "gpu/shaders.h"
@@ -43,6 +44,8 @@ struct Thing {
     uint32_t seen;  // frames drawn in
     bool stays;     // a block of the city, which never moves
     float middle[3];
+    uint32_t picture;  // whose holes were looked for, and whether there are none
+    bool whole;
 };
 
 // a block of the city that stays though it is out of the picture
@@ -178,6 +181,15 @@ void ForgetAll() {
 
 // the texture and the lamp it is drawn under
 void Light(Thing& t, const gpu::State& s, uint32_t flags, float hole) {
+    // a ray stops to read the picture of what may have holes, which most of the city is said to and does not
+    if (flags & rays::kSeeThrough) {
+        if (t.picture != s.textures[0]) {
+            const picture_holes::Mask* mask = picture_holes::Of(s, hole);
+            t.picture = s.textures[0];
+            t.whole = mask && !picture_holes::Any(*mask);
+        }
+        if (t.whole) flags &= ~uint32_t(rays::kSeeThrough);
+    }
     t.instance.flags = flags;
     t.instance.hole = hole;
     if (!s.ps) {

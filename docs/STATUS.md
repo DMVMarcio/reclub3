@@ -89,6 +89,9 @@ first, which on 2026-12-25 was San Diego.
   and in rain, each effect alone and against neither. The same ray passes the same tower at four angles, the light out of the picture; the shadow a building
   leaves in the air at dusk is there with the sun behind the camera. Direct3D 11 and Vulkan show them as Direct3D 12. A frame takes the same 17.2 ms with rays and
   without, with all ray tracing and DLSS at 1080p.
+- Shadows of buildings out of the picture: in San Diego's yard of tanks at midnight, the camera turned about a fixed place, the shadow of the tank behind it
+  stays, with ray traced shadows on Direct3D 12 and without them on 12 and Vulkan. Direct3D 11 looked at downtown at dusk only. Two things were wrong: most turned blocks
+  were looked for far from where they stand, so rays missed them, and buildings drawn with an alpha test were left out of the city's shadows.
 - Rain has the light of the place and no longer that of the tail lamps ahead: standing and driving in San Diego at midnight and dusk and in Tokyo. It leans less at low speed.
 - Rain does not fall under what covers a place: under San Diego's elevated road, against the same view with the cover left out, and in open streets on the three
   renderers. Drops, splashes, rings in puddles and drops on the lens stop there; cars and the ground stay wet. Also under the

@@ -71,8 +71,9 @@ Block Read(uint32_t at) {
     std::array<Vec3, 4> rows;
     for (uint32_t i = 0; i < 4; i++) rows[i] = city_parts::Read(at + city_blocks::kMatrix + i * 12);
     b.place = rows[3];
+    const Vec3 own = b.middle;
     for (size_t i = 0; i < 3; i++)
-        b.middle[i] = rows[0][i] * b.middle[0] + rows[1][i] * b.middle[1] + rows[2][i] * b.middle[2] + rows[3][i];
+        b.middle[i] = rows[0][i] * own[0] + rows[1][i] * own[1] + rows[2][i] * own[2] + rows[3][i];
     return b;
 }
 
