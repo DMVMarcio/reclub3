@@ -18,6 +18,7 @@
 #include "game/litter_pass.h"
 #include "game/low_mist.h"
 #include "game/materials.h"
+#include "game/night_sky.h"
 #include "game/paint_map.h"
 #include "game/puffs.h"
 #include "game/rain.h"
@@ -123,7 +124,8 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     const bool streets = litter_pass::Wanted() || steam::Wanted() || low_mist::Wanted();
     bool in_air = puffs::Wanted() || rain::Wanted() || litter_pass::Wanted();
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || low_mist::Wanted() || in_air;
-    bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any() || sun_rays::Wanted();
+    bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any() ||
+               sun_rays::Wanted() || night_sky::Wanted();
     if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
@@ -140,6 +142,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (clouds::Wanted()) clouds::Send(camera);
     if (sun_moon::Wanted()) sun_moon::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
+    if (night_sky::Wanted()) night_sky::Send(ctx, camera);
     if (streets) street_air::Step(camera.place);
     if (low_mist::Wanted()) low_mist::Send(camera, seen);
     if (steam::Wanted()) steam::Step(camera.place);

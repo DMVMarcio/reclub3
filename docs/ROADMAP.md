@@ -178,7 +178,7 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 3. **Living signs**: neon with a glow of its own, some that blink or fail, seen in the street.
 4. **Low mist** (done): banks of it near water and in low streets, lit by lamps and headlights (`src/game/low_mist.cpp`, `src/game/low_land.cpp`).
 5. **Rain that comes and goes**: the street gets wet little by little and dries in patches.
-6. **Horizon and sky**: stars on clear nights and more lights in the distance.
+6. **Horizon and sky** (done): stars on clear nights and more lights in the distance (`src/game/night_sky.cpp`, `src/game/far_lamps.cpp`).
 
 ## 7. Multiplayer
 

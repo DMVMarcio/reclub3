@@ -20,6 +20,7 @@
 #include "game/key_prompts.h"
 #include "game/made_pictures.h"
 #include "game/materials.h"
+#include "game/night_sky.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
 #include "game/puffs.h"
@@ -176,6 +177,9 @@ public:
                 break;
             case scene::kLowMist:
                 low_mist::Draw(context, state, values, count);
+                break;
+            case scene::kNightSky:
+                night_sky::Draw(context, state, values, count);
                 break;
             case scene::kLitter:
                 litter_pass::Draw(context, state, values, count);

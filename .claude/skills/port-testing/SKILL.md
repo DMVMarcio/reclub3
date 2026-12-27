@@ -48,7 +48,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array; 9 is Portuguese). Renderers: `tools/renderers.ps1`, whose bare settings may leave a path in another menu: look at its pictures, or give `scenarios.ps1` `renderer = "d3d11"` or `"vulkan"`.
 - Wide pictures need a window of that shape, on any monitor: `-Settings @{ <name> = "width = 1720", "height = 720" }` for 21:9, 1920 by 540 for 32:9.
 - In temporary traces use `LOGR`: `LOGI` and `LOGW` need `XBE_VERBOSE=1`.
-- Pictures are taken with `PrintWindow`: the window may stay in the background.
+- Pictures are taken with `PrintWindow`: the window may stay in the background. On Vulkan some come out black with `vsync = false`, though the window is right: set it to true.
 - The sound plays at 5% (`MC3_VOLUME`, set by `tools/run.ps1`): the user hears it. Keep it low; peaks scale with it.
 - Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.
 - A run that reached the wrong screen proves nothing about the target: check that the pictures show it.

@@ -266,6 +266,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("LIGHTNING", effects::g_lightning));
             out.push_back(Switch("CLOUDS", effects::g_clouds));
             out.push_back(Switch("LOW MIST", effects::g_low_mist));
+            out.push_back(Switch("NIGHT SKY", effects::g_night_sky));
             out.push_back(Switch("SWAYING TREES", effects::g_trees));  // in the wind
             break;
         case Page::Display:

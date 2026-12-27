@@ -46,6 +46,7 @@ inline bool g_sun_moon = true;      // a disc for the sun and the moon (src/game
 inline bool g_sky_light = true;     // their light on the city, and the shadows of buildings (src/game/sky_light.cpp)
 inline bool g_sky_beams = true;     // and in the air (src/game/sky_light.cpp)
 inline bool g_low_mist = true;      // banks of it by the water and in low streets (src/game/low_mist.cpp)
+inline bool g_night_sky = true;     // stars, and lights in the distance (src/game/night_sky.cpp)
 inline bool g_steam = true;         // rising from the ground in the streets (src/game/steam.cpp)
 inline bool g_litter = true;        // leaves and paper there, which cars raise (src/game/litter.cpp)
 inline bool g_people_falls = true;  // people whom a car touches fall, and get up (src/game/people_falls.cpp)

@@ -77,6 +77,7 @@ const Flag kFlags[] = {
     {&effects::g_sky_beams, B | C | U},
     {&effects::g_sun_rays, B | C | U},
     {&effects::g_low_mist, B | C | U},
+    {&effects::g_night_sky, B | C | U},
     {&effects::g_steam, B | C | U},
     {&effects::g_litter, B | C | U},
     {&effects::g_trees, L | B | C | U},

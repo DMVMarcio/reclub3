@@ -332,6 +332,16 @@
   "Banchi di nebbia vicino all'acqua e nelle strade basse, che si muovono col vento e prendono la luce di lampioni e "
   "fari.",
   "Bancos de névoa perto da água e nas ruas baixas, que andam com o vento e pegam a luz dos postes e faróis."}},
+{"NIGHT SKY", 0,
+ {"Stars show between the clouds at midnight, the street lamps of the whole city are seen from afar, and towns shine on "
+  "the horizon.",
+  "Se ven estrellas entre las nubes a medianoche, las farolas de toda la ciudad desde lejos y pueblos en el horizonte.",
+  "Des étoiles entre les nuages à minuit, les lampadaires de toute la ville visibles de loin et des villes à l'horizon.",
+  "Um Mitternacht stehen Sterne zwischen den Wolken, die Laternen der ganzen Stadt sind von weitem zu sehen, und Orte "
+  "leuchten am Horizont.",
+  "A mezzanotte si vedono le stelle tra le nuvole, i lampioni di tutta la città da lontano e paesi all'orizzonte.",
+  "Aparecem estrelas entre as nuvens à meia-noite, os postes da cidade inteira são vistos de longe e há cidades no "
+  "horizonte."}},
 {"CLOUDS", 1,
  {"Clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in place "
   "of those painted on the sky.",
