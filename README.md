@@ -43,8 +43,8 @@ Default keyboard:
 | W / S | accelerate / brake | Arrows | D-pad |
 | A / D | steer | Enter or Esc | Start |
 | Space | A | Tab | Back |
-| Backspace | B | Ctrl / Shift | black / white |
-| E / Q | X / Y | F / R | L3 / R3 |
+| Ctrl | B (weight transfer) | C / E | black (camera) / white (headlights, enter an event) |
+| Shift / Q | X (nitro) / Y (look back) | F / R | L3 / R3 |
 | I J K L | right stick | Num 8 / Num 2 | left stick up / down |
 
 In the game's menus some keys do what they do in other programs, whatever they are bound to: **Enter** chooses, **Esc** goes back (and

@@ -31,6 +31,8 @@ namespace {
 
 constexpr const char* kTable = "keyboard";
 constexpr const char* kGradual = "gradual_steering";
+constexpr const char* kKeysOf = "default_keys";  // which of our defaults the file was saved with
+constexpr int kLatestKeys = 2;
 
 int EitherSide(const std::string& name) {
     switch (int vk = KeyCode(name)) {
@@ -70,13 +72,11 @@ struct State {
     bool gradual = true;  // steering
     KeySteering steering;
     // in the order of controls::kAll. Escape stays with its control: it is the key a rebinding cannot give back
-    Bindings bindings{{"up",  "down", "left", "right", "enter, escape",
-                       "tab", "f",    "r",    "space", "backspace",
-                       "e",   "q",    "ctrl", "shift", "s",
-                       "w",   "a",    "d",    "num8",  "num2",
-                       "j",   "l",    "i",    "k"},
-                      [](const std::string& a, const std::string& b) { return EitherSide(a) == EitherSide(b); },
-                      "escape"};
+    Bindings bindings{
+        {"up", "down", "left", "right", "enter, escape", "tab",  "f", "r", "space", "ctrl", "shift", "q", "c", "e",
+         "s",  "w",    "a",    "d",     "num8",          "num2", "j", "l", "i",     "k"},
+        [](const std::string& a, const std::string& b) { return EitherSide(a) == EitherSide(b); },
+        "escape"};
     std::array<std::vector<int>, controls::kCount> codes;  // of the bindings of this version
     std::array<bool, kMenuKeyCount> menu_key{};            // whether each does its work of the menus there
     uint32_t version = 0;
@@ -111,6 +111,18 @@ void Resolve(State& s) {
         for (size_t i = 0; i < controls::kCount && !kMenuKeys[k].always; i++)
             if (of_menus(controls::kAll[i]) && std::ranges::count(s.codes[i], kMenuKeys[k].vk)) s.menu_key[k] = false;
     }
+}
+
+// A file from before E entered races and Shift was the nitro: the new keys, unless the player had chosen others. A
+// control that had one of them takes the key it gives up
+void TakeNewDefaults(Bindings& bindings) {
+    auto had = [&](const char* control, const char* key) {
+        return bindings.Names(controls::Index(control)) == std::vector<std::string>{key};
+    };
+    if (!had("x", "e") || !had("white", "shift") || !had("black", "ctrl")) return;
+    bindings.Rebind(controls::Index("white"), "e");
+    bindings.Rebind(controls::Index("black"), "c");
+    if (had("b", "backspace")) bindings.Rebind(controls::Index("b"), "ctrl");
 }
 
 const char* MenuControl(const State& s, const MenuKey& key) {
@@ -160,13 +172,15 @@ void Load(const void* settings) {
     s.enabled = (*static_cast<const toml::table*>(settings))[kTable]["enabled"].value_or(true);
     s.gradual = (*static_cast<const toml::table*>(settings))[kTable][kGradual].value_or(true);
     s.bindings.Load(settings, kTable);
+    const auto& saved = (*static_cast<const toml::table*>(settings))[kTable];
+    if (saved.is_table() && saved[kKeysOf].value_or(1) < kLatestKeys) TakeNewDefaults(s.bindings);
 }
 
 void Save(void* settings) {
     State& s = Get();
     std::lock_guard lock(s.lock);
     auto& t = *static_cast<toml::table*>(settings);
-    t.insert_or_assign(kTable, toml::table{{"enabled", s.enabled}, {kGradual, s.gradual}});
+    t.insert_or_assign(kTable, toml::table{{"enabled", s.enabled}, {kGradual, s.gradual}, {kKeysOf, kLatestKeys}});
     s.bindings.Save(settings, kTable);
 }
 
