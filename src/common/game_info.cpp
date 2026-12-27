@@ -76,6 +76,7 @@ void PadHook(int port, input::Pad& pad) {
         menu_mouse::Pad(pad);
         controls_screen::Pad(pad);
         party_panel::Pad(pad);
+        stance_panel::Pad(pad);
     } else {
         controller::Apply(pad);
     }
