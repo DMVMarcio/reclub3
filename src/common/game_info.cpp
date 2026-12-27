@@ -185,6 +185,7 @@ const app::GameInfo app::kGame = {
                 {"effect_steam", &effects::g_steam, nullptr},
                 {"effect_litter", &effects::g_litter, nullptr},
                 {"people_falls", &effects::g_people_falls, nullptr},
+                {"effect_grass", &effects::g_grass, nullptr},
                 {"effect_trees", &effects::g_trees, nullptr},
                 {"effect_clouds", &effects::g_clouds, nullptr},
                 {"effect_lightning", &effects::g_lightning, nullptr},

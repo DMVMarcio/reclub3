@@ -24,15 +24,11 @@ constexpr float kJump = 8;                                        // metres no c
 constexpr uint32_t kTraffic = 0x44D1B4, kTrafficPlace = 0x48, kTrafficModel = 0x128, kTrafficRadius = 0x270;
 constexpr float kTrafficHalfWidth = 1.0f;
 
-struct Mover {
-    Vec3 place, way;  // the way is a direction along the ground
-    float speed, along, across;
-};
 struct Seen {
     Vec3 place;
     bool now;
 };
-std::vector<Mover> g_movers;
+std::vector<street_air::Mover> g_movers;
 std::unordered_map<uint32_t, Seen> g_seen;  // by drawing
 float g_seconds = 0, g_passed = 0;
 
@@ -53,6 +49,7 @@ void Add(uint32_t id, const Vec3& place, float along, float across, const Vec3& 
 namespace street_air {
 
 float Passed() { return g_passed; }
+const std::vector<Mover>& Movers() { return g_movers; }
 
 void Step(const Vec3& viewer) {
     const float now = weather::Seconds();

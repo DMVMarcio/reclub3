@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "game/city_blocks.h"
+#include "game/grass_land.h"
 #include "game/low_land.h"
 #include "game/picture_holes.h"
 #include "game/ray_mesh.h"
@@ -348,8 +349,10 @@ void Command(const float* values, uint32_t count) {
         g_job.corners.clear();
         g_job.holed.clear();
         picture_holes::Forget();
+        grass_land::Begin();
         g_begun++;
     }
+    if (order == kAll) grass_land::End();
     g_job.city = g_begun;
     g_job.land = {.middle = {values[1], values[2]}, .size = values[3]};
     Do(std::move(g_job));
@@ -365,17 +368,21 @@ bool Take(const gpu::State& state, const gpu::Assembled& geometry) {
     if (!ray_mesh::Solid(state, flags, hole)) return true;
     if (!ray_mesh::Key(geometry, nullptr) || !ray_mesh::Read(geometry, nullptr, mesh)) return true;
     const picture_holes::Mask* mask = flags & rays::kSeeThrough ? picture_holes::Of(state, hole) : nullptr;
+    const std::shared_ptr<const grass_land::Mask> grass = grass_land::Of(state);
     for (size_t i = 0; i + 2 < mesh.triangles.size(); i += 3) {
         const rays::Vertex* v[3];
         for (size_t k = 0; k < 3; k++) v[k] = &mesh.vertices[mesh.triangles[i + k]];
         const bool holed =
             (flags & rays::kSeeThrough) && (!mask || picture_holes::Holed(*mask, v[0]->uv, v[1]->uv, v[2]->uv));
-        for (const rays::Vertex* corner : v) {
-            const float* p = corner->place;
+        grass_land::Corner corners[3];
+        for (size_t n = 0; n < 3; n++) {
+            const float* p = v[n]->place;
             Point& to = (holed ? g_job.holed : g_job.corners).emplace_back();
             for (size_t k = 0; k < 3; k++)
                 to[k] = p[0] * g_rows[k] + p[1] * g_rows[3 + k] + p[2] * g_rows[6 + k] + g_rows[9 + k];
+            corners[n] = {{to[0], to[1], to[2]}, {v[n]->uv[0], v[n]->uv[1]}};
         }
+        if (grass) grass_land::Add(grass, corners);
     }
     return true;
 }

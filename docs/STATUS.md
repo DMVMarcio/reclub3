@@ -102,7 +102,9 @@ first, which on 2026-12-25 was San Diego.
 - Low mist in San Diego (the sunken motorway, the bay, downtown) at dawn, dusk and midnight, clear, cloudy, and driving; on the moat of Tokyo's castle
   at midnight; the three renderers alike. Its cost is within what differs from run to run (6.2 to 7.0 ms a frame with it and without).
 - Stars, the city's far lamps and towns on the horizon: San Diego at midnight from the street, from above and driving, at dusk and dawn, Tokyo at midnight; the
-  three renderers alike. 6.3 to 6.7 ms a frame with and without.
+  three renderers alike. Over the city at midnight a frame takes 18.0 to 19.2 ms with and without.
+- Grass on the lawns and verges of San Diego at dawn, dusk and midnight and in rain, on the three renderers. It bends with the wind; pressed down and pulled along by a
+  car was seen with a made-up one, in a test build. On a lawn a frame takes 4.0 to 4.1 ms with it and 3.9 to 4.0 without. No lawn was found in Tokyo.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
   1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93
@@ -352,6 +354,7 @@ profile loads with three copies of the game running at once.
   it looks true in motion is for the player to judge.
 - Life in the street in Atlanta and Detroit, in split screen, replays, a long race and on a modest graphics card; litter raised by the traffic was only measured, not
   seen. How trees, steam and litter look in motion, and rays from the sky in play, are for the player to judge.
+- Grass under a real car that drives over it, in Atlanta and Detroit, in split screen, replays and on a modest graphics card.
 - Low mist, stars and far lamps in Atlanta and Detroit, in rain, split screen, replays and on a modest graphics card.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.

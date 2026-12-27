@@ -342,6 +342,19 @@
   "A mezzanotte si vedono le stelle tra le nuvole, i lampioni di tutta la città da lontano e paesi all'orizzonte.",
   "Aparecem estrelas entre as nuvens à meia-noite, os postes da cidade inteira são vistos de longe e há cidades no "
   "horizonte."}},
+{"GRASS", 1,
+ {"Tufts of grass grow on lawns and verges near the camera. The wind and passing cars move them, and cars press them "
+  "down.",
+  "Crece hierba en los jardines y arcenes cercanos a la cámara. El viento y los coches la mueven, y los coches la "
+  "aplastan.",
+  "De l'herbe pousse sur les pelouses et les talus proches de la caméra. Le vent et les voitures la font bouger, et "
+  "les voitures la couchent.",
+  "Auf Rasen und Seitenstreifen nahe der Kamera wachsen Grasbüschel. Wind und Autos bewegen sie, und Autos drücken sie "
+  "nieder.",
+  "Ciuffi d'erba crescono su prati e bordi vicini alla telecamera. Il vento e le auto li muovono, e le auto li "
+  "schiacciano.",
+  "Tufos de grama crescem nos gramados e canteiros perto da câmera. O vento e os carros mexem a grama, e os carros "
+  "amassam."}},
 {"CLOUDS", 1,
  {"Clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in place "
   "of those painted on the sky.",

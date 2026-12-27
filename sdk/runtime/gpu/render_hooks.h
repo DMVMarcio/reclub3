@@ -53,6 +53,7 @@ struct PassInfo {
     PassBlend blend = PassBlend::None;
     int32_t rect[4] = {};  // left, top, right and bottom of what it draws, all of the target when right is 0
     uint32_t vertices = 3;
+    bool vertex_reads = false;  // its vertex shader reads the pictures too, by Load
 };
 constexpr size_t kPassBytes = 16384;  // the least that Vulkan lets a shader see at once
 

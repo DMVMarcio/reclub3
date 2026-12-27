@@ -816,7 +816,7 @@ bool D3D12Backend::CreateRootSignature() {
         params[2 + i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[2 + i].DescriptorTable.NumDescriptorRanges = 1;
         params[2 + i].DescriptorTable.pDescriptorRanges = &ranges[i];
-        params[2 + i].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        params[2 + i].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;  // a pass may read in its vertex shader
     }
     D3D12_ROOT_SIGNATURE_DESC rsd{};
     rsd.NumParameters = 4;
@@ -1575,7 +1575,7 @@ bool D3D12Backend::DrawPass(const PassInfo& p, D3D12_CPU_DESCRIPTOR_HANDLE rtv, 
     uint32_t slot = AllocSrvSlots(4);
     for (uint32_t i = 0; i < 4; i++) {
         const Pic* in = static_cast<const Pic*>(p.in[i]);
-        if (in) Transition(in->res, *in->state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        if (in) Transition(in->res, *in->state, p.vertex_reads ? D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         D3D12_SHADER_RESOURCE_VIEW_DESC sv = PictureViewDesc(in);
         dev_->CreateShaderResourceView(in ? in->res : nullptr, &sv, Cpu(srv_heap_.Get(), slot + i, srv_inc_));
     }

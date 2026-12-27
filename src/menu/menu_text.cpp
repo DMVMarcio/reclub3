@@ -214,6 +214,7 @@ const Word kWords[] = {
     {"NIGHT SKY",
      {u"Stars & Far Lights", u"Estrellas y luces", u"Étoiles et lumières", u"Sterne und Lichter", u"Stelle e luci",
       u"Estrelas e luzes ao longe"}},
+    {"GRASS", {u"Grass", u"Hierba", u"Herbe", u"Gras", u"Erba", u"Grama"}},
     {"CLOUDS", {u"Clouds", u"Nubes", u"Nuages", u"Wolken", u"Nuvole", u"Nuvens"}},
     {"SUN AND MOON",
      {u"Sun and Moon", u"Sol y luna", u"Soleil et lune", u"Sonne und Mond", u"Sole e luna", u"Sol e lua"}},

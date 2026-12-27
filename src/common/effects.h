@@ -50,6 +50,7 @@ inline bool g_night_sky = true;     // stars, and lights in the distance (src/ga
 inline bool g_steam = true;         // rising from the ground in the streets (src/game/steam.cpp)
 inline bool g_litter = true;        // leaves and paper there, which cars raise (src/game/litter.cpp)
 inline bool g_people_falls = true;  // people whom a car touches fall, and get up (src/game/people_falls.cpp)
+inline bool g_grass = true;         // tufts of it near the camera (src/game/grass.cpp)
 inline bool g_trees = true;         // they sway in the wind (src/game/trees.cpp)
 inline bool g_sun_rays = true;      // sun and moon through gaps in the clouds (src/game/sun_rays.cpp)
 inline bool g_clouds = true;        // clouds with volume over the city (src/game/clouds.cpp)

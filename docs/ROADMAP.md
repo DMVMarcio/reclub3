@@ -174,7 +174,7 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
 Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that order.
 
 1. **Worn asphalt**: patches, cracks, oil stains, old tyre marks and faded lines, as the road fills much of the picture and repeats itself.
-2. **Grass with volume**: tufts near the camera that move with the wind and with cars.
+2. **Grass with volume** (done): tufts near the camera that move with the wind and with cars (`src/game/grass.cpp`, `src/game/grass_land.cpp`).
 3. **Living signs**: neon with a glow of its own, some that blink or fail, seen in the street.
 4. **Low mist** (done): banks of it near water and in low streets, lit by lamps and headlights (`src/game/low_mist.cpp`, `src/game/low_land.cpp`).
 5. **Rain that comes and goes**: the street gets wet little by little and dries in patches.

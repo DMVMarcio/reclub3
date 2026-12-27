@@ -11,6 +11,7 @@
 #include "game/clouds.h"
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
+#include "game/grass.h"
 #include "game/light_beams.h"
 #include "game/lightning.h"
 #include "game/litter_pass.h"
@@ -83,6 +84,7 @@ public:
         city_shape::Reset();
         sky_light::Reset();
         low_mist::Reset();
+        grass::Reset();
         bounced_light::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
@@ -180,6 +182,9 @@ public:
                 break;
             case scene::kNightSky:
                 night_sky::Draw(context, state, values, count);
+                break;
+            case scene::kGrass:
+                grass::Draw(context, state, values, count);
                 break;
             case scene::kLitter:
                 litter_pass::Draw(context, state, values, count);

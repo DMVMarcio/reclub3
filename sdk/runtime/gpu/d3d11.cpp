@@ -897,6 +897,7 @@ bool D3D11Backend::DrawPass(const PassInfo& p, ID3D11RenderTargetView* rtv, uint
         if (p.in[i]) views[i] = static_cast<const Pic*>(p.in[i])->srv.Get();
     }
     ctx_->PSSetShaderResources(0, 4, views);
+    if (p.vertex_reads) ctx_->VSSetShaderResources(0, 4, views);
     BindPass(*pass, p.constants, std::min<size_t>(p.bytes, kPassConstantBytes));
     ctx_->OMSetBlendState(pass_blend_[size_t(p.blend)].Get(), nullptr, 0xFFFFFFFF);
     if (p.rect[2]) {
@@ -904,6 +905,10 @@ bool D3D11Backend::DrawPass(const PassInfo& p, ID3D11RenderTargetView* rtv, uint
         ctx_->RSSetScissorRects(1, &r);
     }
     ctx_->Draw(p.vertices, 0);
+    if (p.vertex_reads) {
+        ID3D11ShaderResourceView* none[4] = {};
+        ctx_->VSSetShaderResources(0, 4, none);
+    }
     return true;
 }
 
