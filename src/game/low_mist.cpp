@@ -45,8 +45,8 @@ static const int STEPS = 12;
 static const float TALL = 2.1;    // metres over the floor in which it thins to a third
 static const float LAYER = 8;   // metres of it that are looked at
 static const float FAR = 240;     // metres
-static const float MOST = 0.66;   // of what is behind it that it hides
-static const float LAMPS = 2.6;
+static const float MOST = 0.52;   // of what is behind it that it hides
+static const float LAMPS = 1.05;
 
 float2 Whole(float2 half_) { return clamp(floor(half_) * 2 + 0.5, first, last); }
 float2 Low(float2 at) { return low.SampleLevel(clamped, (at - land_middle) / land_size + 0.5, 0).rg; }
@@ -129,7 +129,7 @@ float4 lay(float4 p : SV_Position) : SV_Target {
     float4 mist = sum / weights;
     float hidden = 1 - mist.a, kept = MOST * (1 - exp(-hidden / MOST));
     float3 lit = mist.rgb * (kept / max(hidden, 1e-3));
-    lit /= 1 + max(lit.r, max(lit.g, lit.b)) * 0.5;
+    lit /= 1 + max(lit.r, max(lit.g, lit.b)) * 1.45;
     lit += (frac(52.9829189 * frac(dot(floor(p.xy), float2(0.06711056, 0.00583715)))) - 0.5) / 255 * (kept > 0.004);
     return float4(max(lit, 0), kept);
 }
@@ -184,7 +184,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     const uint32_t haze = state.rs[gpu::kRsFogColor];
     float most = 0.02f;
     for (int i = 0; i < 3; i++) most = std::max(most, c.colour[i] = float(haze >> (16 - 8 * i) & 0xFF) / 255);
-    for (float& f : c.colour) f *= std::pow(most, -0.62f);
+    for (float& f : c.colour) f *= std::pow(most, -0.45f) * 0.65f;
 
     gpu::PassInfo pass{.hlsl = kHlsl, .ps = "march", .in = {depth, low}, .constants = &c, .bytes = sizeof(c)};
     if (!context.RunPass(pass, *g_mist)) return;
