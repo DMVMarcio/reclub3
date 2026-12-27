@@ -12,6 +12,8 @@ first, which on 2026-12-25 was San Diego.
 - System Link over Windows loopback: two instances discovered and joined one Cruise lobby, entered San Diego and exited
   cleanly on D3D12, D3D11 and Vulkan. The stationary host saw the guest's car drive away. The pavement effects now read the current city instead of
   stalling on data left over from the front end. See [Multiplayer](MULTIPLAYER.md) for the test steps.
+- System Link direct discovery and gameplay with explicit local IPv4 bindings on two loopback addresses. Both UDP ports also
+  bound to a local Radmin adapter. The Radmin test used one PC.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
 - People walk at 1.1 m/s at 30 fps, 60 fps and with no limit (some 200 fps); they did 2.1 at 60 and 6.5 with no limit. The menus' camera takes the same

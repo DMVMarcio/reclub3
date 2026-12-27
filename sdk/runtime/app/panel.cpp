@@ -356,8 +356,10 @@ void ChangeRow(RowId id, int step) {
 
 void RestoreDefaults() {
     std::string join_ip = Get().join_ip;  // no row on the panel
+    std::string bind_ip = Get().bind_ip;
     Get() = Settings{};
     Get().join_ip = join_ip;
+    Get().bind_ip = bind_ip;
     audio::SetOutputMode(Get().audio_output);
     g_display_held = false;
     for (const Rows& rows : g_game_rows) {

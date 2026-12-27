@@ -7,7 +7,13 @@ is the free-drive entry point. Guests use **Join** and refresh the list if the r
 
 The runtime opens IPv4 UDP sockets. The two ports observed during startup are 1000 and 1001. Leave `join_ip` empty for local
 discovery. Setting it to the host's IPv4 address or hostname also sends discovery packets directly to that address. A virtual
-LAN can route those packets between PCs. Its adapter selection and the host's reply path still need a two-PC test.
+LAN can route those packets between PCs. If the VPN adapter is different from Windows' default network route, set `bind_ip`
+to **this player's own IPv4 address on that adapter** in `settings.toml` and restart the game. On the joining PC, set
+`join_ip` to **the host's address on that network**. An empty `bind_ip` uses automatic selection.
+
+Explicit binds and direct discovery worked on two loopback interfaces on the same PC, using `join_ip` on both copies.
+The port also bound both UDP sockets to the local Radmin adapter. Discovery, replies and gameplay between two VPN peers still
+need a two-PC test.
 
 A public UDP tunnel needs verification of both discovery and gameplay, including how it maps multiple ports and return traffic.
 The existing `join_ip` setting accepts an address or hostname. A relay that assigns a different public port needs a separate

@@ -39,6 +39,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `gpu/d3d12.cpp` | A draw's vertex constants are uploaded only when they differ from the last draw's, and the hooks' copy is kept for that | About 1.3 ms of a busy street's frame |
 | `kernel/threads.cpp` | `KTHREAD.ApcState.Process` (`+0x44`) points to one process for all | `XSetProcessQuantumLength` (`0x1354A`) writes through it, from the network thread `0x1B15D0` |
 | `xdk/xnet.cpp` | `WSAStartup` returns the requested version | The game rejected the network stack |
+| `xdk/xnet.cpp`, `app/app.h`, `app/settings.cpp`, `app/panel.cpp` | Optional `bind_ip` sets the socket's local IPv4 address and the advertised System Link address at startup | A VPN adapter can be used even when it does not carry Windows' default route |
 
 Keep this table complete: every change under `sdk/` adds or updates a row here.
 
@@ -48,7 +49,7 @@ Keep this table complete: every change under `sdk/` adds or updates a row here.
 - `gpu::texturedumper::SetPacks`: folders of images, the first that has a texture wins. `SetNames`: what a picture with a name of another kind stands for.
 - `gpu::texturedumper::SetMaker`: swap a texture by the key of its pixels, on every renderer; `dump_textures = true` writes them out under that name.
 - `dsound::SetMixHook` (`xdk/dsound.h`): sound mix.
-- Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`; `--instance N` runs several copies for system link.
+- Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`, `bind_ip`; `--instance N` runs several copies for system link.
 
 ## 5. Known Limitations
 - The shader compiler gives wrong results for calls nested in one another that take an array of matrix rows: write the row product as a macro, or one call at a time.

@@ -80,6 +80,7 @@ std::atomic<uint64_t> g_peer_sent{0};  // GetTickCount64 of the last packet
 std::once_flag g_init;
 int g_instance = 0;
 uint32_t g_local = 0;  // network order
+bool g_bind_local = false;
 std::array<uint8_t, 8> g_kid{};
 std::unordered_map<uint32_t, std::array<uint8_t, kXnAddrSize>> g_peers;
 
@@ -156,8 +157,27 @@ void Init() {
         WSADATA wsa;
         WSAStartup(MAKEWORD(2, 2), &wsa);
         g_instance = app::Instance();
-        g_local = g_instance ? htonl(0x7F000000u | uint32_t(g_instance)) : PrimaryAddress();
-        LOGI("xnet: %s address %s", g_instance ? "loopback instance" : "LAN", Ip(g_local).c_str());
+        std::string bind_ip;
+        {
+            std::lock_guard<std::recursive_mutex> ui(app::UiLock());
+            bind_ip = app::Get().bind_ip;
+        }
+        in_addr address{};
+        if (!bind_ip.empty() &&
+            (::inet_pton(AF_INET, bind_ip.c_str(), &address) != 1 || !address.s_addr ||
+             (ntohl(address.s_addr) >> 24) >= 224)) {
+            LOGE("xnet: bind_ip must be a local unicast IPv4 address; using automatic selection");
+            address = {};
+        }
+        g_bind_local = address.s_addr || g_instance;
+        if (address.s_addr) {
+            g_local = address.s_addr;
+            g_instance = 0;  // a selected adapter uses normal discovery, even in a numbered test copy
+        } else {
+            g_local = g_instance ? htonl(0x7F000000u | uint32_t(g_instance)) : PrimaryAddress();
+        }
+        LOGI("xnet: %s address %s", address.s_addr ? "selected" : g_instance ? "loopback instance" : "LAN",
+             Ip(g_local).c_str());
         std::thread(Pump).detach();
     });
 }
@@ -562,7 +582,7 @@ HLE_STDCALL(bind, 3) {
     Socket k = Find(a[0]);
     if (k.s == INVALID_SOCKET) return Fail(WSAENOTSOCK);
     sockaddr_in at = GuestAddr(a[1]);
-    if (g_instance && at.sin_addr.s_addr == INADDR_ANY) at.sin_addr.s_addr = g_local;
+    if (g_bind_local && at.sin_addr.s_addr == INADDR_ANY) at.sin_addr.s_addr = g_local;
     if (::bind(k.s, reinterpret_cast<sockaddr*>(&at), sizeof(at)) != 0) {
         int e = HostError();
         LOGW("xnet: bind %X to %s failed (%d)", a[0], Addr(at).c_str(), e);

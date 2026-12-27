@@ -40,6 +40,7 @@ struct Settings {
     bool pause_on_focus_loss = true;   // the game and its sound stop while the window is in the background
     uint32_t audio_output = 0;         // audio::kOutputAuto, Stereo, Surround or Mono
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
+    std::string bind_ip;                   // IPv4 of the adapter to use for System Link, empty for automatic
 };
 
 Settings& Get();
