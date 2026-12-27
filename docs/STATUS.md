@@ -14,8 +14,10 @@ first, which on 2026-12-25 was San Diego.
   stalling on data left over from the front end. See [Multiplayer](MULTIPLAYER.md) for the test steps.
 - System Link direct discovery and gameplay with explicit local IPv4 bindings on two loopback addresses. Both UDP ports also
   bound to a local Radmin adapter. The Radmin test used one PC.
-- System Link ordered race on loopback: two players drove the opening 16 seconds of Rites of Passage in San Diego, with both
-  cars visible on each client. Both instances exited cleanly. Race completion and results were not reached.
+- System Link ordered race on loopback: two players drove the opening of Rites of Passage in San Diego with the PC party
+  and co-op race-finish hook (`sub_001D1810`) active, with both cars visible on each client at 60 fps and both instances
+  exiting with code 0. Crossing the finish line with two distinct profiles to verify end-to-end co-op payout and Career
+  unlocks still requires a full-race completion test.
 - PC party on loopback: the room owner stayed in the garage while two other members shared a System Link Cruise. The roster
   updated when one driver entered and left pause and when both members disconnected. A separate two-copy test
   covered the owner closing the room and the guest seeing the disconnect.

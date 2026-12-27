@@ -394,11 +394,43 @@ void LoadFonts() {
     g_heading = add(fonts::CondensedBoldItalic(), 24.0f);
 }
 
+void DrawNoticeToast(float u) {
+    std::array<char, 64> title{};
+    std::array<char, 128> detail{};
+    bool positive = true;
+    if (!party::CurrentNotice(title, detail, positive)) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    const float w = 410.0f * u;
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - w - 22.0f * u, 22.0f * u), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::ColorConvertU32ToFloat4(kBg));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(positive ? kGreen : kAmber));
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("##party_notice_toast", nullptr, flags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetWindowPos();
+        const float hh = 34.0f * u;
+        DrawMosaicBar(dl, p, w, hh, title.data(), "CO-OP", u);
+        ImGui::SetCursorPos(ImVec2(16.0f * u, hh + 12.0f * u));
+        ImGui::PushFont(StrongFont());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(positive ? kGreen : kText), "%s", detail.data());
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, 10.0f * u));
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
+}
+
 void DrawOverlay() {
     const ImGuiIO& io = ImGui::GetIO();
     const float u = Unit(io.DisplaySize.y);
     const party::Room room = party::Snapshot();
     DrawConsentToast(room, u);
+    if (!room.proposal.active || room.proposal.committed) DrawNoticeToast(u);
 
     if (!g_open) return;
     const float w = 560.0f * u;

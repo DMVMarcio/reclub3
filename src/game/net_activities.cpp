@@ -3,8 +3,10 @@
 #include "game/net_activities.h"
 
 #include <cmath>
+#include <cstdio>
 #include <unordered_set>
 
+#include "common/language.h"
 #include "common/party.h"
 #include "core/log.h"
 #include "game/menus.h"
@@ -18,8 +20,10 @@ constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 isNetworkGame
 constexpr uint32_t kGameState = 0x53F2E4;   // +0 city
 constexpr uint32_t kGameRules = 0x53F2D4;
 constexpr uint32_t kStageMgr = 0x557ED0;
-constexpr uint32_t kCareerMgr = 0x557F0C;   // +0xC local save career data
-constexpr uint32_t kPlayerRoot = 0x558814;  // [[p + 8] + 0x14] + 0x1C + 0x34 -> car Vec3
+constexpr uint32_t kCareerMgr = 0x557F0C;           // +0xC local save career data, +0x20 dirty flag, +0x24 state
+constexpr uint32_t kCareerCashOffset = 0xACC;       // int32_t Money inside [[0x557F0C] + 0xC] (verified at 0x28301C)
+constexpr uint32_t kCareerReportResult = 0x277EE0;  // thiscall(int result) on [0x557F0C], ret 4
+constexpr uint32_t kPlayerRoot = 0x558814;          // [[p + 8] + 0x14] + 0x1C + 0x34 -> car Vec3
 constexpr uint32_t kCityStage = 2;
 constexpr uint32_t kStageReloadCity = 0x16;
 
@@ -85,10 +89,15 @@ bool CityUnlockedLocally(uint8_t city) {
 
 }  // namespace
 
+bool IsOpenCityMode() {
+    const uint32_t cfg = R32(kGameConfig);
+    return cfg && R32(cfg + 0x18) == 0;  // 0 = Cruise / open city (never spawn street markers inside an Ordered Race)
+}
+
 // Hook at 0x1CD7EC (on_true = 0x1CD7F5): allow Career street world (red/yellow/tournament markers and roaming
-// Hookmen rivals) to instantiate in multiplayer for cities unlocked in the local save.
+// Hookmen rivals) to instantiate in multiplayer Cruise for cities unlocked in the local save.
 bool AllowMultiplayerCareerWorld(X86Context& ctx, uint8_t*) {
-    if (!IsNetworkGame() || !party::GetOptions().shared_npcs) return false;
+    if (!IsNetworkGame() || !IsOpenCityMode() || !party::GetOptions().shared_npcs) return false;
     const uint32_t obj = R32(ctx.esp + 0x24);
     if (!obj || !R32(kCareerMgr) || !CityUnlockedLocally(CurrentCity())) return false;
     LOGI("net_activities: enabling Career street markers and roaming rivals (Hookmen) in multiplayer");
@@ -97,8 +106,24 @@ bool AllowMultiplayerCareerWorld(X86Context& ctx, uint8_t*) {
 
 // Hook at 0x1CD816 (on_true = 0x1CD81F): attach local Career save and spawn markers/Hookmen even when rules != 2.
 bool AllowMultiplayerCareerMarkers(X86Context&, uint8_t*) {
-    return IsNetworkGame() && party::GetOptions().shared_npcs && R32(kCareerMgr) != 0 &&
+    return IsNetworkGame() && IsOpenCityMode() && party::GetOptions().shared_npcs && R32(kCareerMgr) != 0 &&
            CityUnlockedLocally(CurrentCity());
+}
+
+// Race finish handler: thiscall(int result), ret 4 (0 = 1st place win, 1..3 = loss/other ranks).
+// Propagates finish/win state to the PC party so ANY member winning counts as a shared co-op victory for all
+// eligible local saves.
+X86_EXTERN_FUNC(__imp__sub_001D1810);
+X86_FUNC(sub_001D1810) {
+    const uint32_t result = R32(ctx.esp + 4);
+    __imp__sub_001D1810(ctx, base);
+    if (IsNetworkGame() && party::Active()) {
+        const party::Room room = party::Snapshot();
+        const bool won = (result == 0);
+        LOGI("net_activities: race finished locally (result %u, won %s, activity %u)", result, won ? "yes" : "no",
+             room.activity.id);
+        party::ReportActivityResult(room.activity.id, true, won, uint8_t(result + 1));
+    }
 }
 
 namespace net_activities {
@@ -174,6 +199,45 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
             } else {
                 LOGI("net_activities: unanimous city change to city %u approved by party", unsigned(act.city));
             }
+        }
+    }
+
+    // Shared co-op victory: when ANY party member wins a race, apply the reward and Career progression once to each
+    // member's local save (only if the city/event prerequisites are unlocked in that player's own save).
+    if (act.id != 0 && act.party_won && !HasAppliedReward(act.id)) {
+        const bool pt = language::Translated();
+        if (TryApplyRewardOnce(act.id, act.city, act.event_id)) {
+            const uint32_t mgr = R32(kCareerMgr);
+            const uint32_t career = mgr ? R32(mgr + 0xC) : 0;
+            const uint32_t prize = act.reward_cash ? act.reward_cash : 2500u;
+            if (career) {
+                const int32_t before = G<int32_t>(career + kCareerCashOffset);
+                const int32_t after = before + int32_t(prize);
+                G<int32_t>(career + kCareerCashOffset) = after;
+                // If Career manager is tracking an active race context (state 4), also report win natively.
+                if (R32(mgr + 0x24) == 4) {
+                    const uint32_t saved_rules = R32(kGameRules);
+                    W32(kGameRules, 2);
+                    menus::ThisCall(ctx, kCareerReportResult, mgr, {0});
+                    W32(kGameRules, saved_rules);
+                }
+                G<uint8_t>(mgr + 0x20) = 1;  // mark local Career save dirty for autosave
+                LOGI("net_activities: co-op victory by P%u credited +$%u to local save ($%d -> $%d)",
+                     unsigned(act.winner_slot + 1), prize, before, after);
+            }
+            char detail[128];
+            std::snprintf(detail, sizeof(detail),
+                          pt ? "Player %u venceu! +$%u aplicados ao seu save local."
+                             : "Player %u won! +$%u credited to your local save.",
+                          unsigned(act.winner_slot + 1), prize);
+            party::PostNotice(pt ? "VITORIA DA PARTY!" : "PARTY VICTORY!", detail, true);
+        } else {
+            char detail[128];
+            std::snprintf(detail, sizeof(detail),
+                          pt ? "Player %u venceu! Cidade bloqueada no seu save (sem premio)."
+                             : "Player %u won! City locked in your save (prerequisites kept).",
+                          unsigned(act.winner_slot + 1));
+            party::PostNotice(pt ? "VITORIA DA PARTY" : "PARTY VICTORY", detail, false);
         }
     }
 

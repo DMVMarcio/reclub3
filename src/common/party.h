@@ -59,6 +59,10 @@ struct ActiveActivity {
     uint32_t event_id = 0;
     std::array<char, 48> event_name{};
     bool return_to_city = false;
+    bool completed = false;
+    bool party_won = false;
+    uint8_t winner_slot = kNoSlot;
+    uint32_t reward_cash = 0;
 };
 
 struct Options {
@@ -102,6 +106,10 @@ void VoteProposal(uint32_t proposal_id, bool accept);
 void CancelProposal();
 void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank);
 void ReturnToCity();
+
+// Short-lived toast notice shared from src/game to the launcher-styled overlay in src/menu.
+void PostNotice(std::string_view title, std::string_view detail, bool positive = true);
+bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, bool& positive);
 
 // Configurable multiplayer options (toggled in F10 > Party).
 Options GetOptions();

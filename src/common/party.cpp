@@ -183,6 +183,10 @@ Options g_options{};
 std::vector<QueuedMsg> g_outbound;
 uint32_t g_host_ipv4 = 0;
 uint32_t g_bind_ipv4 = 0;
+std::array<char, 64> g_notice_title{};
+std::array<char, 128> g_notice_detail{};
+bool g_notice_positive = true;
+Clock::time_point g_notice_until{};
 std::jthread g_worker;
 
 bool Valid(Presence p) { return p >= Presence::Menu && p <= Presence::Garage; }
@@ -268,8 +272,17 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id) {
     room.activity.event_id = room.proposal.event_id;
     room.activity.event_name = room.proposal.event_name;
     room.activity.return_to_city = false;
+    room.activity.completed = false;
+    room.activity.party_won = false;
+    room.activity.winner_slot = kNoSlot;
+    room.activity.reward_cash = 0;
     LOGI("party: activity %u committed (%u, city %u, event %u)", room.activity.id, unsigned(room.activity.kind),
          unsigned(room.activity.city), room.activity.event_id);
+}
+
+uint32_t CityRewardCash(uint8_t city) {
+    constexpr uint32_t kPayouts[] = {2500, 4500, 7500, 12000};
+    return city < 4 ? kPayouts[city] : kPayouts[0];
 }
 
 void HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t& next_proposal_id,
@@ -316,7 +329,29 @@ void HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
         case MsgType::YieldAuthority:
             ElectAuthority(room, uint8_t(slot));
             break;
-        case MsgType::ActivityDone:
+        case MsgType::ActivityDone: {
+            if (msg.payload.size() != sizeof(ActivityDonePayload)) return;
+            ActivityDonePayload d{};
+            std::memcpy(&d, msg.payload.data(), sizeof(d));
+            if (!d.finished) return;
+            // Allow co-op victory sharing both for proposed party activities and direct System Link races.
+            if (room.activity.id == 0 || (d.activity_id != 0 && d.activity_id != room.activity.id)) {
+                room.activity = {};
+                room.activity.id = ++next_activity_id;
+                room.activity.kind = ActivityKind::CareerRace;
+                room.activity.city = room.members[slot].city < 4 ? room.members[slot].city : 0;
+                CopyText(room.activity.event_name.data(), room.activity.event_name.size(), "Co-op Race");
+            }
+            if (d.won && !room.activity.party_won) {
+                room.activity.completed = true;
+                room.activity.party_won = true;
+                room.activity.winner_slot = uint8_t(slot);
+                room.activity.reward_cash = CityRewardCash(room.activity.city);
+                LOGI("party: player %u won activity %u -> shared co-op victory ($%u)", slot + 1, room.activity.id,
+                     room.activity.reward_cash);
+            }
+            break;
+        }
         default:
             break;
     }
@@ -608,6 +643,23 @@ void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t
 }
 
 void ReturnToCity() { QueueCommand(MsgType::ReturnCity, nullptr, 0); }
+
+void PostNotice(std::string_view title, std::string_view detail, bool positive) {
+    std::lock_guard lock(g_lock);
+    CopyText(g_notice_title.data(), g_notice_title.size(), title);
+    CopyText(g_notice_detail.data(), g_notice_detail.size(), detail);
+    g_notice_positive = positive;
+    g_notice_until = Clock::now() + 8s;
+}
+
+bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, bool& positive) {
+    std::lock_guard lock(g_lock);
+    if (Clock::now() >= g_notice_until || g_notice_title[0] == '\0') return false;
+    title = g_notice_title;
+    detail = g_notice_detail;
+    positive = g_notice_positive;
+    return true;
+}
 
 Options GetOptions() {
     std::lock_guard lock(g_lock);
