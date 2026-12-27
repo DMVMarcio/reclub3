@@ -78,6 +78,7 @@ struct Room {
     std::array<Member, kCapacity> members{};
     unsigned local = 0;
     uint32_t membership_rev = 0;
+    uint32_t lobby_seq = 0;
     uint8_t city_authority = kNoSlot;
     Proposal proposal{};
     ActiveActivity activity{};
@@ -106,6 +107,7 @@ void VoteProposal(uint32_t proposal_id, bool accept);
 void CancelProposal();
 void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank);
 void ReturnToCity();
+void ReturnToLobby();
 
 // Short-lived toast notice shared from src/game to the launcher-styled overlay in src/menu.
 void PostNotice(std::string_view title, std::string_view detail, bool positive = true);

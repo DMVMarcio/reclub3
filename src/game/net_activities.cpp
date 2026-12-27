@@ -51,7 +51,9 @@ constexpr CatalogEntry kCatalog[] = {
 };
 
 uint32_t g_last_activity_id = 0;
+uint32_t g_last_lobby_seq = 0;
 bool g_last_return_flag = false;
+bool g_remote_lobby_return = false;
 net_activities::ReturnState g_return{};
 std::unordered_set<uint32_t> g_applied_activities;
 
@@ -183,6 +185,17 @@ bool AllowMultiplayerCareerMarkers(X86Context&, uint8_t*) {
            CityUnlockedLocally(CurrentCity());
 }
 
+// Return to Lobby (0x18C1B0), thiscall(), ret 0: when triggered locally by the host in Pause or Post-Race,
+// broadcast ReturnToLobby over the Party control channel so every guest returns to the lobby together.
+X86_EXTERN_FUNC(__imp__sub_0018C1B0);
+X86_FUNC(sub_0018C1B0) {
+    if (!g_remote_lobby_return && IsNetworkGame() && party::Active()) {
+        LOGI("net_activities: local ReturnToLobby triggered -> bringing all party peers to lobby");
+        party::ReturnToLobby();
+    }
+    __imp__sub_0018C1B0(ctx, base);
+}
+
 // Race finish handler: thiscall(int result), ret 4 (0 = 1st place win, 1..3 = loss/other ranks).
 // Propagates finish/win state to the PC party so ANY member winning counts as a shared co-op victory for all
 // eligible local saves.
@@ -234,6 +247,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     UpdateStartBarrier(stage);
     if (!party::Active()) {
         g_last_activity_id = 0;
+        g_last_lobby_seq = 0;
         g_last_return_flag = false;
         g_return = {};
         return;
@@ -241,6 +255,27 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
 
     const party::Room room = party::Snapshot();
     const auto& act = room.activity;
+
+    // Synchronized "Return to Lobby": when the host selects "Ir para a sala" / "Voltar à sala", pull every guest back.
+    if (room.lobby_seq != g_last_lobby_seq) {
+        const bool had_seq = g_last_lobby_seq != 0 || stage == kCityStage;
+        g_last_lobby_seq = room.lobby_seq;
+        if (had_seq && IsNetworkGame() && stage == kCityStage) {
+            if (const uint32_t all = menus::All()) {
+                if (const uint32_t pause_mgr = R32(all + 0x28)) {
+                    const bool pt = language::Translated();
+                    party::PostNotice(
+                        pt ? "VOLTANDO A SALA" : "RETURNING TO LOBBY",
+                        pt ? "O anfitriao levou a party para a sala." : "Host brought the party to lobby.", true);
+                    LOGI("net_activities: executing synced ReturnToLobby (seq=%u)", room.lobby_seq);
+                    g_remote_lobby_return = true;
+                    menus::ThisCall(ctx, 0x18C1B0, pause_mgr, {});
+                    g_remote_lobby_return = false;
+                    return;
+                }
+            }
+        }
+    }
 
     // A new party activity was unanimously committed: capture each player's local return point and execute transition.
     if (act.id != 0 && act.id != g_last_activity_id) {

@@ -36,6 +36,7 @@ enum class MsgType : uint8_t {
     ActivityDone = 6,
     ReturnCity = 7,
     YieldAuthority = 8,
+    ReturnLobby = 9,
 };
 
 #pragma pack(push, 1)
@@ -78,6 +79,7 @@ struct RoomStatePayload {
     uint8_t local_slot;
     uint8_t city_authority;
     uint32_t membership_rev;
+    uint32_t lobby_seq;
     Member members[kCapacity];
     Proposal proposal;
     ActiveActivity activity;
@@ -326,6 +328,11 @@ void HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             room.activity.return_to_city = true;
             room.proposal = {};
             break;
+        case MsgType::ReturnLobby:
+            ++room.lobby_seq;
+            room.proposal = {};
+            LOGI("party: player %u requested Return to Lobby (seq=%u)", slot + 1, room.lobby_seq);
+            break;
         case MsgType::YieldAuthority:
             ElectAuthority(room, uint8_t(slot));
             break;
@@ -455,6 +462,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 payload.local_slot = uint8_t(i);
                 payload.city_authority = room.city_authority;
                 payload.membership_rev = room.membership_rev;
+                payload.lobby_seq = room.lobby_seq;
                 std::memcpy(payload.members, room.members.data(), sizeof(payload.members));
                 payload.proposal = room.proposal;
                 payload.activity = room.activity;
@@ -525,6 +533,7 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
             room.local = rp.local_slot;
             room.city_authority = rp.city_authority;
             room.membership_rev = rp.membership_rev;
+            room.lobby_seq = rp.lobby_seq;
             std::memcpy(room.members.data(), rp.members, sizeof(rp.members));
             room.members[0].ipv4 = addr.sin_addr.s_addr;
             for (unsigned i = 0; i < kCapacity; ++i) room.players[i] = room.members[i].presence;
@@ -643,6 +652,8 @@ void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t
 }
 
 void ReturnToCity() { QueueCommand(MsgType::ReturnCity, nullptr, 0); }
+
+void ReturnToLobby() { QueueCommand(MsgType::ReturnLobby, nullptr, 0); }
 
 void PostNotice(std::string_view title, std::string_view detail, bool positive) {
     std::lock_guard lock(g_lock);
