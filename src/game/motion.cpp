@@ -196,14 +196,23 @@ std::vector<float> Of(const Camera& now) {
     };
     // the race's cars first and drawn last: theirs is the box that fits
     std::vector<race_cars::Car> cars = race_cars::List();
+    std::vector<bool> is_bike;
+    is_bike.reserve(cars.size());
     for (const race_cars::Car& car : cars) {
-        add(car.drawing, {car.axes, car.place},
-            {{car.low[0] - kSpare, kOverGround, car.low[2] - kSpare}, car.high + kAllSpare});
+        const auto car_wheels = race_cars::Wheels(car);
+        const bool bike = car_wheels.size() <= 2 || (car.high[0] - car.low[0]) < 1.2f;
+        is_bike.push_back(bike);
+        // Motorcycles have a rider whose torso, arms, and head sit above the bike's chassis box:
+        // extend the box so the rider keeps the bike's motion vector instead of smearing against the city.
+        const Box box = bike ? Box{{car.low[0] - 0.30f, kOverGround, car.low[2] - 0.20f},
+                                   {car.high[0] + 0.30f, car.high[1] + 0.85f, car.high[2] + 0.20f}}
+                             : Box{{car.low[0] - kSpare, kOverGround, car.low[2] - kSpare}, car.high + kAllSpare};
+        add(car.drawing, {car.axes, car.place}, box);
         // the tyres go down to the road, below the car's box
         const Vec3 to = car.place - now.place;
         if (Dot(to, to) > kTyresSeen * kTyresSeen) continue;
         const Pose pose{car.axes, car.place}, was = Was(last.vehicles, car.drawing, pose);
-        for (const race_cars::Wheel& wheel : race_cars::Wheels(car)) {
+        for (const race_cars::Wheel& wheel : car_wheels) {
             if (bodies.size() == kMostBodies) break;
             const Vec3 from = wheel.place - car.place;
             const Vec3 at{Dot(from, car.axes[0]), Dot(from, car.axes[1]), Dot(from, car.axes[2])};
@@ -232,8 +241,12 @@ std::vector<float> Of(const Camera& now) {
     std::vector<Wheel> wheels;
     if (motion_blur::Wanted() && step > 0 && !movement.cut && !Jumps(now, before, step)) {
         movement.frames = motion_blur::Seconds() / step;
-        for (const race_cars::Car& car : cars)
-            for (const race_cars::Wheel& wheel : race_cars::Wheels(car)) wheels.push_back(Rolling(now, wheel));
+        for (size_t i = 0; i < cars.size(); ++i) {
+            // Skip rotational wheel-cylinder blur on motorcycles: their rear fender, plate, and swingarm
+            // wrap tightly around the wheel cylinder and get smeared across the tyre from behind.
+            if (is_bike[i]) continue;
+            for (const race_cars::Wheel& wheel : race_cars::Wheels(cars[i])) wheels.push_back(Rolling(now, wheel));
+        }
         movement.wheels = float(wheels.size());
     }
     g_views[where] = {.camera = now, .vehicles = std::move(vehicles), .when = g_shown++};

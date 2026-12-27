@@ -56,7 +56,7 @@ const Flag kFlags[] = {
     {&effects::g_beam_shadows, C | U},
     {&effects::g_real_smoke, B | C | U},
     {&effects::g_motion_blur, B | C | U},
-    {&effects::g_depth_blur, B | C | U},
+    {&effects::g_depth_blur, 0},
     {&effects::g_lens_drops, C | U},
     {&effects::g_rain_drops, B | C | U},
     {&effects::g_rain_splashes, B | C | U},
