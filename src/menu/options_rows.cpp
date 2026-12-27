@@ -29,10 +29,10 @@ constexpr Item kItems[] = {{"VIDEO SETTINGS", Page::Video},
                            {"SURFACES AND STREET", Page::Surfaces},
                            {"RAY TRACING", Page::Rays},
                            {"EFFECTS", Page::Effects},
-                           {"LENS AND WEATHER", Page::Lens},
+                           {"WEATHER AND NATURE", Page::Weather},
+                           {"LENS AND CAMERA", Page::Lens},
                            {"RACE DISPLAY", Page::Display},
                            {"CONTROLS", std::nullopt},
-                           {"CAMERA", Page::Camera},
                            {"GENERAL", Page::General}};
 const Item* g_page = nullptr;    // the page shown, or none for the first
 const Item* g_opened = nullptr;  // the row of the first page that the player comes back to

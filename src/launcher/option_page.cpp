@@ -31,10 +31,10 @@ struct Sub {
     words::Word name;
     Page page;
 };
-constexpr Sub kSubs[] = {{words::SubScreen, Page::Video},      {words::SubQuality, Page::Graphics},
-                         {words::SubLight, Page::Light},       {words::SubColour, Page::Colour},
-                         {words::SubSurfaces, Page::Surfaces}, {words::SubEffects, Page::Effects},
-                         {words::SubLens, Page::Lens},         {words::SubRays, Page::Rays}};
+constexpr Sub kSubs[] = {
+    {words::SubScreen, Page::Video},    {words::SubQuality, Page::Graphics},  {words::SubLight, Page::Light},
+    {words::SubColour, Page::Colour},   {words::SubSurfaces, Page::Surfaces}, {words::SubEffects, Page::Effects},
+    {words::SubWeather, Page::Weather}, {words::SubLens, Page::Lens},         {words::SubRays, Page::Rays}};
 int g_sub = 0;
 std::string g_about;  // the row the pointer or the keyboard was last on
 
@@ -53,10 +53,6 @@ const std::vector<Option>& Options(Page page, bool changed = false) {
     double now = ImGui::GetTime();
     if (changed || page != shown || now >= next || list.empty()) {
         list = option_list::List(page);
-        if (page == Page::General) {
-            std::vector<Option> camera = option_list::List(Page::Camera);  // a page of its own in the game's menu
-            std::ranges::move(camera, std::back_inserter(list));
-        }
         for (Option& o : list) {
             if (std::string_view(o.label) != "HDR OUTPUT") continue;
             // its row goes by the renderer, and there is none yet

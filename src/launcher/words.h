@@ -19,6 +19,7 @@ enum Word {
     SubColour,
     SubSurfaces,
     SubEffects,
+    SubWeather,
     SubLens,
     SubRays,
     Tagline,

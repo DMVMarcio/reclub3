@@ -248,12 +248,20 @@ std::vector<Option> List(Page page) {
                 out.push_back(Switch("SPEED BLUR", effects::g_speed_blur));
             }
             out.push_back(Switch("REPLAY FOCUS", effects::g_depth_blur));
+            if (effects::g_rain) out.push_back(Switch("LENS DROPS", effects::g_lens_drops));
+            out.push_back(Switch("FREE CAMERA", free_camera::g_enabled));
+            if (free_camera::g_enabled) {
+                out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));
+                out.push_back(Percent("CAMERA SPEED", free_camera::g_speed, free_camera::kSpeeds));
+                out.push_back(Switch("INVERT CAMERA", free_camera::g_invert));
+            }
+            break;
+        case Page::Weather:
             out.push_back(Switch("RAIN", effects::g_rain));
             if (effects::g_rain) {
                 out.push_back(Switch("LIT RAIN", effects::g_rain_drops));
                 out.push_back(Switch("RAIN SPLASHES", effects::g_rain_splashes));
                 out.push_back(Switch("WET CARS", effects::g_wet_cars));
-                out.push_back(Switch("LENS DROPS", effects::g_lens_drops));
             }
             out.push_back(Switch("LIGHTNING", effects::g_lightning));
             out.push_back(Switch("CLOUDS", effects::g_clouds));
@@ -269,14 +277,6 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("GAUGES", hud::g_gauges));
             out.push_back(Switch("TIME AND POSITION", hud::g_race_info));
             out.push_back(Switch("NOTICE AT EDGE", hud::g_notice_at_edge));
-            break;
-        case Page::Camera:
-            out.push_back(Switch("FREE CAMERA", free_camera::g_enabled));
-            if (free_camera::g_enabled) {
-                out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));
-                out.push_back(Percent("CAMERA SPEED", free_camera::g_speed, free_camera::kSpeeds));
-                out.push_back(Switch("INVERT CAMERA", free_camera::g_invert));
-            }
             break;
         case Page::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});

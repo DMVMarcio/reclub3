@@ -79,7 +79,7 @@ Turn off a whole folder, or single songs, in the launcher.
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
 the pause menu. It goes down to the road, and comes closer to the car where the road is in the way.
-PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.
+PC Options > Lens and Camera has it all: on or off, the mouse, the speed, and up and down swapped.
 On a screen that asks for a text (a name, a code) just type: Enter accepts, Esc leaves. **Keyboard Typing** in PC Options > General turns it off.
 A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
 
@@ -98,7 +98,7 @@ they are a few metres beside, so that your car seems to be off the road. **Notic
 side of the picture; off, it floats where a television's border would have hidden its end, as on the console.
 
 PC Options > **Effects** turns each of the game's effects on or off at once: glow, light trails, light glows, sun glare,
-road and car reflections, headlights, haze, smoke and sparks and traffic shadows; PC Options > **Lens and Weather** has the speed blur and the rain.
+road and car reflections, headlights, haze, smoke and sparks and traffic shadows; PC Options > **Lens and Camera** has the speed blur, and **Weather and Nature** the rain.
 
 **Draw Distance** in PC Options > Graphics sets how far away street lamps, trees, signs and the traffic show, from 100%, as on the
 console, to 400%. It starts at 200%. Above 100% the cars of the traffic keep their wheels as far as they show; the console leaves them out
@@ -141,13 +141,16 @@ PC Options > **Effects** has the console's own effects, and what the port draws 
 sparks, neon under cars and the lamps of police cars light what is around them; the road and walls need **Dynamic Lights**. **Realistic Smoke** gives tyre smoke, dust and
 the spray behind cars volume and curls, and the light of the lamps around, and lets wheels that spin or slide leave a trail that stays for a few seconds.
 
-PC Options > **Lens and Weather**: **Motion Blur** blurs the city, each car and each turning wheel along its own way, as a film camera does, and your car
+PC Options > **Lens and Camera**: **Motion Blur** blurs the city, each car and each turning wheel along its own way, as a film camera does, and your car
 stays sharp; **Blur Strength** sets how much, and off, the console's **Speed Blur** at the edges is back. **Replay Focus** keeps the car sharp in
-replays and softens what is before and behind it. **Lens Drops** puts drops of rain on the camera. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
+replays and softens what is before and behind it. **Lens Drops** puts drops of rain on the camera.
+
+PC Options > **Weather and Nature**: in rain, **Lit Rain** draws each drop on its own, lit by street lamps
 and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, none of it under bridges and roofs, and **Wet Cars** puts drops on paint and
 windows and water running down the sides. **Lightning** strikes now and then when it rains and lights clouds and street for a moment; turn it off
 if flashing lights bother you. **Clouds** puts clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in
-place of those painted on the sky, whose colours they keep. Off, each is as on the console.
+place of those painted on the sky, whose colours they keep. **Swaying Trees** lets the wind move the trees; palms, which are part of the city's
+walls and ground, stay still. Off, each is as on the console.
 
 PC Options > **Surfaces and Street** is about what the city and its cars are made of, and what goes on in its streets. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,
 headlights and reflections follow. **Surface Detail** adds grain and stains finer than the game's textures, so that asphalt and walls are
@@ -156,8 +159,7 @@ and **Sharp Reflections**, or their ray traced version. **Car Paint** puts a cle
 plastic apart. **Window Depth** sets shops and offices back from the glass, so that they move behind frames and posters as you drive
 by, and reflects the street in the glass when seen from the side. **Fine Scratches** draws scratches and chipped paint sharp, more of them with each hit, and lets the light follow the dents; how much a car is damaged stays the same. **Broken Glass** gives broken windows sharp cracks that catch the light and a hole edged with shards. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. In
 the garage the two show its walls and its fluorescent tubes on your car. **Street Steam** rises from manholes and takes the colour of the lights around
-it, **Leaves and Litter** lie by the kerbs and under trees and fly up behind cars, and **Swaying Trees**, in the Lens and Weather page, lets the wind move the trees; palms, which are
-part of the city's walls and ground, stay still. **Pedestrian Count** goes up to twice the console's. With
+it, and **Leaves and Litter** lie by the kerbs and under trees and fly up behind cars. **Pedestrian Count** goes up to twice the console's. With
 **Pedestrian Falls** people whom a car hits are thrown by its force, fall, and get up once the way is clear; off, cars go through them, as on the console.
 
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
