@@ -215,6 +215,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("STREET LITTER", effects::g_litter));
             out.push_back(Switch("SWAYING TREES", effects::g_trees));
             out.push_back(Percent("PEOPLE AMOUNT", draw_distance::g_people_many, draw_distance::kManyChoices));
+            out.push_back(Switch("PEOPLE FALL", effects::g_people_falls));
             break;
         case Page::Rays:
             if (!ray_tracing::g_available) break;

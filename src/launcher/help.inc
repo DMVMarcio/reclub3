@@ -410,6 +410,19 @@
   "città.",
   "Define quantos pedestres andam pela cidade. 100% equivale à versão de console. Vale a partir do carregamento de "
   "uma cidade."}},
+{"PEOPLE FALL", 1,
+ {"A pedestrian hit by a car is thrown by its force, falls and gets up again once the way is clear. Off, cars pass "
+  "through them, as on the console.",
+  "Un peatón golpeado por un coche sale despedido según la fuerza, cae y se levanta cuando el camino queda libre. "
+  "Desactivado, los coches lo atraviesan, como en consola.",
+  "Un piéton heurté par une voiture est projeté selon la force du choc, tombe puis se relève quand la voie est libre. "
+  "Désactivé, les voitures le traversent, comme sur console.",
+  "Ein von einem Auto erfasster Fußgänger wird je nach Wucht weggeschleudert, stürzt und steht wieder auf, sobald der "
+  "Weg frei ist. Aus: Autos fahren durch ihn hindurch, wie auf der Konsole.",
+  "Un pedone colpito da un'auto viene sbalzato in base alla forza, cade e si rialza quando la via è libera. "
+  "Disattivato, le auto lo attraversano, come su console.",
+  "Um pedestre atingido por um carro é jogado conforme a força, cai e se levanta quando o caminho fica livre. "
+  "Desativado, os carros passam por ele, como no console."}},
 {"LIGHTNING", 0,
  {"Lightning strikes when it rains, and lights the clouds and the street for a moment. Turn it off if flashing "
   "lights bother you.",

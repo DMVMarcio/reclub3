@@ -648,3 +648,8 @@ call = "TrafficShadow"
 [[hook]]
 at = 0x7561D
 call = "TrafficShadowDrawn"
+
+# by hand: a person who fell is drawn as they lie, not as their animation has them (src/game/people_falls.cpp)
+[[hook]]
+at = 0x2241AA
+call = "PersonPosed"

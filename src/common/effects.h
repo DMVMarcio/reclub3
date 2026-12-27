@@ -47,6 +47,7 @@ inline bool g_sky_light = true;     // their light on the city, and the shadows 
 inline bool g_sky_beams = true;     // and in the air (src/game/sky_light.cpp)
 inline bool g_steam = true;         // rising from the ground in the streets (src/game/steam.cpp)
 inline bool g_litter = true;        // leaves and paper there, which cars raise (src/game/litter.cpp)
+inline bool g_people_falls = true;  // people whom a car touches fall, and get up (src/game/people_falls.cpp)
 inline bool g_trees = true;         // they sway in the wind (src/game/trees.cpp)
 inline bool g_sun_rays = true;      // rays through the gaps before the sun and the moon (src/game/sun_rays.cpp)
 inline bool g_clouds = true;        // clouds with volume over the city (src/game/clouds.cpp)

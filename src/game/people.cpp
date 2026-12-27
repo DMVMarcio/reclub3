@@ -9,6 +9,7 @@
 #include "common/draw_distance.h"
 #include "game/city_parts.h"
 #include "game/menus.h"
+#include "game/people_falls.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -112,6 +113,7 @@ X86_FUNC(sub_00227FE0) {
 // The city goes, and its people: thiscall()
 X86_EXTERN_FUNC(__imp__sub_002232B0);
 X86_FUNC(sub_002232B0) {
+    people_falls::Forget();
     if (const uint32_t people = R32(ctx.ecx); people && people + kKeeper == g_keeper) Unmake(ctx);
     __imp__sub_002232B0(ctx, base);
 }

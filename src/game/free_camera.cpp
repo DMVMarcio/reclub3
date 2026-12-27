@@ -12,6 +12,7 @@
 #include <numbers>
 #include <optional>
 
+#include "game/city_rays.h"
 #include "game/menus.h"
 #include "game/scene.h"
 #include "game/test_views.h"
@@ -42,10 +43,6 @@ constexpr uint32_t kRace = 0x558814, kPlayers = 0x28, kFirstPlayer = 0x8, kPlaye
 constexpr uint32_t kCar = 0x14, kControls = 0x4, kBody = 0x8, kSelf = 0x1C;
 constexpr uint32_t kPort = 0xA, kThrottle = 0xC;  // of the controls
 constexpr uint32_t kSpeed = 0xB0;                 // of the body, in metres a second
-
-constexpr uint32_t kWorld = 0x5580F0,
-                   kFindWall = 0x58;  // [[[kWorld]] + kFindWall]: thiscall(ends, hit, but, what, -1, too)
-constexpr uint32_t kHitPlace = 4, kHitSize = 0x2C;
 
 // what the buttons do, see src/game/controls_menu.cpp
 constexpr uint32_t kPlayerData = 0x2693D0, kLayout = 0x18, kLayouts = 0x558848, kLayoutSize = 0x140, kActions = 40;
@@ -131,27 +128,18 @@ bool StickDrives(X86Context& ctx, uint32_t player) {
     return false;
 }
 
-// the first of the city, its road among it, between two points
-std::optional<Vec3> Between(X86Context& ctx, const Vec3& from, const Vec3& end, uint32_t camera) {
-    ctx.esp -= 0x60;
-    uint32_t ends = ctx.esp, hit = ctx.esp + 0x20;
-    for (uint32_t i = 0; i < 3; i++) G<float>(ends + i * 4) = from[i], G<float>(ends + 12 + i * 4) = end[i];
-    for (uint32_t i = 0; i < kHitSize; i += 4) W32(hit + i, 0);
-    uint32_t world = R32(kWorld), but = R32(R32(camera + kCarOf) + kSelf);
-    bool found = menus::ThisCall(ctx, R32(R32(world) + kFindWall), world,
-                                 {ends, hit, but, R32(camera + kWalls), 0xFFFFFFFF, G<uint8_t>(camera + kWallsToo)}) &
-                 0xFF;
-    Vec3 place = Read(hit + kHitPlace);
-    ctx.esp += 0x60;
-    return found ? std::optional(place) : std::nullopt;
+// what the game's own camera takes for a wall, the road among it: everything but its car
+city_rays::Filter Solid(uint32_t camera) {
+    return {
+        .but = R32(R32(camera + kCarOf) + kSelf), .what = R32(camera + kWalls), .too = G<uint8_t>(camera + kWallsToo)};
 }
 
 // how much of the way from the car to the camera is free
 float Free(X86Context& ctx, const Vec3& from, const Vec3& way, uint32_t camera) {
     constexpr float kRoom = 0.35f;  // metres kept from a wall
     const float whole = Length(way);
-    const auto wall = Between(ctx, from, from + way * (1 + kRoom / whole), camera);
-    const float free = wall ? (Length(*wall - from) - kRoom) / whole : 1;
+    const auto wall = city_rays::Between(ctx, from, from + way * (1 + kRoom / whole), Solid(camera));
+    const float free = wall ? (Length(wall->place - from) - kRoom) / whole : 1;
     // never inside the car: what is closer stays between them, and a wall is not drawn from behind
     constexpr float kNearest = 2.6f;
     return std::clamp(free, std::min(kNearest / whole, 1.0f), 1.0f);
@@ -166,9 +154,9 @@ Vec3 OverRoad(X86Context& ctx, Player& p, const Vec3& from, const Vec3& way, con
     const float flat = std::hypot(way[0], way[2]);
     if (flat < 0.1f) return way;
     const Vec3 at = from + Vec3{way[0], 0.5f, way[2]};
-    if (const auto road = Between(ctx, at, at - Vec3{0, kDeep, 0}, camera)) {
+    if (const auto road = city_rays::Between(ctx, at, at - Vec3{0, kDeep, 0}, Solid(camera))) {
         const float follow = p.ground ? 1 - std::exp(-seconds / 0.08f) : 1;
-        p.ground = p.ground.value_or(0) + ((*road)[1] - p.ground.value_or(0)) * follow;
+        p.ground = p.ground.value_or(0) + (road->place[1] - p.ground.value_or(0)) * follow;
     }
     if (!p.ground) return way;
     const float low = *p.ground + kOver - from[1];

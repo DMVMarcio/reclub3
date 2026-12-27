@@ -91,6 +91,7 @@ const Flag kFlags[] = {
     {&ray_tracing::g_road_reflections, U},
     {&ray_tracing::g_car_reflections, U},
     {&ray_tracing::g_bounce, U},
+    {&effects::g_people_falls, L | B | C | U},
     {&free_camera::g_enabled, L | B | C | U},
 };
 
@@ -243,9 +244,9 @@ void Choose(int id) {
 }
 
 void ShowOriginal() {
-    const bool camera = free_camera::g_enabled;
+    const bool camera = free_camera::g_enabled, falls = effects::g_people_falls;
     Show(kOriginal);
-    free_camera::g_enabled = camera;
+    free_camera::g_enabled = camera, effects::g_people_falls = falls;
 }
 
 int Create(const std::string& name, uint32_t color) {
