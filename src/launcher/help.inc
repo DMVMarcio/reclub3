@@ -461,6 +461,19 @@
   "vetro e plastica.",
   "Dá verniz à pintura, com cor mais profunda e reflexos mais fortes nas bordas, e diferencia cromado, vidro e "
   "plástico."}},
+{"CAR DAMAGE", 1,
+ {"Scratches and chipped paint are drawn sharp and grow with each hit, and light follows the dents. How much a car "
+  "is damaged stays the same.",
+  "Los arañazos y la pintura saltada se ven nítidos y aumentan con cada golpe, y la luz sigue las abolladuras. La "
+  "cantidad de daño no cambia.",
+  "Les rayures et les éclats de peinture sont nets et augmentent à chaque choc, et la lumière suit les bosses. "
+  "L'ampleur des dégâts ne change pas.",
+  "Kratzer und abgeplatzter Lack sind scharf und nehmen mit jedem Treffer zu, und das Licht folgt den Dellen. Wie "
+  "stark ein Auto beschädigt wird, bleibt gleich.",
+  "I graffi e la vernice scheggiata sono nitidi e aumentano a ogni urto, e la luce segue le ammaccature. L'entità "
+  "dei danni non cambia.",
+  "Arranhões e lascas na pintura ficam nítidos e aumentam a cada batida, e a luz acompanha os amassados. A "
+  "quantidade de dano continua a mesma."}},
 {"LIGHTS ON CARS", 1,
  {"Street lamps, headlights and the lit city shine on the bodies of cars and run over them as they move.",
   "Farolas, faros y la ciudad iluminada brillan en la carrocería y la recorren al moverse el coche.",

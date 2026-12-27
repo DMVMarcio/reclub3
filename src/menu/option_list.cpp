@@ -211,6 +211,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("WINDOW DEPTH", effects::g_window_rooms));
             out.push_back(Switch("CAR PAINT", effects::g_car_paint));
             out.push_back(Switch("LIGHTS ON CARS", effects::g_car_shine));
+            out.push_back(Switch("CAR DAMAGE", effects::g_car_damage));
             out.push_back(Switch("STREET STEAM", effects::g_steam));
             out.push_back(Switch("STREET LITTER", effects::g_litter));
             out.push_back(Switch("SWAYING TREES", effects::g_trees));

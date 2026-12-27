@@ -188,6 +188,7 @@ const app::GameInfo app::kGame = {
                 {"effect_lightning", &effects::g_lightning, nullptr},
                 {"effect_car_paint", &effects::g_car_paint, nullptr},
                 {"effect_car_shine", &effects::g_car_shine, nullptr},
+                {"effect_car_damage", &effects::g_car_damage, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
                 {"effect_light_beams", &effects::g_light_beams, nullptr},
                 {"effect_real_smoke", &effects::g_real_smoke, nullptr},
