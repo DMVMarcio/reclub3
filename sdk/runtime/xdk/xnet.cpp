@@ -134,13 +134,13 @@ uint32_t JoinAddress() {
     return address;
 }
 
-uint32_t PrimaryAddress() {
-    uint32_t addr = htonl(INADDR_LOOPBACK);
+uint32_t LocalAddressFor(uint32_t dest) {
+    uint32_t addr = 0;
     SOCKET s = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     sockaddr_in to{};
     to.sin_family = AF_INET;
-    to.sin_port = htons(53);
-    to.sin_addr.s_addr = htonl(0x08080808);  // no packet is sent: connect only picks the route
+    to.sin_port = htons(1000);
+    to.sin_addr.s_addr = dest;  // no packet is sent: connect only asks Windows which local adapter reaches dest
     sockaddr_in me{};
     int len = sizeof(me);
     if (s != INVALID_SOCKET && ::connect(s, reinterpret_cast<sockaddr*>(&to), sizeof(to)) == 0 &&
@@ -148,6 +148,25 @@ uint32_t PrimaryAddress() {
         addr = me.sin_addr.s_addr;
     if (s != INVALID_SOCKET) ::closesocket(s);
     return addr;
+}
+
+uint32_t PrimaryAddress() {
+    uint32_t addr = LocalAddressFor(htonl(0x08080808));
+    return addr ? addr : htonl(INADDR_LOOPBACK);
+}
+
+// Local IPv4 to advertise in XNADDR: if bind_ip is automatic and we are talking to a peer or join_ip on a VPN
+// adapter (e.g. Radmin 26.x.x.x, ZeroTier, Hamachi), advertise this PC's IP on that adapter so 3+ peers can connect
+// directly guest-to-guest instead of advertising an unreachable home LAN 192.168.x.x address.
+uint32_t EffectiveLocalAddress() {
+    if (g_bind_local) return g_local;
+    if (uint32_t join = JoinAddress()) {
+        if (uint32_t routed = LocalAddressFor(join)) return routed;
+    }
+    if (uint32_t remote = g_remote.load()) {
+        if (uint32_t routed = LocalAddressFor(remote)) return routed;
+    }
+    return g_local;
 }
 
 void Pump();
@@ -362,10 +381,11 @@ void Pump() {
 }
 
 void OwnXnAddr(uint8_t* x) {
+    const uint32_t local = EffectiveLocalAddress();
     std::memset(x, 0, kXnAddrSize);
-    std::memcpy(x, &g_local, 4);
+    std::memcpy(x, &local, 4);
     // Microsoft's OUI, then the address's last three bytes
-    const uint8_t mac[6] = {0x00, 0x50, 0xF2, uint8_t(g_local >> 8), uint8_t(g_local >> 16), uint8_t(g_local >> 24)};
+    const uint8_t mac[6] = {0x00, 0x50, 0xF2, uint8_t(local >> 8), uint8_t(local >> 16), uint8_t(local >> 24)};
     std::memcpy(x + kXnAddrEnet, mac, 6);
 }
 
@@ -441,7 +461,8 @@ HLE_STDCALL(XNetGetTitleXnAddr, 1) {
 HLE_STDCALL(XNetXnAddrToInAddr, 3) {
     uint32_t ina = R32(a[0]);
     if (!ina) return WSAEINVAL;
-    if (ina != g_local && Private(ina) && !g_instance) {
+    const uint32_t local = EffectiveLocalAddress();
+    if (ina != g_local && ina != local && Private(ina) && !g_instance) {
         uint32_t join = JoinAddress(), remote = g_remote;
         if (join && !Private(join)) ina = join;
         else if (remote) ina = remote;
@@ -458,7 +479,7 @@ HLE_STDCALL(XNetInAddrToXnAddr, 3) {
     uint8_t x[kXnAddrSize];
     std::lock_guard<std::mutex> lock(g_lock);
     auto it = g_peers.find(ina);
-    if (!ina || ina == g_local) {
+    if (!ina || ina == g_local || ina == EffectiveLocalAddress()) {
         OwnXnAddr(x);
     } else if (it != g_peers.end()) {
         std::memcpy(x, it->second.data(), kXnAddrSize);
