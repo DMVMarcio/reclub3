@@ -186,8 +186,9 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 - Validate the original System Link on LAN, including its open-city Cruise mode. The runtime accepts a discovery address
   (`join_ip`) and supports loopback test instances. See [Multiplayer](MULTIPLAYER.md) for the test procedure and coverage.
-- Build a PC party that stays together across the front end, Cruise, career events and Arcade. Make NPC ownership, activity
-  confirmation and each player's reward eligibility explicit. Add Internet rendezvous only after direct private-network play works.
+- Use the PC party roster and presence across the front end, shared drive, garage, career events and Arcade. Add activity
+  transitions, NPC ownership, unanimous confirmation and local reward eligibility. Add Internet rendezvous after verifying
+  play across private networks.
 
 ## 8. Mods
 

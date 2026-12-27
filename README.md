@@ -18,6 +18,8 @@ controller all work there: Page Up and Page Down, or the shoulder buttons, chang
 page and in PC Options > General, turns it off; then hold Shift as the game starts to see it, or start with `--play` to skip it once.
 
 The port's settings (display, resolution, renderer, MSAA, frame rate) are in the game's **Options > PC Options**, and in a panel on **F10**.
+The **F10 > Party** tab keeps a room roster across menus, driving and the garage. Use **Networking > Xbox System Link**
+for the shared drive. See the [multiplayer guide](docs/MULTIPLAYER.md) for setup and current coverage.
 Xbox, PlayStation and Switch controllers are supported through SDL3, and so are generic ones, also those whose D-pad is a hat. One the port
 does not know starts working at its first button press with a guess of what is where; if something is swapped, **Set Up Controller**, on the
 launcher's Controls page, asks for each button in turn and remembers that model.

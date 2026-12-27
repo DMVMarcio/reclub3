@@ -40,7 +40,26 @@ Confirm that the road is visible in both copies and that the guest's car moves o
 line appears before those checks. The test harness uses copies of the same profile, so it does not establish per-save
 progression or distinct-player profile handling.
 
-## Persistent party design
+For an ordered race, use `$systemLink @32:a @45:dpad_down,dpad_right,a @46:a @47:a` on the host, then start from the lobby.
+This selected Rites of Passage in San Diego. The two loopback copies drove the opening 16 seconds with both cars visible.
+
+## PC party
+
+Open **F10 > Party** in the game. Use **Host party** to create a room for up to four players. On another PC, enter the
+host's IPv4 address and use **Join party**. The roster shows each player's current screen, including the garage. The host
+uses TCP port 31030 and listens on `bind_ip` if set. Keep the game running to keep the connection. The host leaving closes
+the room.
+
+The party control connection stays active across game screens. It currently carries membership and player presence.
+Use **Networking > Xbox System Link** for the shared drive itself. Automatic activity launches, return to the shared city,
+and career progression are pending.
+
+Use `MC3.exe --party-host` or `MC3.exe --party-join=192.0.2.10` to open a party at launch. For local scripted tests, give
+the host copy `bind_ip = '127.0.0.1'` and pass `-Party @{ b0 = 'host' }` to its scenario. Once the host is running, launch
+the guest copy in a second scenario with `-Party @{ m2 = '127.0.0.1' }`. With `XBE_VERBOSE=1`, both logs show the roster's
+presence changes. Check the game screenshots to validate the scene at the same time.
+
+## Party activities
 
 Keep party identity and membership in the PC process, above the guest's System Link lobby. The party has a host, a member list
 and an activity revision. It stays active as an individual player moves through the front end, pause menu, loading screen or
@@ -48,11 +67,11 @@ city. Treat each Cruise, race or Arcade launch as a new activity of that party.
 
 | Activity | Player experience | Implementation checkpoint |
 | --- | --- | --- |
-| Open city | Members enter the same city from the menu or rejoin an ongoing drive. They see the same traffic and pedestrians in areas they share. | Use System Link Cruise as the first shared city. Verify which actors and weather it already synchronizes. Give the host authority over locally simulated or missing NPCs. |
+| Open city | Members enter the same city from the menu or rejoin an ongoing drive. They see the same traffic and pedestrians in areas they share. | System Link Cruise synchronizes players' cars. The tested San Diego Cruise created no traffic cars or pedestrian area. A shared NPC simulation needs a host and a way to spawn and update remote actors. |
 | Career events | Anyone can propose an event available in their own save. Every member confirms before the party leaves the city and races against the same rivals. | Attach votes to a proposal and membership revision. Cancel or ask again after a membership change. Use one authority for each rival's state and results. Check the original event prerequisites and reward eligibility locally for each save. |
 | Progression | Players with more progress can help members in earlier events. Each player sees the events and rewards appropriate to their own save. | Share event IDs, joined status and results. Keep unlocks, money and rewards in each player's own game. A guest can participate in an event without becoming eligible for its reward. Apply a confirmed result at most once per local activity. |
 | Arcade | Propose an Arcade activity from the shared drive, then return to the city with the same party. | Reuse the activity transition for a race. Preserve membership while the guest loads and restore each local return point on exit or failure. |
-| Garage | A member can buy, upgrade or change vehicles while others continue driving. | Treat the garage as local presence and keep receiving room updates there. Keep city authority with a peer that is driving or transfer it before the current authority leaves the city. Restore the returning member's car and position, then send the current nearby actors. |
+| Garage | A member can enter a garage from the map and manage their vehicles while others continue driving. | Verify the street entrance and garage transition in each city and expose the native entrance to eligible multiplayer players. Keep city authority with a peer that is driving or transfer it before the current authority leaves the city. Restore the returning member's car and position at the garage, then send the current nearby actors. |
 
 Prove membership and activity transitions over LAN before adding a public service. An optional rendezvous can advertise a
 room or exchange reachable endpoints. A relay is a separate role for peers that cannot reach each other directly. Neither

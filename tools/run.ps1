@@ -1,6 +1,6 @@
 # Test run: starts the port, takes window pictures at the given seconds, then shows the log and closes it.
 #   ./tools/run.ps1 -Shots 5,15,30 -Out C:\some\folder [-Capture 40] [-Keep] [-Bin folder of the exe]
-param([int[]]$Shots = @(5, 15, 30), [string]$Out = "$PSScriptRoot\..\out\shots", [int]$LogLines = 60, [int]$Capture = 0, [switch]$Keep, [string]$Bin = "$PSScriptRoot\..\out\build\release", [ValidateRange(0,8)][int]$Instance = 0)
+param([int[]]$Shots = @(5, 15, 30), [string]$Out = "$PSScriptRoot\..\out\shots", [int]$LogLines = 60, [int]$Capture = 0, [switch]$Keep, [string]$Bin = "$PSScriptRoot\..\out\build\release", [ValidateRange(0,8)][int]$Instance = 0, [ValidatePattern('^(host|[0-9.]+)$')][string]$Party)
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -23,7 +23,11 @@ if (-not $env:MC3_VOLUME) { $env:MC3_VOLUME = 5 }  # percent: test runs are hear
 New-Item -ItemType Directory -Force $Out | Out-Null; Remove-Item "$Out\shot_*.png"
 if (-not $env:MC3_LAUNCHER -and -not $env:MC3_INPUT) { $env:MC3_LAUNCHER = 0 }  # straight to the game
 $launch = @{FilePath = "$bin\MC3.exe"; WorkingDirectory = $bin; PassThru = $true}
-if ($Instance) { $launch.ArgumentList = @('--instance', $Instance) }
+$arguments = @()
+if ($Instance) { $arguments += @('--instance', $Instance) }
+if ($Party -eq 'host') { $arguments += '--party-host' }
+elseif ($Party) { $arguments += "--party-join=$Party" }
+if ($arguments.Count) { $launch.ArgumentList = $arguments }
 $p = Start-Process @launch
 $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = 0
 foreach ($s in ($Shots + $Capture | Where-Object { $_ } | Sort-Object -Unique)) {

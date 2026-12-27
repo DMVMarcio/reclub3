@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "common/party.h"
 #include "game/menus.h"
 #include "input/script.h"
 #include "xdk/hle.h"
@@ -20,7 +21,7 @@ constexpr uint32_t kStringsEnd = 0x56DE60;
 // what the game is doing, and the name of the movie it plays
 constexpr uint32_t kGameState = 0x53F2E4, kMovieName = 0xE8;
 constexpr uint32_t kStage = 0x557ED0;  // +4: one of these, 4 while it loads
-constexpr uint32_t kMenuStage = 7, kCityStage = 2;
+constexpr uint32_t kMenuStage = 7, kCityStage = 2, kLoadingStage = 4;
 
 bool IsFormat(uint32_t va) {
     if (va < kStringsStart || va >= kStringsEnd) return false;
@@ -72,7 +73,13 @@ bool SkipOpening(X86Context&, uint8_t*) {
 // each turn of the game's main loop, for the steps of a test run that wait for the menu or the city
 void WatchStage(X86Context&, uint8_t*) {
     uint32_t stage = R32(R32(kStage) + 4);
-    script::Screen(menus::InFront());
+    const uint32_t screen = menus::InFront();
+    script::Screen(screen);
     if (stage == kMenuStage) script::Reached(script::kMenu);
     if (stage == kCityStage) script::Reached(script::kCity);
+    using enum party::Presence;
+    party::Seen(stage == menus::kGarage  ? Garage
+                : stage == kLoadingStage ? Loading
+                : stage == kCityStage    ? (screen ? Paused : Driving)
+                                         : Menu);
 }

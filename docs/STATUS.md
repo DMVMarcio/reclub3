@@ -14,6 +14,11 @@ first, which on 2026-12-25 was San Diego.
   stalling on data left over from the front end. See [Multiplayer](MULTIPLAYER.md) for the test steps.
 - System Link direct discovery and gameplay with explicit local IPv4 bindings on two loopback addresses. Both UDP ports also
   bound to a local Radmin adapter. The Radmin test used one PC.
+- System Link ordered race on loopback: two players drove the opening 16 seconds of Rites of Passage in San Diego, with both
+  cars visible on each client. Both instances exited cleanly. Race completion and results were not reached.
+- PC party on loopback: the room owner stayed in the garage while two other members shared a System Link Cruise. The roster
+  updated when one driver entered and left pause and when both members disconnected. A separate two-copy test
+  covered the owner closing the room and the guest seeing the disconnect.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
 - People walk at 1.1 m/s at 30 fps, 60 fps and with no limit (some 200 fps); they did 2.1 at 60 and 6.5 with no limit. The menus' camera takes the same
@@ -342,7 +347,8 @@ profile loads with three copies of the game running at once.
 - How gradual steering feels; its speeds were chosen by calculation.
 - Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
-- System Link races, NPC synchronization and multi-PC connections (LAN, direct IP and virtual LAN). Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
+- System Link race results, NPC synchronization and multi-PC connections (LAN, direct IP and virtual LAN). Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
+- PC party integration with race proposals, career eligibility, Arcade launches and entering or returning from map garages in the shared city.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.
 - Changing the monitor, display mode or resolution from the game's own menu: they apply at once. PC Options in Atlanta, Detroit

@@ -40,6 +40,7 @@
 #include "menu/fine_letters.h"
 #include "menu/fine_pictures.h"
 #include "menu/overlay.h"
+#include "menu/party_panel.h"
 
 namespace {
 
@@ -118,6 +119,7 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
 
 void Init() {
     test_volume::Init();
+    party_panel::Init();
     picture_hooks::Init();
     gpu::texturedumper::SetNames(pcsx2_names::Find);
     texture_packs::Look();
