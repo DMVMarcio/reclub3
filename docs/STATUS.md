@@ -270,6 +270,9 @@ first, which on 2026-12-25 was San Diego.
 - The mouse on San Diego's map, with scripted moves and clicks at 16:9, 4:3, 21:9 and 32:9: a mark is chosen as it is pointed at, a click
   opens its question, and Yes sets it as the destination, also after answering by keys; No, the right button and the words Back and OK; the
   wheel and the words at the top change the city, closed ones included; the tutorials' arrows and their question. Off with the option.
+- Scripted driving in San Diego with Ctrl held and C used to switch to first person kept the driving cursor state. The map and pause menu
+  requested the visible cursor, and closing them requested the hidden cursor again. The same states were recorded with mouse look and menu
+  mouse input disabled.
 
 ## Performance
 
@@ -303,7 +306,7 @@ profile loads with three copies of the game running at once.
 ## Not Verified
 
 - A real mouse in the game's menus: how it feels, the map of the other cities, long lists that scroll, the car lists and shops of the garage, the race editor, the online
-  menus, and the menus of Atlanta, Detroit and Tokyo. The city's map has a cursor of its own and takes only the right button.
+  menus, and the menus of Atlanta, Detroit and Tokyo.
 - Full screen on a second monitor, and with HDR.
 - The launcher with a real mouse, keyboard and controller, dragged between monitors, on a computer without DLSS, FSR 3 or ray tracing, and
   its texts in French, Italian and Spanish on every page. The download of DLSS over a slow or broken connection, and cancelled.
@@ -312,7 +315,8 @@ profile loads with three copies of the game running at once.
 - The new default keys pressed by a hand, E at the start of an event above all.
 - Broken glass on trucks, motorcycles and the cars of rivals up close, and with a texture pack that has a picture of its own for it.
 - A repair of a car with fine scratches, in the garage or in a race, and those of rivals seen up close.
-- The free camera with a real mouse, whose movement and hidden pointer scripts leave out, how fast it feels, and in split screen.
+- The free camera with a real mouse, how fast it feels, and in split screen. The Windows cursor while driving, switching cameras,
+  or opening a menu still needs a physical mouse check.
 - A physical DualSense, DualShock or generic controller, its rumble, by Bluetooth, and two at once.
 - The letters in HD in the shops and the race editor, and with a render scale above the screen's resolution. The pictures in HD in the
   shops, the race editor, the online menus and the game modes' pick-ups.

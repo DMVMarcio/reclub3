@@ -22,11 +22,16 @@ News Take();  // since the last call
 void Claim();
 bool Claimed();
 
+// Hide the cursor in the driving view, independently of camera input and menu clicks.
+void SetDriving(bool driving);
+
 // for test runs, as if the mouse had
 void MoveTo(float x, float y);
 void Click(Button button);
 void Turn(int notches);
 
 void Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp);  // the window's, on its thread
+bool CursorMessage(void* window, uint32_t msg, intptr_t lp);
+void RefreshCursor(void* window);
 
 }  // namespace pointer

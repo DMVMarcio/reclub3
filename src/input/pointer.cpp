@@ -10,6 +10,9 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include "app/app.h"
+#include "app/panel.h"
+
 namespace pointer {
 
 namespace {
@@ -19,6 +22,14 @@ News g_news;
 int g_turned = 0;                     // the wheel's way short of a notch
 std::atomic<uint64_t> g_claimed = 0;  // GetTickCount64
 constexpr uint64_t kKept = 250;       // ms
+std::atomic<bool> g_driving = false;
+constexpr UINT kRefreshCursor = WM_APP + 0x40;
+
+void ApplyCursor(HWND window) {
+    const bool hide =
+        g_driving.load(std::memory_order_relaxed) && GetForegroundWindow() == window && !app::panel::IsOpen();
+    SetCursor(hide ? nullptr : LoadCursorW(nullptr, IDC_ARROW));
+}
 
 }  // namespace
 
@@ -31,6 +42,31 @@ News Take() {
 
 void Claim() { g_claimed = GetTickCount64(); }
 bool Claimed() { return GetTickCount64() - g_claimed < kKept; }
+
+void SetDriving(bool driving) {
+    if (g_driving.exchange(driving, std::memory_order_relaxed) != driving)
+        PostMessageW(static_cast<HWND>(app::Window()), kRefreshCursor, 0, 0);
+}
+
+void RefreshCursor(void* window) {
+    const HWND own = static_cast<HWND>(window);
+    POINT at;
+    RECT inside;
+    // Update a stationary pointer when a menu opens or closes. Leave other windows and our frame alone.
+    if (GetForegroundWindow() == own && GetCursorPos(&at) && WindowFromPoint(at) == own && ScreenToClient(own, &at) &&
+        GetClientRect(own, &inside) && PtInRect(&inside, at))
+        ApplyCursor(own);
+}
+
+bool CursorMessage(void* window, uint32_t msg, intptr_t lp) {
+    if (msg == kRefreshCursor) {
+        RefreshCursor(window);
+        return true;
+    }
+    if (msg != WM_SETCURSOR || LOWORD(lp) != HTCLIENT || app::panel::IsOpen()) return false;
+    ApplyCursor(static_cast<HWND>(window));
+    return true;
+}
 
 void MoveTo(float x, float y) {
     std::lock_guard lock(g_lock);

@@ -17,7 +17,7 @@ constexpr uint32_t kFlags = 0x44, kVisible = 1;  // of a screen
 
 constexpr uint32_t kFlash = 0x50F15C;      // the front end's pictures and camera
 constexpr uint32_t kGameState = 0x557ED0;  // [[kGameState] + 4]
-constexpr uint32_t kFrontEnd = 7, kGarage = 5;
+constexpr uint32_t kFrontEnd = 7, kGarage = 5, kRace = 2;
 
 inline uint32_t All() { return R32(R32(kMenus) + 0xC); }
 inline bool Visible(uint32_t screen) { return R32(screen + kFlags) & kVisible; }
@@ -32,6 +32,11 @@ inline uint32_t InFront() {
 inline bool InGarage() {
     uint32_t game = R32(kGameState);
     return game && R32(game + 4) == kGarage;
+}
+
+inline bool InRace() {
+    uint32_t game = R32(kGameState);
+    return game && R32(game + 4) == kRace;
 }
 
 // whether the player is in the game's menus or its garage

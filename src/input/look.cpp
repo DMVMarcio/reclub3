@@ -48,7 +48,6 @@ void Hold(HWND window, bool on) {
     }
     if (on == g_held) return;
     g_held = on;
-    ShowCursor(!on);
     Listen(window, on);
     if (!on) ClipCursor(nullptr);
     g_right = g_down = 0;

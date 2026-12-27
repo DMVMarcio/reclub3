@@ -203,10 +203,12 @@ void WithoutList(State& s) {
 namespace menu_mouse {
 
 void Pad(input::Pad& pad) {
+    const bool open = menus::Open();
+    pointer::SetDriving(!open && menus::InRace());
     State& s = g_state;
     std::lock_guard lock(s.lock);
     Read(s);
-    if (!pointer::g_in_menus || !menus::Open() || rebind::Active()) {
+    if (!pointer::g_in_menus || !open || rebind::Active()) {
         s.news = {.x = s.news.x, .y = s.news.y};
         s.button = controls::kCount;
         return;

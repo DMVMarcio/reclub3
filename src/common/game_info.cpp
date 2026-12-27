@@ -100,7 +100,15 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
     }
     if (full_screen::Echo(msg, wp)) return true;
     if (overlay::Message(msg, wp, lp) || launcher::comparison::Message(msg, wp, lp)) return true;
-    if (app::panel::Message(window, msg, wp, lp, result)) return true;
+    const bool panel_open = app::panel::IsOpen();
+    if (app::panel::Message(window, msg, wp, lp, result)) {
+        if (panel_open != app::panel::IsOpen()) pointer::RefreshCursor(window);
+        return true;
+    }
+    if (pointer::CursorMessage(window, msg, lp)) {
+        *result = 1;
+        return true;
+    }
     if (!app::panel::IsOpen()) {
         typing::Message(msg, wp, lp);
         pointer::Message(window, msg, wp, lp);

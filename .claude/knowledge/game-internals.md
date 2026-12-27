@@ -154,6 +154,11 @@ In the front end (`[[0x557ED0] + 4]` = 7) the whole menu is a texture on a recta
 - Camera: `0x1634F0`, thiscall(screen id) on the screen stack, flies to a screen's place, by `0x158AB0`, thiscall(position, look at) on `[0x50F15C]`. Each screen has both points for 12 cities. The picture is 0.708 high to each side, a unit ahead.
 
 ### Lists and the pointer
+
+`src/game/menu_mouse.cpp` updates the host cursor from the race state and the visible menu stack, including the pause menu and
+large map. `src/input/pointer.cpp` applies it to the active window's client area. `free_camera_mouse` controls raw mouse
+capture in `src/input/look.cpp`, and `menu_mouse` controls clicks and wheel input in the game's menus.
+
 Every menu's list is one class (drawn by `0x167DD0`, vtable `+0xBC`), laid out on 512x512 on the wall and on 720x480 elsewhere.
 - Fields: `+0x4C`, `+0x50` its corner, `+0x5C` height, `+0x60` row height, `+0x58` columns (`0x18` bytes each, width at `+4`), `+0x234` how many, `+0x230` rows a page holds, `+0x238[page]` rows there are, `+0x248` rows (16 bytes; `+0xC` flags: 1 cannot be selected, 2 left and right change it), `+0x25C` the page shown, `+0x268 + page * 16` the selected row, `+0x300` what it does (0 still, 1 and 2 sliding to the row before or after, 3 to 6 opening and closing), `+0x334` steps still to go, `+0x354` rows gone without a stop, which shorten the slide from 0.25 to 0.13 s.
 - A step, `0x34B300`, thiscall(), goes by the bytes `+0x330` (next) and `+0x331` (previous); the row is selected as the slide begins. While it slides the original drops new presses of up and down, and every screen drops all buttons, as `0x3488B0` ("stands still") says no.
