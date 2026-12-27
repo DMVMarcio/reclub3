@@ -33,7 +33,11 @@ constexpr Vec3 kFall = {0.9f, -9.0f, 0.5f};  // metres a second, with a little w
 constexpr float kShutter = 1.0f / 55;        // seconds a picture takes
 constexpr float kLongest = 1.4f;             // metres of a streak
 constexpr float kFastest = 120;              // of the camera, in metres a second: beyond it, it was moved
+// At 30 km/h rain already comes in at half a right angle, which on a screen looks like a storm. Slow cameras take some
+// of the air along, and at this many metres a second half of the speed is felt
+constexpr float kHalfFelt = 45;
 constexpr uint32_t kDrops = 13000;
+constexpr float kWhole = 520;  // metres that hold both boxes of the shader a whole number of times
 
 struct Constants {
     air::Air air;
@@ -66,7 +70,10 @@ float3 Lit(float3 at, float all, float ahead) {
         to /= max(away, 1e-3);
         // water sends most of the light on, a little to the side: a drop shows best before a lamp
         float on = saturate(dot(to, way));
-        sum += l.colour * InAir(l, to, max(away, 0.6)) * (all + ahead * on * on * on);
+        // The small lamps are those at the back of cars, which the camera follows: with all their light they made every
+        // drop before it red. And a drop shows all that is around it, so no lamp has it for its colour alone
+        float3 colour = lerp(l.colour, dot(l.colour, 1.0 / 3), 0.35) * saturate(l.core / 4);
+        sum += colour * InAir(l, to, max(away, 0.6)) * (all + ahead * on * on * on);
     }
     return sum;
 }
@@ -165,16 +172,22 @@ Collected g_now;
 Vec3 g_last_place;
 float g_last_seconds = 0;
 float g_fell = 0;
+Vec3 g_carried{};  // how far the drops went along with the camera
 
-// how fast the camera goes, in the world
+// how fast the camera goes through the rain, in the world
 Vec3 Speed(const Camera& camera) {
-    float now = weather::Seconds(), passed = now - g_last_seconds;
+    const float now = weather::Seconds(), passed = now - g_last_seconds;
     Vec3 went = camera.place - g_last_place;
     g_last_place = camera.place;
     g_last_seconds = now;
     if (!(passed > 0.001f) || passed > 0.2f) return {};
-    Vec3 speed = went * (1 / passed);
-    return Dot(speed, speed) < kFastest * kFastest ? speed : Vec3{};
+    const Vec3 speed = went * (1 / passed);
+    const float fast = std::sqrt(Dot(speed, speed));
+    if (fast > kFastest) return {};
+    const float felt = fast / (fast + kHalfFelt);
+    g_carried = g_carried + went * (1 - felt);
+    for (float& way : g_carried) way = std::fmod(way, kWhole);
+    return speed * felt;
 }
 
 }  // namespace
@@ -193,9 +206,8 @@ void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights
     c = {.air = air::Of(camera, lights),
          .drops = effects::g_rain_drops ? 1.0f : 0.0f,
          .splashes = effects::g_rain_splashes ? 1.0f : 0.0f};
-    // a box of 520 holds both boxes of the shader a whole number of times
-    for (int i = 0; i < 3; i++) c.moved[i] = std::fmod(kFall[size_t(i)] * c.air.seconds, 520.0f);
     Vec3 streak = (kFall - Speed(camera)) * kShutter;
+    for (size_t i = 0; i < 3; i++) c.moved[i] = std::fmod(kFall[i] * c.air.seconds + g_carried[i], kWhole);
     float length = std::sqrt(Dot(streak, streak));
     streak = streak * std::min(1.0f, kLongest / length);
     std::ranges::copy(streak, c.streak);
