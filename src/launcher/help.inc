@@ -461,6 +461,19 @@
   "vetro e plastica.",
   "Dá verniz à pintura, com cor mais profunda e reflexos mais fortes nas bordas, e diferencia cromado, vidro e "
   "plástico."}},
+{"BROKEN GLASS", 1,
+ {"Broken windows get sharp cracks that catch the light, and a hole edged with shards. They break at the same moments "
+  "as before.",
+  "Los cristales rotos muestran grietas nítidas que reflejan la luz y un hueco con bordes afilados. Se rompen en los "
+  "mismos momentos que antes.",
+  "Les vitres brisées ont des fissures nettes qui accrochent la lumière et un trou bordé d'éclats. Elles se brisent "
+  "aux mêmes moments qu'avant.",
+  "Zerbrochene Scheiben zeigen scharfe Risse, die das Licht fangen, und ein Loch mit gezackten Splittern. Sie brechen "
+  "in denselben Momenten wie zuvor.",
+  "I vetri rotti mostrano crepe nitide che riflettono la luce e un foro con schegge ai bordi. Si rompono negli stessi "
+  "momenti di prima.",
+  "Os vidros quebrados têm trincas nítidas que refletem a luz e um buraco com cacos na borda. Quebram nos mesmos "
+  "momentos de antes."}},
 {"CAR DAMAGE", 1,
  {"Scratches and chipped paint are drawn sharp and grow with each hit, and light follows the dents. How much a car "
   "is damaged stays the same.",

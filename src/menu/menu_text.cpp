@@ -133,6 +133,8 @@ const Word kWords[] = {
     {"CAR DAMAGE",
      {u"Fine Scratches", u"Arañazos detallados", u"Rayures détaillées", u"Feine Kratzer", u"Graffi dettagliati",
       u"Arranhões detalhados"}},
+    {"BROKEN GLASS",
+     {u"Broken Glass", u"Cristales rotos", u"Vitres brisées", u"Glasbruch", u"Vetri rotti", u"Vidros quebrados"}},
     {"LIGHTS ON CARS",
      {u"Lights on Cars", u"Luces en los coches", u"Lumières sur autos", u"Lichter auf Autos", u"Luci sulle auto",
       u"Luzes nos carros"}},

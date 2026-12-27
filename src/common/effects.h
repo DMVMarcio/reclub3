@@ -57,6 +57,7 @@ inline bool g_puddles = true;       // water stands on the wet road
 inline bool g_car_paint = true;     // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
 inline bool g_car_shine = true;     // and lamps shine on them
 inline bool g_car_damage = true;    // fine scratches, and dents that the light follows (src/game/car_damage_hlsl.h)
+inline bool g_broken_glass = true;  // sharp cracks and shards in their windows (src/game/glass_damage_hlsl.h)
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
 inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 

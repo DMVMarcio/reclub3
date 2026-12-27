@@ -212,9 +212,9 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("CAR PAINT", effects::g_car_paint));
             out.push_back(Switch("LIGHTS ON CARS", effects::g_car_shine));
             out.push_back(Switch("CAR DAMAGE", effects::g_car_damage));
+            out.push_back(Switch("BROKEN GLASS", effects::g_broken_glass));
             out.push_back(Switch("STREET STEAM", effects::g_steam));
             out.push_back(Switch("STREET LITTER", effects::g_litter));
-            out.push_back(Switch("SWAYING TREES", effects::g_trees));
             out.push_back(Percent("PEOPLE AMOUNT", draw_distance::g_people_many, draw_distance::kManyChoices));
             out.push_back(Switch("PEOPLE FALL", effects::g_people_falls));
             break;
@@ -257,6 +257,7 @@ std::vector<Option> List(Page page) {
             }
             out.push_back(Switch("LIGHTNING", effects::g_lightning));
             out.push_back(Switch("CLOUDS", effects::g_clouds));
+            out.push_back(Switch("SWAYING TREES", effects::g_trees));  // in the wind
             break;
         case Page::Display:
             out.push_back(Switch("SPEED UNIT", hud::g_kmh, "KM/H", "MPH"));
