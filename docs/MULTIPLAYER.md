@@ -28,14 +28,11 @@ The host uses `out/test/b0/hdd` and `logs/mc3.log`. The guest uses `out/test/m2/
 copy. Both logs should reach lobby screen 38, and the host's screenshot in `out/shots/b0` should show the guest joining.
 Both instances exited with code 0 after the two-player lobby check.
 
-To reproduce the loading stall with the default scripted timing, use
-`b0 = "$cruiseHost menu+22:start menu+26:start menu+30:start"` and capture at 46 seconds. With `MC3_HURRY=0`, use
-`b0 = "$cruiseHost menu+30:start"` and capture at 68 seconds. Both instances stopped
-on the network loading screen on D3D11 with the default timing and on D3D12 with normal timing. The script log's
-`the city` line fires during that transition, so verify the road and both cars visually before calling it a pass.
-The single-player Arcade drive loaded San Diego on the same build with visible traffic and pedestrians. The network
-tests used copies of the same profile. Repeat with distinct profiles and trace the start-to-drive transition on both
-peers to find where it stops. Then verify remote car motion before testing NPC ownership and any career transitions.
+To start driving, set `$env:MC3_HURRY = '0'` and use `b0 = "$cruiseHost menu+30:start"`,
+`m2 = "$cruiseGuest city+9:right_trigger:5"` and `-Shots 39,57,61,68`. The host stays parked while the guest accelerates.
+Confirm that the road is visible in both copies and that the guest's car moves on the host too. The script log's `the city`
+line appears before those checks. The test harness uses copies of the same profile, so it does not establish per-save
+progression or distinct-player profile handling.
 
 ## Persistent party design
 
@@ -45,11 +42,18 @@ city. Treat each Cruise, race or Arcade launch as a new activity of that party.
 
 | Activity | Player experience | Implementation checkpoint |
 | --- | --- | --- |
-| Open city | Members enter the same city from the menu or rejoin an ongoing drive. | Use System Link Cruise as the first shared city. Verify which cars, traffic, pedestrians and weather each peer already simulates. Give the host authority over shared NPC state if Cruise leaves it local or omits it. |
-| Career events | Anyone can propose an event available in their own save. Every member confirms before the party leaves the city. | Attach votes to a particular proposal and membership revision. Cancel or ask again after a membership change. Check the original event prerequisites and reward eligibility locally for each save. |
+| Open city | Members enter the same city from the menu or rejoin an ongoing drive. They see the same traffic and pedestrians in areas they share. | Use System Link Cruise as the first shared city. Verify which actors and weather it already synchronizes. Give the host authority over locally simulated or missing NPCs. |
+| Career events | Anyone can propose an event available in their own save. Every member confirms before the party leaves the city and races against the same rivals. | Attach votes to a proposal and membership revision. Cancel or ask again after a membership change. Use one authority for each rival's state and results. Check the original event prerequisites and reward eligibility locally for each save. |
 | Progression | Players with more progress can help members in earlier events. Each player sees the events and rewards appropriate to their own save. | Share event IDs, joined status and results. Keep unlocks, money and rewards in each player's own game. A guest can participate in an event without becoming eligible for its reward. Apply a confirmed result at most once per local activity. |
 | Arcade | Propose an Arcade activity from the shared drive, then return to the city with the same party. | Reuse the activity transition for a race. Preserve membership while the guest loads and restore each local return point on exit or failure. |
+| Garage | A member can buy, upgrade or change vehicles while others continue driving. | Treat the garage as local presence and keep receiving room updates there. Keep city authority with a peer that is driving or transfer it before the current authority leaves the city. Restore the returning member's car and position, then send the current nearby actors. |
 
 Prove membership and activity transitions over LAN before adding a public service. An optional rendezvous can advertise a
 room or exchange reachable endpoints. A relay is a separate role for peers that cannot reach each other directly. Neither
 role needs ownership of career saves or gameplay simulation.
+
+Use a shared actor identifier and lifetime for each replicated vehicle or pedestrian. Keep rivals relevant throughout their
+event. For city traffic and pedestrians, send updates for actors near each player and prioritize actors that may interact
+with them. If the combined simulation and network budget requires fewer NPCs, reduce the shared population so players
+still agree about the NPCs present. Validate spawn, movement, reactions and despawn on both peers while together and while
+driving apart.

@@ -12,7 +12,9 @@ using namespace scene;
 
 namespace {
 
-constexpr uint32_t kPavements = 0x538934;
+// The current pedestrian area owns the pavement data. The game's cached pointer at 0x538934
+// survives teardown and may still point into the previous city when this mode starts without pedestrians.
+constexpr uint32_t kPedestrianArea = 0x53891C;
 constexpr uint32_t kCorners = 0x4, kPolygons = 0xC, kPolygonCount = 0x10;
 constexpr uint32_t kCornerSize = 12, kPolygonSize = 40, kMostSides = 8;  // a polygon begins with its corners' numbers
 constexpr uint32_t kSides = 0x20, kKind = 0x22;                          // bytes of a polygon
@@ -20,6 +22,17 @@ constexpr uint8_t kPlain = 0;                                            // the 
 
 std::vector<pavements::Edge> g_edges;
 uint64_t g_city = 0;
+
+uint32_t LivePavements() {
+    const uint32_t owner = R32(kPedestrianArea);
+    return owner ? R32(owner) : 0;
+}
+
+uint64_t CityKey(uint32_t at) {
+    const uint32_t corners = at ? R32(at + kCorners) : 0;
+    if (!city_parts::Filled(corners) || !city_parts::Filled(R32(at + kPolygons))) return 0;
+    return uint64_t(R32(corners)) << 32 | uint64_t(R32(corners + 8) & 0xFFFF) << 16 | G<uint16_t>(at + kPolygonCount);
+}
 
 void Find(uint32_t pavements) {
     const uint32_t corners = R32(pavements + kCorners), first = R32(pavements + kPolygons);
@@ -55,16 +68,13 @@ void Find(uint32_t pavements) {
 
 namespace pavements {
 
-uint64_t City() {
-    const uint32_t at = R32(kPavements), corners = at ? R32(at + kCorners) : 0;
-    if (!city_parts::Filled(corners) || !city_parts::Filled(R32(at + kPolygons))) return 0;
-    return uint64_t(R32(corners)) << 32 | uint64_t(R32(corners + 8) & 0xFFFF) << 16 | G<uint16_t>(at + kPolygonCount);
-}
+uint64_t City() { return CityKey(LivePavements()); }
 
 const std::vector<Edge>& Edges() {
-    if (const uint64_t city = City(); std::exchange(g_city, city) != city) {
+    const uint32_t at = LivePavements();
+    if (const uint64_t city = CityKey(at); std::exchange(g_city, city) != city) {
         g_edges.clear();
-        if (city) Find(R32(kPavements));
+        if (city) Find(at);
     }
     return g_edges;
 }
