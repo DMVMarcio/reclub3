@@ -155,9 +155,15 @@ uint32_t PrimaryAddress() {
     return addr ? addr : htonl(INADDR_LOOPBACK);
 }
 
-// Local IPv4 to advertise in XNADDR: if bind_ip is automatic and we are talking to a peer or join_ip on a VPN
-// adapter (e.g. Radmin 26.x.x.x, ZeroTier, Hamachi), advertise this PC's IP on that adapter so 3+ peers can connect
-// directly guest-to-guest instead of advertising an unreachable home LAN 192.168.x.x address.
+// Check if a virtual LAN adapter (Radmin VPN 26.0.0.0/8, Hamachi 25.0.0.0/8) is active on this PC.
+uint32_t ActiveVpnAddress() {
+    if (uint32_t radmin = LocalAddressFor(htonl(0x1A000001u)); (ntohl(radmin) >> 24) == 26) return radmin;
+    if (uint32_t hamachi = LocalAddressFor(htonl(0x19000001u)); (ntohl(hamachi) >> 24) == 25) return hamachi;
+    return 0;
+}
+
+// Local IPv4 to advertise in XNADDR: if bind_ip is automatic, prefer the adapter reaching join_ip or a remote peer,
+// or an active Radmin/Hamachi virtual LAN adapter so 3+ peers exchange reachable VPN IPs from the very first call.
 uint32_t EffectiveLocalAddress() {
     if (g_bind_local) return g_local;
     if (uint32_t join = JoinAddress()) {
@@ -166,6 +172,7 @@ uint32_t EffectiveLocalAddress() {
     if (uint32_t remote = g_remote.load()) {
         if (uint32_t routed = LocalAddressFor(remote)) return routed;
     }
+    if (uint32_t vpn = ActiveVpnAddress()) return vpn;
     return g_local;
 }
 

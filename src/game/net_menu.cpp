@@ -9,6 +9,7 @@
 
 #include "app/app.h"
 #include "common/language.h"
+#include "common/party.h"
 #include "game/menus.h"
 #include "xdk/hle.h"
 
@@ -216,6 +217,7 @@ X86_FUNC(sub_0016CF40) {
     // re-queries the routed VPN adapter for this join_ip before entering Join Game.
     ThisCall(ctx, R32(R32(self) + 0xDC), self, {});
     if (!ip.empty()) {
+        if (!party::Active()) party::Join(ip);
         if (uint32_t net = R32(kNetStack)) {
             if (G<uint8_t>(net + 0x9B8)) ThisCall(ctx, kNetShutdown, net, {});
             ThisCall(ctx, kNetInit, net, {});
@@ -227,4 +229,26 @@ X86_FUNC(sub_0016CF40) {
         ThisCall(ctx, kJoinGameMethod, self, {});
     }
     Return(ctx, 0, 0);
+}
+
+// MenuNetworkHostJoin::OnHostGame (0x16CCA0): auto-start the PC Party host in the background so start-line sync,
+// shared NPCs, street garages, and co-op rewards work automatically without needing to press F10 first.
+X86_EXTERN_FUNC(__imp__sub_0016CCA0);
+X86_FUNC(sub_0016CCA0) {
+    if (!party::Active()) party::Host(app::Get().bind_ip);
+    __imp__sub_0016CCA0(ctx, base);
+}
+
+// MenuNetworkHostJoin::OnJoinGame (0x16CD00): auto-join the host's PC Party if join_ip is configured.
+X86_EXTERN_FUNC(__imp__sub_0016CD00);
+X86_FUNC(sub_0016CD00) {
+    if (!party::Active()) {
+        std::string ip;
+        {
+            std::lock_guard<std::recursive_mutex> lock(app::UiLock());
+            ip = Trim(app::Get().join_ip);
+        }
+        if (!ip.empty()) party::Join(ip);
+    }
+    __imp__sub_0016CD00(ctx, base);
 }
