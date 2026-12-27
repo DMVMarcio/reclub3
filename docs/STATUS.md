@@ -91,7 +91,10 @@ first, which on 2026-12-25 was San Diego.
   without, with all ray tracing and DLSS at 1080p.
 - Rain has the light of the place and no longer that of the tail lamps ahead: standing and driving in San Diego at midnight and dusk and in Tokyo. It leans less at low speed.
 - Rain does not fall under what covers a place: under San Diego's elevated road, against the same view with the cover left out, and in open streets on the three
-  renderers. Drops, splashes, rings in puddles and drops on the lens stop there; cars and the ground stay wet.
+  renderers. Drops, splashes, rings in puddles and drops on the lens stop there; cars and the ground stay wet. Also under the
+  parking house over a street of San Diego, whose blocks the game draws as if they had holes, driving through on D3D12.
+- Water on cars: uneven drops of many sizes that shade as lenses, come and go, and trails that run down and lean back with speed: seen near, from the usual camera,
+  standing, at 80 km/h, in a race, and on the three renderers. 7.5 ms a frame with and without it, near the car. No splash crowns on the race's cars.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
   1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93
@@ -371,8 +374,8 @@ profile loads with three copies of the game running at once.
 - Ray tracing knows what the game drew: blocks and lamp posts near the camera are there also out of view, cars and people out of view are not, so none
   of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
-- Rain knows the bridges and roofs that the city has as shapes, in cells of about 1.3 m: it may stop a little before or after the edge of a roof. Tokyo, Atlanta and
-  Detroit were not looked at. It still falls for the first moments of a city, until all of it is known.
+- Rain knows the bridges and roofs that the city has as shapes, in cells of about 1.3 m: it may stop a little before or after the edge of a roof. In Tokyo only
+  open streets were looked at, Atlanta and Detroit not at all. It still falls for the first moments of a city, until all of it is known.
 - A car that slides on grass leaves the smoke of a road: what is under its wheels is not looked at. In rain, wheels throw up only the spray the game makes.
 - FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail; with DLSS drops of rain look a little broken along their length.
 - Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are

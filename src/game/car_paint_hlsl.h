@@ -1,7 +1,8 @@
 #pragma once
 
 // What car_paint.cpp writes into the console's pixel shaders: how each material of a car answers to light. Its constants
-// are the first of the vertex program's: c0 the city's colour, c1 the eye and the count of lamps, then three for each lamp
+// are the first of the vertex program's: c0 how far water has run and the city's colour, c1 the eye and the count of lamps,
+// with a fraction for how fast the camera goes, then three for each lamp
 #define CAR_PAINT_HLSL \
     R"(
 struct Finish {
@@ -81,13 +82,32 @@ float3 Room(Finish f, float3 at, float3 normal) {
     float3 sum = (tubes * TUBES + room * float3(1, 0.95, 0.9)) * shows * (f.horizon / 1.6);
     return sum / (1 + max(sum.r, max(sum.g, sum.b)) / f.most);
 }
-// beads of water in cells of `size` metres: which way each leans over the surface, and where one is
-float3 Beads(float2 at, float size, float left) {
+// Drops of up to `size` metres that stand on a surface: which way each leans over it, and how much of the pixel is one.
+// Many are small and few are large, and what is less than two pixels wide is left to the shine of the whole. Each falls,
+// stays for some seconds and is gone, for another to fall elsewhere
+float3 Beads(float2 at, float size, float chance, float pixel) {
     float2 cell = floor(at / size), t = frac(at / size) - 0.5;
-    float wide = 0.2 + 0.28 * Random(cell + 0.7);
+    float stays = Random(cell + 2.9), turn = c[0].x * (0.05 + 0.09 * stays) + stays * 23, passed = frac(turn);
+    cell += floor(turn) % 61 * 0.37;
+    float big = Random(cell + 0.7), wide = 0.16 + 0.30 * big * big;
+    wide *= smoothstep(0, 0.03, passed) * (1 - smoothstep(0.8, 1, passed));
+    if (wide < 0.02) return 0;
+    if (Random(cell + 9.3) > chance) return 0;
     t = (t - (float2(Random(cell + 3.1), Random(cell + 5.9)) - 0.5) * (1 - 2 * wide)) / wide;
-    float away = dot(t, t);
-    return away < 1 && Random(cell + 9.3) > 0.45 ? float3(t * (0.4 + away), 1) * left * saturate(2.5 - 2.5 * away) : 0;
+    float away = length(t), pixels = wide * size / pixel;
+    if (away >= 1) return 0;
+    return float3(t * (0.3 + 0.9 * away * away), 1) * saturate(pixels - 0.9) * saturate((1 - away) * pixels);
+}
+// all that stand on it. Pushed about, neither their rows nor their round shapes are told
+float3 Standing(float2 at, float left, float pixel) {
+    float2 pushed = at + (float2(Smooth(at * 41), Smooth(at * 41 + 17)) - 0.5) * 0.016;
+    pushed += (float2(Smooth(at * 190), Smooth(at * 190 + 31)) - 0.5) * 0.0035;
+    // some of the panel holds more than the rest
+    float chance = left * (0.4 + 0.6 * smoothstep(0.3, 0.7, Smooth(at * 6 + 5)));
+    float3 large = Beads(pushed * 0.94 + pushed.yx * float2(0.34, -0.34), 0.044, 0.6 * chance, pixel);
+    float3 middle_ = Beads(pushed.yx * 0.83 + pushed * float2(0.55, -0.55) + 3.7, 0.024, 0.8 * chance, pixel);
+    float3 small_ = Beads(pushed * 0.6 + pushed.yx * float2(-0.8, 0.8) + 8.1, 0.012, 0.9 * chance, pixel);
+    return large.z > 0 ? large : middle_.z > 0 ? middle_ : small_;
 }
 // water that has gathered and runs down, a drop with its trail in each column
 float3 Runs(float2 at, float left) {
@@ -99,7 +119,7 @@ float3 Runs(float2 at, float left) {
     float wide = lerp(0.0065, 0.0025, saturate(t * 5)), across = x / wide;
     return abs(across) < 1 && t < 0.35 + 0.5 * seed && seed > 0.35 ? float3(across, t < 0.02 ? -0.6 : 0, 1) * left : 0;
 }
-// rain on a panel: turns the way it faces where water stands on it, and tells how much does
+// rain on a panel: turns the way it faces where water stands on it, and tells how much brighter or darker that is
 float Wet(inout Finish f, float3 at, inout float3 normal) {
     // the place on the piece itself, for the drops to go along with it
     float3 from = at - float3(c[134].w, c[135].w, c[136].w);
@@ -110,27 +130,37 @@ float Wet(inout Finish f, float3 at, inout float3 normal) {
     float3 faces = mul(normal, axes) / lengths;
     float3 by = fwidth(from);
     float pixel = max(by.x, max(by.y, by.z));
+    // a car that goes fast has its water blown back
     float3 water, lean;
-    float up = abs(faces.y);
+    float fast = frac(c[1].w), up = abs(faces.y);
     if (up > 0.75) {
-        water = Beads(from.xz * 0.94 + from.zx * 0.34, 0.029, saturate(1.6 - 40 * pixel)) + Beads(from.zx * 0.83 + from.xz * 0.55, 0.013, saturate(1.3 - 130 * pixel));
+        water = Standing(from.xz, 1 - 0.6 * fast, pixel);
+        float3 runs = Runs(float2(from.x, -from.z), saturate(1.6 - 70 * pixel) * smoothstep(0.15, 0.5, fast));
+        water = lerp(water, runs, runs.z);
         lean = float3(water.x, 0, water.y);
     } else {
         bool side = abs(faces.x) > abs(faces.z);
         float2 on = side ? from.zy : from.xy;
-        water = Beads(on * 0.94 + on.yx * 0.34, 0.025, saturate(1.6 - 45 * pixel)) + Beads(on.yx * 0.83 + on * 0.55, 0.012, saturate(1.3 - 130 * pixel));
-        float3 runs = Runs(on, saturate(1.6 - 70 * pixel));
+        water = Standing(on, 0.8, pixel);
+        float3 runs = Runs(on + float2(side ? on.y * fast * 1.6 : 0, 0), saturate(1.6 - 70 * pixel));
         water = lerp(water, runs, runs.z);
         lean = side ? float3(0, water.y, water.x) : float3(water.xy, 0);
     }
     lean = mul(axes, lean / lengths);
-    normal = normalize(normal + (lean - normal * dot(lean, normal)) * 0.9);
+    lean -= normal * dot(lean, normal);
+    // a drop is a lens: what is over it shows at its foot, and its head is dark
+    float3 eye = normalize(c[1].xyz - at);
+    float shade = dot(lean, normalize(eye - float3(0, 1.6, 0)));
+    // the film is not even, and bends what the whole panel shows
+    float2 waves = float2(Smooth(from.xz * 13 + from.y * 9), Smooth(from.zx * 13 + from.y * 9 + 23)) - 0.5;
+    float3 bent = float3(waves.x, 0, waves.y) * 0.09 * saturate(1.5 - 25 * pixel);
+    normal = normalize(normal + lean * 0.9 + bent - normal * dot(bent, normal));
     // a film between them makes it smooth
     f.rough *= 0.7;
     f.mirror = max(f.mirror, 0.07) * 1.3;
     f.horizon = max(f.horizon * 1.25, 0.6);
     f.most *= 1.2;
-    return saturate(water.z);
+    return clamp(shade * 0.75, -0.5, 1);
 }
 float3 Shine(Finish f, float3 at, float3 normal, float3 own) {
     float3 eye = normalize(c[1].xyz - at), sum = 0;

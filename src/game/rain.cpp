@@ -12,6 +12,7 @@
 #include "common/effects.h"
 #include "game/air.h"
 #include "game/city_shape.h"
+#include "game/race_cars.h"
 #include "game/light_hlsl.h"
 #include "game/weather.h"
 #include "game/wet_road.h"
@@ -40,15 +41,24 @@ constexpr float kHalfFelt = 45;
 constexpr uint32_t kDrops = 13000;
 constexpr float kWhole = 520;  // metres that hold both boxes of the shader a whole number of times
 
+// a car near the camera, lying flat: its middle, the lowest of its body, half its sizes and the way it points
+struct Roof {
+    float middle[2], bottom, half_wide;
+    float along[2], half_long, unused;
+};
+constexpr size_t kRoofs = 4;
+
 struct Constants {
     air::Air air;
     float moved[3], drops;  // how far the drops have fallen, within their boxes; whether they are drawn
     float streak[3], splashes;
     city_shape::Cover cover;
+    Roof cars[kRoofs];
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
-const char* const kHlsl = AIR_HLSL("float3 moved; float drops; float3 streak; float splashes;" COVER_CONSTANTS) R"(
+const char* const kHlsl =
+    AIR_HLSL("float3 moved; float drops; float3 streak; float splashes;" COVER_CONSTANTS "float4 cars[8];") R"(
 Texture2D<float4> road : register(t1);  // of wet_road.cpp: how wet, and metres ahead
 Texture2D<float4> tops : register(t2);
 )" COVER_HLSL R"(
@@ -143,6 +153,14 @@ float Crown(float2 at, float height, float cells, float seed_) {
     return shows * (1 - t);
 }
 
+bool OnCar(float3 at) {
+    for (int i = 0; i < 8; i += 2) {
+        float2 from = at.xz - cars[i].xy, along = cars[i + 1].xy;
+        if (at.y > cars[i].z && abs(dot(from, along)) < cars[i + 1].z && abs(dot(from, float2(along.y, -along.x))) < cars[i].w) return true;
+    }
+    return false;
+}
+
 float4 splash(float4 p : SV_Position) : SV_Target {
     static const float FAR = 24;
     float away = Ahead(p.xy);
@@ -152,11 +170,12 @@ float4 splash(float4 p : SV_Position) : SV_Target {
     // not around what stands before the ground, where the depth is of both
     float nearest = min(min(Ahead(p.xy + float2(2, 0)), Ahead(p.xy - float2(2, 0))), min(Ahead(p.xy + float2(0, 2)), Ahead(p.xy - float2(0, 2))));
     if (nearest < away * 0.9 - 0.1) return 0;
-    // the road and the pavement only: cars take their drops along
+    // the road and the pavement only: cars take their drops along. What was drawn before the road tells of those over it,
+    // and their boxes of the others
     float kept = road.Load(int3(p.xy, 0)).g;
     if (kept > 0 && abs(kept - away) > 0.03 + 0.01 * away) return 0;
     float3 way = World(normalize(at)), world = place + World(at);
-    if (Covered(world)) return 0;
+    if (Covered(world) || OnCar(world)) return 0;
     float shows = 0;
     float pixel = away * high / abs(scale.y);
     [loop] for (int i = 0; i < 6; i++) {
@@ -198,6 +217,24 @@ Vec3 Speed(const Camera& camera) {
     return speed * felt;
 }
 
+void Roofs(const Vec3& viewer, Roof (&out)[kRoofs]) {
+    constexpr float kRound = 0.15f;  // metres, for mirrors and wings
+    std::vector<race_cars::Car> cars = race_cars::List();
+    auto away = [&](const race_cars::Car& car) { return Dot(car.place - viewer, car.place - viewer); };
+    std::ranges::sort(cars, {}, away);
+    for (size_t i = 0; i < std::min(cars.size(), kRoofs); i++) {
+        const race_cars::Car& car = cars[i];
+        Vec3 middle = car.place;
+        for (size_t k = 0; k < 3; k++) middle = middle + car.axes[k] * ((car.low[k] + car.high[k]) / 2);
+        const float length = std::max(std::hypot(car.axes[2][0], car.axes[2][2]), 0.01f);
+        out[i] = {.middle = {middle[0], middle[2]},
+                  .bottom = middle[1] - (car.high[1] - car.low[1]) / 2,
+                  .half_wide = (car.high[0] - car.low[0]) / 2 + kRound,
+                  .along = {car.axes[2][0] / length, car.axes[2][2] / length},
+                  .half_long = (car.high[2] - car.low[2]) / 2 + kRound};
+    }
+}
+
 }  // namespace
 
 namespace rain {
@@ -214,6 +251,7 @@ void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights
     c = {.air = air::Of(camera, lights),
          .drops = effects::g_rain_drops ? 1.0f : 0.0f,
          .splashes = effects::g_rain_splashes ? 1.0f : 0.0f};
+    if (effects::g_rain_splashes) Roofs(camera.place, c.cars);
     Vec3 streak = (kFall - Speed(camera)) * kShutter;
     for (size_t i = 0; i < 3; i++) c.moved[i] = std::fmod(kFall[i] * c.air.seconds + g_carried[i], kWhole);
     float length = std::sqrt(Dot(streak, streak));

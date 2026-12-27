@@ -100,6 +100,7 @@ constexpr float kGlow = 0.8f;    // the most the lit city shows in the paint
 constexpr float kGlowFrom = 90;  // metres, of the lamps that make it: many, for it to change little as cars move
 constexpr float kShows = 1.5f;   // times its reach, how far a lamp shines on a car
 constexpr size_t kSent = 64;     // lights
+constexpr float kBlown = 45, kMoved = 120;  // metres a second: water flies back, and the camera only jumped
 constexpr uint32_t kSentFloats = 12,
                    kHeadFloats = 6;  // of each, and before them: the eye, seconds, rain and the garage
 
@@ -123,7 +124,8 @@ std::vector<Light> g_lights;
 
 // on the render thread
 Vec3 g_eye;
-float g_seconds = 0;                      // for the water that runs on them
+float g_seconds = 0;
+float g_run = 0, g_fast = 0;  // of the water on them: seconds it ran for, and 0 to 1 how much it is blown back
 bool g_rains = false, g_in_room = false;  // the garage
 std::vector<Lamp> g_lamps;
 std::array<std::array<float, 4>, kLightRegisters * kMostLights> g_near;  // those that matter most to a car
@@ -182,6 +184,16 @@ bool Rains() {
 }
 
 bool HoldsWater(uint32_t material) { return material != kOther && material != kChrome && material != kRubber; }
+
+// The car that is looked at goes as fast as the camera, near enough for its water
+void Blow(const Vec3& eye, float seconds) {
+    const Vec3 went = eye - std::exchange(g_eye, eye);
+    const float passed = seconds - std::exchange(g_seconds, seconds);
+    if (!(passed > 0) || passed > 0.5f) return;
+    const float speed = std::sqrt(Dot(went, went)) / passed;
+    if (speed < kMoved) g_fast += (std::min(speed / kBlown, 0.95f) - g_fast) * (1 - std::exp(-passed / 0.6f));
+    g_run = std::fmod(g_run + passed * (1 + 4 * g_fast), 600.0f);
+}
 
 bool Cracked(const gpu::State& state) {
     gpu::TextureDesc d;
@@ -276,8 +288,7 @@ void Begin(const float* values, uint32_t count) {
     g_lamps.clear();
     g_near_known = false;
     if (count < kHeadFloats) return;
-    std::copy(values, values + 3, g_eye.begin());
-    g_seconds = values[3];
+    Blow({values[0], values[1], values[2]}, values[3]);
     g_rains = values[4] > 0;
     g_in_room = values[5] > 0;
     g_lamps.resize((count - kHeadFloats) / kSentFloats);
@@ -337,8 +348,7 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
                  "Reflects(car, car_at, car_faces));\n";
     // before the fog, whose share is in the console's colour already
     std::string end = "outc.rgb = saturate(outc.rgb);\n";
-    // the rim of a drop shows what is dark
-    if (variant & kWet) end += "outc.rgb *= 1 - 0.22 * car_water;\n";
+    if (variant & kWet) end += "outc.rgb *= 1 + car_water;\n";
     if (broken && (variant & kShine)) end += "outc.rgb += Spread(car_at, car_faces) * cracked * fogin.a;\n";
     if (variant & (kShine | kWet)) {
         end +=
@@ -359,8 +369,8 @@ void Constants(float (*registers)[4]) {
     Vec3 place{registers[kWorld][3], registers[kWorld + 1][3], registers[kWorld + 2][3]};
     Vec3 moved = place - g_near_to;
     if (!g_near_known || Dot(moved, moved) > 0.01f) ChooseNear(place);
-    float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count)};
-    registers[kMark][0] = std::fmod(g_seconds, 600.0f);
+    float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count) + g_fast};
+    registers[kMark][0] = g_run;
     std::copy(g_near_glow.begin(), g_near_glow.end(), registers[kMark] + 1);
     std::memcpy(registers[kEye], eye, sizeof(eye));
     std::memcpy(registers[kFirstLight], g_near.data(), g_near_count * kLightRegisters * sizeof(g_near[0]));
