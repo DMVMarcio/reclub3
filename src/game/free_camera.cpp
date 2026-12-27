@@ -52,14 +52,15 @@ constexpr uint32_t kPlayerData = 0x2693D0, kLayout = 0x18, kLayouts = 0x558848, 
 constexpr uint32_t kStick = 9;
 
 constexpr float kPi = std::numbers::pi_v<float>, kDegree = kPi / 180;
-constexpr float kLowest = -2 * kDegree, kHighest = 65 * kDegree;  // the camera, seen from the car
+constexpr float kLowest = -26 * kDegree, kHighest = 65 * kDegree;  // the camera, seen from the car
 
 struct Player {
     float yaw = 0, pitch = 0;  // what the game's camera is turned by, in radians
     float yaw_speed = 0, pitch_speed = 0;
-    float reach = 1;  // of its distance, less with a wall behind
-    float idle = 0;   // seconds since the mouse last moved
-    Vec3 before{};    // from the car to the game's camera, a frame ago
+    float reach = 1;              // of its distance, less with a wall behind
+    float idle = 0;               // seconds since the mouse last moved
+    std::optional<float> ground;  // the height of the road under it
+    Vec3 before{};                // from the car to the game's camera, a frame ago
     std::chrono::steady_clock::time_point last{};
 
     bool burnout = false;  // the last event was one: it is over before the way back from its camera is
@@ -69,7 +70,7 @@ struct Player {
     uint32_t camera = 0;
     std::array<Vec3, 4> view{};
 
-    void Forget() { yaw = pitch = yaw_speed = pitch_speed = 0, reach = 1; }
+    void Forget() { yaw = pitch = yaw_speed = pitch_speed = 0, reach = 1, ground.reset(); }
 };
 std::array<Player, 4> g_players;
 
@@ -130,11 +131,8 @@ bool StickDrives(X86Context& ctx, uint32_t player) {
     return false;
 }
 
-// how much of the way from the car to the camera is free
-float Free(X86Context& ctx, const Vec3& from, const Vec3& way, uint32_t camera) {
-    constexpr float kRoom = 0.35f;  // metres kept from a wall
-    float whole = Length(way);
-    Vec3 end = from + way * (1 + kRoom / whole);
+// the first of the city, its road among it, between two points
+std::optional<Vec3> Between(X86Context& ctx, const Vec3& from, const Vec3& end, uint32_t camera) {
     ctx.esp -= 0x60;
     uint32_t ends = ctx.esp, hit = ctx.esp + 0x20;
     for (uint32_t i = 0; i < 3; i++) G<float>(ends + i * 4) = from[i], G<float>(ends + 12 + i * 4) = end[i];
@@ -143,11 +141,43 @@ float Free(X86Context& ctx, const Vec3& from, const Vec3& way, uint32_t camera) 
     bool found = menus::ThisCall(ctx, R32(R32(world) + kFindWall), world,
                                  {ends, hit, but, R32(camera + kWalls), 0xFFFFFFFF, G<uint8_t>(camera + kWallsToo)}) &
                  0xFF;
-    float free = found ? (Length(Read(hit + kHitPlace) - from) - kRoom) / whole : 1;
+    Vec3 place = Read(hit + kHitPlace);
     ctx.esp += 0x60;
+    return found ? std::optional(place) : std::nullopt;
+}
+
+// how much of the way from the car to the camera is free
+float Free(X86Context& ctx, const Vec3& from, const Vec3& way, uint32_t camera) {
+    constexpr float kRoom = 0.35f;  // metres kept from a wall
+    const float whole = Length(way);
+    const auto wall = Between(ctx, from, from + way * (1 + kRoom / whole), camera);
+    const float free = wall ? (Length(*wall - from) - kRoom) / whole : 1;
     // never inside the car: what is closer stays between them, and a wall is not drawn from behind
     constexpr float kNearest = 2.6f;
     return std::clamp(free, std::min(kNearest / whole, 1.0f), 1.0f);
+}
+
+// The way from the car to the camera, kept over the road: what would go under it comes closer to the car instead, and
+// from beside the car on slides over the road. `back` is the way behind the car
+Vec3 OverRoad(X86Context& ctx, Player& p, const Vec3& from, const Vec3& way, const Vec3& back, uint32_t camera,
+              float seconds) {
+    constexpr float kOver = 0.32f, kDeep = 8;                    // metres
+    constexpr float kLong = 2.3f, kWide = 1.0f, kBeside = 1.1f;  // of a car from its middle, and from its body
+    const float flat = std::hypot(way[0], way[2]);
+    if (flat < 0.1f) return way;
+    const Vec3 at = from + Vec3{way[0], 0.5f, way[2]};
+    if (const auto road = Between(ctx, at, at - Vec3{0, kDeep, 0}, camera)) {
+        const float follow = p.ground ? 1 - std::exp(-seconds / 0.08f) : 1;
+        p.ground = p.ground.value_or(0) + ((*road)[1] - p.ground.value_or(0)) * follow;
+    }
+    if (!p.ground) return way;
+    const float low = *p.ground + kOver - from[1];
+    if (way[1] >= low) return way;
+    const float along = std::abs(back[0] * way[0] + back[2] * way[2]) / (flat * std::hypot(back[0], back[2]));
+    const float across = std::sqrt(std::max(1 - along * along, 0.0f));
+    const float body = std::min(kLong / std::max(along, 1e-3f), kWide / std::max(across, 1e-3f)) + kBeside;
+    const float kept = low < 0 ? std::clamp(low / way[1], std::min(body / flat, 1.0f), 1.0f) : 1;
+    return {way[0] * kept, low, way[2] * kept};
 }
 
 // to 0 with a soft start and a soft end, in about twice `time`
@@ -245,7 +275,7 @@ bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     // with little room it looks over the car, which would fill the picture
     float over = std::min(p.pitch + (1 - p.reach) * 30 * kDegree, std::max(kHighest - height, 0.0f));
     auto turn = [&](const Vec3& a) { return Turned(Turned(a, across, -over), up, -p.yaw); };
-    Vec3 turned = turn(way);
+    Vec3 turned = OverRoad(ctx, p, target, turn(way), way, follower, seconds);
     float free = Free(ctx, target, turned, follower);
     p.reach = free < p.reach ? free : p.reach + (free - p.reach) * (1 - std::exp(-seconds / 0.25f));
 
