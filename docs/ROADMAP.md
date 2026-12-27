@@ -217,6 +217,8 @@ Asked for by the user.
 - Done: people whom a car touches are thrown, fall and get up (`src/game/people_falls.cpp`, `src/game/ragdoll.cpp`; `people_falls`). Nobody dies.
 - Done: sharp scratches in the car's own axes and light on the dents (`src/game/car_damage_hlsl.h`; `effect_car_damage`). How much a car is
   damaged stays the console's, as the user chose.
+- Done: sharp cracks and shards in broken windows (`src/game/glass_damage_hlsl.h`; `effect_broken_glass`). The game breaks all windows of a car
+  at once, and keeps where glass is missing in a picture that every car shares: one window at a time would need a change of its rules.
 - Done: F8 shows the console's picture beside the player's (`src/launcher/comparison.cpp`).
 
 ## Beyond the List: Launcher

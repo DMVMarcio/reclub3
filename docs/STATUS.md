@@ -216,6 +216,9 @@ first, which on 2026-12-25 was San Diego.
 - Fine scratches and lit dents: a car damaged all over by a test (`MC3_HURT`), and a little, in San Diego on D3D12, D3D11 and Vulkan, plain and with
   a vinyl put on by a temporary test, which stays whole under them; on, off, and with F8 there and back, when the game's own scratched picture comes and goes. In
   a race and in Tokyo from crashes of the run. A frame takes 6.6 to 7.5 ms with them and without. Rows read in Portuguese in the game and the launcher.
+- Broken glass: windscreen, side and rear windows of a car broken by the same test, close and from the camera of a race, on D3D12, D3D11 and Vulkan;
+  standing and driving under lamps, dry and in rain, on, off, and with F8 there and back; two cars, an Eclipse and a Jetta, the latter in a race. With a window
+  across the picture a frame takes about 0.5 ms longer. Rows read in Portuguese in the game and the launcher.
 - People who fall: hit in San Diego at some 20, 50 and 80 km/h on D3D12 in sequences of pictures: thrown, sliding, lying, and getting up from their face and
   from their back; stopped by a building's wall. Those with time to do so still jump aside.
 - The free camera down to the road, closer to the car where the road stops it.
@@ -288,6 +291,7 @@ profile loads with three copies of the game running at once.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
 - People who fall: on Direct3D 11 and Vulkan, hit by traffic or rivals, run over again while they lie, and in split screen.
 - The new default keys pressed by a hand, E at the start of an event above all.
+- Broken glass on trucks, motorcycles and the cars of rivals up close, and with a texture pack that has a picture of its own for it.
 - A repair of a car with fine scratches, in the garage or in a race, and those of rivals seen up close.
 - The free camera with a real mouse, whose movement and hidden pointer scripts leave out, how fast it feels, and in split screen.
 - A physical DualSense, DualShock or generic controller, its rumble, by Bluetooth, and two at once.

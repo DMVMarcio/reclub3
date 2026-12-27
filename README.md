@@ -154,9 +154,9 @@ headlights and reflections follow. **Surface Detail** adds grain and stains fine
 not blurred up close. **Puddles** puts standing water on the road, a little on dry nights and much in rain; it needs **Road Reflections**
 and **Sharp Reflections**, or their ray traced version. **Car Paint** puts a clear coat over the paint of cars and tells chrome, glass and
 plastic apart. **Window Depth** sets shops and offices back from the glass, so that they move behind frames and posters as you drive
-by, and reflects the street in the glass when seen from the side. **Fine Scratches** draws scratches and chipped paint sharp, more of them with each hit, and lets the light follow the dents; how much a car is damaged stays the same. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. In
+by, and reflects the street in the glass when seen from the side. **Fine Scratches** draws scratches and chipped paint sharp, more of them with each hit, and lets the light follow the dents; how much a car is damaged stays the same. **Broken Glass** gives broken windows sharp cracks that catch the light and a hole edged with shards. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. In
 the garage the two show its walls and its fluorescent tubes on your car. **Street Steam** rises from manholes and takes the colour of the lights around
-it, **Leaves and Litter** lie by the kerbs and under trees and fly up behind cars, and **Swaying Trees** lets the wind move the trees; palms, which are
+it, **Leaves and Litter** lie by the kerbs and under trees and fly up behind cars, and **Swaying Trees**, in the Lens and Weather page, lets the wind move the trees; palms, which are
 part of the city's walls and ground, stay still. **Pedestrian Count** goes up to twice the console's. With
 **Pedestrian Falls** people whom a car hits are thrown by its force, fall, and get up once the way is clear; off, cars go through them, as on the console.
 
