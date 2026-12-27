@@ -23,11 +23,12 @@ constexpr float kKerb = 0.15f;            // metres, of a pavement over the road
 constexpr float kSeen = 110;              // metres from the camera
 constexpr size_t kAtOnce = 5;             // the nearest places
 constexpr float kPause = 0.17f;           // seconds between the clouds of one
-constexpr float kThick[weather::kKinds] = {0.34f, 0.40f, 0.46f};
-constexpr float kRises = 1.4f;     // metres a second as it comes out
+constexpr float kThick[weather::kKinds] = {0.25f, 0.29f, 0.33f};
+constexpr float kRises = 1.1f;     // metres a second as it comes out
 constexpr float kGives = 1.4f;     // how fast it takes on the air's speed, in a second
 constexpr float kDragged = 0.55f;  // part of a car's wake that it takes on
-constexpr float kLongest = 6;      // seconds
+constexpr float kShortest = 2.8f;
+constexpr float kLongest = 4.2f;  // seconds
 
 std::vector<Vec3> g_vents, g_covers;
 uint64_t g_city = 0;
@@ -78,7 +79,7 @@ void FindVents() {
 
 void Go(steam::Cloud& c, float passed) {
     const Vec3 air = street_air::Wind(c.place) * 0.55f + street_air::Wake(c.place) * kDragged +
-                     Vec3{0, 0.5f + 0.9f * std::exp(-c.age), 0};
+                     Vec3{0, 0.3f + 0.7f * std::exp(-c.age), 0};
     c.age += passed;
     c.going = c.going + (air - c.going) * std::min(kGives * passed, 1.0f);
     c.place = c.place + c.going * passed;
@@ -89,7 +90,7 @@ void Let(const Vec3& vent, float age) {
     g_clouds.push_back({.place = vent + Vec3{(Any() - 0.5f) * 0.3f, 0.05f, (Any() - 0.5f) * 0.3f},
                         .going = {(Any() - 0.5f) * 0.3f, kRises * (0.8f + 0.4f * Any()), (Any() - 0.5f) * 0.3f},
                         .strength = thick * (0.75f + 0.5f * Any()),
-                        .life = 4 + (kLongest - 4) * Any(),
+                        .life = kShortest + (kLongest - kShortest) * Any(),
                         .age = 0,
                         .own = g_made++ % 64});
     // left earlier than in this frame
