@@ -180,6 +180,7 @@ const app::GameInfo app::kGame = {
                 {"effect_sky_light", &effects::g_sky_light, nullptr},
                 {"effect_sky_beams", &effects::g_sky_beams, nullptr},
                 {"effect_sun_rays", &effects::g_sun_rays, nullptr},
+                {"effect_low_mist", &effects::g_low_mist, nullptr},
                 {"effect_steam", &effects::g_steam, nullptr},
                 {"effect_litter", &effects::g_litter, nullptr},
                 {"people_falls", &effects::g_people_falls, nullptr},

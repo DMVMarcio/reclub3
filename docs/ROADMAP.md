@@ -169,6 +169,17 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
    blocks, and people beyond 100, as the game keeps a place for only so many on each stretch of pavement.
 7. **Details of cars**: glowing brake discs, hot air behind exhausts, dirt that gathers, better tyre marks.
 
+### A World of Today
+
+Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that order.
+
+1. **Worn asphalt**: patches, cracks, oil stains, old tyre marks and faded lines, as the road fills much of the picture and repeats itself.
+2. **Grass with volume**: tufts near the camera that move with the wind and with cars.
+3. **Living signs**: neon with a glow of its own, some that blink or fail, seen in the street.
+4. **Low mist** (done): banks of it near water and in low streets, lit by lamps and headlights (`src/game/low_mist.cpp`, `src/game/low_land.cpp`).
+5. **Rain that comes and goes**: the street gets wet little by little and dries in patches.
+6. **Horizon and sky**: stars on clear nights and more lights in the distance.
+
 ## 7. Multiplayer
 
 - The game has system link and Xbox Live. The SDK implements the Xbox network (`sdk/runtime/xdk/xnet.cpp`), accepts a direct IP

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "game/city_blocks.h"
+#include "game/low_land.h"
 #include "game/picture_holes.h"
 #include "game/ray_mesh.h"
 #include "game/scene.h"
@@ -64,6 +65,7 @@ std::mutex g_lock;
 std::condition_variable g_wake;
 std::deque<Job> g_jobs;
 std::vector<uint16_t> g_heights, g_tops;  // of the city last finished, until the renderer has them
+std::vector<uint16_t> g_low;              // and its low_land, two numbers for each place
 city_shape::Land g_finished{};
 uint32_t g_finished_city = 0;
 
@@ -183,6 +185,17 @@ private:
     std::vector<Cell> cells_;
 };
 
+std::vector<uint16_t> Low(const std::vector<uint16_t>& heights, float size) {
+    std::vector<float> metres(heights.size());
+    std::ranges::transform(heights, metres.begin(), Whole);
+    std::vector<uint16_t> low;
+    for (const low_land::Place& p : low_land::Find(metres, kSide, size)) {
+        low.push_back(Half(p.floor));
+        low.push_back(Half(p.much));
+    }
+    return low;
+}
+
 void Work() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);  // the game goes first
     Grid grid;
@@ -199,9 +212,11 @@ void Work() {
         std::vector<uint16_t> heights, tops;
         city_shape::Land land;
         grid.Finish(heights, tops, land);
+        std::vector<uint16_t> low = Low(heights, land.size);
         lock.lock();
         g_heights = std::move(heights);
         g_tops = std::move(tops);
+        g_low = std::move(low);
         g_finished = land;
         g_finished_city = job.city;
     }
@@ -268,7 +283,7 @@ bool g_taking = false;
 float g_rows[12];
 Job g_job;
 uint32_t g_begun = 0;  // cities, the last of them that of now
-gpu::Picture *g_picture = nullptr, *g_top_picture = nullptr;
+gpu::Picture *g_picture = nullptr, *g_top_picture = nullptr, *g_low_picture = nullptr;
 uint32_t g_pictured = 0;  // the city they show
 city_shape::Land g_land{};
 
@@ -371,8 +386,11 @@ gpu::Picture* Heights(gpu::RenderContext& context, Land& land, uint32_t& city) {
         if (g_heights.empty() || g_finished_city != g_begun) return nullptr;
         if (g_picture) context.ReleasePicture(g_picture);
         if (g_top_picture) context.ReleasePicture(g_top_picture);
+        if (g_low_picture) context.ReleasePicture(g_low_picture);
         g_picture = context.MakePicture(kSide, kSide, DXGI_FORMAT_R16_FLOAT, g_heights.data(), kSide * 2);
         g_top_picture = context.MakePicture(kSide, kSide, DXGI_FORMAT_R16_FLOAT, g_tops.data(), kSide * 2);
+        g_low_picture = context.MakePicture(low_land::kSide, low_land::kSide, DXGI_FORMAT_R16G16_FLOAT, g_low.data(),
+                                            low_land::kSide * 4);
         g_land = g_finished;
         g_pictured = g_begun;
     }
@@ -389,6 +407,11 @@ gpu::Picture* Tops(gpu::RenderContext& context, Cover& cover) {
     return known ? g_top_picture : nullptr;
 }
 
+gpu::Picture* LowLand(gpu::RenderContext& context, Land& land) {
+    uint32_t city = 0;
+    return Heights(context, land, city) ? g_low_picture : nullptr;
+}
+
 bool Covered(const scene::Vec3& at) {
     std::lock_guard lock(g_lock);
     if (g_tops.empty() || g_city.list != city_blocks::All().at || !g_city.done) return false;
@@ -398,6 +421,6 @@ bool Covered(const scene::Vec3& at) {
     return Whole(g_tops[size_t(z * kSide) * kSide + size_t(x * kSide)]) > at[1] + kOver;
 }
 
-void Reset() { g_picture = g_top_picture = nullptr; }
+void Reset() { g_picture = g_top_picture = g_low_picture = nullptr; }
 
 }  // namespace city_shape

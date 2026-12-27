@@ -34,6 +34,8 @@ struct Cover {
     float known;
 };
 gpu::Picture* Tops(gpu::RenderContext& context, Cover& cover);
+// low_land::Place for places of the same land, as two floats
+gpu::Picture* LowLand(gpu::RenderContext& context, Land& land);
 void Reset();
 
 constexpr float kNowhere = -500;

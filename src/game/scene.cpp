@@ -16,6 +16,7 @@
 #include "game/light_sources.h"
 #include "game/lightning.h"
 #include "game/litter_pass.h"
+#include "game/low_mist.h"
 #include "game/materials.h"
 #include "game/paint_map.h"
 #include "game/puffs.h"
@@ -119,9 +120,9 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
-    const bool streets = litter_pass::Wanted() || steam::Wanted();
+    const bool streets = litter_pass::Wanted() || steam::Wanted() || low_mist::Wanted();
     bool in_air = puffs::Wanted() || rain::Wanted() || litter_pass::Wanted();
-    bool pictured = city_lights::Wanted() || light_beams::Wanted() || in_air;
+    bool pictured = city_lights::Wanted() || light_beams::Wanted() || low_mist::Wanted() || in_air;
     bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any() || sun_rays::Wanted();
     if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky) return;
     SendDrawing(ctx);
@@ -140,6 +141,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (sun_moon::Wanted()) sun_moon::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (streets) street_air::Step(camera.place);
+    if (low_mist::Wanted()) low_mist::Send(camera, seen);
     if (steam::Wanted()) steam::Step(camera.place);
     if (litter_pass::Wanted()) litter_pass::Send(camera, seen);
     if (sun_rays::Wanted()) sun_rays::Send(camera);
@@ -168,7 +170,7 @@ void AfterParticles(X86Context& ctx, uint8_t*) {
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
-    if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted()) city_shape::Gather(ctx);
+    if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted()) city_shape::Gather(ctx);
     if (ray_tracing::Any()) ray_blocks::Teach(ctx, ReadCamera());
     if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);

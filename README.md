@@ -149,7 +149,8 @@ PC Options > **Weather and Nature**: in rain, **Lit Rain** draws each drop on it
 and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, none of it under bridges and roofs, and **Wet Cars** puts drops on paint and
 windows and water running down the sides. **Lightning** strikes now and then when it rains and lights clouds and street for a moment; turn it off
 if flashing lights bother you. **Clouds** puts clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in
-place of those painted on the sky, whose colours they keep. **Swaying Trees** lets the wind move the trees; palms, which are part of the city's
+place of those painted on the sky, whose colours they keep. **Ground Mist** lays banks of mist by the water and in low streets, which take the light of
+lamps and headlights. **Swaying Trees** lets the wind move the trees; palms, which are part of the city's
 walls and ground, stay still. Off, each is as on the console.
 
 PC Options > **Surfaces and Street** is about what the city and its cars are made of, and what goes on in its streets. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,

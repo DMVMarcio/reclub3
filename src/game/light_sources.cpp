@@ -16,6 +16,7 @@
 #include "game/event_lights.h"
 #include "game/light_beams.h"
 #include "game/litter_pass.h"
+#include "game/low_mist.h"
 #include "game/menus.h"
 #include "game/puffs.h"
 #include "game/race_cars.h"
@@ -251,7 +252,7 @@ void CastShadows(const Camera& c, std::vector<Light>& lights) {
 X86_EXTERN_FUNC(__imp__sub_00095F50);
 X86_FUNC(sub_00095F50) {
     if (city_lights::Wanted() || light_beams::Wanted() || car_paint::Wanted() || puffs::Wanted() || rain::Wanted() ||
-        litter_pass::Wanted())
+        litter_pass::Wanted() || low_mist::Wanted())
         Offer(R32(ctx.esp), R32(ctx.esp + 4));
     __imp__sub_00095F50(ctx, base);
 }

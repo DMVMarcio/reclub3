@@ -14,6 +14,7 @@
 #include "game/light_beams.h"
 #include "game/lightning.h"
 #include "game/litter_pass.h"
+#include "game/low_mist.h"
 #include "game/gauges.h"
 #include "game/fill_window.h"
 #include "game/key_prompts.h"
@@ -80,6 +81,7 @@ public:
         clouds::Reset();
         city_shape::Reset();
         sky_light::Reset();
+        low_mist::Reset();
         bounced_light::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
@@ -171,6 +173,9 @@ public:
                 break;
             case scene::kSunRays:
                 sun_rays::Keep(values, count);
+                break;
+            case scene::kLowMist:
+                low_mist::Draw(context, state, values, count);
                 break;
             case scene::kLitter:
                 litter_pass::Draw(context, state, values, count);

@@ -210,6 +210,7 @@ const Word kWords[] = {
     {"EVENT LIGHTS",
      {u"Nitro and Neon Light", u"Luz de nitro y neón", u"Lumière nitro et néon", u"Nitro- und Neonlicht",
       u"Luce di nitro e neon", u"Luz do nitro e neon"}},
+    {"LOW MIST", {u"Ground Mist", u"Niebla baja", u"Brume au sol", u"Bodennebel", u"Nebbia bassa", u"Névoa baixa"}},
     {"CLOUDS", {u"Clouds", u"Nubes", u"Nuages", u"Wolken", u"Nuvole", u"Nuvens"}},
     {"SUN AND MOON",
      {u"Sun and Moon", u"Sol y luna", u"Soleil et lune", u"Sonne und Mond", u"Sole e luna", u"Sol e lua"}},

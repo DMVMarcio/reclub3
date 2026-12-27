@@ -320,6 +320,18 @@
   "strada, i muri, i veicoli e il fumo intorno. La strada e i muri richiedono Luci dinamiche.",
   "Chamas do nitro, faíscas, neon embaixo dos carros e o giroflex da polícia iluminam a rua, as paredes, os "
   "veículos e a fumaça em volta. A rua e as paredes precisam de Luzes dinâmicas."}},
+{"LOW MIST", 1,
+ {"Banks of mist lie by the water and in the low streets, drift with the wind and take the light of lamps and "
+  "headlights.",
+  "Bancos de niebla junto al agua y en las calles bajas, que se mueven con el viento y reciben la luz de farolas y "
+  "faros.",
+  "Des nappes de brume près de l'eau et dans les rues basses, poussées par le vent et éclairées par les lampadaires "
+  "et les phares.",
+  "Nebelbänke liegen am Wasser und in tiefen Straßen, ziehen mit dem Wind und nehmen das Licht von Laternen und "
+  "Scheinwerfern an.",
+  "Banchi di nebbia vicino all'acqua e nelle strade basse, che si muovono col vento e prendono la luce di lampioni e "
+  "fari.",
+  "Bancos de névoa perto da água e nas ruas baixas, que andam com o vento e pegam a luz dos postes e faróis."}},
 {"CLOUDS", 1,
  {"Clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in place "
   "of those painted on the sky.",

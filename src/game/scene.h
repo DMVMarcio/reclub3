@@ -35,7 +35,8 @@ enum Command : uint32_t {
     kSunRays,
     kLitter,
     kFlash,
-    kRayBlock
+    kRayBlock,
+    kLowMist
 };
 
 using Vec3 = std::array<float, 3>;
