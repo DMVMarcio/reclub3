@@ -8,7 +8,7 @@ constexpr uint32_t kPage = 0x1000;
 constexpr uint32_t kUserLow = 0x00010000;
 constexpr uint32_t kUserHigh = 0x7FFE0000;
 constexpr uint32_t kContiguousBase = 0x80000000;  // guest VA = kContiguousBase | physical
-constexpr uint32_t kPhysicalSize = 64u << 20;
+constexpr uint32_t kPhysicalSize = 128u << 20;  // 128 MB (Xbox DevKit size) for multiplayer + NPCs + custom cars
 constexpr uint32_t kWriteCombineBase = 0xF0000000;
 constexpr uint32_t kKernelDataBase = 0x80000000;   // the kernel's own pages hold its variables
 constexpr uint32_t kKernelDataSize = 0x00010000;   // the rest is free: D3D report pages need the first 16 MB
