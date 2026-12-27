@@ -428,10 +428,52 @@ void DrawNoticeToast(float u) {
     ImGui::PopStyleVar(2);
 }
 
+void DrawWaitBanner(float u) {
+    const party::WaitStatus w = party::CurrentWaitStatus();
+    if (!w.active) return;
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const float width = 390.0f * u;
+    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - width) * 0.5f, 22.0f * u), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::ColorConvertU32ToFloat4(kBg));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(kAmber));
+
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                                        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("##mc3_wait_banner", nullptr, kFlags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const float hh = 34.0f * u;
+        char title[64];
+        std::snprintf(title, sizeof(title), Tr("WAITING FOR PLAYERS (%u/%u)", "AGUARDANDO JOGADORES (%u/%u)"),
+                      unsigned(w.ready), unsigned(w.total));
+        char tag[24];
+        std::snprintf(tag, sizeof(tag), "%us", unsigned(w.seconds_left));
+        DrawMosaicBar(dl, pos, width, hh, title, tag, u);
+
+        const float pad = 12.0f * u;
+        ImGui::SetCursorPos(ImVec2(pad, hh + 9.0f * u));
+        ImGui::PushFont(BodyFont());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kDim));
+        ImGui::TextUnformatted(Tr("Starting as soon as everyone finishes loading...",
+                                  "Iniciando assim que todos terminarem o loading..."));
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(width - pad * 2.0f, 10.0f * u));
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
+}
+
 void DrawOverlay() {
     const ImGuiIO& io = ImGui::GetIO();
     const float u = Unit(io.DisplaySize.y);
     const party::Room room = party::Snapshot();
+    DrawWaitBanner(u);
     DrawConsentToast(room, u);
     if (!room.proposal.active || room.proposal.committed) DrawNoticeToast(u);
 

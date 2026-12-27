@@ -111,6 +111,16 @@ void ReturnToCity();
 void PostNotice(std::string_view title, std::string_view detail, bool positive = true);
 bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, bool& positive);
 
+// Race start-line sync barrier state (shown in src/menu while waiting for slower PCs to finish loading).
+struct WaitStatus {
+    bool active = false;
+    uint8_t ready = 0;
+    uint8_t total = 0;
+    uint8_t seconds_left = 0;
+};
+void SetWaitStatus(const WaitStatus& status);
+WaitStatus CurrentWaitStatus();
+
 // Configurable multiplayer options (toggled in F10 > Party).
 Options GetOptions();
 void SetOptions(const Options& options);

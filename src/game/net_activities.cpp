@@ -2,6 +2,8 @@
 // launching an Arcade or Career activity from a shared drive, and enforces at-most-once per-save reward gating.
 #include "game/net_activities.h"
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <unordered_set>
@@ -52,6 +54,69 @@ uint32_t g_last_activity_id = 0;
 bool g_last_return_flag = false;
 net_activities::ReturnState g_return{};
 std::unordered_set<uint32_t> g_applied_activities;
+
+// Race start-line sync barrier: holds fast PCs at the start line while party peers finish loading,
+// automatically releasing on disconnect or after kMaxStartWaitMs so nobody can ever deadlock.
+constexpr uint64_t kMaxStartWaitMs = 15000;
+bool g_was_in_race = false;
+bool g_wait_armed = false;
+uint64_t g_wait_start_ms = 0;
+std::atomic<bool> g_waiting_for_players{false};
+
+uint64_t NowMs() {
+    using namespace std::chrono;
+    return uint64_t(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+bool IsOpenCity() {
+    const uint32_t cfg = R32(kGameConfig);
+    return cfg && R32(cfg + 0x18) == 0;
+}
+
+void UpdateStartBarrier(uint32_t stage) {
+    const bool in_net_race = IsNetworkGame() && !IsOpenCity() && stage == kCityStage;
+    if (in_net_race && !g_was_in_race) {
+        g_wait_armed = party::Active();
+        g_wait_start_ms = NowMs();
+    } else if (!in_net_race) {
+        g_wait_armed = false;
+    }
+    g_was_in_race = in_net_race;
+
+    if (!g_wait_armed || !party::Active()) {
+        if (g_waiting_for_players.exchange(false)) party::SetWaitStatus({});
+        return;
+    }
+
+    const party::Room room = party::Snapshot();
+    uint8_t ready = 0;
+    uint8_t loading = 0;
+    for (unsigned i = 0; i < room.players.size(); ++i) {
+        if (room.players[i] == party::Presence::Loading) {
+            ++loading;
+        } else if (room.players[i] == party::Presence::Driving || room.players[i] == party::Presence::Paused) {
+            ++ready;
+        }
+    }
+
+    const uint64_t elapsed = NowMs() - g_wait_start_ms;
+    if (loading == 0 || elapsed >= kMaxStartWaitMs) {
+        if (g_waiting_for_players.exchange(false)) {
+            LOGI("net_activities: start barrier released (ready=%u, loading=%u, waited=%llu ms)", unsigned(ready),
+                 unsigned(loading), static_cast<unsigned long long>(elapsed));
+            party::SetWaitStatus({});
+        }
+        g_wait_armed = false;
+        return;
+    }
+
+    const uint8_t secs = uint8_t((kMaxStartWaitMs - elapsed + 999) / 1000);
+    if (!g_waiting_for_players.exchange(true)) {
+        LOGI("net_activities: holding race start for %u loading peer(s) (%u/%u ready)", unsigned(loading),
+             unsigned(ready), unsigned(ready + loading));
+    }
+    party::SetWaitStatus({.active = true, .ready = ready, .total = uint8_t(ready + loading), .seconds_left = secs});
+}
 
 uint32_t LocalCarPosVa() {
     uint32_t p = R32(kPlayerRoot);
@@ -155,7 +220,10 @@ bool TryApplyRewardOnce(uint32_t activity_id, uint8_t city, uint32_t event_id) {
 
 ReturnState SavedReturn() { return g_return; }
 
+bool WaitingForPlayers() { return g_waiting_for_players.load(std::memory_order_relaxed); }
+
 void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
+    UpdateStartBarrier(stage);
     if (!party::Active()) {
         g_last_activity_id = 0;
         g_last_return_flag = false;

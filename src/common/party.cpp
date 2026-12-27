@@ -661,6 +661,18 @@ bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, b
     return true;
 }
 
+WaitStatus g_wait_status{};
+
+void SetWaitStatus(const WaitStatus& status) {
+    std::lock_guard lock(g_lock);
+    g_wait_status = status;
+}
+
+WaitStatus CurrentWaitStatus() {
+    std::lock_guard lock(g_lock);
+    return g_wait_status;
+}
+
 Options GetOptions() {
     std::lock_guard lock(g_lock);
     return g_options;
