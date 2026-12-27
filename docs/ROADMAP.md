@@ -184,9 +184,10 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 ## 7. Multiplayer
 
-- The game has system link and Xbox Live. The SDK implements the Xbox network (`sdk/runtime/xdk/xnet.cpp`), accepts a direct IP
-  (`join_ip`), and runs several copies on one PC with `--instance N`.
-- Order: local system link, then direct IP, then a substitute for Live.
+- Validate the original System Link on LAN, including its open-city Cruise mode. The runtime accepts a discovery address
+  (`join_ip`) and supports loopback test instances. See [Multiplayer](MULTIPLAYER.md) for the test procedure and coverage.
+- Build a PC party that stays together across the front end, Cruise, career events and Arcade. Make NPC ownership, activity
+  confirmation and each player's reward eligibility explicit. Add Internet rendezvous only after direct private-network play works.
 
 ## 8. Mods
 

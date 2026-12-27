@@ -143,6 +143,10 @@ The title inlines render state writes, so state must be read from guest memory a
 ## 5. Menus (for scripted input)
 Main menu order: Career, Tokyo Challenge, Arcade, Networking, Race Editor, Go to Garage, Options, Quit Game. "Go to Garage" asks for confirmation with **No** preselected.
 
+Networking is screen 30; Xbox System Link is 32. Creating the default Cruise room passes through 45, 46 and 47 before
+lobby 38. The guest opens the list at 39, refreshes with X and joins lobby 38. Both can reach the same lobby on loopback.
+The `script: the city` marker also appears upon entering the network loading screen, before there is a drivable city.
+
 The camera flies between menu screens along `anim/t_<from>to<to>.anim` (`t_mtoc` = main to career), at elapsed / length: `0x50F160` / `0x50F168`, in seconds. The length was 3.0 in a capture; the class default is 1.0 (`0x158DD8`), and the tuning names are "Menu Transitions" and "City Transitions" (`0x1597A0`).
 
 ### The main menu's wall

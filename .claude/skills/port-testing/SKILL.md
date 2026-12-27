@@ -46,6 +46,9 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 ## 2. Run
 - Build with plain `./dev.ps1` before copies of the game run: `-Target MC3` leaves `MC3.dll` older than the exe, and a copy then stops at a message about the compiler folder.
 - One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array; 9 is Portuguese). Renderers: `tools/renderers.ps1`, whose bare settings may leave a path in another menu: look at its pictures, or give `scenarios.ps1` `renderer = "d3d11"` or `"vulkan"`.
+- System Link: use `-Instances @{ b0 = 1; m2 = 2 }` with `$cruiseHost` and `$cruiseGuest` from `tools/paths.ps1`.
+  Check the lobby and subsequent load visually. The network loading transition prints `script: the city` before the road is drawn.
+  See [Multiplayer](../../../docs/MULTIPLAYER.md) for settings, logs and current coverage.
 - Wide pictures need a window of that shape, on any monitor: `-Settings @{ <name> = "width = 1720", "height = 720" }` for 21:9, 1920 by 540 for 32:9.
 - In temporary traces use `LOGR`: `LOGI` and `LOGW` need `XBE_VERBOSE=1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background. On Vulkan some come out black with `vsync = false`, though the window is right: set it to true.

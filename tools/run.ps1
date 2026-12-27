@@ -1,6 +1,6 @@
 # Test run: starts the port, takes window pictures at the given seconds, then shows the log and closes it.
 #   ./tools/run.ps1 -Shots 5,15,30 -Out C:\some\folder [-Capture 40] [-Keep] [-Bin folder of the exe]
-param([int[]]$Shots = @(5, 15, 30), [string]$Out = "$PSScriptRoot\..\out\shots", [int]$LogLines = 60, [int]$Capture = 0, [switch]$Keep, [string]$Bin = "$PSScriptRoot\..\out\build\release")
+param([int[]]$Shots = @(5, 15, 30), [string]$Out = "$PSScriptRoot\..\out\shots", [int]$LogLines = 60, [int]$Capture = 0, [switch]$Keep, [string]$Bin = "$PSScriptRoot\..\out\build\release", [ValidateRange(0,8)][int]$Instance = 0)
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -22,7 +22,9 @@ $bin = (Resolve-Path $Bin).Path
 if (-not $env:MC3_VOLUME) { $env:MC3_VOLUME = 5 }  # percent: test runs are heard by whoever is at the computer
 New-Item -ItemType Directory -Force $Out | Out-Null; Remove-Item "$Out\shot_*.png"
 if (-not $env:MC3_LAUNCHER -and -not $env:MC3_INPUT) { $env:MC3_LAUNCHER = 0 }  # straight to the game
-$p = Start-Process "$bin\MC3.exe" -WorkingDirectory $bin -PassThru
+$launch = @{FilePath = "$bin\MC3.exe"; WorkingDirectory = $bin; PassThru = $true}
+if ($Instance) { $launch.ArgumentList = @('--instance', $Instance) }
+$p = Start-Process @launch
 $sw = [Diagnostics.Stopwatch]::StartNew(); $cpu = 0
 foreach ($s in ($Shots + $Capture | Where-Object { $_ } | Sort-Object -Unique)) {
     while ($sw.Elapsed.TotalSeconds -lt $s -and -not $p.HasExited) { Start-Sleep -Milliseconds 100 }
@@ -41,5 +43,6 @@ foreach ($s in ($Shots + $Capture | Where-Object { $_ } | Sort-Object -Unique)) 
     }
 }
 if (-not $Keep -and -not $p.HasExited) { $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(5000)) { $p.Kill(); "killed" } }
-$log = Get-ChildItem "$bin\logs\*.log" | Sort-Object LastWriteTime | Select-Object -Last 1
+$suffix = if ($Instance -gt 1) { "-$Instance" } else { '' }
+$log = Get-Item "$bin\logs\mc3$suffix.log"
 "--- $($log.FullName) ($((Get-Content $log).Count) lines)"; Get-Content $log -Tail $LogLines

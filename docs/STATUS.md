@@ -9,6 +9,9 @@ first, which on 2026-12-25 was San Diego.
 
 - Intro movies, title screen, creating and loading a profile, main menu, buying a car, garage (viewing and managing vehicles).
 - Start of the first career race in San Diego (up to about 13 s), the city in Tokyo Challenge, and the city in Arcade.
+- System Link over Windows loopback: two instances created, discovered and joined one Cruise lobby, then exited cleanly.
+  Starting Cruise stalled at the network loading screen in D3D11 and D3D12, including with scripted acceleration disabled.
+  See [Multiplayer](MULTIPLAYER.md) for the reproduction steps.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
 - People walk at 1.1 m/s at 30 fps, 60 fps and with no limit (some 200 fps); they did 2.1 at 60 and 6.5 with no limit. The menus' camera takes the same
@@ -337,7 +340,7 @@ profile loads with three copies of the game running at once.
 - How gradual steering feels; its speeds were chosen by calculation.
 - Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
-- System link and Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
+- System Link gameplay and multi-PC connections (LAN, direct IP and virtual LAN). Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.
 - Changing the monitor, display mode or resolution from the game's own menu: they apply at once. PC Options in Atlanta, Detroit
