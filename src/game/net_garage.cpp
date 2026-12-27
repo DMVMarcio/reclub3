@@ -163,6 +163,18 @@ X86_FUNC(sub_00023C60) {
     __imp__sub_00023C60(ctx, base);
 }
 
+// Replay manager per-frame record update, thiscall(), ret 0.
+// Instant Replay is unavailable in multiplayer; skipping recording prevents the replay ring-buffer from overflowing
+// the 64 MB Xbox contiguous memory pool (0x20E4BA -> read 0x84000000) when 3+ custom cars and NPCs are loaded.
+X86_EXTERN_FUNC(__imp__sub_00023D00);
+X86_FUNC(sub_00023D00) {
+    if (IsNetworkGame()) {
+        Return(ctx, 0, 0);
+        return;
+    }
+    __imp__sub_00023D00(ctx, base);
+}
+
 // Garage entry trigger callback, thiscall(arg0, arg1), ret 8 (vtable 0x46B8A0 +0x20).
 X86_EXTERN_FUNC(__imp__sub_001E2F70);
 X86_FUNC(sub_001E2F70) {

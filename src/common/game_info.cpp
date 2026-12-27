@@ -1,5 +1,17 @@
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <imgui.h>
+
 #include "app/app.h"
 #include "app/panel.h"
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 #include "common/addon_folders.h"
 #include "common/draw_distance.h"
 #include "common/effects.h"
@@ -92,14 +104,38 @@ void DrawUi(double fps) {
     controls_screen::Draw();
     overlay::Draw();
     party_panel::DrawOverlay();
+    pointer::SetPanelOpen(party_panel::Open());
+}
+
+bool IsInputMessage(uint32_t msg) {
+    return (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) || (msg >= WM_KEYFIRST && msg <= WM_KEYLAST) ||
+           msg == WM_INPUT;
 }
 
 bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
-    look::Message(window, msg, wp, lp);
+    const bool party_was_open = party_panel::Open();
     if (party_panel::Message(msg, wp)) {
+        const bool now_open = party_panel::Open();
+        if (party_was_open != now_open) {
+            pointer::SetPanelOpen(now_open);
+            pointer::RefreshCursor(window);
+        }
         *result = 0;
         return true;
     }
+    if (party_panel::Open()) {
+        ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window), msg, wp, lp);
+        if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+            *result = 1;
+            return true;
+        }
+        if (IsInputMessage(msg)) {
+            *result = 0;
+            return true;
+        }
+    }
+    look::Message(window, msg, wp, lp);
     if (full_screen::Asked(msg, wp, lp)) {
         full_screen::Toggle();
         *result = 0;

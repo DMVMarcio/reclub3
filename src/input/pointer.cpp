@@ -23,11 +23,12 @@ int g_turned = 0;                     // the wheel's way short of a notch
 std::atomic<uint64_t> g_claimed = 0;  // GetTickCount64
 constexpr uint64_t kKept = 250;       // ms
 std::atomic<bool> g_driving = false;
+std::atomic<bool> g_panel_open = false;
 constexpr UINT kRefreshCursor = WM_APP + 0x40;
 
 void ApplyCursor(HWND window) {
-    const bool hide =
-        g_driving.load(std::memory_order_relaxed) && GetForegroundWindow() == window && !app::panel::IsOpen();
+    const bool hide = g_driving.load(std::memory_order_relaxed) && GetForegroundWindow() == window &&
+                      !app::panel::IsOpen() && !g_panel_open.load(std::memory_order_relaxed);
     SetCursor(hide ? nullptr : LoadCursorW(nullptr, IDC_ARROW));
 }
 
@@ -48,6 +49,13 @@ void SetDriving(bool driving) {
         PostMessageW(static_cast<HWND>(app::Window()), kRefreshCursor, 0, 0);
 }
 
+void SetPanelOpen(bool open) {
+    if (g_panel_open.exchange(open, std::memory_order_relaxed) != open)
+        PostMessageW(static_cast<HWND>(app::Window()), kRefreshCursor, 0, 0);
+}
+
+bool PanelOpen() { return g_panel_open.load(std::memory_order_relaxed); }
+
 void RefreshCursor(void* window) {
     const HWND own = static_cast<HWND>(window);
     POINT at;
@@ -63,7 +71,9 @@ bool CursorMessage(void* window, uint32_t msg, intptr_t lp) {
         RefreshCursor(window);
         return true;
     }
-    if (msg != WM_SETCURSOR || LOWORD(lp) != HTCLIENT || app::panel::IsOpen()) return false;
+    if (msg != WM_SETCURSOR || LOWORD(lp) != HTCLIENT || app::panel::IsOpen() ||
+        g_panel_open.load(std::memory_order_relaxed))
+        return false;
     ApplyCursor(static_cast<HWND>(window));
     return true;
 }

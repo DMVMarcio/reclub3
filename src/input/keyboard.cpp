@@ -188,7 +188,7 @@ bool Apply(input::Pad& pad) {
     static constexpr size_t kLeft = controls::Index("left_stick_left"), kRight = controls::Index("left_stick_right");
     State& s = Get();
     std::lock_guard lock(s.lock);
-    if (!s.enabled) return false;
+    if (!s.enabled || pointer::PanelOpen()) return false;
     Resolve(s);
     pad.connected = true;
     if (typing::Active()) {

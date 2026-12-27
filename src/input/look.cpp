@@ -11,6 +11,7 @@
 #include <windows.h>
 
 #include "app/panel.h"
+#include "input/pointer.h"
 #include "core/input.h"
 
 namespace look {
@@ -54,7 +55,8 @@ void Hold(HWND window, bool on) {
 }
 
 void Check(HWND window) {
-    bool wanted = GetTickCount64() - g_wanted < kKept && GetForegroundWindow() == window && !app::panel::IsOpen();
+    bool wanted = GetTickCount64() - g_wanted < kKept && GetForegroundWindow() == window && !app::panel::IsOpen() &&
+                  !pointer::PanelOpen();
     if (wanted && !g_held) {
         // a press on the window's frame moves it: wait until the pointer is over the picture
         POINT at;

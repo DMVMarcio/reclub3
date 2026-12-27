@@ -24,6 +24,8 @@ bool Claimed();
 
 // Hide the cursor in the driving view, independently of camera input and menu clicks.
 void SetDriving(bool driving);
+void SetPanelOpen(bool open);
+bool PanelOpen();
 
 // for test runs, as if the mouse had
 void MoveTo(float x, float y);
