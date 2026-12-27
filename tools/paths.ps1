@@ -10,6 +10,6 @@ $arcade = "$signin @20:dpad_down,dpad_down,a @25:a $start"  # a drive through th
 $rain = "$signin @20:dpad_down,dpad_down,a @25:a @26:dpad_down,dpad_right,dpad_right,dpad_right,a @27:a"  # the same in rain
 $tokyo = "$signin @20:dpad_down,a @28:a"  # Tokyo Challenge
 $race = "$signin @20:dpad_down,dpad_down,a @25:dpad_down,dpad_right,a $start"  # five rivals
-$systemLink = "$signin @20:dpad_down,dpad_down,dpad_down,a @30:dpad_down,a"
+$systemLink = "$signin @20:dpad_down,dpad_down,dpad_down,a"
 $cruiseHost = "$systemLink @32:a @45:a @46:a @47:a"  # default Cruise settings, then wait in the lobby
 $cruiseGuest = "$systemLink @32:dpad_down,a @39:x,a"  # refresh, then join the first room
