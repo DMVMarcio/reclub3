@@ -8,8 +8,12 @@ namespace party {
 
 constexpr unsigned kCapacity = 4;
 constexpr uint16_t kPort = 31030;
+constexpr uint16_t kNpcPort = 31031;
+constexpr uint8_t kNoSlot = 0xFF;
+constexpr uint8_t kNoCity = 0xFF;
 
 enum class Presence : uint8_t { Empty, Menu, Loading, Driving, Paused, Garage };
+
 enum class State : uint8_t {
     Idle,
     Starting,
@@ -21,10 +25,58 @@ enum class State : uint8_t {
     Disconnected
 };
 
+enum class ActivityKind : uint8_t { None, Cruise, CareerRace, ArcadeRace, ArcadeCruise };
+
+enum class Vote : uint8_t { Pending, Accepted, Declined };
+
+struct Member {
+    Presence presence = Presence::Empty;
+    uint8_t city = kNoCity;
+    uint8_t rules = 0;
+    uint8_t flags = 0;  // bit 0: return-to-cruise pending, bit 1: reward eligible
+    uint32_t ipv4 = 0;  // network byte order, host-observed peer IPv4
+    std::array<float, 3> pos{};
+    std::array<char, 24> name{};
+};
+
+struct Proposal {
+    uint32_t id = 0;
+    uint32_t membership_rev = 0;
+    uint8_t proposer = kNoSlot;
+    ActivityKind kind = ActivityKind::None;
+    uint8_t city = kNoCity;
+    uint32_t event_id = 0;
+    std::array<char, 48> event_name{};
+    std::array<Vote, kCapacity> votes{};
+    bool active = false;
+    bool committed = false;
+};
+
+struct ActiveActivity {
+    uint32_t id = 0;
+    ActivityKind kind = ActivityKind::None;
+    uint8_t city = kNoCity;
+    uint32_t event_id = 0;
+    std::array<char, 48> event_name{};
+    bool return_to_city = false;
+};
+
+struct Options {
+    bool street_garage = true;
+    bool shared_npcs = true;
+    uint8_t traffic_cap = 16;
+    uint8_t ped_cap = 24;
+};
+
 struct Room {
     State state = State::Idle;
     std::array<Presence, kCapacity> players{};
+    std::array<Member, kCapacity> members{};
     unsigned local = 0;
+    uint32_t membership_rev = 0;
+    uint8_t city_authority = kNoSlot;
+    Proposal proposal{};
+    ActiveActivity activity{};
 };
 
 // The control connection lives independently of the guest image and its race lobby.
@@ -32,6 +84,31 @@ void Host(std::string_view local_ipv4);
 void Join(std::string_view host_ipv4);
 void Leave();
 Room Snapshot();
+bool Active();
+bool IsCityAuthority();
+
+// Local presence and world telemetry reported from the game loop.
 void Seen(Presence presence);
+void UpdateLocal(Presence presence, uint8_t city, uint8_t rules, const std::array<float, 3>& pos,
+                 std::string_view profile_name);
+
+// Garage handoff: yields city authority before leaving the city so driving peers keep NPC ownership.
+void NotifyEnteringGarage();
+void NotifyExitingGarage();
+
+// Party activity proposals and unanimous voting keyed to membership_rev.
+void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name);
+void VoteProposal(uint32_t proposal_id, bool accept);
+void CancelProposal();
+void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank);
+void ReturnToCity();
+
+// Configurable multiplayer options (toggled in F10 > Party).
+Options GetOptions();
+void SetOptions(const Options& options);
+
+// Host/peer IPv4 helper for companion UDP channels (NPC replication).
+uint32_t HostIpv4();
+uint32_t LocalBindIpv4();
 
 }  // namespace party

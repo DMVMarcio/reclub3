@@ -1,0 +1,281 @@
+// Shared city NPCs (traffic and pedestrians) in multiplayer Cruise: enables the native pedestrian and traffic
+// subsystems when shared_npcs is active, broadcasts active actors from the party's city authority, and drives
+// non-authority peers' actors smoothly toward the authoritative states.
+#include "game/net_npcs.h"
+
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
+#include <vector>
+
+#include "common/party.h"
+#include "common/party_npcs.h"
+#include "core/log.h"
+#include "game/city_parts.h"
+#include "game/menus.h"
+#include "xdk/hle.h"
+
+using namespace kernel;
+using city_parts::Read;
+using menus::ThisCall;
+
+namespace {
+
+constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 network, +0x10A traffic, +0x10C peds, +0x10F area
+constexpr uint32_t kCityStage = 2;
+
+// Traffic drawing layout (verified in people_falls.cpp and out/network_world.py).
+constexpr uint32_t kTrafficVtable = 0x44D1B4;
+constexpr uint32_t kTrafficAxes = 0x24;  // right (+0x24), up (+0x30), forward (+0x3C), pos (+0x48)
+constexpr uint32_t kTrafficPos = 0x48;
+
+// Traffic manager fields (verified in 0x6CC90 disassembly).
+constexpr uint32_t kTrafficCapNetA = 0x78;
+constexpr uint32_t kTrafficCapNetB = 0x7C;
+constexpr uint32_t kTrafficDisabled = 0x144;
+
+// Pedestrian list and actor layout (verified in people_falls.cpp).
+constexpr uint32_t kPeopleList = 0x4, kPeopleCount = 0x8;
+constexpr uint32_t kPersonMatrix = 0xE4;
+constexpr uint32_t kPersonPlace = 0x108;
+constexpr uint32_t kPersonHeading = 0x114;
+constexpr uint32_t kPersonFlags = 0x148;
+constexpr uint32_t kPersonInCell = 0x4;
+constexpr uint32_t kCells = 0x5587D8, kMoveCell = 0x2B74B0, kSetDetail = 0x223A30;
+
+std::vector<party_npcs::TrafficState> g_auth_traffic;
+std::vector<party_npcs::PedState> g_auth_peds;
+std::unordered_map<uint32_t, uint16_t> g_traffic_ids;
+std::unordered_map<uint32_t, uint16_t> g_ped_ids;
+uint16_t g_next_traffic_id = 1;
+uint16_t g_next_ped_id = 1;
+
+bool IsNetworkGame() {
+    const uint32_t cfg = R32(kGameConfig);
+    return cfg && G<uint8_t>(cfg + 0x108) != 0;
+}
+
+uint8_t CurrentCity() {
+    const uint32_t cfg = R32(kGameConfig);
+    return cfg ? uint8_t(R32(cfg)) : party::kNoCity;
+}
+
+bool SharedActive() { return IsNetworkGame() && party::Active() && party::GetOptions().shared_npcs; }
+
+uint16_t IdFor(std::unordered_map<uint32_t, uint16_t>& map, uint16_t& next_id, uint32_t ptr) {
+    auto it = map.find(ptr);
+    if (it != map.end()) return it->second;
+    const uint16_t id = next_id ? next_id++ : (next_id = 2, 1);
+    map.emplace(ptr, id);
+    return id;
+}
+
+float Lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+void WriteTrafficPose(uint32_t drawing, const party_npcs::TrafficState& target) {
+    const float cur_x = GF(drawing + kTrafficPos);
+    const float cur_y = GF(drawing + kTrafficPos + 4);
+    const float cur_z = GF(drawing + kTrafficPos + 8);
+    const float dx = target.pos[0] - cur_x;
+    const float dy = target.pos[1] - cur_y;
+    const float dz = target.pos[2] - cur_z;
+    const float d2 = dx * dx + dy * dy + dz * dz;
+    // Snap when newly assigned or far away; smoothly blend when tracking closely.
+    const float t = d2 > 400.0f ? 1.0f : 0.35f;
+
+    G<float>(drawing + kTrafficPos) = Lerp(cur_x, target.pos[0], t);
+    G<float>(drawing + kTrafficPos + 4) = Lerp(cur_y, target.pos[1], t);
+    G<float>(drawing + kTrafficPos + 8) = Lerp(cur_z, target.pos[2], t);
+
+    // Reconstruct orthonormal right/up/forward basis from authoritative forward vector.
+    float fx = target.forward[0], fy = target.forward[1], fz = target.forward[2];
+    const float flen = std::sqrt(fx * fx + fy * fy + fz * fz);
+    if (flen > 0.01f) {
+        fx /= flen;
+        fy /= flen;
+        fz /= flen;
+        float rx = fz, rz = -fx;
+        const float rlen = std::sqrt(rx * rx + rz * rz);
+        if (rlen > 0.01f) {
+            rx /= rlen;
+            rz /= rlen;
+            G<float>(drawing + kTrafficAxes) = rx;
+            G<float>(drawing + kTrafficAxes + 4) = 0.0f;
+            G<float>(drawing + kTrafficAxes + 8) = rz;
+            G<float>(drawing + kTrafficAxes + 12) = 0.0f;
+            G<float>(drawing + kTrafficAxes + 16) = 1.0f;
+            G<float>(drawing + kTrafficAxes + 20) = 0.0f;
+            G<float>(drawing + kTrafficAxes + 24) = fx;
+            G<float>(drawing + kTrafficAxes + 28) = fy;
+            G<float>(drawing + kTrafficAxes + 32) = fz;
+        }
+    }
+}
+
+void SyncTraffic() {
+    if (!SharedActive()) return;
+    std::vector<uint32_t> drawings;
+    city_parts::ForEach(city_parts::kTraffic, kTrafficVtable, [&](uint32_t it) { drawings.push_back(it); });
+
+    if (party::IsCityAuthority()) {
+        g_auth_traffic.clear();
+        const size_t cap = std::min<size_t>(party::GetOptions().traffic_cap, party_npcs::kMaxTraffic);
+        for (uint32_t it : drawings) {
+            if (g_auth_traffic.size() >= cap) break;
+            const auto pos = Read(it + kTrafficPos);
+            const auto fwd = Read(it + kTrafficAxes + 24);
+            g_auth_traffic.push_back({.net_id = IdFor(g_traffic_ids, g_next_traffic_id, it),
+                                      .flags = 1,
+                                      .pos = {pos[0], pos[1], pos[2]},
+                                      .forward = {fwd[0], fwd[1], fwd[2]},
+                                      .speed = 0.0f});
+        }
+        party_npcs::PublishAuthority(CurrentCity(), g_auth_traffic, g_auth_peds);
+        return;
+    }
+
+    const auto& remote = party_npcs::LatestRemote();
+    if (!remote.valid || remote.city != CurrentCity() || remote.traffic.empty()) return;
+    const size_t count = std::min(drawings.size(), remote.traffic.size());
+    for (size_t i = 0; i < count; ++i) WriteTrafficPose(drawings[i], remote.traffic[i]);
+}
+
+}  // namespace
+
+// Hook at 0x29C99 (on_true = 0x29CA3): enable pedestrian and traffic flags during multiplayer Cruise city init.
+bool AllowMultiplayerPedestrians(X86Context&, uint8_t*) {
+    if (!IsNetworkGame() || !party::GetOptions().shared_npcs) return false;
+    const uint32_t cfg = R32(kGameConfig);
+    if (!cfg) return false;
+    G<uint8_t>(cfg + 0x10A) = 1;  // traffic
+    G<uint8_t>(cfg + 0x10C) = 1;  // pedestrians
+    G<uint8_t>(cfg + 0x10F) = 1;  // city ambient/ped area
+    LOGI("net_npcs: enabled traffic and pedestrian area for multiplayer Cruise");
+    return true;
+}
+
+// Player matrix getter: thiscall(), ret 0.
+// In multiplayer, 0x226900 loops over [0x558814]+0x28 slots and passes GetPlayer(i) to 0x2C84D0; an empty/remote
+// slot returns NULL, crashing on [ecx+0x14]. Find the local player's valid matrix (works on both host and guests).
+X86_EXTERN_FUNC(__imp__sub_002C84D0);
+X86_FUNC(sub_002C84D0) {
+    if (!ctx.ecx || (!R32(ctx.ecx + 0x14) && !R32(ctx.ecx + 0x54))) {
+        const uint32_t root = R32(0x558814);
+        const uint32_t cfg = R32(kGameConfig);
+        const uint32_t local = (cfg && G<uint8_t>(cfg + 0x108)) ? R32(cfg + 0x3D8) : 0;
+        uint32_t mat = 0;
+        if (root) {
+            for (uint32_t idx : {local, 0u, 1u, 2u, 3u}) {
+                const uint32_t p = ThisCall(ctx, 0x2BD910, root, {idx});
+                if (!p) continue;
+                if (const uint32_t car = R32(p + 0x14)) {
+                    if (const uint32_t body = R32(car + 0x1C)) {
+                        mat = body + 0x10;
+                        break;
+                    }
+                }
+                if (const uint32_t m = R32(p + 0x54)) {
+                    mat = m;
+                    break;
+                }
+            }
+        }
+        Return(ctx, mat, 0);
+        return;
+    }
+    __imp__sub_002C84D0(ctx, base);
+}
+
+// Pedestrian area initialization: cdecl(), ret 0.
+X86_EXTERN_FUNC(__imp__sub_00223310);
+X86_FUNC(sub_00223310) {
+    if (IsNetworkGame() && party::GetOptions().shared_npcs) {
+        if (const uint32_t cfg = R32(kGameConfig)) {
+            G<uint8_t>(cfg + 0x10C) = 1;
+            G<uint8_t>(cfg + 0x10F) = 1;
+        }
+    }
+    __imp__sub_00223310(ctx, base);
+}
+
+// Traffic manager per-frame update/spawn: thiscall(), ret 0.
+X86_EXTERN_FUNC(__imp__sub_0006CC90);
+X86_FUNC(sub_0006CC90) {
+    const uint32_t mgr = ctx.ecx;
+    if (IsNetworkGame() && party::GetOptions().shared_npcs && mgr) {
+        const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 1, party_npcs::kMaxTraffic);
+        G<uint8_t>(mgr + kTrafficDisabled) = 0;
+        G<uint32_t>(mgr + kTrafficCapNetA) = cap;
+        G<uint32_t>(mgr + kTrafficCapNetB) = cap;
+    }
+    __imp__sub_0006CC90(ctx, base);
+    SyncTraffic();
+}
+
+namespace net_npcs {
+
+void Tick(uint32_t stage, uint32_t) {
+    party_npcs::Pump();
+    if (stage != kCityStage) {
+        g_auth_traffic.clear();
+        g_auth_peds.clear();
+        g_traffic_ids.clear();
+        g_ped_ids.clear();
+    }
+}
+
+void SyncPeople(X86Context& ctx, uint32_t people) {
+    if (!SharedActive() || !people) return;
+    const uint32_t first = R32(people + kPeopleList);
+    const uint32_t count = G<uint16_t>(people + kPeopleCount);
+    if (!city_parts::Filled(first) || !count) return;
+
+    if (party::IsCityAuthority()) {
+        g_auth_peds.clear();
+        const size_t cap = std::min<size_t>(party::GetOptions().ped_cap, party_npcs::kMaxPeds);
+        for (uint32_t i = 0; i < count && g_auth_peds.size() < cap; ++i) {
+            const uint32_t person = R32(first + i * 4);
+            if (!city_parts::Filled(person)) continue;
+            const auto pos = Read(person + kPersonPlace);
+            g_auth_peds.push_back({.net_id = IdFor(g_ped_ids, g_next_ped_id, person),
+                                   .anim = uint16_t(R32(person + kPersonFlags) & 0xFFFFu),
+                                   .pos = {pos[0], pos[1], pos[2]},
+                                   .heading = GF(person + kPersonHeading)});
+        }
+        party_npcs::PublishAuthority(CurrentCity(), g_auth_traffic, g_auth_peds);
+        return;
+    }
+
+    const auto& remote = party_npcs::LatestRemote();
+    if (!remote.valid || remote.city != CurrentCity() || remote.peds.empty()) return;
+    const size_t n = std::min<size_t>(count, remote.peds.size());
+    for (size_t i = 0; i < n; ++i) {
+        const uint32_t person = R32(first + uint32_t(i) * 4);
+        if (!city_parts::Filled(person)) continue;
+        const auto& target = remote.peds[i];
+        const float cx = GF(person + kPersonPlace);
+        const float cy = GF(person + kPersonPlace + 4);
+        const float cz = GF(person + kPersonPlace + 8);
+        const float dx = target.pos[0] - cx, dy = target.pos[1] - cy, dz = target.pos[2] - cz;
+        const float t = (dx * dx + dy * dy + dz * dz) > 225.0f ? 1.0f : 0.35f;
+        const float nx = Lerp(cx, target.pos[0], t);
+        const float ny = Lerp(cy, target.pos[1], t);
+        const float nz = Lerp(cz, target.pos[2], t);
+        G<float>(person + kPersonPlace) = G<float>(person + kPersonMatrix + 36) = nx;
+        G<float>(person + kPersonPlace + 4) = G<float>(person + kPersonMatrix + 40) = ny;
+        G<float>(person + kPersonPlace + 8) = G<float>(person + kPersonMatrix + 44) = nz;
+        G<float>(person + kPersonHeading) = target.heading;
+        if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {person + kPersonInCell});
+        ThisCall(ctx, kSetDetail, person, {});
+    }
+}
+
+void Reset() {
+    g_auth_traffic.clear();
+    g_auth_peds.clear();
+    g_traffic_ids.clear();
+    g_ped_ids.clear();
+    party_npcs::Reset();
+}
+
+}  // namespace net_npcs

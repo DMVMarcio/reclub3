@@ -2,9 +2,11 @@
 // layout of its own, that the Xbox version never offers: here Options leads to it as PC Options, and it shows the pages
 // of src/menu/options_rows.cpp.
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
+#include "common/party.h"
 #include "game/controls_menu.h"
 #include "game/menus.h"
 #include "menu/options_rows.h"
@@ -168,7 +170,20 @@ X86_FUNC(sub_0018B660) {
 // a menu text by its key, thiscall(key)
 X86_EXTERN_FUNC(__imp__sub_000EA750);
 X86_FUNC(sub_000EA750) {
-    if (g_lent_key && R32(ctx.esp + 4) == g_lent_key) return Return(ctx, g_lent_text, 1);
+    const uint32_t key_va = R32(ctx.esp + 4);
+    if (g_lent_key && key_va == g_lent_key) return Return(ctx, g_lent_text, 1);
+    // Present the 1st System Link mode (Cruise) as "Career" ("Carreira" in Portuguese) when co-op features are active.
+    const uint32_t screen = menus::InFront();
+    if ((screen == 30 || screen == 32 || screen == 38 || screen == 39 || screen == 45 || screen == 46 ||
+         screen == 47) &&
+        (party::GetOptions().street_garage || party::GetOptions().shared_npcs)) {
+        if (const char* key = key_va ? static_cast<const char*>(HostPtr(key_va)) : nullptr) {
+            if (std::strstr(key, "Cruise") != nullptr) {
+                constexpr uint32_t kCareerKey = 0x450A88;  // "Career" in mcstrings_x.strtbl (localized by the game)
+                G<uint32_t>(ctx.esp + 4) = kCareerKey;
+            }
+        }
+    }
     __imp__sub_000EA750(ctx, base);
 }
 

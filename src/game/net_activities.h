@@ -1,0 +1,31 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace net_activities {
+
+struct EventInfo {
+    uint8_t city = 0;
+    uint32_t event_id = 0;
+    bool locally_eligible = true;
+    std::string name;
+};
+
+struct ReturnState {
+    bool valid = false;
+    uint8_t city = 0xFF;
+    uint8_t rules = 0;
+    std::array<float, 3> pos{};
+};
+
+void Tick(uint32_t stage, uint32_t screen);
+std::vector<EventInfo> AvailableEvents(uint8_t city);
+bool IsLocallyEligible(uint8_t city, uint32_t event_id);
+bool HasAppliedReward(uint32_t activity_id);
+bool TryApplyRewardOnce(uint32_t activity_id, uint8_t city, uint32_t event_id);
+ReturnState SavedReturn();
+
+}  // namespace net_activities

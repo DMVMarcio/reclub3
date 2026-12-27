@@ -653,3 +653,15 @@ call = "TrafficShadowDrawn"
 [[hook]]
 at = 0x2241AA
 call = "PersonPosed"
+
+# by hand: create street garage door openers and entry triggers in multiplayer Cruise (src/game/net_garage.cpp)
+[[hook]]
+at = 0x1CD838
+call = "AllowMultiplayerGarageDoors"
+on_true = 0x1CD860
+
+# by hand: initialize pedestrian area and traffic flags in multiplayer Cruise (src/game/net_npcs.cpp)
+[[hook]]
+at = 0x29C99
+call = "AllowMultiplayerPedestrians"
+on_true = 0x29CA3

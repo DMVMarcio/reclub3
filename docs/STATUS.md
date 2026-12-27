@@ -19,6 +19,12 @@ first, which on 2026-12-25 was San Diego.
 - PC party on loopback: the room owner stayed in the garage while two other members shared a System Link Cruise. The roster
   updated when one driver entered and left pause and when both members disconnected. A separate two-copy test
   covered the owner closing the room and the guest seeing the disconnect.
+- Multiplayer street garage entry and shared pedestrians on loopback: in a two-instance San Diego System Link session with
+  the PC party active, both instances rendered synchronized pedestrians on the same sidewalks at 60 fps (`party_npcs` UDP
+  port 31031), the guest drove up to `six-one-nine customs` (door opened at 21.9 m, entered at 9.2 m), transitioned cleanly
+  into the Garage (`Manage Vehicles` at 60 fps), and city authority transferred automatically to the driving host while
+  both instances kept the party alive and exited with code 0. Cross-PC VPN play (Radmin/Hamachi/ZeroTier) and full
+  multi-profile race reward completion still require a two-PC / multi-profile verification run.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
 - People walk at 1.1 m/s at 30 fps, 60 fps and with no limit (some 200 fps); they did 2.1 at 60 and 6.5 with no limit. The menus' camera takes the same

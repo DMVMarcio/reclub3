@@ -8,10 +8,12 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "core/log.h"
 
@@ -21,11 +23,68 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
-constexpr auto kPoll = 25ms, kUpdate = 250ms;
+constexpr auto kPoll = 25ms, kUpdate = 200ms;
 constexpr auto kTimeout = 5s;
-constexpr std::array<uint8_t, 4> kProtocol{'M', 'C', 'P', 1};
-using Hello = std::array<uint8_t, kProtocol.size() + 1>;
-using Listing = std::array<uint8_t, kProtocol.size() + 1 + kCapacity>;
+constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 2};
+
+enum class MsgType : uint8_t {
+    ClientState = 1,
+    RoomState = 2,
+    Propose = 3,
+    CastVote = 4,
+    Cancel = 5,
+    ActivityDone = 6,
+    ReturnCity = 7,
+    YieldAuthority = 8,
+};
+
+#pragma pack(push, 1)
+struct FrameHeader {
+    std::array<uint8_t, 4> magic;
+    uint8_t type;
+    uint16_t size;
+};
+
+struct ClientStatePayload {
+    uint8_t presence;
+    uint8_t city;
+    uint8_t rules;
+    uint8_t flags;
+    float pos[3];
+    char name[24];
+};
+
+struct ProposePayload {
+    uint8_t kind;
+    uint8_t city;
+    uint32_t event_id;
+    char event_name[48];
+};
+
+struct VotePayload {
+    uint32_t proposal_id;
+    uint32_t membership_rev;
+    uint8_t accept;
+};
+
+struct ActivityDonePayload {
+    uint32_t activity_id;
+    uint8_t finished;
+    uint8_t won;
+    uint8_t rank;
+};
+
+struct RoomStatePayload {
+    uint8_t local_slot;
+    uint8_t city_authority;
+    uint32_t membership_rev;
+    Member members[kCapacity];
+    Proposal proposal;
+    ActiveActivity activity;
+};
+#pragma pack(pop)
+
+constexpr size_t kMaxPayload = sizeof(RoomStatePayload) + 64;
 
 struct Winsock {
     WSADATA data{};
@@ -62,56 +121,100 @@ private:
     SOCKET handle_ = INVALID_SOCKET;
 };
 
-template <class Incoming, class Outgoing>
-struct Peer {
-    Socket socket;
-    Incoming input{};
-    Outgoing output{};
-    size_t received = 0, sent = Outgoing{}.size();
-    Clock::time_point heard = Clock::now(), send_at{};
+struct QueuedMsg {
+    MsgType type;
+    std::vector<uint8_t> payload;
+};
 
-    bool Receive(bool& complete) {
-        const int n =
-            recv(socket.Get(), reinterpret_cast<char*>(input.data() + received), int(input.size() - received), 0);
-        if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) return true;
-        if (n <= 0) return false;
-        received += n;
-        if (received == input.size()) {
-            complete = true;
-            received = 0;
-            heard = Clock::now();
+struct Connection {
+    Socket socket;
+    uint32_t peer_ipv4 = 0;
+    std::vector<uint8_t> rx;
+    std::vector<uint8_t> tx;
+    Clock::time_point heard = Clock::now();
+    Clock::time_point next_state_at{};
+
+    void Enqueue(MsgType type, const void* data, size_t len) {
+        FrameHeader hdr{kMagic, uint8_t(type), uint16_t(len)};
+        const size_t start = tx.size();
+        tx.resize(start + sizeof(hdr) + len);
+        std::memcpy(tx.data() + start, &hdr, sizeof(hdr));
+        if (len) std::memcpy(tx.data() + start + sizeof(hdr), data, len);
+    }
+
+    bool Flush() {
+        while (!tx.empty()) {
+            const int n = send(socket.Get(), reinterpret_cast<const char*>(tx.data()), int(tx.size()), 0);
+            if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) return true;
+            if (n <= 0) return false;
+            tx.erase(tx.begin(), tx.begin() + n);
         }
         return true;
     }
 
-    bool Send(const Outgoing& packet, Clock::time_point now) {
-        if (sent == output.size()) {
-            if (now < send_at) return true;
-            output = packet;
-            sent = 0;
-            send_at = now + kUpdate;
+    bool ReadFrames(std::vector<QueuedMsg>& out) {
+        uint8_t buf[2048];
+        for (;;) {
+            const int n = recv(socket.Get(), reinterpret_cast<char*>(buf), sizeof(buf), 0);
+            if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) break;
+            if (n <= 0) return false;
+            heard = Clock::now();
+            rx.insert(rx.end(), buf, buf + n);
         }
-        const int n =
-            send(socket.Get(), reinterpret_cast<const char*>(output.data() + sent), int(output.size() - sent), 0);
-        if (n == SOCKET_ERROR && WSAGetLastError() == WSAEWOULDBLOCK) return true;
-        if (n <= 0) return false;
-        sent += n;
+        while (rx.size() >= sizeof(FrameHeader)) {
+            FrameHeader hdr{};
+            std::memcpy(&hdr, rx.data(), sizeof(hdr));
+            if (hdr.magic != kMagic || hdr.size > kMaxPayload) return false;
+            const size_t total = sizeof(FrameHeader) + hdr.size;
+            if (rx.size() < total) break;
+            QueuedMsg msg{MsgType(hdr.type), {}};
+            if (hdr.size) msg.payload.assign(rx.begin() + sizeof(FrameHeader), rx.begin() + total);
+            out.push_back(std::move(msg));
+            rx.erase(rx.begin(), rx.begin() + total);
+        }
         return true;
     }
 };
 
-std::mutex g_room_lock;
+std::mutex g_lock;
 Room g_room;
-std::atomic<Presence> g_here{Presence::Menu};
-std::jthread g_worker;  // joins before the published state is destroyed
+Member g_local_member{.presence = Presence::Menu};
+Options g_options{};
+std::vector<QueuedMsg> g_outbound;
+uint32_t g_host_ipv4 = 0;
+uint32_t g_bind_ipv4 = 0;
+std::jthread g_worker;
+
+bool Valid(Presence p) { return p >= Presence::Menu && p <= Presence::Garage; }
+bool InCity(Presence p) { return p == Presence::Driving || p == Presence::Paused; }
+
+void CopyText(char* dst, size_t cap, std::string_view src) {
+    const size_t n = std::min(cap - 1, src.size());
+    std::memcpy(dst, src.data(), n);
+    dst[n] = '\0';
+}
+
+ClientStatePayload LocalPayload() {
+    std::lock_guard lock(g_lock);
+    ClientStatePayload p{};
+    p.presence = uint8_t(g_local_member.presence);
+    p.city = g_local_member.city;
+    p.rules = g_local_member.rules;
+    p.flags = g_local_member.flags;
+    std::memcpy(p.pos, g_local_member.pos.data(), sizeof(p.pos));
+    std::memcpy(p.name, g_local_member.name.data(), sizeof(p.name));
+    return p;
+}
 
 void Publish(const Room& room) {
-    std::lock_guard lock(g_room_lock);
+    std::lock_guard lock(g_lock);
     if (room.state != g_room.state) LOGI("party: state %u", unsigned(room.state));
     for (unsigned i = 0; i < kCapacity; ++i) {
         if (room.players[i] != g_room.players[i])
             LOGI("party: player %u presence %u", i + 1, unsigned(room.players[i]));
     }
+    if (room.city_authority != g_room.city_authority)
+        LOGI("party: city authority -> slot %u", unsigned(room.city_authority));
     g_room = room;
 }
 
@@ -124,37 +227,109 @@ bool Address(std::string_view text, bool hosting, sockaddr_in& out) {
     return out.sin_addr.s_addr && (ntohl(out.sin_addr.s_addr) >> 24) < 224;
 }
 
-bool Valid(Presence p) { return p >= Presence::Menu && p <= Presence::Garage; }
-
-template <class Packet>
-bool HasVersion(const Packet& packet) {
-    return std::equal(kProtocol.begin(), kProtocol.end(), packet.begin());
+void ElectAuthority(Room& room, uint8_t avoid_slot = kNoSlot) {
+    if (room.city_authority < kCapacity && room.city_authority != avoid_slot &&
+        InCity(room.members[room.city_authority].presence)) {
+        return;
+    }
+    for (unsigned i = 0; i < kCapacity; ++i) {
+        if (i != avoid_slot && InCity(room.members[i].presence)) {
+            room.city_authority = uint8_t(i);
+            return;
+        }
+    }
+    if (avoid_slot < kCapacity && InCity(room.members[avoid_slot].presence)) {
+        room.city_authority = avoid_slot;
+        return;
+    }
+    room.city_authority = kNoSlot;
 }
 
-Hello Update() {
-    Hello packet{};
-    std::ranges::copy(kProtocol, packet.begin());
-    packet.back() = uint8_t(g_here.load(std::memory_order_relaxed));
-    return packet;
+void CancelPendingProposal(Room& room, const char* reason) {
+    if (!room.proposal.active || room.proposal.committed) return;
+    LOGI("party: proposal %u cancelled (%s)", room.proposal.id, reason);
+    room.proposal = {};
 }
 
-Listing List(const Room& room, unsigned slot) {
-    Listing packet{};
-    std::ranges::copy(kProtocol, packet.begin());
-    packet[kProtocol.size()] = uint8_t(slot);
-    std::transform(room.players.begin(), room.players.end(), packet.end() - kCapacity,
-                   [](Presence p) { return uint8_t(p); });
-    return packet;
+void CheckUnanimous(Room& room, uint32_t& next_activity_id) {
+    if (!room.proposal.active || room.proposal.committed) return;
+    for (unsigned i = 0; i < kCapacity; ++i) {
+        if (room.members[i].presence == Presence::Empty) continue;
+        if (room.proposal.votes[i] == Vote::Declined) {
+            CancelPendingProposal(room, "declined");
+            return;
+        }
+        if (room.proposal.votes[i] != Vote::Accepted) return;
+    }
+    room.proposal.committed = true;
+    room.activity.id = ++next_activity_id;
+    room.activity.kind = room.proposal.kind;
+    room.activity.city = room.proposal.city;
+    room.activity.event_id = room.proposal.event_id;
+    room.activity.event_name = room.proposal.event_name;
+    room.activity.return_to_city = false;
+    LOGI("party: activity %u committed (%u, city %u, event %u)", room.activity.id, unsigned(room.activity.kind),
+         unsigned(room.activity.city), room.activity.event_id);
 }
 
-bool ReadList(const Listing& data, Room& room) {
-    const unsigned local = data[kProtocol.size()];
-    if (!HasVersion(data) || !local || local >= kCapacity) return false;
-    std::transform(data.end() - kCapacity, data.end(), room.players.begin(),
-                   [](uint8_t byte) { return Presence(byte); });
-    room.local = local;
-    return Valid(room.players.front()) && Valid(room.players[local]) &&
-           std::ranges::all_of(room.players, [](Presence p) { return p == Presence::Empty || Valid(p); });
+void HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t& next_proposal_id,
+                       uint32_t& next_activity_id) {
+    switch (msg.type) {
+        case MsgType::Propose: {
+            if (msg.payload.size() != sizeof(ProposePayload)) return;
+            ProposePayload p{};
+            std::memcpy(&p, msg.payload.data(), sizeof(p));
+            room.proposal = {};
+            room.proposal.id = ++next_proposal_id;
+            room.proposal.membership_rev = room.membership_rev;
+            room.proposal.proposer = uint8_t(slot);
+            room.proposal.kind = ActivityKind(p.kind);
+            room.proposal.city = p.city;
+            room.proposal.event_id = p.event_id;
+            std::memcpy(room.proposal.event_name.data(), p.event_name, sizeof(p.event_name));
+            room.proposal.event_name.back() = '\0';
+            room.proposal.votes.fill(Vote::Pending);
+            room.proposal.votes[slot] = Vote::Accepted;
+            room.proposal.active = true;
+            LOGI("party: player %u proposed activity %u (kind %u, city %u, event %u)", slot + 1, room.proposal.id,
+                 unsigned(p.kind), unsigned(p.city), p.event_id);
+            CheckUnanimous(room, next_activity_id);
+            break;
+        }
+        case MsgType::CastVote: {
+            if (msg.payload.size() != sizeof(VotePayload)) return;
+            VotePayload v{};
+            std::memcpy(&v, msg.payload.data(), sizeof(v));
+            if (!room.proposal.active || room.proposal.committed) return;
+            if (v.proposal_id != room.proposal.id || v.membership_rev != room.membership_rev) return;
+            room.proposal.votes[slot] = v.accept ? Vote::Accepted : Vote::Declined;
+            CheckUnanimous(room, next_activity_id);
+            break;
+        }
+        case MsgType::Cancel:
+            CancelPendingProposal(room, "cancelled");
+            break;
+        case MsgType::ReturnCity:
+            room.activity.return_to_city = true;
+            room.proposal = {};
+            break;
+        case MsgType::YieldAuthority:
+            ElectAuthority(room, uint8_t(slot));
+            break;
+        case MsgType::ActivityDone:
+        default:
+            break;
+    }
+}
+
+void ApplyClientState(Member& m, const ClientStatePayload& p) {
+    m.presence = Presence(p.presence);
+    m.city = p.city;
+    m.rules = p.rules;
+    m.flags = p.flags;
+    std::memcpy(m.pos.data(), p.pos, sizeof(p.pos));
+    std::memcpy(m.name.data(), p.name, sizeof(p.name));
+    m.name.back() = '\0';
 }
 
 State Serve(std::stop_token stop, const sockaddr_in& addr) {
@@ -167,38 +342,96 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
         listen(listener.Get(), int(kCapacity - 1)) != 0)
         return State::ListenFailed;
 
-    std::array<Peer<Hello, Listing>, kCapacity - 1> peers;
+    std::array<Connection, kCapacity - 1> peers;
     Room room{State::Hosting};
+    room.membership_rev = 1;
+    uint32_t next_proposal_id = 0;
+    uint32_t next_activity_id = 0;
+    std::vector<QueuedMsg> incoming;
+
     while (!stop.stop_requested()) {
         const auto now = Clock::now();
-        if (Socket inbound{accept(listener.Get(), nullptr, nullptr)}) {
+        sockaddr_in peer_addr{};
+        int peer_len = sizeof(peer_addr);
+        if (Socket inbound{accept(listener.Get(), reinterpret_cast<sockaddr*>(&peer_addr), &peer_len)}) {
             auto slot = std::ranges::find_if(peers, [](const auto& peer) { return !peer.socket; });
-            if (slot != peers.end()) *slot = {.socket = std::move(inbound)};
+            if (slot != peers.end()) {
+                *slot = {.socket = std::move(inbound), .peer_ipv4 = peer_addr.sin_addr.s_addr};
+                room.membership_rev++;
+                CancelPendingProposal(room, "member joined");
+            }
         }
-        room.players[0] = g_here.load(std::memory_order_relaxed);
+
+        // Apply local host state and any locally queued commands.
+        const ClientStatePayload local_state = LocalPayload();
+        ApplyClientState(room.members[0], local_state);
+        room.members[0].ipv4 = g_bind_ipv4;
+        room.players[0] = room.members[0].presence;
+        {
+            std::lock_guard lock(g_lock);
+            incoming.swap(g_outbound);
+        }
+        for (const auto& cmd : incoming) HandleHostCommand(room, 0, cmd, next_proposal_id, next_activity_id);
+        incoming.clear();
+
+        // Process remote peers.
         for (unsigned i = 1; i < kCapacity; ++i) {
             auto& peer = peers[i - 1];
             if (!peer.socket) continue;
-            bool complete = false;
-            if (now - peer.heard > kTimeout || !peer.Receive(complete)) {
+            incoming.clear();
+            if (now - peer.heard > kTimeout || !peer.ReadFrames(incoming)) {
                 peer = {};
+                room.members[i] = {};
                 room.players[i] = Presence::Empty;
-            } else if (complete) {
-                const auto p = Presence(peer.input.back());
-                if (HasVersion(peer.input) && Valid(p))
-                    room.players[i] = p;
-                else {
-                    peer = {};
-                    room.players[i] = Presence::Empty;
+                room.membership_rev++;
+                CancelPendingProposal(room, "member left");
+                continue;
+            }
+            for (const auto& msg : incoming) {
+                if (msg.type == MsgType::ClientState && msg.payload.size() == sizeof(ClientStatePayload)) {
+                    ClientStatePayload cp{};
+                    std::memcpy(&cp, msg.payload.data(), sizeof(cp));
+                    if (!Valid(Presence(cp.presence))) {
+                        peer = {};
+                        room.members[i] = {};
+                        room.players[i] = Presence::Empty;
+                        room.membership_rev++;
+                        CancelPendingProposal(room, "invalid presence");
+                        break;
+                    }
+                    ApplyClientState(room.members[i], cp);
+                    room.members[i].ipv4 = peer.peer_ipv4;
+                    room.players[i] = room.members[i].presence;
+                } else {
+                    HandleHostCommand(room, i, msg, next_proposal_id, next_activity_id);
                 }
             }
         }
+
+        ElectAuthority(room);
         Publish(room);
+
+        // Broadcast authoritative room state to connected peers.
         for (unsigned i = 1; i < kCapacity; ++i) {
             auto& peer = peers[i - 1];
-            if (Valid(room.players[i]) && !peer.Send(List(room, i), now)) {
+            if (!peer.socket || !Valid(room.members[i].presence)) continue;
+            if (now >= peer.next_state_at) {
+                RoomStatePayload payload{};
+                payload.local_slot = uint8_t(i);
+                payload.city_authority = room.city_authority;
+                payload.membership_rev = room.membership_rev;
+                std::memcpy(payload.members, room.members.data(), sizeof(payload.members));
+                payload.proposal = room.proposal;
+                payload.activity = room.activity;
+                peer.Enqueue(MsgType::RoomState, &payload, sizeof(payload));
+                peer.next_state_at = now + kUpdate;
+            }
+            if (!peer.Flush()) {
                 peer = {};
+                room.members[i] = {};
                 room.players[i] = Presence::Empty;
+                room.membership_rev++;
+                CancelPendingProposal(room, "send failed");
             }
         }
         std::this_thread::sleep_for(kPoll);
@@ -225,25 +458,71 @@ bool Connect(Socket& socket, const sockaddr_in& addr, std::stop_token stop) {
 State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
     Socket socket(::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
     if (!socket || !Connect(socket, addr, stop)) return State::ConnectionFailed;
-    Peer<Listing, Hello> peer{.socket = std::move(socket)};
+    Connection peer{.socket = std::move(socket), .peer_ipv4 = addr.sin_addr.s_addr};
     Room room{State::Joined};
+    std::vector<QueuedMsg> incoming, pending;
+
     while (!stop.stop_requested()) {
         const auto now = Clock::now();
-        bool complete = false;
-        if (now - peer.heard > kTimeout || !peer.Send(Update(), now) || !peer.Receive(complete)) break;
-        if (complete) {
-            if (!ReadList(peer.input, room)) break;
+        if (now >= peer.next_state_at) {
+            const ClientStatePayload cp = LocalPayload();
+            peer.Enqueue(MsgType::ClientState, &cp, sizeof(cp));
+            peer.next_state_at = now + kUpdate;
+        }
+        {
+            std::lock_guard lock(g_lock);
+            pending.swap(g_outbound);
+        }
+        for (const auto& cmd : pending) peer.Enqueue(cmd.type, cmd.payload.data(), cmd.payload.size());
+        pending.clear();
+
+        incoming.clear();
+        if (now - peer.heard > kTimeout || !peer.Flush() || !peer.ReadFrames(incoming)) break;
+        bool valid = true;
+        for (const auto& msg : incoming) {
+            if (msg.type != MsgType::RoomState || msg.payload.size() != sizeof(RoomStatePayload)) continue;
+            RoomStatePayload rp{};
+            std::memcpy(&rp, msg.payload.data(), sizeof(rp));
+            if (!rp.local_slot || rp.local_slot >= kCapacity) {
+                valid = false;
+                break;
+            }
+            room.local = rp.local_slot;
+            room.city_authority = rp.city_authority;
+            room.membership_rev = rp.membership_rev;
+            std::memcpy(room.members.data(), rp.members, sizeof(rp.members));
+            room.members[0].ipv4 = addr.sin_addr.s_addr;
+            for (unsigned i = 0; i < kCapacity; ++i) room.players[i] = room.members[i].presence;
+            room.proposal = rp.proposal;
+            room.activity = rp.activity;
             Publish(room);
         }
+        if (!valid) break;
         std::this_thread::sleep_for(kPoll);
     }
     return room.local ? State::Disconnected : State::ConnectionFailed;
+}
+
+void QueueCommand(MsgType type, const void* data, size_t len) {
+    std::lock_guard lock(g_lock);
+    QueuedMsg msg{type, {}};
+    if (len) {
+        const auto* bytes = static_cast<const uint8_t*>(data);
+        msg.payload.assign(bytes, bytes + len);
+    }
+    g_outbound.push_back(std::move(msg));
 }
 
 void Start(std::string_view address, bool hosting) {
     Leave();
     sockaddr_in addr{};
     if (!Address(address, hosting, addr)) return Publish({State::InvalidAddress});
+    {
+        std::lock_guard lock(g_lock);
+        g_outbound.clear();
+        g_bind_ipv4 = hosting ? addr.sin_addr.s_addr : 0;
+        g_host_ipv4 = hosting ? addr.sin_addr.s_addr : addr.sin_addr.s_addr;
+    }
     Publish({State::Starting});
     g_worker = std::jthread([addr, hosting](std::stop_token stop) {
         Winsock winsock;
@@ -263,14 +542,91 @@ void Leave() {
         g_worker.request_stop();
         g_worker.join();
     }
+    {
+        std::lock_guard lock(g_lock);
+        g_outbound.clear();
+        g_host_ipv4 = 0;
+    }
     Publish({});
 }
 
 Room Snapshot() {
-    std::lock_guard lock(g_room_lock);
+    std::lock_guard lock(g_lock);
     return g_room;
 }
 
-void Seen(Presence presence) { g_here.store(presence, std::memory_order_relaxed); }
+bool Active() {
+    std::lock_guard lock(g_lock);
+    return g_room.state == State::Hosting || g_room.state == State::Joined;
+}
+
+bool IsCityAuthority() {
+    std::lock_guard lock(g_lock);
+    if (g_room.state != State::Hosting && g_room.state != State::Joined) return false;
+    return g_room.city_authority == g_room.local;
+}
+
+void Seen(Presence presence) {
+    std::lock_guard lock(g_lock);
+    g_local_member.presence = presence;
+}
+
+void UpdateLocal(Presence presence, uint8_t city, uint8_t rules, const std::array<float, 3>& pos,
+                 std::string_view profile_name) {
+    std::lock_guard lock(g_lock);
+    g_local_member.presence = presence;
+    g_local_member.city = city;
+    g_local_member.rules = rules;
+    g_local_member.pos = pos;
+    if (!profile_name.empty()) CopyText(g_local_member.name.data(), g_local_member.name.size(), profile_name);
+}
+
+void NotifyEnteringGarage() { QueueCommand(MsgType::YieldAuthority, nullptr, 0); }
+
+void NotifyExitingGarage() {}
+
+void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name) {
+    ProposePayload p{};
+    p.kind = uint8_t(kind);
+    p.city = city;
+    p.event_id = event_id;
+    CopyText(p.event_name, sizeof(p.event_name), event_name);
+    QueueCommand(MsgType::Propose, &p, sizeof(p));
+}
+
+void VoteProposal(uint32_t proposal_id, bool accept) {
+    const Room room = Snapshot();
+    VotePayload v{proposal_id, room.membership_rev, uint8_t(accept ? 1 : 0)};
+    QueueCommand(MsgType::CastVote, &v, sizeof(v));
+}
+
+void CancelProposal() { QueueCommand(MsgType::Cancel, nullptr, 0); }
+
+void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank) {
+    ActivityDonePayload d{activity_id, uint8_t(finished), uint8_t(won), rank};
+    QueueCommand(MsgType::ActivityDone, &d, sizeof(d));
+}
+
+void ReturnToCity() { QueueCommand(MsgType::ReturnCity, nullptr, 0); }
+
+Options GetOptions() {
+    std::lock_guard lock(g_lock);
+    return g_options;
+}
+
+void SetOptions(const Options& options) {
+    std::lock_guard lock(g_lock);
+    g_options = options;
+}
+
+uint32_t HostIpv4() {
+    std::lock_guard lock(g_lock);
+    return g_host_ipv4;
+}
+
+uint32_t LocalBindIpv4() {
+    std::lock_guard lock(g_lock);
+    return g_bind_ipv4;
+}
 
 }  // namespace party

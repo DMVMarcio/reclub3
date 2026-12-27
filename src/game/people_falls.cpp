@@ -15,6 +15,7 @@
 #include "game/city_parts.h"
 #include "game/city_rays.h"
 #include "game/menus.h"
+#include "game/net_npcs.h"
 #include "game/race_cars.h"
 #include "game/ragdoll.h"
 #include "xdk/hle.h"
@@ -358,11 +359,13 @@ void Forget() { g_falls.clear(), g_were.clear(), g_vehicles.clear(); }
 // An update of everybody who walks: thiscall(...)
 X86_EXTERN_FUNC(__imp__sub_00226100);
 X86_FUNC(sub_00226100) {
+    const uint32_t people = ctx.ecx;
     if (effects::g_people_falls)
-        Update(ctx, ctx.ecx);
+        Update(ctx, people);
     else if (!g_falls.empty())
         people_falls::Forget();
     __imp__sub_00226100(ctx, base);
+    net_npcs::SyncPeople(ctx, people);
 }
 
 // One person's: thiscall(...). The game leaves those alone who have fallen

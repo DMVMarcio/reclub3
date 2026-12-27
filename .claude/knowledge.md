@@ -14,7 +14,7 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 - **Flow**: `config/game.toml` + `assets/default.xbe` → `xbe_recomp` → `generated/game/*.cpp` → `MC3.dll`.
 - **Game facts**: title id `0x54540079`, XDK 5849, image base `0x10000`, renders 720x480, one simulation step per frame, 1/30 s on the console, the frame's real length here (`src/game/frame_rate.cpp`).
 - **Entrypoints**: `sdk/runtime/app/main.cpp` (host), `src/common/game_info.cpp` (what the runtime asks of the game), `src/game/*.cpp` (guest function overrides).
-- **PC party**: `src/common/party.cpp` runs the TCP membership and presence service on a worker. `src/menu/party_panel.cpp` hosts the F10 tab and launch flags. `WatchStage` reports the guest scene without keeping the party inside that scene.
+- **PC party & multiplayer**: `src/common/party.cpp` runs the framed `MCP2` TCP room (port 31030) with presence, city authority election/handoff, and unanimous activity voting; `src/common/party_npcs.cpp` replicates shared traffic and pedestrians over UDP port 31031; `src/game/net_garage.cpp`, `net_npcs.cpp`, and `net_activities.cpp` connect street garages, shared NPCs, and per-save activity progression; `src/menu/party_panel.cpp` hosts the F10 tab and launch flags.
 
 ---
 
