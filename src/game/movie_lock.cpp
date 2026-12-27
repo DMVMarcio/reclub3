@@ -5,6 +5,7 @@
 #include <chrono>
 #include <mutex>
 
+#include "common/frame_rate.h"
 #include "xdk/hle.h"
 
 namespace {
@@ -25,7 +26,15 @@ constexpr std::chrono::milliseconds kPatience{250};
 ONE_AT_A_TIME(00064060)  // runs a script
 ONE_AT_A_TIME(000640D0)  // sets a variable
 ONE_AT_A_TIME(000641C0)  // calls a function
-ONE_AT_A_TIME(00064550)  // starts a movie
 ONE_AT_A_TIME(00064670)  // moves it on
 ONE_AT_A_TIME(00064940)  // gives it the input
 ONE_AT_A_TIME(00064BA0)  // draws it
+
+// starts a movie, thiscall(data, and the sizes of its lists): its time comes first in it
+X86_EXTERN_FUNC(__imp__sub_00064550);
+X86_FUNC(sub_00064550) {
+    std::unique_lock<std::recursive_timed_mutex> lock(g_player, kPatience);
+    const uint32_t movie = ctx.ecx;
+    __imp__sub_00064550(ctx, base);
+    kernel::G<float>(movie) = frame_rate::MovieLead();
+}

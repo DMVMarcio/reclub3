@@ -109,6 +109,11 @@ constexpr uint32_t kFrameAt = 0x220480;                    // thiscall(out, seco
 
 float frame_rate::ConsoleFrames() { return g_console ? 1 : float(GF(kFixedStep) / kConsoleStep); }
 
+// The game moves a new movie on by one step and then writes its variables: the console's step was long enough for the
+// movie's first frame, which sets them to samples. With shorter steps that frame came later and the samples stayed, as
+// the garage's $123,456,789. Half a step is left over, for steps are not all of one length.
+float frame_rate::MovieLead() { return g_console ? 0 : std::max(g_console_step - 0.5f * float(GF(kFixedStep)), 0.0f); }
+
 // the game's clock, once a frame
 X86_EXTERN_FUNC(__imp__sub_0020B6F0);
 X86_FUNC(sub_0020B6F0) {
