@@ -220,10 +220,12 @@ X86_FUNC(sub_0006D8B0) {
 
 // Traffic pool allocation & spawn on city load: thiscall(), ret 0.
 // In System Link Cruise [ecx + 0x788] (traffic count) is 0, causing 0x6D8B0 to allocate 0 traffic cars.
-// Populate it from party::GetOptions().traffic_cap when shared_npcs is enabled.
+// Populate it from party::GetOptions().traffic_cap when shared_npcs is enabled (respecting Traffic: None in races).
 X86_EXTERN_FUNC(__imp__sub_001CDB30);
 X86_FUNC(sub_001CDB30) {
-    if (IsNetworkGame() && party::GetOptions().shared_npcs && ctx.ecx) {
+    const uint32_t cfg = R32(kGameConfig);
+    const bool allow_traffic = cfg && (R32(cfg + 0x18) == 1 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0));
+    if (IsNetworkGame() && party::GetOptions().shared_npcs && allow_traffic && ctx.ecx) {
         if (G<uint16_t>(ctx.ecx + 0x788) == 0) {
             const uint16_t cap =
                 uint16_t(std::clamp<uint32_t>(party::GetOptions().traffic_cap, 4, party_npcs::kMaxTraffic));
@@ -238,7 +240,9 @@ X86_FUNC(sub_001CDB30) {
 X86_EXTERN_FUNC(__imp__sub_0006CC90);
 X86_FUNC(sub_0006CC90) {
     const uint32_t mgr = ctx.ecx;
-    if (IsNetworkGame() && party::GetOptions().shared_npcs && mgr) {
+    const uint32_t cfg = R32(kGameConfig);
+    const bool allow_traffic = cfg && (R32(cfg + 0x18) == 1 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0));
+    if (IsNetworkGame() && party::GetOptions().shared_npcs && allow_traffic && mgr) {
         const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 1, party_npcs::kMaxTraffic);
         G<uint8_t>(mgr + kTrafficDisabled) = 0;
         G<uint32_t>(mgr + kTrafficCapNetA) = cap;

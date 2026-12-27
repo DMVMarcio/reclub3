@@ -8,6 +8,7 @@
 #include "common/party.h"
 #include "game/menus.h"
 #include "game/net_activities.h"
+#include "game/net_cars.h"
 #include "game/net_garage.h"
 #include "game/net_npcs.h"
 #include "input/script.h"
@@ -83,4 +84,5 @@ void WatchStage(X86Context& ctx, uint8_t*) {
     net_garage::Tick(ctx, stage, screen);
     net_npcs::Tick(stage, screen);
     net_activities::Tick(ctx, stage, screen);
+    net_cars::Tick(ctx, stage);
 }

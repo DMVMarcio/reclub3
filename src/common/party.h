@@ -72,6 +72,12 @@ struct Options {
     uint8_t ped_cap = 12;
 };
 
+struct RaceSettings {
+    uint8_t traffic = 4;    // 0=None, 1=Low, 2=Medium, 3=High, 4=Default
+    uint8_t peds = 0;       // 0=None, 4=Default
+    uint8_t opponents = 0;  // 0..5 AI bots
+};
+
 struct Room {
     State state = State::Idle;
     std::array<Presence, kCapacity> players{};
@@ -82,6 +88,7 @@ struct Room {
     uint8_t city_authority = kNoSlot;
     Proposal proposal{};
     ActiveActivity activity{};
+    RaceSettings race_settings{};
 };
 
 // The control connection lives independently of the guest image and its race lobby.
@@ -108,6 +115,8 @@ void CancelProposal();
 void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank);
 void ReturnToCity();
 void ReturnToLobby();
+void SetRaceSettings(RaceSettings settings);
+RaceSettings GetRaceSettings();
 
 // Short-lived toast notice shared from src/game to the launcher-styled overlay in src/menu.
 void PostNotice(std::string_view title, std::string_view detail, bool positive = true);

@@ -20,9 +20,12 @@ using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
 constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'N', 1};
-constexpr auto kSendInterval = 66ms;  // ~15 Hz authoritative snapshots
+constexpr std::array<uint8_t, 4> kCarMagic{'M', 'C', 'V', 1};
+constexpr auto kSendInterval = 66ms;     // ~15 Hz authoritative NPC snapshots
+constexpr auto kCarSendInterval = 25ms;  // 40 Hz high-rate player car snapshots
 constexpr auto kHeartbeatInterval = 1s;
 constexpr auto kStaleAfter = 3s;
+constexpr unsigned kMaxGameSlots = 16;  // 0..7 human players, 8..15 AI opponents
 
 #pragma pack(push, 1)
 struct PacketHeader {
@@ -48,16 +51,37 @@ struct WirePed {
     float pos[3];
     float heading;
 };
+
+struct WireCar {
+    std::array<uint8_t, 4> magic;
+    uint8_t game_slot;
+    uint8_t party_slot;
+    uint16_t seq;
+    uint32_t sender_ms;
+    float pos[3];
+    float vel[3];
+    float right[3];
+    float up[3];
+    float forward[3];
+};
 #pragma pack(pop)
 
 SOCKET g_sock = INVALID_SOCKET;
 bool g_wsa_ready = false;
 uint16_t g_seq = 0;
+std::array<uint16_t, kMaxGameSlots> g_car_seq{};
 Clock::time_point g_last_send{};
+std::array<Clock::time_point, kMaxGameSlots> g_last_car_send{};
 Clock::time_point g_last_heartbeat{};
 Clock::time_point g_last_recv{};
 Snapshot g_remote{};
+std::array<CarSample, kMaxGameSlots> g_remote_cars{};
 std::array<sockaddr_in, party::kCapacity> g_peer_endpoints{};
+
+uint64_t SteadyMs() {
+    using namespace std::chrono;
+    return uint64_t(duration_cast<milliseconds>(Clock::now().time_since_epoch()).count());
+}
 
 void CloseSocket() {
     if (g_sock != INVALID_SOCKET) {
@@ -163,7 +187,7 @@ bool ParsePacket(const uint8_t* buf, size_t len, Snapshot& out) {
 }  // namespace
 
 void Pump() {
-    if (!party::Active() || !party::GetOptions().shared_npcs) {
+    if (!party::Active()) {
         Reset();
         return;
     }
@@ -190,6 +214,34 @@ void Pump() {
         const int n = ::recvfrom(g_sock, reinterpret_cast<char*>(buf), sizeof(buf), 0,
                                  reinterpret_cast<sockaddr*>(&src), &src_len);
         if (n <= 0) break;
+
+        if (size_t(n) == sizeof(WireCar) && std::memcmp(buf, kCarMagic.data(), 4) == 0) {
+            WireCar wc{};
+            std::memcpy(&wc, buf, sizeof(wc));
+            if (room.state == party::State::Hosting && wc.party_slot > 0 && wc.party_slot < party::kCapacity)
+                g_peer_endpoints[wc.party_slot] = src;
+            if (wc.party_slot != room.local && wc.game_slot < kMaxGameSlots) {
+                CarSample& dst = g_remote_cars[wc.game_slot];
+                dst.valid = true;
+                dst.game_slot = wc.game_slot;
+                dst.party_slot = wc.party_slot;
+                dst.seq = wc.seq;
+                dst.sender_ms = wc.sender_ms;
+                dst.recv_ms = SteadyMs();
+                dst.pos = {wc.pos[0], wc.pos[1], wc.pos[2]};
+                dst.vel = {wc.vel[0], wc.vel[1], wc.vel[2]};
+                dst.right = {wc.right[0], wc.right[1], wc.right[2]};
+                dst.up = {wc.up[0], wc.up[1], wc.up[2]};
+                dst.forward = {wc.forward[0], wc.forward[1], wc.forward[2]};
+            }
+            if (room.state == party::State::Hosting && wc.party_slot != 0) {
+                for (unsigned i = 1; i < party::kCapacity; ++i) {
+                    if (i == wc.party_slot || room.members[i].presence == party::Presence::Empty) continue;
+                    SendToSlot(buf, size_t(n), i, room.members[i].ipv4);
+                }
+            }
+            continue;
+        }
 
         Snapshot parsed{};
         if (!ParsePacket(buf, size_t(n), parsed)) continue;
@@ -261,13 +313,64 @@ void PublishAuthority(uint8_t city, const std::vector<TrafficState>& traffic, co
     }
 }
 
+void PublishLocalCar(uint8_t game_slot, const std::array<float, 3>& pos, const std::array<float, 3>& vel,
+                     const std::array<float, 3>& right, const std::array<float, 3>& up,
+                     const std::array<float, 3>& forward) {
+    if (!party::Active() || game_slot >= kMaxGameSlots) return;
+    if (!EnsureSocket()) return;
+
+    const auto now = Clock::now();
+    if (now - g_last_car_send[game_slot] < kCarSendInterval) return;
+    g_last_car_send[game_slot] = now;
+
+    const party::Room room = party::Snapshot();
+    WireCar wc{};
+    wc.magic = kCarMagic;
+    wc.game_slot = game_slot;
+    wc.party_slot = uint8_t(room.local);
+    wc.seq = ++g_car_seq[game_slot];
+    wc.sender_ms = uint32_t(SteadyMs());
+    for (int i = 0; i < 3; ++i) {
+        wc.pos[i] = pos[size_t(i)];
+        wc.vel[i] = vel[size_t(i)];
+        wc.right[i] = right[size_t(i)];
+        wc.up[i] = up[size_t(i)];
+        wc.forward[i] = forward[size_t(i)];
+    }
+
+    const auto* raw = reinterpret_cast<const uint8_t*>(&wc);
+    if (room.state == party::State::Hosting) {
+        for (unsigned i = 1; i < party::kCapacity; ++i) {
+            if (room.members[i].presence == party::Presence::Empty) continue;
+            SendToSlot(raw, sizeof(wc), i, room.members[i].ipv4);
+        }
+    } else if (room.state == party::State::Joined) {
+        sockaddr_in host{};
+        host.sin_family = AF_INET;
+        host.sin_port = htons(party::kNpcPort);
+        host.sin_addr.s_addr = party::HostIpv4();
+        SendTo(raw, sizeof(wc), host);
+    }
+}
+
+bool LatestRemoteCar(uint8_t game_slot, CarSample& out) {
+    if (game_slot >= kMaxGameSlots) return false;
+    const CarSample& s = g_remote_cars[game_slot];
+    if (!s.valid || SteadyMs() - s.recv_ms > 2000) return false;
+    out = s;
+    return true;
+}
+
 const Snapshot& LatestRemote() { return g_remote; }
 
 void Reset() {
     CloseSocket();
     g_remote = {};
+    g_remote_cars = {};
     g_peer_endpoints = {};
     g_seq = 0;
+    g_car_seq = {};
+    g_last_car_send = {};
 }
 
 }  // namespace party_npcs

@@ -83,6 +83,7 @@ struct RoomStatePayload {
     Member members[kCapacity];
     Proposal proposal;
     ActiveActivity activity;
+    RaceSettings race_settings;
 };
 #pragma pack(pop)
 
@@ -182,6 +183,7 @@ std::mutex g_lock;
 Room g_room;
 Member g_local_member{.presence = Presence::Menu};
 Options g_options{};
+RaceSettings g_host_race_settings{};
 std::vector<QueuedMsg> g_outbound;
 uint32_t g_host_ipv4 = 0;
 uint32_t g_bind_ipv4 = 0;
@@ -451,6 +453,10 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
         }
 
         ElectAuthority(room);
+        {
+            std::lock_guard lock(g_lock);
+            room.race_settings = g_host_race_settings;
+        }
         Publish(room);
 
         // Broadcast authoritative room state to connected peers.
@@ -466,6 +472,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 std::memcpy(payload.members, room.members.data(), sizeof(payload.members));
                 payload.proposal = room.proposal;
                 payload.activity = room.activity;
+                payload.race_settings = room.race_settings;
                 peer.Enqueue(MsgType::RoomState, &payload, sizeof(payload));
                 peer.next_state_at = now + kUpdate;
             }
@@ -539,6 +546,7 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
             for (unsigned i = 0; i < kCapacity; ++i) room.players[i] = room.members[i].presence;
             room.proposal = rp.proposal;
             room.activity = rp.activity;
+            room.race_settings = rp.race_settings;
             Publish(room);
         }
         if (!valid) break;
@@ -654,6 +662,18 @@ void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t
 void ReturnToCity() { QueueCommand(MsgType::ReturnCity, nullptr, 0); }
 
 void ReturnToLobby() { QueueCommand(MsgType::ReturnLobby, nullptr, 0); }
+
+void SetRaceSettings(RaceSettings settings) {
+    std::lock_guard lock(g_lock);
+    g_host_race_settings = settings;
+    if (g_room.state == State::Hosting || g_room.state == State::Idle) g_room.race_settings = settings;
+}
+
+RaceSettings GetRaceSettings() {
+    std::lock_guard lock(g_lock);
+    if (g_room.state == State::Joined) return g_room.race_settings;
+    return g_host_race_settings;
+}
 
 void PostNotice(std::string_view title, std::string_view detail, bool positive) {
     std::lock_guard lock(g_lock);

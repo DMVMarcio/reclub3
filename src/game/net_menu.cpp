@@ -10,6 +10,7 @@
 #include "app/app.h"
 #include "common/language.h"
 #include "common/party.h"
+#include "core/log.h"
 #include "game/menus.h"
 #include "xdk/hle.h"
 
@@ -21,6 +22,11 @@ namespace {
 constexpr uint32_t kMainMenuScreenId = 0x14;
 constexpr uint32_t kNetSelectScreenId = 0x1E;
 constexpr uint32_t kNetMode = 0x50F14C;              // 0 = none, 1 = System Link / LAN, 2 = Xbox Live
+constexpr uint32_t kGameConfig = 0x53F2E0;           // active game config
+constexpr uint32_t kGameConfigNext = 0x53F2E4;       // next game config
+constexpr uint32_t kGameConfigEdit = 0x53F2E8;       // menu-edited game config
+constexpr uint32_t kOptTraffic = 0x4B36C8;           // 0=None, 1=Low, 2=Med, 3=High, 4=Default
+constexpr uint32_t kOptPeds = 0x4B36CC;              // 0=None, 4=Default
 constexpr uint32_t kNetSelectPicked = 0x1E0;         // MenuNetworkSelect::picked_ (1 when returning from screen 32)
 constexpr uint32_t kNetSelectSystemLink = 0x1801C0;  // thiscall() on MenuNetworkSelect
 constexpr uint32_t kPopScreen = 0x163C40;            // thiscall(target_screen_id) on the screen stack
@@ -251,4 +257,110 @@ X86_FUNC(sub_0016CD00) {
         if (!ip.empty()) party::Join(ip);
     }
     __imp__sub_0016CD00(ctx, base);
+}
+
+namespace {
+
+party::RaceSettings CaptureRaceSettings(uint32_t cfg) {
+    party::RaceSettings rs{};
+    const uint32_t opt_traffic = R32(kOptTraffic);
+    const uint32_t opt_peds = R32(kOptPeds);
+    const uint32_t cfg_traffic = cfg ? R32(cfg + 0x0C) : opt_traffic;
+    const uint32_t cfg_peds = cfg ? R32(cfg + 0x10) : opt_peds;
+    const uint32_t cfg_opponents = cfg ? R32(cfg + 0x40) : 0;
+    rs.traffic = uint8_t(std::min<uint32_t>(opt_traffic != 4 ? opt_traffic : cfg_traffic, 4u));
+    rs.peds = uint8_t(std::min<uint32_t>(opt_peds != 4 ? opt_peds : cfg_peds, 4u));
+    rs.opponents = uint8_t(std::min<uint32_t>(cfg_opponents, 5u));
+    return rs;
+}
+
+}  // namespace
+
+// MenuRaceOptions::FillList (0x1662F0): expose Pedestrians, Traffic Density, AI Opponents (Bots), and Opponent
+// Vehicle Class in Multiplayer Custom Options (the original Xbox build hid them whenever kNetMode != 0).
+X86_EXTERN_FUNC(__imp__sub_001662F0);
+X86_FUNC(sub_001662F0) {
+    const uint32_t saved_net = R32(kNetMode);
+    if (saved_net != 0) W32(kNetMode, 0);
+    __imp__sub_001662F0(ctx, base);
+    if (saved_net != 0) W32(kNetMode, saved_net);
+}
+
+// MenuRaceOptions::OnAccept (0x166230): capture host-selected traffic, peds, and AI opponents for party sync.
+X86_EXTERN_FUNC(__imp__sub_00166230);
+X86_FUNC(sub_00166230) {
+    __imp__sub_00166230(ctx, base);
+    if (R32(kNetMode) != 0) {
+        const auto rs = CaptureRaceSettings(R32(kGameConfigEdit));
+        party::SetRaceSettings(rs);
+        LOGI("net_menu: race options saved (traffic=%u peds=%u opponents=%u)", unsigned(rs.traffic), unsigned(rs.peds),
+             unsigned(rs.opponents));
+    }
+}
+
+// PrepareRaceOptions (0x13B390, tail-calls 0x13A480): allow AI opponent vehicle assignment in multiplayer races when
+// opponents > 0.
+X86_EXTERN_FUNC(__imp__sub_0013B390);
+X86_FUNC(sub_0013B390) {
+    const uint32_t cfg = R32(kGameConfig);
+    const uint32_t edit = R32(kGameConfigEdit);
+    const bool restore = cfg && edit && G<uint8_t>(cfg + 0x108) != 0 && R32(edit + 0x40) > 0;
+    if (restore) G<uint8_t>(cfg + 0x108) = 0;
+    __imp__sub_0013B390(ctx, base);
+    if (restore) G<uint8_t>(cfg + 0x108) = 1;
+}
+
+// CopyNetworkRaceConfig (0x269080): the retail Xbox build zeroes AI opponents (+0x10D and +0x40) on network race
+// launch. Preserve the host's selected traffic, peds, and AI opponent count instead.
+X86_EXTERN_FUNC(__imp__sub_00269080);
+X86_FUNC(sub_00269080) {
+    __imp__sub_00269080(ctx, base);
+    const uint32_t src = R32(kGameConfig);
+    const uint32_t dst = R32(kGameConfigNext);
+    if (!src || !dst) return;
+    const auto rs = CaptureRaceSettings(src);
+    party::SetRaceSettings(rs);
+    W32(dst + 0x0C, rs.traffic);
+    W32(dst + 0x10, rs.peds);
+    W32(dst + 0x40, rs.opponents);
+    G<uint8_t>(dst + 0x10B) = rs.traffic != 0 ? 1 : 0;
+    G<uint8_t>(dst + 0x10C) = rs.peds != 0 ? 1 : 0;
+    G<uint8_t>(dst + 0x10D) = rs.opponents > 0 ? 1 : 0;
+    LOGI("net_menu: launching network race (traffic=%u peds=%u opponents=%u)", unsigned(rs.traffic), unsigned(rs.peds),
+         unsigned(rs.opponents));
+}
+
+// RaceManager::LoadRace (0x1C13E0): apply party-synced traffic, peds, and AI opponents on both host and guests.
+// Ensure the AI road graph (0x5587E0) is allocated and loaded when traffic or AI bots are requested (retail city
+// init at 0x29D21 skipped it for network races), and temporarily clear IsNetworkGame (+0x108) during standard race
+// loading so the loader allocates AI opponent arrays (0x1D239C / 0x1D3A5A / 0x1D2F60) and loads traffic/peds.
+X86_EXTERN_FUNC(__imp__sub_001C13E0);
+X86_FUNC(sub_001C13E0) {
+    const uint32_t cfg = R32(kGameConfig);
+    const uint32_t rules = cfg ? R32(cfg + 0x18) : 0;
+    const bool net_race = cfg && G<uint8_t>(cfg + 0x108) != 0 && rules != 1 && rules != 0xA && rules != 0xF;
+    if (net_race) {
+        const auto rs = party::GetRaceSettings();
+        W32(cfg + 0x0C, rs.traffic);
+        W32(cfg + 0x10, rs.peds);
+        W32(cfg + 0x40, rs.opponents);
+        G<uint8_t>(cfg + 0x10B) = rs.traffic != 0 ? 1 : 0;
+        G<uint8_t>(cfg + 0x10C) = rs.peds != 0 ? 1 : 0;
+        G<uint8_t>(cfg + 0x10D) = rs.opponents > 0 ? 1 : 0;
+        if ((rs.traffic != 0 || rs.opponents > 0) && R32(0x5587E0) == 0) {
+            if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
+                ThisCall(ctx, 0x2B8B20, mem, {});
+                if (const uint32_t graph = R32(0x5587E0)) {
+                    const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
+                    ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
+                    LOGI("net_menu: loaded AI road graph (0x%08X) for multiplayer race", graph);
+                }
+            }
+        }
+        G<uint8_t>(cfg + 0x108) = 0;
+        LOGI("net_menu: loading multiplayer race with traffic=%u peds=%u opponents=%u", unsigned(rs.traffic),
+             unsigned(rs.peds), unsigned(rs.opponents));
+    }
+    __imp__sub_001C13E0(ctx, base);
+    if (net_race) G<uint8_t>(cfg + 0x108) = 1;
 }
