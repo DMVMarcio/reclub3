@@ -144,7 +144,7 @@ the spray behind cars volume and curls, and the light of the lamps around, and l
 PC Options > **Lens and Weather**: **Motion Blur** blurs the city, each car and each turning wheel along its own way, as a film camera does, and your car
 stays sharp; **Blur Strength** sets how much, and off, the console's **Speed Blur** at the edges is back. **Replay Focus** keeps the car sharp in
 replays and softens what is before and behind it. **Lens Drops** puts drops of rain on the camera. In rain, **Lit Rain** draws each drop on its own, lit by street lamps
-and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, and **Wet Cars** puts drops on paint and
+and headlights, **Rain Splashes** shows where drops hit the ground and makes rings in the puddles, none of it under bridges and roofs, and **Wet Cars** puts drops on paint and
 windows and water running down the sides. **Lightning** strikes now and then when it rains and lights clouds and street for a moment; turn it off
 if flashing lights bother you. **Clouds** puts clouds with volume over the city, which drift with the wind and are lit by the moon and the streets, in
 place of those painted on the sky, whose colours they keep. Off, each is as on the console.
@@ -164,8 +164,8 @@ PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** ke
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
 console's glow, and needs **Glow**, in the Effects page. **Sun and Moon** puts a sun in
 the sky at dawn and dusk and a moon at midnight, **Sun & Moon Light** lights the streets, walls and cars that face them, with the shadows of
-buildings across the city, and **Sun & Moon Beams** shows that light in the air. **God Rays** spreads rays
-from them through gaps in the clouds and between buildings when they are in view. With **Ray Traced Shadows** cars, trees and people cast
+buildings across the city, and **Sun & Moon Beams** shows that light in the air. **God Rays** lets rays
+of them down on the city through gaps in the clouds. Both stay where they are as the camera turns. With **Ray Traced Shadows** cars, trees and people cast
 shadows in it too. **Colour Style** is Original, Natural, Vivid, Cinema or Neon. **Exposure** makes
 the city brighter or darker. The garage and the menus keep the console's look, but for the light below.
 

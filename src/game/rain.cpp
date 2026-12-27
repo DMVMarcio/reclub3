@@ -11,6 +11,7 @@
 
 #include "common/effects.h"
 #include "game/air.h"
+#include "game/city_shape.h"
 #include "game/light_hlsl.h"
 #include "game/weather.h"
 #include "game/wet_road.h"
@@ -43,17 +44,21 @@ struct Constants {
     air::Air air;
     float moved[3], drops;  // how far the drops have fallen, within their boxes; whether they are drawn
     float streak[3], splashes;
+    city_shape::Cover cover;
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
-const char* const kHlsl = AIR_HLSL("float3 moved; float drops; float3 streak; float splashes;") R"(
+const char* const kHlsl = AIR_HLSL("float3 moved; float drops; float3 streak; float splashes;" COVER_CONSTANTS) R"(
 Texture2D<float4> road : register(t1);  // of wet_road.cpp: how wet, and metres ahead
+Texture2D<float4> tops : register(t2);
+)" COVER_HLSL R"(
 
 struct Out {
     float4 at : SV_Position;
     float2 part : PART;
     nointerpolation float3 light : LIGHT;
     nointerpolation float away : AWAY;
+    nointerpolation float3 world : WORLD;
 };
 
 static const float3 SKY = float3(0.075, 0.08, 0.095);  // what the night leaves in the air of a lit city
@@ -109,10 +114,12 @@ Out place_drop(uint id : SV_VertexID) {
     float3 light = Lit(mid, 0.45, 2.6) * strong / sqrt(1 + length(streak) * 2.5);
     o.light = light / (1 + max(light.r, max(light.g, light.b)) / 0.8);
     o.away = -mid.z;
+    o.world = place + World(mid);
     return o;
 }
 
 float4 drop(Out i) : SV_Target {
+    if (Covered(i.world)) return 0;
     float shown = saturate((Ahead(i.at.xy) - i.away) * 4 + 0.5);
     return float4(i.light * shown * saturate(i.part.y * 4) * saturate((1 - i.part.y) * 8) * 1.5, 0);
 }
@@ -149,6 +156,7 @@ float4 splash(float4 p : SV_Position) : SV_Target {
     float kept = road.Load(int3(p.xy, 0)).g;
     if (kept > 0 && abs(kept - away) > 0.03 + 0.01 * away) return 0;
     float3 way = World(normalize(at)), world = place + World(at);
+    if (Covered(world)) return 0;
     float shows = 0;
     float pixel = away * high / abs(scale.y);
     [loop] for (int i = 0; i < 6; i++) {
@@ -231,7 +239,7 @@ void Send() {
     if (!g_now.open) return;
     g_now.open = false;
     if (g_now.amount <= 0.01f) return;
-    g_fell = std::min(g_now.amount, 1.0f);
+    if (!city_shape::Covered(g_last_place)) g_fell = std::min(g_now.amount, 1.0f);
     g_now.values.air.amount = std::min(g_now.amount, 1.0f);
     d3d::Post(scene::kRain, reinterpret_cast<const float*>(&g_now.values), kFloats);
 }
@@ -246,6 +254,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::PassInfo pass{.hlsl = kHlsl, .constants = &c, .bytes = sizeof(c), .blend = gpu::PassBlend::Add};
     pass.in[0] = air::Fit(context, state, c.air, picture, pass.rect);
     if (!pass.in[0]) return;
+    pass.in[2] = city_shape::Tops(context, c.cover);
     if (c.splashes > 0) {
         gpu::Picture* road = wet_road::Road();
         if (road && road->w == picture->w && road->h == picture->h) pass.in[1] = road;

@@ -168,7 +168,7 @@ void AfterParticles(X86Context& ctx, uint8_t*) {
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
-    if (sky_light::Any() || sun_rays::Wanted()) city_shape::Gather(ctx);
+    if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted()) city_shape::Gather(ctx);
     if (ray_tracing::Any()) ray_blocks::Teach(ctx, ReadCamera());
     if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);

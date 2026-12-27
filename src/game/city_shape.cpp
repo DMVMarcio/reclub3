@@ -3,7 +3,8 @@
 // own lays them over a grid of the land.
 //
 // A shadow needs what stands on the ground, not what hangs over it: under a bridge the road is not dark from end to end.
-// So each cell keeps its lowest floor apart from the walls that cross it, and these count when they begin near it.
+// So each cell keeps its lowest floor apart from the walls that cross it, and these count when they begin near it. Rain
+// needs the other: the top of all there is over a place.
 #include "game/city_shape.h"
 
 #ifndef NOMINMAX
@@ -59,12 +60,13 @@ struct Job {
 std::mutex g_lock;
 std::condition_variable g_wake;
 std::deque<Job> g_jobs;
-std::vector<uint16_t> g_heights;  // of the city last finished, until the renderer has them
+std::vector<uint16_t> g_heights, g_tops;  // of the city last finished, until the renderer has them
 city_shape::Land g_finished{};
 uint32_t g_finished_city = 0;
 
 struct Cell {
     int16_t floor = kNone, low = kNone, high = kNone;  // of its walls
+    int16_t top = kNone;                               // of both
 };
 
 uint16_t Half(float f) {
@@ -73,6 +75,11 @@ uint16_t Half(float f) {
     int exponent = int(bits >> 23 & 0xFF) - 112;
     if (exponent <= 0) return 0;
     return uint16_t((bits >> 16 & 0x8000) | uint32_t(exponent) << 10 | (bits >> 13 & 0x3FF));
+}
+
+float Whole(uint16_t half) {
+    const float size = std::ldexp(float((half & 0x3FF) + 1024), int(half >> 10 & 0x1F) - 25);
+    return !(half & 0x7FFF) ? 0 : half & 0x8000 ? -size : size;
 }
 
 int16_t Kept(float metres) { return int16_t(std::clamp(metres / kStep, -32000.0f, 32000.0f)); }
@@ -137,14 +144,16 @@ public:
             }
         }
     }
-    void Finish(std::vector<uint16_t>& out, city_shape::Land& land) const {
+    void Finish(std::vector<uint16_t>& out, std::vector<uint16_t>& tops, city_shape::Land& land) const {
         constexpr int stands = int(kStands / kStep), tall = int(kTall / kStep);
         out.resize(cells_.size());
+        tops.resize(cells_.size());
         for (size_t i = 0; i < cells_.size(); i++) {
             const Cell& c = cells_[i];
             bool wall = c.high != kNone && (c.floor == kNone || c.low <= c.floor + stands || c.high - c.low > tall);
             int16_t top = wall ? std::max(c.high, c.floor) : c.floor;
             out[i] = Half(top == kNone ? city_shape::kNowhere : top * kStep);
+            tops[i] = Half(c.top == kNone ? city_shape::kNowhere : c.top * kStep);
         }
         land = land_;
     }
@@ -157,6 +166,7 @@ private:
         return std::abs(y) < kSteep * std::sqrt(x * x + y * y + z * z);
     }
     static void Put(Cell& c, bool wall, int16_t low, int16_t high) {
+        c.top = std::max(c.top, high);
         if (!wall) {
             c.floor = c.floor == kNone ? high : std::min(c.floor, high);
             return;
@@ -180,11 +190,12 @@ void Work() {
         if (job.order == kBegin) grid.Begin(job.land);
         for (size_t i = 0; i + 2 < job.corners.size(); i += 3) grid.Lay(&job.corners[i]);
         if (job.order != kAll) continue;
-        std::vector<uint16_t> heights;
+        std::vector<uint16_t> heights, tops;
         city_shape::Land land;
-        grid.Finish(heights, land);
+        grid.Finish(heights, tops, land);
         lock.lock();
         g_heights = std::move(heights);
+        g_tops = std::move(tops);
         g_finished = land;
         g_finished_city = job.city;
     }
@@ -251,8 +262,8 @@ bool g_taking = false;
 float g_rows[12];
 Job g_job;
 uint32_t g_begun = 0;  // cities, the last of them that of now
-gpu::Picture* g_picture = nullptr;
-uint32_t g_pictured = 0;  // the city it shows
+gpu::Picture *g_picture = nullptr, *g_top_picture = nullptr;
+uint32_t g_pictured = 0;  // the city they show
 city_shape::Land g_land{};
 
 }  // namespace
@@ -344,7 +355,9 @@ gpu::Picture* Heights(gpu::RenderContext& context, Land& land, uint32_t& city) {
         std::lock_guard lock(g_lock);
         if (g_heights.empty() || g_finished_city != g_begun) return nullptr;
         if (g_picture) context.ReleasePicture(g_picture);
+        if (g_top_picture) context.ReleasePicture(g_top_picture);
         g_picture = context.MakePicture(kSide, kSide, DXGI_FORMAT_R16_FLOAT, g_heights.data(), kSide * 2);
+        g_top_picture = context.MakePicture(kSide, kSide, DXGI_FORMAT_R16_FLOAT, g_tops.data(), kSide * 2);
         g_land = g_finished;
         g_pictured = g_begun;
     }
@@ -353,6 +366,23 @@ gpu::Picture* Heights(gpu::RenderContext& context, Land& land, uint32_t& city) {
     return g_picture;
 }
 
-void Reset() { g_picture = nullptr; }
+gpu::Picture* Tops(gpu::RenderContext& context, Cover& cover) {
+    Land land{};
+    uint32_t city = 0;
+    const bool known = Heights(context, land, city) && g_top_picture;
+    cover = {.middle = {land.middle[0], land.middle[1]}, .size = land.size, .known = known ? 1.0f : 0.0f};
+    return known ? g_top_picture : nullptr;
+}
+
+bool Covered(const scene::Vec3& at) {
+    std::lock_guard lock(g_lock);
+    if (g_tops.empty() || g_city.list != city_blocks::All().at || !g_city.done) return false;
+    const float x = (at[0] - g_finished.middle[0]) / g_finished.size + 0.5f,
+                z = (at[2] - g_finished.middle[1]) / g_finished.size + 0.5f;
+    if (!(x >= 0 && z >= 0 && x < 1 && z < 1)) return false;
+    return Whole(g_tops[size_t(z * kSide) * kSide + size_t(x * kSide)]) > at[1] + kOver;
+}
+
+void Reset() { g_picture = g_top_picture = nullptr; }
 
 }  // namespace city_shape

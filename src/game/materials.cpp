@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "common/effects.h"
+#include "game/city_shape.h"
 #include "game/rain.h"
 #include "game/view.h"
 #include "game/weather.h"
@@ -28,12 +29,15 @@ struct Constants {
     float back[3], puddles;  // the height of the noise they begin at, 0 for none
     float place[3];
     float rings;  // seconds of play, where drops make rings in the puddles, 0 when none fall
+    city_shape::Cover cover;
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
 const char* const kHlsl = VIEW_HLSL(
     "float3 right_; float relief; float3 over; float grain; float3 back; float puddles; float3 place; "
-    "float rings;") FACES_HLSL R"(
+    "float rings;" COVER_CONSTANTS) FACES_HLSL R"(
+Texture2D<float4> tops : register(t3);  // of `find`
+)" COVER_HLSL R"(
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> road : register(t2);   // of wet_road.cpp: how wet, and metres ahead
 Texture2D<float4> faces : register(t3);  // what `find` made
@@ -139,7 +143,7 @@ float4 find(float4 p : SV_Position) : SV_Target {
     }
     leans -= s.normal * dot(leans, s.normal);
     leans *= left * (1 - puddle);
-    [branch] if (puddle > 0 && rings > 0) {
+    [branch] if (puddle > 0 && rings > 0 && !Covered(place + right_ * s.at.x + over * s.at.y + back * s.at.z)) {
         float2 ring = Rings(s.flat, rings) * puddle * 0.11 * Left(0.03, s.pixel);
         leans += float3(dot(float3(ring.x, 0, ring.y), right_), dot(float3(ring.x, 0, ring.y), over),
                         dot(float3(ring.x, 0, ring.y), back));
@@ -220,7 +224,9 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::Picture* seen = context.CopyTarget(*picture);
     if (!ahead || !seen || !view::Ensure(context, g_faces, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
         return;
-    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "find", .in = {ahead, seen, road}, .constants = &c, .bytes = sizeof(c)};
+    gpu::Picture* tops = c.rings > 0 ? city_shape::Tops(context, c.cover) : nullptr;
+    gpu::PassInfo pass{
+        .hlsl = kHlsl, .ps = "find", .in = {ahead, seen, road, tops}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *picture, pass.rect) || !context.RunPass(pass, *g_faces)) return;
     g_found = true;
     pass.ps = "paint";

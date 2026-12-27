@@ -85,7 +85,13 @@ first, which on 2026-12-25 was San Diego.
   clear; driving at dawn beside the picture without; Direct3D 12 with and without ray traced shadows, 11, and Vulkan at dusk; the garage stays as it was. The
   shadows with and without rays fall in the same places. At 3840x2160 on an RTX 5070, standing downtown with ray traced shadows, a frame takes 15.4 ms without
   the three and 17.3 with them; at 1080p with DLSS too little to tell. Rows read in Portuguese in the game, texts of the launcher not looked at.
-- Rays from the sun and moon and stronger beams: standing in San Diego at dawn, midnight and dusk, clear and cloudy, on Direct3D 12.
+- Rays and beams of the sun and moon that stand over the city: the camera turned in place over San Diego's roofs and in a street, at midnight and dusk, clear, cloudy
+  and in rain, each effect alone and against neither. The same ray passes the same tower at four angles, the light out of the picture; the shadow a building
+  leaves in the air at dusk is there with the sun behind the camera. Direct3D 11 and Vulkan show them as Direct3D 12. A frame takes the same 17.2 ms with rays and
+  without, with all ray tracing and DLSS at 1080p.
+- Rain has the light of the place and no longer that of the tail lamps ahead: standing and driving in San Diego at midnight and dusk and in Tokyo. It leans less at low speed.
+- Rain does not fall under what covers a place: under San Diego's elevated road, against the same view with the cover left out, and in open streets on the three
+  renderers. Drops, splashes, rings in puddles and drops on the lens stop there; cars and the ground stay wet.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
   1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93
@@ -359,11 +365,14 @@ profile loads with three copies of the game running at once.
   wall lamps from those of signs. Signs and tail lamps cast none. Dynamic lights reach what is on the screen,
   up to 130 m, from the 40 lamps that matter most. Traffic behind the camera, which the game does not draw, lights nothing.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
-  console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
+  console's streaks go on. With ray traced road reflections what stands near the road is reflected out of the picture too: a puddle looked down at
+  in San Diego shows a roof and a lamp post that the picture does not. Split screen has none, as on the console, which draws no road reflections there.
 
 - Ray tracing knows what the game drew: blocks and lamp posts near the camera are there also out of view, cars and people out of view are not, so none
   of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
+- Rain knows the bridges and roofs that the city has as shapes, in cells of about 1.3 m: it may stop a little before or after the edge of a roof. Tokyo, Atlanta and
+  Detroit were not looked at. It still falls for the first moments of a city, until all of it is known.
 - A car that slides on grass leaves the smoke of a road: what is under its wheels is not looked at. In rain, wheels throw up only the spray the game makes.
 - FSR 3 and DLSS know how the city, cars, traffic and trains move, not people, wheels, smoke or rain, which may leave a faint trail; with DLSS drops of rain look a little broken along their length.
 - Menus are laid out for the shape the window has as the game starts. In one resized later, or between 4:3 and 16:9, they are
