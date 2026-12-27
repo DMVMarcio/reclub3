@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -142,6 +143,33 @@ void Graph(ImDrawList* list, ImVec2 from, ImVec2 to, float unit) {
     list->AddPolyline(line.data(), int(line.size()), kAmber, 0, 1.4f * unit);
 }
 
+std::atomic<const char*> g_told = nullptr;
+std::atomic<int64_t> g_told_at = 0;
+
+void Note() {
+    using Clock = std::chrono::steady_clock;
+    constexpr float kStays = 1.6f, kGoes = 0.35f;  // seconds
+    const char* told = g_told;
+    if (!told || !g_strong) return;
+    const float since =
+        std::chrono::duration<float>(Clock::now().time_since_epoch() - Clock::duration(g_told_at)).count();
+    const float left = std::clamp((kStays + kGoes - since) / kGoes, 0.0f, 1.0f);
+    if (left <= 0) return;
+    const ImVec2 all = ImGui::GetIO().DisplaySize;
+    const float unit = Unit(all.y), size = 18 * unit, high = 38 * unit;
+    const std::string text = Word(told);
+    const float wide = Width(g_strong, size, text) + 36 * unit;
+    const ImVec2 at{(all.x - wide) / 2, 28 * unit};
+    auto faded = [&](ImU32 colour) {
+        const ImU32 alpha = ImU32(float(colour >> IM_COL32_A_SHIFT & 0xFF) * left);
+        return (colour & ~IM_COL32_A_MASK) | alpha << IM_COL32_A_SHIFT;
+    };
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    list->AddRectFilled(at, {at.x + wide, at.y + high}, faded(kPanel));
+    list->AddRectFilled(at, {at.x + 4 * unit, at.y + high}, faded(kRed));
+    list->AddText(g_strong, size, {at.x + 18 * unit, at.y + (high - size) / 2}, faded(kText), text.c_str());
+}
+
 }  // namespace
 
 void LoadFonts() {
@@ -168,8 +196,14 @@ bool Message(uint32_t msg, uintptr_t wp, intptr_t lp) {
     return true;
 }
 
+void Tell(const char* text) {
+    g_told = text;
+    g_told_at = std::chrono::steady_clock::now().time_since_epoch().count();
+}
+
 void Draw() {
     g_frames.Add();
+    Note();
     if (g_level == kOff || g_level >= kLevels || !g_numbers || !g_frames.Mean()) return;
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const float unit = Unit(ImGui::GetIO().DisplaySize.y), size = 15 * unit;

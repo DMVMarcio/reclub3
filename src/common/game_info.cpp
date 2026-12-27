@@ -33,6 +33,7 @@
 #include "input/rebind.h"
 #include "input/script.h"
 #include "input/typing.h"
+#include "launcher/comparison.h"
 #include "launcher/launcher.h"
 #include "launcher/own_profiles.h"
 #include "menu/controls_screen.h"
@@ -45,6 +46,7 @@ namespace {
 // each controller by its bindings; the keyboard joins the first one, and what is open on the screen then takes both
 void PadHook(int port, input::Pad& pad) {
     if (port == 0) {
+        launcher::comparison::Step();
         keyboard::SetPlace(menu_keys::Where());
         script::Press(pad);
         if (rebind::Poll(pad)) {
@@ -77,10 +79,10 @@ void SaveTables(void* settings) {
     keyboard::Save(settings);
     controller::Save(settings);
     pad_mapping::Save(settings);
-    launcher::own_profiles::Save(settings);
     addon_folders::Save(settings);
     texture_packs::Save(settings);
     music_library::Save(settings);
+    launcher::own_profiles::Save(settings);
 }
 
 void DrawUi(double fps) {
@@ -97,7 +99,7 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
         return true;
     }
     if (full_screen::Echo(msg, wp)) return true;
-    if (overlay::Message(msg, wp, lp)) return true;
+    if (overlay::Message(msg, wp, lp) || launcher::comparison::Message(msg, wp, lp)) return true;
     if (app::panel::Message(window, msg, wp, lp, result)) return true;
     if (!app::panel::IsOpen()) {
         typing::Message(msg, wp, lp);

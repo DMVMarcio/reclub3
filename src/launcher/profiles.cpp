@@ -186,6 +186,17 @@ float Estimate(const own_profiles::Values& values) {
     return std::clamp(sum * (0.4f + 0.6f * scale), 0.08f, 1.0f);
 }
 
+// a ready profile's picture
+void Show(Profile p) {
+    bool screen = std::ranges::none_of(kScreen, [](bool* on) { return *on; });  // as the original leaves it
+    for (const Flag& f : kFlags) *f.flag = f.on >> p & 1;
+    for (const Number& n : Numbers()) *n.value = n.at[p];
+    if (p == kOriginal || screen)
+        for (bool* on : kScreen) *on = p != kOriginal;
+    upscaling::g_method = p == kUltra ? BestUpscaling() : p == kLight ? upscaling::kFsr1 : upscaling::kOff;
+    if (upscaling::g_method) upscaling::g_quality = 1;
+}
+
 // what the player set by hand and gave no name is not lost to a click: it waits as a profile like the others
 void KeepUnsaved() {
     std::vector<Own>& all = own_profiles::All();
@@ -221,19 +232,20 @@ void Choose(int id) {
     }
     own_profiles::SetActive(-1);
     Profile p = Profile(id);
-    bool screen = std::ranges::none_of(kScreen, [](bool* on) { return *on; });  // as the original leaves it
-    for (const Flag& f : kFlags) *f.flag = f.on >> p & 1;
-    for (const Number& n : Numbers()) *n.value = n.at[p];
-    if (p == kOriginal || screen)
-        for (bool* on : kScreen) *on = p != kOriginal;
+    Show(p);
     frame_rate::g_console = p == kOriginal;
     if (p == kUltra) {  // it needs what only this renderer has
         app::Get().renderer = app::Renderer::D3D12;
         hardware::Offer();
+        upscaling::g_method = BestUpscaling();
     }
-    upscaling::g_method = p == kUltra ? BestUpscaling() : p == kLight ? upscaling::kFsr1 : upscaling::kOff;
-    if (upscaling::g_method) upscaling::g_quality = 1;
     app::Save();
+}
+
+void ShowOriginal() {
+    const bool camera = free_camera::g_enabled;
+    Show(kOriginal);
+    free_camera::g_enabled = camera;
 }
 
 int Create(const std::string& name, uint32_t color) {

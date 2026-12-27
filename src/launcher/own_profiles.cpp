@@ -5,6 +5,7 @@
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "launcher/comparison.h"
 
 namespace launcher::own_profiles {
 
@@ -93,7 +94,9 @@ std::vector<Own>& All() { return g_all; }
 int Active() { return g_active >= 0 && g_active < int(g_all.size()) ? g_active : -1; }
 void SetActive(int own) { g_active = own; }
 
-Values Current() {
+Values Current() { return comparison::On() ? comparison::Players() : Shown(); }
+
+Values Shown() {
     Values out;
     for (const Field& f : Fields()) out[f.key] = f.flag ? uint32_t(*f.flag) : *f.value;
     out[kRenderer] = uint32_t(app::Get().renderer);
@@ -134,7 +137,16 @@ void Load(const void* settings) {
 
 void Save(void* settings) {
     auto& t = *static_cast<toml::table*>(settings);
-    if (int active = Active(); active >= 0) g_all[size_t(active)].values = Current();
+    const Values current = Current();
+    if (int active = Active(); active >= 0) g_all[size_t(active)].values = current;
+    if (comparison::On()) {
+        for (const Field& f : Fields()) {
+            if (f.flag)
+                t.insert_or_assign(f.key, current.at(f.key) != 0);
+            else
+                t.insert_or_assign(f.key, int64_t(current.at(f.key)));
+        }
+    }
     toml::array tables;
     for (const Own& own : g_all) {
         toml::table values;

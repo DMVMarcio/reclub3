@@ -23,10 +23,11 @@ std::vector<Own>& All();
 int Active();  // -1 for none
 void SetActive(int own);
 
-Values Current();
+Values Shown();    // the settings as they are
+Values Current();  // the player's: the same, but while the game shows the console's picture beside theirs
 void Apply(const Values& values);
 
 void Load(const void* settings);  // toml::table
-void Save(void* settings);        // toml::table
+void Save(void* settings);        // toml::table, last of all that is written into it
 
 }  // namespace launcher::own_profiles

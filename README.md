@@ -23,7 +23,9 @@ does not know starts working at its first button press with a guess of what is w
 launcher's Controls page, asks for each button in turn and remembers that model.
 
 **F11** or Alt+Enter switches between the window and the full screen, in the game and in the launcher. **F9** shows the frame rate over the game, a
-second press adds the details (frame times, resolution, upscaling, graphics card, memory), and a third hides it.
+second press adds the details (frame times, resolution, upscaling, graphics card, memory), and a third hides it. **F8** shows the game as the
+console drew it, in the console's resolution and with none of the port's improvements, and a second press goes back to your settings. The
+frame rate stays as you have it, and nothing of this is saved.
 
 The **mouse** works in the game's own menus, on the buildings, in the pause menu and in the garage: point to select, click to choose, the right
 button goes back and the wheel moves the selection. On a value, the left half steps it back and the right half forward. In the garage, click the
