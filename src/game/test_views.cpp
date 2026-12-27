@@ -1,10 +1,13 @@
 #include "game/test_views.h"
 
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
+#include "game/menus.h"
+#include "game/race_cars.h"
 #include "game/sun_moon.h"
 #include "input/script.h"
 #include "xdk/hle.h"
@@ -61,6 +64,22 @@ bool test_views::Look(const Vec3& car, std::array<Vec3, 4>& view) {
         view[3] = car + Vec3{0, up, 0} + Vec3{ahead[0], 0, ahead[2]} * -back + across * side;
     }
     return true;
+}
+
+void test_views::Hurt(X86Context& ctx) {
+    static const char* const text = std::getenv("MC3_HURT");
+    static bool done = false;
+    float dent = 0, scratch = 0;
+    if (!text || done || script::InCity() < 2 || std::sscanf(text, "%f %f", &dent, &scratch) != 2) return;
+    const auto cars = race_cars::List();
+    if (cars.empty()) return;
+    done = true;
+    // see the damage of cars in game-internals.md; a zone keeps half of what it is given
+    constexpr uint32_t kCar = 0xFFFFFFFC, kLooks = 0xC, kCustom = 0x2F0, kZones = 0x1828, kHurtZone = 0xEF6E0;
+    const uint32_t custom = R32(R32(R32(cars[0].drawing + kCar) + kLooks) + kCustom);
+    for (uint32_t zone = 0; zone < R32(custom + kZones); zone++)
+        menus::ThisCall(ctx, kHurtZone, custom,
+                        {zone, std::bit_cast<uint32_t>(dent), std::bit_cast<uint32_t>(scratch), 0});
 }
 
 // the city is put together, and later its sky and lights

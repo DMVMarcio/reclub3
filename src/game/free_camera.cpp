@@ -238,6 +238,7 @@ bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     bool cut = scene::Dot(way, p.before) < 0.5f * Length(way) * Length(p.before);
     p.before = way;
     if (cut) p.Forget();
+    test_views::Hurt(ctx);
     if (test_views::Look(target, p.view)) {
         p.camera = shown;
         return true;
