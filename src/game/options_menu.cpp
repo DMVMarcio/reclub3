@@ -9,6 +9,7 @@
 #include "common/party.h"
 #include "game/controls_menu.h"
 #include "game/menus.h"
+#include "game/net_menu.h"
 #include "menu/options_rows.h"
 
 using namespace kernel;
@@ -21,12 +22,7 @@ constexpr uint32_t kVideoScreen = 0x34;
 constexpr uint32_t kOptionsScreen = 0x20;
 constexpr uint32_t kList = 0xFC;
 constexpr uint32_t kVideoScreenId = 0xA;
-constexpr uint32_t kMainMenuScreenId = 0x14;
-constexpr uint32_t kNetSelectScreenId = 0x1E;
-constexpr uint32_t kNetSelectPicked = 0x1E0;         // MenuNetworkSelect::picked_ (1 when returning from screen 32)
-constexpr uint32_t kNetSelectSystemLink = 0x1801C0;  // thiscall() on MenuNetworkSelect
-constexpr uint32_t kPopScreen = 0x163C40;            // thiscall(target_screen_id) on the screen stack
-constexpr uint32_t kButtonB = 0xC0000BB9;            // an event
+constexpr uint32_t kButtonB = 0xC0000BB9;  // an event
 
 constexpr uint32_t kAddRow = 0x348BE0;      // thiscall(row, 0, kind, action[4]) on the list: the row
 constexpr uint32_t kSetRowText = 0x348D70;  // thiscall(row, column, wide text) on the list
@@ -206,6 +202,10 @@ X86_FUNC(sub_00160310) {
 // a step of the steering sensitivity, thiscall(-1 or 1), or of one of our rows, which also come here when picked
 X86_EXTERN_FUNC(__imp__sub_0018DB10);
 X86_FUNC(sub_0018DB10) {
+    if (ctx.ecx == net_menu::kConnectByIpRow) {
+        net_menu::OpenConnectByIp(ctx);
+        return Return(ctx, 0, 1);
+    }
     if ((ctx.ecx & 0xFFFF0000) != kOurRow) return __imp__sub_0018DB10(ctx, base);
     uint32_t row = ctx.ecx & 0xFFFF;
     int32_t step = int32_t(R32(ctx.esp + 4));
@@ -221,48 +221,4 @@ X86_FUNC(sub_0018DB10) {
         }
     }
     Return(ctx, 0, 1);
-}
-
-// Xbox Live sign-in status widget on the main menu (thiscall()): hide the defunct "Sign-In Failed" badge.
-X86_FUNC(sub_0018CAD0) {
-    if (uint32_t list = R32(ctx.ecx + 0x1C0)) {
-        if (uint32_t vtbl = R32(list)) ThisCall(ctx, R32(vtbl + 0xB0), list, {1});
-    }
-    Return(ctx, 0, 0);
-}
-
-namespace {
-bool g_net_forward = false;  // entering Networking from Main Menu -> jump straight past Xbox Live selector
-}
-
-// MenuNetworkSelect::OnOpen, thiscall(bool show): track whether we entered from Main Menu (picked_ == 0)
-// or returned via Back from screen 32 (picked_ != 0 before __imp__ clears it).
-X86_EXTERN_FUNC(__imp__sub_00180490);
-X86_FUNC(sub_00180490) {
-    if (R32(ctx.esp + 4) & 0xFF) g_net_forward = (R32(ctx.ecx + kNetSelectPicked) == 0);
-    __imp__sub_00180490(ctx, base);
-}
-
-// MenuNetworkSelect::FillList, thiscall(): suppress the dead "Xbox Live" / "Xbox System Link" rows.
-X86_FUNC(sub_00180220) {
-    if (uint32_t list = R32(ctx.ecx + 0x1BC)) {
-        if (uint32_t vtbl = R32(list)) ThisCall(ctx, R32(vtbl + 0xB0), list, {1});
-    }
-    Return(ctx, 0, 0);
-}
-
-// MenuNetworkSelect::Update, thiscall(): transparently step through screen 30 into LAN/PC multiplayer (screen 32)
-// on entry, and pop back to the Main Menu when returning from screen 32.
-X86_EXTERN_FUNC(__imp__sub_00180350);
-X86_FUNC(sub_00180350) {
-    uint32_t self = ctx.ecx;
-    __imp__sub_00180350(ctx, base);
-    if (!menus::Visible(self) || menus::InFront() != kNetSelectScreenId) return;
-    if (!(ThisCall(ctx, R32(R32(self) + 0xB0), self, {}) & 0xFF)) return;
-    if (g_net_forward) {
-        g_net_forward = false;
-        ThisCall(ctx, kNetSelectSystemLink, self, {});
-    } else if (uint32_t stack = R32(menus::All() + menus::kScreenStack)) {
-        ThisCall(ctx, kPopScreen, stack, {kMainMenuScreenId});
-    }
 }

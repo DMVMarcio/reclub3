@@ -1,0 +1,213 @@
+// PC networking menu overrides: hide the defunct Xbox Live sign-in badge and selector,
+// and add a native "Connect by IP" row to the Networking menu using the game's own keyboard.
+#include "game/net_menu.h"
+
+#include <algorithm>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+#include "app/app.h"
+#include "common/language.h"
+#include "game/menus.h"
+#include "xdk/hle.h"
+
+using namespace kernel;
+using menus::ThisCall;
+
+namespace {
+
+constexpr uint32_t kMainMenuScreenId = 0x14;
+constexpr uint32_t kNetSelectScreenId = 0x1E;
+constexpr uint32_t kNetMode = 0x50F14C;              // 0 = none, 1 = System Link / LAN, 2 = Xbox Live
+constexpr uint32_t kNetSelectPicked = 0x1E0;         // MenuNetworkSelect::picked_ (1 when returning from screen 32)
+constexpr uint32_t kNetSelectSystemLink = 0x1801C0;  // thiscall() on MenuNetworkSelect
+constexpr uint32_t kPopScreen = 0x163C40;            // thiscall(target_screen_id) on the screen stack
+
+constexpr uint32_t kHostJoinScreen = 0x7C;       // offset in menus::All()
+constexpr uint32_t kPromptWidget = 0x12C;        // offset in menus::All()
+constexpr uint32_t kKeyboardWidget = 0x130;      // offset in menus::All()
+constexpr uint32_t kKeyboardScreenId = 0x11;     // screen 17
+constexpr uint32_t kKeyboardReset = 0x350100;    // thiscall() on keyboard
+constexpr uint32_t kKeyboardSetText = 0x34C8F0;  // thiscall(ascii) on keyboard
+constexpr uint32_t kKeyboardMaxLen = 0x34D900;   // thiscall(max_chars) on keyboard
+constexpr uint32_t kKeyboardScale = 0x44DB28;    // float scale used by Enter Nickname
+constexpr uint32_t kJoinGameMethod = 0x16CD00;   // thiscall() on MenuNetworkHostJoin
+constexpr uint32_t kPromptKeyVa = 0x45E7FC;      // "CM_Networking" (localized "Rede" / "Networking" header)
+
+constexpr uint32_t kAddRow = 0x348BE0;      // thiscall(row, 0, kind, action[4]) on the list
+constexpr uint32_t kSetRowText = 0x348D70;  // thiscall(row, column, wide text) on the list
+constexpr uint32_t kStepMethod = 0x18DB10;  // hooked in options_menu.cpp for custom rows
+constexpr uint32_t kButtonKind = 0;
+constexpr uint32_t kTextColumn = 2;
+
+bool g_net_forward = false;  // entering Networking from Main Menu -> jump straight past Xbox Live selector
+bool g_entering_ip = false;  // true while screen 17 keyboard is editing join_ip instead of nickname
+
+template <class Char>
+class GuestString {
+public:
+    GuestString(X86Context& ctx, const std::basic_string<Char>& text) : ctx_(ctx), esp_(ctx.esp) {
+        ctx.esp -= uint32_t((text.size() + 1) * sizeof(Char) + 3) & ~3u;
+        std::copy_n(text.c_str(), text.size() + 1, static_cast<Char*>(HostPtr(ctx.esp)));
+        address_ = ctx.esp;
+    }
+    ~GuestString() { ctx_.esp = esp_; }
+    GuestString(const GuestString&) = delete;
+    GuestString& operator=(const GuestString&) = delete;
+    uint32_t Address() const { return address_; }
+
+private:
+    X86Context& ctx_;
+    uint32_t esp_, address_;
+};
+
+std::string Trim(std::string s) {
+    const auto first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = s.find_last_not_of(" \t\r\n");
+    return s.substr(first, last - first + 1);
+}
+
+std::u16string ConnectByIpLabel() {
+    std::string current;
+    {
+        std::lock_guard<std::recursive_mutex> lock(app::UiLock());
+        current = Trim(app::Get().join_ip);
+    }
+    std::u16string label = language::Translated() ? u"Conectar por IP" : u"Connect by IP";
+    if (!current.empty()) {
+        label += u": ";
+        for (char c : current) label += char16_t(uint8_t(c));
+    }
+    return label;
+}
+
+}  // namespace
+
+namespace net_menu {
+
+void OpenConnectByIp(X86Context& ctx) {
+    const uint32_t all = menus::All();
+    const uint32_t host_join = all ? R32(all + kHostJoinScreen) : 0;
+    const uint32_t keyboard = all ? R32(all + kKeyboardWidget) : 0;
+    const uint32_t prompt = all ? R32(all + kPromptWidget) : 0;
+    const uint32_t stack = all ? R32(all + menus::kScreenStack) : 0;
+    if (!host_join || !keyboard || !stack) return;
+
+    std::string initial;
+    {
+        std::lock_guard<std::recursive_mutex> lock(app::UiLock());
+        initial = Trim(app::Get().join_ip);
+    }
+
+    ThisCall(ctx, R32(R32(host_join) + 0xE4), host_join, {});
+    ThisCall(ctx, kKeyboardReset, keyboard, {});
+    W32(keyboard + 0x78, 0x82);
+    W32(keyboard + 0x7C, 0x9F);
+    W32(keyboard + 0x84, 0xFFFFFFF5u);
+    W32(keyboard + 0x88, 0xFFFFFFEFu);
+    W32(keyboard + 0x8C, 0x1E);
+    W32(keyboard + 0x90, R32(kKeyboardScale));
+    {
+        GuestString<char> ascii(ctx, initial);
+        ThisCall(ctx, kKeyboardSetText, keyboard, {ascii.Address()});
+    }
+    ThisCall(ctx, kKeyboardMaxLen, keyboard, {31});
+    G<uint8_t>(keyboard + 0x52) = 1;
+    G<uint8_t>(keyboard + 0x53) = 0;
+    G<uint8_t>(keyboard + 0x4D) = 0;
+    if (prompt) {
+        W32(prompt + 0xB8, kPromptKeyVa);
+        W32(prompt + 0xBC, 0);
+    }
+    g_entering_ip = true;
+    G<uint8_t>(host_join + 0x1E4) = 1;
+    ThisCall(ctx, menus::kOpenScreen, stack, {kKeyboardScreenId});
+}
+
+}  // namespace net_menu
+
+// Xbox Live sign-in status widget on the main menu (thiscall()): hide the defunct "Sign-In Failed" badge.
+X86_FUNC(sub_0018CAD0) {
+    if (uint32_t list = R32(ctx.ecx + 0x1C0)) {
+        if (uint32_t vtbl = R32(list)) ThisCall(ctx, R32(vtbl + 0xB0), list, {1});
+    }
+    Return(ctx, 0, 0);
+}
+
+// MenuNetworkSelect::OnOpen, thiscall(bool show): track whether we entered from Main Menu (picked_ == 0)
+// or returned via Back from screen 32 (picked_ != 0 before __imp__ clears it).
+X86_EXTERN_FUNC(__imp__sub_00180490);
+X86_FUNC(sub_00180490) {
+    if (R32(ctx.esp + 4) & 0xFF) g_net_forward = (R32(ctx.ecx + kNetSelectPicked) == 0);
+    __imp__sub_00180490(ctx, base);
+}
+
+// MenuNetworkSelect::FillList, thiscall(): suppress the dead "Xbox Live" / "Xbox System Link" rows.
+X86_FUNC(sub_00180220) {
+    if (uint32_t list = R32(ctx.ecx + 0x1BC)) {
+        if (uint32_t vtbl = R32(list)) ThisCall(ctx, R32(vtbl + 0xB0), list, {1});
+    }
+    Return(ctx, 0, 0);
+}
+
+// MenuNetworkSelect::Update, thiscall(): transparently step through screen 30 into LAN/PC multiplayer (screen 32)
+// on entry, and pop back to the Main Menu when returning from screen 32.
+X86_EXTERN_FUNC(__imp__sub_00180350);
+X86_FUNC(sub_00180350) {
+    uint32_t self = ctx.ecx;
+    __imp__sub_00180350(ctx, base);
+    if (!menus::Visible(self) || menus::InFront() != kNetSelectScreenId) return;
+    if (!(ThisCall(ctx, R32(R32(self) + 0xB0), self, {}) & 0xFF)) return;
+    if (g_net_forward) {
+        g_net_forward = false;
+        ThisCall(ctx, kNetSelectSystemLink, self, {});
+    } else if (uint32_t stack = R32(menus::All() + menus::kScreenStack)) {
+        ThisCall(ctx, kPopScreen, stack, {kMainMenuScreenId});
+    }
+}
+
+// MenuNetworkHostJoin::FillList, thiscall(): append "Connect by IP" below the 3 LAN rows.
+X86_EXTERN_FUNC(__imp__sub_0016D4A0);
+X86_FUNC(sub_0016D4A0) {
+    uint32_t self = ctx.ecx;
+    __imp__sub_0016D4A0(ctx, base);
+    if (R32(kNetMode) != 1) return;
+    uint32_t list = R32(self + 0x1BC);
+    if (!list) return;
+    uint32_t added = ThisCall(ctx, kAddRow, list, {3, 0, kButtonKind, net_menu::kConnectByIpRow, kStepMethod, 0, 2});
+    GuestString<char16_t> text(ctx, ConnectByIpLabel());
+    ThisCall(ctx, kSetRowText, list, {added, kTextColumn, text.Address()});
+}
+
+// MenuNetworkHostJoin::OnKeyboardDone, thiscall(): save join_ip and jump into Join Game when editing IP.
+X86_EXTERN_FUNC(__imp__sub_0016CF40);
+X86_FUNC(sub_0016CF40) {
+    if (!g_entering_ip) return __imp__sub_0016CF40(ctx, base);
+    g_entering_ip = false;
+    uint32_t self = ctx.ecx;
+    uint32_t all = menus::All();
+    uint32_t keyboard = all ? R32(all + kKeyboardWidget) : 0;
+    G<uint8_t>(self + 0x1E4) = 0;
+    if (!keyboard) return Return(ctx, 0, 0);
+
+    bool confirmed = G<uint8_t>(keyboard + 0x4B) != 0;
+    G<uint8_t>(keyboard + 0x4B) = 0;
+    if (!confirmed) {
+        G<uint8_t>(keyboard + 0x4C) = 0;
+        return Return(ctx, 0, 0);
+    }
+
+    uint32_t buf_va = R32(keyboard + 0x23C);
+    std::string ip = buf_va ? Trim(ReadCString(buf_va, 64)) : std::string();
+    {
+        std::lock_guard<std::recursive_mutex> lock(app::UiLock());
+        app::Get().join_ip = ip;
+        app::Save();
+    }
+    // Refresh the row label to display the saved IP, then enter Join Game immediately when non-empty.
+    ThisCall(ctx, R32(R32(self) + 0xDC), self, {});
+    if (!ip.empty()) ThisCall(ctx, kJoinGameMethod, self, {});
+    Return(ctx, 0, 0);
+}
