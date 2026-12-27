@@ -82,5 +82,5 @@ void WatchStage(X86Context& ctx, uint8_t*) {
     if (stage == kCityStage) script::Reached(script::kCity);
     net_garage::Tick(ctx, stage, screen);
     net_npcs::Tick(stage, screen);
-    net_activities::Tick(stage, screen);
+    net_activities::Tick(ctx, stage, screen);
 }

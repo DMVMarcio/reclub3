@@ -5,27 +5,58 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
+#include <span>
 #include <string>
 #include <string_view>
 
 #include <imgui.h>
 
 #include "app/app.h"
-#include "app/panel.h"
+#include "common/language.h"
 #include "common/party.h"
+#include "core/input.h"
+#include "menu/fonts.h"
 
 namespace party_panel {
 namespace {
 
+// Exact MC3 Launcher palette (src/launcher/ui.h).
+constexpr ImU32 kAmber = IM_COL32(250, 163, 33, 255);
+constexpr ImU32 kAmberSoft = IM_COL32(250, 163, 33, 46);
+constexpr ImU32 kRed = IM_COL32(209, 28, 23, 255);
+constexpr ImU32 kRedDark = IM_COL32(150, 14, 12, 235);
+constexpr ImU32 kGreen = IM_COL32(107, 219, 120, 255);
+constexpr ImU32 kText = IM_COL32(242, 242, 240, 255);
+constexpr ImU32 kDarkText = IM_COL32(14, 14, 16, 255);
+constexpr ImU32 kDim = IM_COL32(242, 242, 240, 160);
+constexpr ImU32 kBg = IM_COL32(8, 8, 10, 236);
+constexpr ImU32 kCard = IM_COL32(20, 20, 24, 224);
+constexpr ImU32 kCardHover = IM_COL32(34, 31, 30, 238);
+constexpr ImU32 kLine = IM_COL32(255, 255, 255, 24);
+constexpr ImU32 kLineLit = IM_COL32(250, 163, 33, 180);
+
+ImFont* g_body = nullptr;
+ImFont* g_strong = nullptr;
+ImFont* g_heading = nullptr;
+
 std::array<char, 16> g_host_address{};
 int g_selected_city = 0;
-int g_selected_kind = 0;  // 0 = Career Race, 1 = Arcade Race, 2 = Arcade Cruise
+int g_selected_kind = 0;  // 0 = Career Race, 1 = Arcade Race, 2 = Arcade Cruise, 3 = Change City
 int g_selected_event = 0;
+bool g_open = false;
+int g_focus_row = 0;
+
+bool g_prev_combo = false;
+bool g_prev_up = false, g_prev_down = false, g_prev_left = false, g_prev_right = false;
+bool g_prev_a = false, g_prev_b = false;
 
 constexpr const char* kCities[] = {"San Diego", "Atlanta", "Detroit", "Tokyo"};
-constexpr const char* kKinds[] = {"Career Race", "Arcade Race", "Arcade Cruise"};
+constexpr const char* kKindsEn[] = {"Career Race", "Arcade Race", "Arcade Cruise", "Change City"};
+constexpr const char* kKindsPt[] = {"Corrida de Carreira", "Corrida Arcade", "Passeio Arcade", "Trocar Cidade"};
 constexpr const char* kEvents[][3] = {
     {"Rites of Passage", "Balboa Park", "Gaslamp Quarter"},
     {"Downtown Loop", "Midtown Dash", "Buckhead Run"},
@@ -33,19 +64,29 @@ constexpr const char* kEvents[][3] = {
     {"Shibuya Drift", "Shinjuku Express", "Wangan Highway"},
 };
 
+bool IsPt() { return language::Translated(); }
+const char* Tr(const char* en, const char* pt) { return IsPt() ? pt : en; }
+const char* const* Kinds() { return IsPt() ? kKindsPt : kKindsEn; }
+const char* CityName(uint8_t city) { return city < 4 ? kCities[city] : "-"; }
+float Unit(float h) { return std::max(h / 900.0f, 0.78f); }
+
+ImFont* BodyFont() { return g_body ? g_body : ImGui::GetFont(); }
+ImFont* StrongFont() { return g_strong ? g_strong : ImGui::GetFont(); }
+ImFont* HeadingFont() { return g_heading ? g_heading : ImGui::GetFont(); }
+
 const char* Name(party::Presence presence) {
     using enum party::Presence;
     switch (presence) {
         case Menu:
-            return "Menu";
+            return Tr("Menu", "Menu");
         case Loading:
-            return "Loading";
+            return Tr("Loading", "Carregando");
         case Driving:
-            return "Driving";
+            return Tr("Driving", "Dirigindo");
         case Paused:
-            return "Paused";
+            return Tr("Paused", "Pausado");
         case Garage:
-            return "Garage";
+            return Tr("Garage", "Garagem");
         default:
             return "";
     }
@@ -55,21 +96,21 @@ const char* Name(party::State state) {
     using enum party::State;
     switch (state) {
         case Starting:
-            return "Connecting...";
+            return Tr("CONNECTING...", "CONECTANDO...");
         case Hosting:
-            return "Hosting a party";
+            return Tr("HOSTING PARTY", "HOSPEDANDO PARTY");
         case Joined:
-            return "Joined a party";
+            return Tr("CONNECTED", "CONECTADO");
         case InvalidAddress:
-            return "Enter a valid IPv4 address.";
+            return Tr("Invalid IPv4 address", "Endereco IPv4 invalido");
         case ListenFailed:
-            return "Could not open the party port on this PC.";
+            return Tr("Could not open party port", "Erro ao abrir porta da party");
         case ConnectionFailed:
-            return "Could not join the party. Check the host address and room availability.";
+            return Tr("Could not join party", "Nao foi possivel entrar na party");
         case Disconnected:
-            return "The connection to the party ended.";
+            return Tr("Party disconnected", "Conexao com a party encerrada");
         default:
-            return "";
+            return Tr("OFFLINE", "OFFLINE");
     }
 }
 
@@ -77,15 +118,17 @@ const char* Name(party::ActivityKind kind) {
     using enum party::ActivityKind;
     switch (kind) {
         case Cruise:
-            return "Cruise";
+            return Tr("Career City", "Cidade Carreira");
         case CareerRace:
-            return "Career Race";
+            return Tr("Career Race", "Corrida de Carreira");
         case ArcadeRace:
-            return "Arcade Race";
+            return Tr("Arcade Race", "Corrida Arcade");
         case ArcadeCruise:
-            return "Arcade Cruise";
+            return Tr("Arcade Cruise", "Passeio Arcade");
+        case ChangeCity:
+            return Tr("Change City", "Trocar Cidade");
         default:
-            return "None";
+            return "-";
     }
 }
 
@@ -93,111 +136,216 @@ const char* Name(party::Vote vote) {
     using enum party::Vote;
     switch (vote) {
         case Accepted:
-            return "Accepted";
+            return Tr("Accepted", "Aceitou");
         case Declined:
-            return "Declined";
+            return Tr("Declined", "Recusou");
         default:
-            return "Pending";
+            return Tr("Pending", "Aguardando");
     }
 }
 
-const char* CityName(uint8_t city) { return city < 4 ? kCities[city] : "-"; }
-
-void DrawOptions() {
-    party::Options opts = party::GetOptions();
-    bool changed = false;
-    changed |= ImGui::Checkbox("Street garage doors in multiplayer", &opts.street_garage);
-    changed |= ImGui::Checkbox("Shared traffic and pedestrians", &opts.shared_npcs);
-    if (opts.shared_npcs) {
-        int traffic = int(opts.traffic_cap);
-        int peds = int(opts.ped_cap);
-        if (ImGui::SliderInt("Shared traffic cap", &traffic, 4, 24)) {
-            opts.traffic_cap = uint8_t(traffic);
-            changed = true;
-        }
-        if (ImGui::SliderInt("Shared pedestrian cap", &peds, 4, 32)) {
-            opts.ped_cap = uint8_t(peds);
-            changed = true;
-        }
-    }
-    if (changed) party::SetOptions(opts);
+void ProposeCurrent() {
+    const auto kind = g_selected_kind == 0   ? party::ActivityKind::CareerRace
+                      : g_selected_kind == 1 ? party::ActivityKind::ArcadeRace
+                      : g_selected_kind == 2 ? party::ActivityKind::ArcadeCruise
+                                             : party::ActivityKind::ChangeCity;
+    const std::string label = g_selected_kind == 3 ? std::string(Tr("Move to ", "Ir para ")) + kCities[g_selected_city]
+                              : g_selected_kind == 2 ? std::string(kCities[g_selected_city]) + " Free Cruise"
+                                                     : std::string(kCities[g_selected_city]) + " - " +
+                                                           kEvents[g_selected_city][g_selected_event];
+    party::ProposeActivity(kind, uint8_t(g_selected_city), uint32_t(g_selected_event + 1), label);
 }
 
-void DrawActivities(const party::Room& room) {
-    ImGui::Separator();
-    ImGui::Text("Party Activities (rev %u)", room.membership_rev);
+// Launcher-style crimson mosaic title bar (matches src/launcher/ui.cpp Heading/Mosaic).
+void DrawMosaicBar(ImDrawList* dl, ImVec2 p, float w, float h, const char* title, const char* right_hint, float u) {
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), kRedDark, 8.0f * u, ImDrawFlags_RoundCornersTop);
+    const float cell = 11.0f * u;
+    const int cols = int(w / cell);
+    const int rows = std::max(1, int(h / cell));
+    for (int c = 0; c < cols; ++c) {
+        const float fade = float(c) / float(std::max(1, cols - 1));
+        if (fade < 0.25f) continue;
+        for (int r = 0; r < rows; ++r) {
+            const uint32_t hval = uint32_t(c * 73 + r * 31) % 100u;
+            if (hval > uint32_t(fade * 80.0f)) continue;
+            const uint8_t alpha = uint8_t(std::clamp(fade * 95.0f, 12.0f, 95.0f));
+            const ImVec2 a(p.x + float(c) * cell + 1.0f, p.y + float(r) * cell + 1.0f);
+            dl->AddRectFilled(a, ImVec2(a.x + cell - 2.0f, a.y + cell - 2.0f), IM_COL32(250, 163, 33, alpha));
+        }
+    }
+    dl->AddLine(ImVec2(p.x, p.y + h), ImVec2(p.x + w, p.y + h), kAmber, 2.0f * u);
+    const float tsize = 24.0f * u;
+    dl->AddText(HeadingFont(), tsize, ImVec2(p.x + 18.0f * u, p.y + (h - tsize) * 0.5f), kText, title);
+    if (right_hint && *right_hint) {
+        const float hsize = 13.5f * u;
+        const float hw = BodyFont()->CalcTextSizeA(hsize, 1e9f, 0, right_hint).x;
+        dl->AddText(BodyFont(), hsize, ImVec2(p.x + w - hw - 16.0f * u, p.y + (h - hsize) * 0.5f), kDim, right_hint);
+    }
+}
 
-    if (room.activity.id != 0) {
-        ImGui::Text("Active: %s - %s (%s)", Name(room.activity.kind), room.activity.event_name.data(),
-                    CityName(room.activity.city));
-        if (ImGui::Button("Return to shared city")) party::ReturnToCity();
+void DrawPill(ImDrawList* dl, ImVec2 at, const char* text, ImU32 bg, ImU32 fg, float u, float& out_w) {
+    const float fs = 12.0f * u;
+    const ImVec2 ts = StrongFont()->CalcTextSizeA(fs, 1e9f, 0, text);
+    const float pw = ts.x + 12.0f * u;
+    const float ph = ts.y + 5.0f * u;
+    dl->AddRectFilled(at, ImVec2(at.x + pw, at.y + ph), bg, 4.0f * u);
+    dl->AddText(StrongFont(), fs, ImVec2(at.x + 6.0f * u, at.y + 2.5f * u), fg, text);
+    out_w = pw;
+}
+
+bool DrawLauncherButton(const char* id, ImVec2 size, const char* label, bool primary, bool focused, float u) {
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##btn", size);
+    const bool hovered = ImGui::IsItemHovered();
+    const bool lit = hovered || focused;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 fill = primary ? (lit ? IM_COL32(255, 184, 64, 255) : kAmber) : (lit ? kCardHover : kCard);
+    const ImU32 border = primary ? kAmber : (lit ? kLineLit : kLine);
+    dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), fill, 6.0f * u);
+    dl->AddRect(p, ImVec2(p.x + size.x, p.y + size.y), border, 6.0f * u, 0, lit ? 1.5f * u : 1.0f);
+    const float fs = 15.0f * u;
+    const ImVec2 ts = StrongFont()->CalcTextSizeA(fs, 1e9f, 0, label);
+    dl->AddText(StrongFont(), fs, ImVec2(p.x + (size.x - ts.x) * 0.5f, p.y + (size.y - ts.y) * 0.5f),
+                primary ? kDarkText : (lit ? kAmber : kText), label);
+    ImGui::PopID();
+    return clicked;
+}
+
+int DrawSelectorRow(const char* id, float w, const char* label, const char* value, bool focused, float u) {
+    ImGui::PushID(id);
+    const float h = 38.0f * u;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##sel", ImVec2(w, h));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool lit = hovered || focused;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), lit ? kCardHover : kCard, 5.0f * u);
+    if (lit) dl->AddRectFilled(p, ImVec2(p.x + 3.5f * u, p.y + h), kAmber, 5.0f * u, ImDrawFlags_RoundCornersLeft);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), lit ? kLineLit : kLine, 5.0f * u);
+
+    const float fs = 15.0f * u;
+    dl->AddText(BodyFont(), fs, ImVec2(p.x + 14.0f * u, p.y + (h - fs) * 0.5f), lit ? kText : kDim, label);
+    const std::string val = std::string("<  ") + value + "  >";
+    const float vw = StrongFont()->CalcTextSizeA(fs, 1e9f, 0, val.c_str()).x;
+    dl->AddText(StrongFont(), fs, ImVec2(p.x + w - vw - 14.0f * u, p.y + (h - fs) * 0.5f), lit ? kAmber : kText,
+                val.c_str());
+    ImGui::PopID();
+    if (!clicked) return 0;
+    const float mx = ImGui::GetIO().MousePos.x;
+    return mx < p.x + w * 0.72f ? -1 : 1;
+}
+
+bool DrawToggleRow(const char* id, float w, const char* label, bool on, bool focused, float u) {
+    ImGui::PushID(id);
+    const float h = 38.0f * u;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##tog", ImVec2(w, h));
+    const bool hovered = ImGui::IsItemHovered();
+    const bool lit = hovered || focused;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), lit ? kCardHover : kCard, 5.0f * u);
+    if (lit) dl->AddRectFilled(p, ImVec2(p.x + 3.5f * u, p.y + h), kAmber, 5.0f * u, ImDrawFlags_RoundCornersLeft);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), lit ? kLineLit : kLine, 5.0f * u);
+
+    const float fs = 15.0f * u;
+    dl->AddText(BodyFont(), fs, ImVec2(p.x + 14.0f * u, p.y + (h - fs) * 0.5f), lit ? kText : kDim, label);
+
+    const float tw = 40.0f * u, th = 20.0f * u;
+    const ImVec2 tp(p.x + w - tw - 14.0f * u, p.y + (h - th) * 0.5f);
+    dl->AddRectFilled(tp, ImVec2(tp.x + tw, tp.y + th), on ? kAmber : IM_COL32(55, 55, 62, 255), th * 0.5f);
+    const float kx = on ? (tp.x + tw - th * 0.5f) : (tp.x + th * 0.5f);
+    dl->AddCircleFilled(ImVec2(kx, tp.y + th * 0.5f), th * 0.38f, on ? kDarkText : kText);
+    ImGui::PopID();
+    return clicked;
+}
+
+void DrawMemberCard(ImDrawList* dl, ImVec2 p, float w, unsigned slot, const party::Room& room, float u) {
+    const float h = 38.0f * u;
+    const auto& m = room.members[slot];
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), kCard, 5.0f * u);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + h), kLine, 5.0f * u);
+    const ImU32 dot = m.presence == party::Presence::Driving  ? kGreen
+                      : m.presence == party::Presence::Garage ? kAmber
+                                                              : kDim;
+    dl->AddCircleFilled(ImVec2(p.x + 14.0f * u, p.y + h * 0.5f), 4.5f * u, dot);
+
+    char title[48];
+    std::snprintf(title, sizeof(title), "Player %u%s", slot + 1, slot == room.local ? Tr(" (You)", " (Voce)") : "");
+    const float fs = 15.0f * u;
+    dl->AddText(StrongFont(), fs, ImVec2(p.x + 28.0f * u, p.y + (h - fs) * 0.5f), kText, title);
+
+    float px = p.x + 28.0f * u + StrongFont()->CalcTextSizeA(fs, 1e9f, 0, title).x + 10.0f * u;
+    if (slot == 0) {
+        float pw = 0;
+        DrawPill(dl, ImVec2(px, p.y + 9.0f * u), "HOST", kRed, kText, u, pw);
+        px += pw + 6.0f * u;
+    }
+    if (slot == room.city_authority) {
+        float pw = 0;
+        DrawPill(dl, ImVec2(px, p.y + 9.0f * u), Tr("AUTHORITY", "AUTORIDADE"), kAmberSoft, kAmber, u, pw);
     }
 
-    if (room.proposal.active && !room.proposal.committed) {
-        ImGui::Separator();
-        ImGui::Text("Proposal #%u by Player %u: %s - %s (%s)", room.proposal.id, unsigned(room.proposal.proposer + 1),
-                    Name(room.proposal.kind), room.proposal.event_name.data(), CityName(room.proposal.city));
+    char status[64];
+    std::snprintf(status, sizeof(status), "%s  •  %s", Name(m.presence), CityName(m.city));
+    const float sw = BodyFont()->CalcTextSizeA(14.0f * u, 1e9f, 0, status).x;
+    dl->AddText(BodyFont(), 14.0f * u, ImVec2(p.x + w - sw - 14.0f * u, p.y + (h - 14.0f * u) * 0.5f), kDim, status);
+}
+
+void DrawConsentToast(const party::Room& room, float u) {
+    if (!room.proposal.active || room.proposal.committed) return;
+    const ImGuiIO& io = ImGui::GetIO();
+    const float w = 410.0f * u;
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - w - 22.0f * u, 22.0f * u), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::ColorConvertU32ToFloat4(kBg));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(kLineLit));
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("##party_consent_overlay", nullptr, flags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetWindowPos();
+        const float hh = 36.0f * u;
+        char hdr[48];
+        std::snprintf(hdr, sizeof(hdr), "%s #%u", Tr("PARTY CONSENT", "CONFIRMACAO DA PARTY"), room.proposal.id);
+        DrawMosaicBar(dl, p, w, hh, hdr, "LB+A / F1", u);
+
+        ImGui::SetCursorPos(ImVec2(16.0f * u, hh + 12.0f * u));
+        ImGui::BeginGroup();
+        ImGui::PushFont(StrongFont());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kText), "P%u: %s - %s", unsigned(room.proposal.proposer + 1),
+                           Name(room.proposal.kind), room.proposal.event_name.data());
+        ImGui::PopFont();
+
+        ImGui::PushFont(BodyFont());
         for (unsigned i = 0; i < room.members.size(); ++i) {
             if (room.members[i].presence == party::Presence::Empty) continue;
-            ImGui::Text("  Player %u: %s", i + 1, Name(room.proposal.votes[i]));
+            const auto v = room.proposal.votes[i];
+            const ImU32 col = v == party::Vote::Accepted ? kGreen : v == party::Vote::Declined ? kRed : kDim;
+            if (i > 0) ImGui::SameLine();
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(col), "[P%u: %s]", i + 1, Name(v));
         }
-        const auto my_vote = room.proposal.votes[room.local];
-        if (my_vote == party::Vote::Pending) {
-            if (ImGui::Button("Accept")) party::VoteProposal(room.proposal.id, true);
-            ImGui::SameLine();
-            if (ImGui::Button("Decline")) party::VoteProposal(room.proposal.id, false);
-        } else if (room.proposal.proposer == room.local || room.local == 0) {
-            if (ImGui::Button("Cancel proposal")) party::CancelProposal();
+        ImGui::PopFont();
+
+        if (room.proposal.votes[room.local] == party::Vote::Pending) {
+            ImGui::Dummy(ImVec2(0, 4.0f * u));
+            const float bw = (w - 42.0f * u) * 0.5f;
+            if (DrawLauncherButton("toast_ok", ImVec2(bw, 34.0f * u), Tr("ACCEPT  [LB+A / F1]", "ACEITAR  [LB+A / F1]"),
+                                   true, false, u))
+                party::VoteProposal(room.proposal.id, true);
+            ImGui::SameLine(0, 10.0f * u);
+            if (DrawLauncherButton("toast_no", ImVec2(bw, 34.0f * u),
+                                   Tr("DECLINE  [LB+B / F2]", "RECUSAR  [LB+B / F2]"), false, false, u))
+                party::VoteProposal(room.proposal.id, false);
         }
-        return;
+        ImGui::Dummy(ImVec2(0, 10.0f * u));
+        ImGui::EndGroup();
     }
-
-    ImGui::Combo("Activity", &g_selected_kind, kKinds, 3);
-    ImGui::Combo("City", &g_selected_city, kCities, 4);
-    if (g_selected_kind != 2) ImGui::Combo("Event", &g_selected_event, kEvents[g_selected_city], 3);
-    if (ImGui::Button("Propose to party")) {
-        const auto kind = g_selected_kind == 0   ? party::ActivityKind::CareerRace
-                          : g_selected_kind == 1 ? party::ActivityKind::ArcadeRace
-                                                 : party::ActivityKind::ArcadeCruise;
-        const std::string label = g_selected_kind == 2 ? std::string(kCities[g_selected_city]) + " Free Cruise"
-                                                       : std::string(kCities[g_selected_city]) + " - " +
-                                                             kEvents[g_selected_city][g_selected_event];
-        party::ProposeActivity(kind, uint8_t(g_selected_city), uint32_t(g_selected_event + 1), label);
-    }
-    ImGui::TextWrapped(
-        "All connected members must accept before launching. Rewards and unlocks stay tied to each "
-        "player's local save.");
-}
-
-void Draw() {
-    const party::Room room = party::Snapshot();
-    using enum party::State;
-    if (room.state != Idle) ImGui::TextWrapped("%s", Name(room.state));
-    if (room.state == Hosting || room.state == Joined) {
-        for (unsigned i = 0; i < room.players.size(); ++i) {
-            if (room.players[i] == party::Presence::Empty) continue;
-            ImGui::Text("Player %u%s%s%s - %s (%s)", i + 1, i == 0 ? " (host)" : "", i == room.local ? " (you)" : "",
-                        i == room.city_authority ? " [Authority]" : "", Name(room.players[i]),
-                        CityName(room.members[i].city));
-        }
-        DrawActivities(room);
-        ImGui::Separator();
-        DrawOptions();
-        ImGui::Separator();
-    }
-    if (room.state == Hosting || room.state == Joined || room.state == Starting) {
-        if (ImGui::Button(room.state == Starting ? "Cancel" : "Leave party")) party::Leave();
-        return;
-    }
-
-    ImGui::InputText("Host IPv4", g_host_address.data(), g_host_address.size());
-    if (ImGui::Button("Join party")) party::Join(g_host_address.data());
-    ImGui::SameLine();
-    if (ImGui::Button("Host party")) party::Host(app::Get().bind_ip);
-    ImGui::Separator();
-    DrawOptions();
-    ImGui::TextWrapped("Join a host on your LAN or VPN. Party uses TCP port %u and UDP port %u for shared NPCs.",
-                       unsigned(party::kPort), unsigned(party::kNpcPort));
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
 }
 
 void LaunchParty() {
@@ -229,8 +377,262 @@ void Init() {
     const auto& configured = app::Get().join_ip;
     if (configured.size() < g_host_address.size())
         std::snprintf(g_host_address.data(), g_host_address.size(), "%s", configured.c_str());
-    app::panel::AddTab({"PARTY", Draw, nullptr});
     LaunchParty();
 }
+
+void LoadFonts() {
+    const float u = Unit(float(app::CachedOutput().height));
+    static const ImWchar kLetters[] = {0x20, 0xFF, 0x2013, 0x2026, 0};
+    auto add = [&](std::span<const unsigned char> data, float size) {
+        ImFontConfig cfg;
+        cfg.FontDataOwnedByAtlas = false;
+        return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data.data()), int(data.size()),
+                                                          std::round(size * u), &cfg, kLetters);
+    };
+    g_body = add(fonts::Medium(), 15.0f);
+    g_strong = add(fonts::SemiBold(), 15.0f);
+    g_heading = add(fonts::CondensedBoldItalic(), 24.0f);
+}
+
+void DrawOverlay() {
+    const ImGuiIO& io = ImGui::GetIO();
+    const float u = Unit(io.DisplaySize.y);
+    const party::Room room = party::Snapshot();
+    DrawConsentToast(room, u);
+
+    if (!g_open) return;
+    const float w = 560.0f * u;
+    const float pad = 18.0f * u;
+    const float inner = w - pad * 2.0f;
+    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - w) * 0.5f, 54.0f * u), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::ColorConvertU32ToFloat4(kBg));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(kLine));
+
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("##mc3_party_launcher_panel", &g_open, flags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 win_pos = ImGui::GetWindowPos();
+        const float hh = 46.0f * u;
+        DrawMosaicBar(dl, win_pos, w, hh, "PARTY  //  MULTIPLAYER", "F10 / LB+RB", u);
+
+        ImGui::SetCursorPos(ImVec2(pad, hh + 14.0f * u));
+        ImGui::BeginGroup();
+
+        // Status header pill.
+        const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
+        const ImVec2 sp = ImGui::GetCursorScreenPos();
+        float pw = 0;
+        DrawPill(dl, sp, Name(room.state), active ? kAmberSoft : kCard, active ? kAmber : kDim, u, pw);
+        ImGui::Dummy(ImVec2(inner, 26.0f * u));
+
+        if (active) {
+            for (unsigned i = 0; i < room.players.size(); ++i) {
+                if (room.players[i] == party::Presence::Empty) continue;
+                DrawMemberCard(dl, ImGui::GetCursorScreenPos(), inner, i, room, u);
+                ImGui::Dummy(ImVec2(inner, 44.0f * u));
+            }
+
+            ImGui::Dummy(ImVec2(0, 4.0f * u));
+            if (int d = DrawSelectorRow("act_kind", inner, Tr("Activity", "Atividade"), Kinds()[g_selected_kind],
+                                        g_focus_row == 0, u))
+                g_selected_kind = (g_selected_kind + d + 4) % 4;
+            ImGui::Dummy(ImVec2(0, 6.0f * u));
+            if (int d = DrawSelectorRow("act_city", inner, Tr("City", "Cidade"), kCities[g_selected_city],
+                                        g_focus_row == 1, u))
+                g_selected_city = (g_selected_city + d + 4) % 4;
+            if (g_selected_kind < 2) {
+                ImGui::Dummy(ImVec2(0, 6.0f * u));
+                if (int d = DrawSelectorRow("act_evt", inner, Tr("Event", "Evento"),
+                                            kEvents[g_selected_city][g_selected_event], g_focus_row == 2, u))
+                    g_selected_event = (g_selected_event + d + 3) % 3;
+            }
+            ImGui::Dummy(ImVec2(0, 10.0f * u));
+            if (DrawLauncherButton("propose", ImVec2(inner, 40.0f * u),
+                                   Tr("PROPOSE TO PARTY  (UNANIMOUS CONSENT)", "PROPOR PARA A PARTY  (CONSENTIMENTO)"),
+                                   true, g_focus_row == 3, u))
+                ProposeCurrent();
+
+            ImGui::Dummy(ImVec2(0, 10.0f * u));
+            party::Options opts = party::GetOptions();
+            bool changed = false;
+            if (DrawToggleRow("opt_gar", inner, Tr("Street garage doors", "Portas de garagem na rua"),
+                              opts.street_garage, g_focus_row == 4, u)) {
+                opts.street_garage = !opts.street_garage;
+                changed = true;
+            }
+            ImGui::Dummy(ImVec2(0, 6.0f * u));
+            if (DrawToggleRow("opt_npc", inner,
+                              Tr("Shared traffic, pedestrians & rivals", "Trafego, pedestres e rivais compartilhados"),
+                              opts.shared_npcs, g_focus_row == 5, u)) {
+                opts.shared_npcs = !opts.shared_npcs;
+                changed = true;
+            }
+            if (changed) party::SetOptions(opts);
+
+            ImGui::Dummy(ImVec2(0, 12.0f * u));
+            const float half = (inner - 10.0f * u) * 0.5f;
+            if (DrawLauncherButton("leave", ImVec2(half, 36.0f * u), Tr("LEAVE PARTY", "SAIR DA PARTY"), false, false,
+                                   u))
+                party::Leave();
+            ImGui::SameLine(0, 10.0f * u);
+            if (DrawLauncherButton("close", ImVec2(half, 36.0f * u), Tr("CLOSE  [F10 / B]", "FECHAR  [F10 / B]"), false,
+                                   false, u))
+                g_open = false;
+        } else {
+            ImGui::PushFont(BodyFont());
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::ColorConvertU32ToFloat4(kCard));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kText));
+            ImGui::SetNextItemWidth(inner);
+            ImGui::InputTextWithHint("##host_ip", Tr("Host IPv4 (e.g. 127.0.0.1)", "IPv4 do Host (ex: 127.0.0.1)"),
+                                     g_host_address.data(), g_host_address.size());
+            ImGui::PopStyleColor(2);
+            ImGui::PopFont();
+            ImGui::Dummy(ImVec2(0, 10.0f * u));
+
+            const float half = (inner - 10.0f * u) * 0.5f;
+            if (DrawLauncherButton("host", ImVec2(half, 40.0f * u), Tr("HOST PARTY", "CRIAR PARTY"), true,
+                                   g_focus_row == 0, u))
+                party::Host(app::Get().bind_ip);
+            ImGui::SameLine(0, 10.0f * u);
+            if (DrawLauncherButton("join", ImVec2(half, 40.0f * u), Tr("JOIN PARTY", "ENTRAR NA PARTY"), false,
+                                   g_focus_row == 1, u))
+                party::Join(g_host_address.data());
+
+            ImGui::Dummy(ImVec2(0, 10.0f * u));
+            party::Options opts = party::GetOptions();
+            bool changed = false;
+            if (DrawToggleRow("opt_gar2", inner, Tr("Street garage doors", "Portas de garagem na rua"),
+                              opts.street_garage, g_focus_row == 2, u)) {
+                opts.street_garage = !opts.street_garage;
+                changed = true;
+            }
+            ImGui::Dummy(ImVec2(0, 6.0f * u));
+            if (DrawToggleRow("opt_npc2", inner,
+                              Tr("Shared traffic, pedestrians & rivals", "Trafego, pedestres e rivais compartilhados"),
+                              opts.shared_npcs, g_focus_row == 3, u)) {
+                opts.shared_npcs = !opts.shared_npcs;
+                changed = true;
+            }
+            if (changed) party::SetOptions(opts);
+        }
+
+        ImGui::Dummy(ImVec2(0, 14.0f * u));
+        ImGui::EndGroup();
+    }
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
+}
+
+void Pad(input::Pad& pad) {
+    const bool lb = pad.analog[5] > 0;
+    const bool rb = pad.analog[4] > 0;
+    const bool a = pad.analog[0] > 0;
+    const bool b = pad.analog[1] > 0;
+    const bool up = (pad.buttons & 0x0001) != 0;
+    const bool down = (pad.buttons & 0x0002) != 0;
+    const bool left = (pad.buttons & 0x0004) != 0;
+    const bool right = (pad.buttons & 0x0008) != 0;
+
+    // LB + RB toggles our Launcher-styled F10 Party panel directly from the controller.
+    const bool combo = lb && rb;
+    if (combo && !g_prev_combo) g_open = !g_open;
+    g_prev_combo = combo;
+
+    // Live consent shortcuts while driving: LB+A accepts, LB+B declines.
+    const party::Room room = party::Snapshot();
+    if (!g_open && room.proposal.active && !room.proposal.committed &&
+        room.proposal.votes[room.local] == party::Vote::Pending) {
+        if (lb && a && !g_prev_a) {
+            party::VoteProposal(room.proposal.id, true);
+            pad.analog[0] = 0;
+        } else if (lb && b && !g_prev_b) {
+            party::VoteProposal(room.proposal.id, false);
+            pad.analog[1] = 0;
+        }
+    }
+
+    if (g_open) {
+        const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
+        const int max_row = active ? 5 : 3;
+        if (up && !g_prev_up) g_focus_row = (g_focus_row + max_row) % (max_row + 1);
+        if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % (max_row + 1);
+        const int delta = (right && !g_prev_right) ? 1 : (left && !g_prev_left) ? -1 : 0;
+
+        if (active) {
+            if (delta != 0) {
+                if (g_focus_row == 0) g_selected_kind = (g_selected_kind + delta + 4) % 4;
+                if (g_focus_row == 1) g_selected_city = (g_selected_city + delta + 4) % 4;
+                if (g_focus_row == 2) g_selected_event = (g_selected_event + delta + 3) % 3;
+            }
+            if (a && !g_prev_a) {
+                if (room.proposal.active && !room.proposal.committed &&
+                    room.proposal.votes[room.local] == party::Vote::Pending) {
+                    party::VoteProposal(room.proposal.id, true);
+                } else if (g_focus_row == 3) {
+                    ProposeCurrent();
+                } else if (g_focus_row == 4 || g_focus_row == 5) {
+                    party::Options opts = party::GetOptions();
+                    if (g_focus_row == 4) opts.street_garage = !opts.street_garage;
+                    if (g_focus_row == 5) opts.shared_npcs = !opts.shared_npcs;
+                    party::SetOptions(opts);
+                }
+            }
+        } else if (a && !g_prev_a) {
+            if (g_focus_row == 0) party::Host(app::Get().bind_ip);
+            if (g_focus_row == 1) party::Join(g_host_address.data());
+            if (g_focus_row == 2 || g_focus_row == 3) {
+                party::Options opts = party::GetOptions();
+                if (g_focus_row == 2) opts.street_garage = !opts.street_garage;
+                if (g_focus_row == 3) opts.shared_npcs = !opts.shared_npcs;
+                party::SetOptions(opts);
+            }
+        }
+        if (b && !g_prev_b) g_open = false;
+
+        pad = input::Pad{.connected = pad.connected};
+    }
+
+    g_prev_up = up;
+    g_prev_down = down;
+    g_prev_left = left;
+    g_prev_right = right;
+    g_prev_a = a;
+    g_prev_b = b;
+}
+
+bool Message(uint32_t msg, uintptr_t wp) {
+    // Replace the SDK's legacy F10 panel with our Launcher-styled Party panel.
+    if (msg == WM_SYSKEYUP && wp == VK_F10) return true;
+    if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp == VK_F10) {
+        g_open = !g_open;
+        return true;
+    }
+    if (msg == WM_KEYDOWN && wp == VK_ESCAPE && g_open) {
+        g_open = false;
+        return true;
+    }
+    if (msg == WM_KEYDOWN) {
+        const party::Room room = party::Snapshot();
+        if (room.proposal.active && !room.proposal.committed &&
+            room.proposal.votes[room.local] == party::Vote::Pending) {
+            if (wp == VK_F1) {
+                party::VoteProposal(room.proposal.id, true);
+                return true;
+            }
+            if (wp == VK_F2) {
+                party::VoteProposal(room.proposal.id, false);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool Open() { return g_open; }
 
 }  // namespace party_panel

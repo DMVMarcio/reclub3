@@ -198,6 +198,34 @@ X86_FUNC(sub_00223310) {
     __imp__sub_00223310(ctx, base);
 }
 
+// Traffic pool allocator: thiscall(count), ret 4.
+// Called from both 0x1CDB47 and 0x1D702B; in System Link Cruise count is 0, so replace 0 with traffic_cap.
+X86_EXTERN_FUNC(__imp__sub_0006D8B0);
+X86_FUNC(sub_0006D8B0) {
+    if (IsNetworkGame() && party::GetOptions().shared_npcs && R32(ctx.esp + 4) == 0) {
+        const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 4, party_npcs::kMaxTraffic);
+        W32(ctx.esp + 4, cap);
+        LOGI("net_npcs: allocated %u shared traffic slots (0x6D8B0)", cap);
+    }
+    __imp__sub_0006D8B0(ctx, base);
+}
+
+// Traffic pool allocation & spawn on city load: thiscall(), ret 0.
+// In System Link Cruise [ecx + 0x788] (traffic count) is 0, causing 0x6D8B0 to allocate 0 traffic cars.
+// Populate it from party::GetOptions().traffic_cap when shared_npcs is enabled.
+X86_EXTERN_FUNC(__imp__sub_001CDB30);
+X86_FUNC(sub_001CDB30) {
+    if (IsNetworkGame() && party::GetOptions().shared_npcs && ctx.ecx) {
+        if (G<uint16_t>(ctx.ecx + 0x788) == 0) {
+            const uint16_t cap =
+                uint16_t(std::clamp<uint32_t>(party::GetOptions().traffic_cap, 4, party_npcs::kMaxTraffic));
+            G<uint16_t>(ctx.ecx + 0x788) = cap;
+            LOGI("net_npcs: allocated %u shared traffic slots for multiplayer city", unsigned(cap));
+        }
+    }
+    __imp__sub_001CDB30(ctx, base);
+}
+
 // Traffic manager per-frame update/spawn: thiscall(), ret 0.
 X86_EXTERN_FUNC(__imp__sub_0006CC90);
 X86_FUNC(sub_0006CC90) {

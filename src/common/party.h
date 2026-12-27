@@ -25,7 +25,7 @@ enum class State : uint8_t {
     Disconnected
 };
 
-enum class ActivityKind : uint8_t { None, Cruise, CareerRace, ArcadeRace, ArcadeCruise };
+enum class ActivityKind : uint8_t { None, Cruise, CareerRace, ArcadeRace, ArcadeCruise, ChangeCity };
 
 enum class Vote : uint8_t { Pending, Accepted, Declined };
 

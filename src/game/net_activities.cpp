@@ -15,10 +15,18 @@ using namespace kernel;
 namespace {
 
 constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 isNetworkGame
+constexpr uint32_t kGameState = 0x53F2E4;   // +0 city
 constexpr uint32_t kGameRules = 0x53F2D4;
+constexpr uint32_t kStageMgr = 0x557ED0;
 constexpr uint32_t kCareerMgr = 0x557F0C;   // +0xC local save career data
 constexpr uint32_t kPlayerRoot = 0x558814;  // [[p + 8] + 0x14] + 0x1C + 0x34 -> car Vec3
 constexpr uint32_t kCityStage = 2;
+constexpr uint32_t kStageReloadCity = 0x16;
+
+bool IsNetworkGame() {
+    const uint32_t cfg = R32(kGameConfig);
+    return cfg && G<uint8_t>(cfg + 0x108) != 0;
+}
 
 // Known city events for party proposals; local save prerequisites are checked independently per player.
 struct CatalogEntry {
@@ -77,6 +85,22 @@ bool CityUnlockedLocally(uint8_t city) {
 
 }  // namespace
 
+// Hook at 0x1CD7EC (on_true = 0x1CD7F5): allow Career street world (red/yellow/tournament markers and roaming
+// Hookmen rivals) to instantiate in multiplayer for cities unlocked in the local save.
+bool AllowMultiplayerCareerWorld(X86Context& ctx, uint8_t*) {
+    if (!IsNetworkGame() || !party::GetOptions().shared_npcs) return false;
+    const uint32_t obj = R32(ctx.esp + 0x24);
+    if (!obj || !R32(kCareerMgr) || !CityUnlockedLocally(CurrentCity())) return false;
+    LOGI("net_activities: enabling Career street markers and roaming rivals (Hookmen) in multiplayer");
+    return true;
+}
+
+// Hook at 0x1CD816 (on_true = 0x1CD81F): attach local Career save and spawn markers/Hookmen even when rules != 2.
+bool AllowMultiplayerCareerMarkers(X86Context&, uint8_t*) {
+    return IsNetworkGame() && party::GetOptions().shared_npcs && R32(kCareerMgr) != 0 &&
+           CityUnlockedLocally(CurrentCity());
+}
+
 namespace net_activities {
 
 std::vector<EventInfo> AvailableEvents(uint8_t city) {
@@ -106,7 +130,7 @@ bool TryApplyRewardOnce(uint32_t activity_id, uint8_t city, uint32_t event_id) {
 
 ReturnState SavedReturn() { return g_return; }
 
-void Tick(uint32_t stage, uint32_t screen) {
+void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     if (!party::Active()) {
         g_last_activity_id = 0;
         g_last_return_flag = false;
@@ -117,7 +141,7 @@ void Tick(uint32_t stage, uint32_t screen) {
     const party::Room room = party::Snapshot();
     const auto& act = room.activity;
 
-    // A new party activity was unanimously committed: capture each player's local return point before transitioning.
+    // A new party activity was unanimously committed: capture each player's local return point and execute transition.
     if (act.id != 0 && act.id != g_last_activity_id) {
         g_last_activity_id = act.id;
         g_last_return_flag = false;
@@ -130,6 +154,27 @@ void Tick(uint32_t stage, uint32_t screen) {
         const bool eligible = IsLocallyEligible(act.city, act.event_id);
         LOGI("net_activities: committed activity %u (%s, local reward eligible: %s)", act.id, act.event_name.data(),
              eligible ? "yes" : "no");
+
+        // Unanimous city change: in single-player / local front-end, apply the native cross-city transition directly;
+        // inside an active System Link session, keep the UDP session intact and record the approved city for the lobby.
+        if (act.kind == party::ActivityKind::ChangeCity && act.city < 4 && act.city != CurrentCity()) {
+            if (!IsNetworkGame()) {
+                constexpr uint32_t kCityTransitionName = 0x4485E8;
+                constexpr uint32_t kSetCityTransition = 0x26B0A0;  // thiscall(name) on [0x53F2E4]
+                constexpr uint32_t kStageUnloadCity = 6;
+                if (const uint32_t st = R32(kGameState)) {
+                    W32(st, act.city);
+                    menus::ThisCall(ctx, kSetCityTransition, st, {kCityTransitionName});
+                }
+                if (const uint32_t mgr = R32(kStageMgr)) {
+                    LOGI("net_activities: unloading city %u to switch to city %u", unsigned(CurrentCity()),
+                         unsigned(act.city));
+                    menus::ThisCall(ctx, R32(R32(mgr) + 4), mgr, {kStageUnloadCity});
+                }
+            } else {
+                LOGI("net_activities: unanimous city change to city %u approved by party", unsigned(act.city));
+            }
+        }
     }
 
     // Returning from an Arcade/Career activity to the shared city: restore the saved local position once back on road.

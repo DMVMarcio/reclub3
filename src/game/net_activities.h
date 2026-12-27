@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+struct X86Context;
+
 namespace net_activities {
 
 struct EventInfo {
@@ -21,7 +23,7 @@ struct ReturnState {
     std::array<float, 3> pos{};
 };
 
-void Tick(uint32_t stage, uint32_t screen);
+void Tick(X86Context& ctx, uint32_t stage, uint32_t screen);
 std::vector<EventInfo> AvailableEvents(uint8_t city);
 bool IsLocallyEligible(uint8_t city, uint32_t event_id);
 bool HasAppliedReward(uint32_t activity_id);

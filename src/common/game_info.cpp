@@ -59,6 +59,7 @@ void PadHook(int port, input::Pad& pad) {
         }
         menu_mouse::Pad(pad);
         controls_screen::Pad(pad);
+        party_panel::Pad(pad);
     } else {
         controller::Apply(pad);
     }
@@ -90,10 +91,15 @@ void DrawUi(double fps) {
     app::panel::Draw(fps);
     controls_screen::Draw();
     overlay::Draw();
+    party_panel::DrawOverlay();
 }
 
 bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     look::Message(window, msg, wp, lp);
+    if (party_panel::Message(msg, wp)) {
+        *result = 0;
+        return true;
+    }
     if (full_screen::Asked(msg, wp, lp)) {
         full_screen::Toggle();
         *result = 0;

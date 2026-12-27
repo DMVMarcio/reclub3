@@ -45,10 +45,13 @@ This selected Rites of Passage in San Diego. The two loopback copies drove the o
 
 ## PC party
 
-Open **F10 > Party** in the game. Use **Host party** to create a room for up to four players. On another PC, enter the
-host's IPv4 address and use **Join party**. The roster shows each player's current screen, city, and `[Authority]` badge.
-The host uses TCP port 31030 (and UDP port 31031 for shared NPC snapshots) and listens on `bind_ip` if set. Keep the game
-running to keep the connection. The host leaving closes the room.
+Press **F10** on the keyboard or **LB + RB** on a controller to open the launcher-styled **Party** panel. Use **Host party**
+to create a room for up to four players. On another PC, enter the host's IPv4 address and use **Join party**. The roster
+shows each player's current screen, city, and `[Authority]` badge. When any member proposes a Career race, Arcade activity,
+or city change, a live **Party Consent** overlay appears in the top-right corner where every player can accept
+(**LB + A** / **F1**) or decline (**LB + B** / **F2**) without pausing or leaving the road. The host uses TCP port 31030
+(and UDP port 31031 for shared NPC snapshots) and listens on `bind_ip` if set. Keep the game running to keep the
+connection. The host leaving closes the room.
 
 The party control connection (`MCP2` framed protocol) stays active across game screens (menu, loading, driving, paused,
 garage) and coordinates:
