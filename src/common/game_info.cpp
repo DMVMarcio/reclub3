@@ -28,12 +28,14 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "common/picture_shape.h"
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
+#include "common/stance.h"
 #include "common/test_volume.h"
 #include "common/texture_packs.h"
 #include "common/upscaling.h"
 #include "core/input.h"
 #include "game/menu_keys.h"
 #include "game/menu_mouse.h"
+#include "game/menus.h"
 #include "game/picture_hooks.h"
 #include "gpu/texturedumper.h"
 #include "input/active_device.h"
@@ -54,6 +56,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "menu/fine_pictures.h"
 #include "menu/overlay.h"
 #include "menu/party_panel.h"
+#include "menu/stance_panel.h"
 
 namespace {
 
@@ -107,7 +110,8 @@ void DrawUi(double fps) {
     controls_screen::Draw();
     overlay::Draw();
     party_panel::DrawOverlay();
-    pointer::SetPanelOpen(party_panel::Open());
+    stance_panel::Draw();
+    pointer::SetPanelOpen(party_panel::Open() || stance_panel::Open());
 }
 
 bool IsInputMessage(uint32_t msg) {
@@ -126,17 +130,30 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
         *result = 0;
         return true;
     }
-    if (party_panel::Open()) {
+    if (party_panel::Open() || stance_panel::Open() || (menus::InGarage() && IsInputMessage(msg))) {
         ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window), msg, wp, lp);
-        if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+        if ((party_panel::Open() || stance_panel::Open()) && msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
             SetCursor(LoadCursorW(nullptr, IDC_ARROW));
             *result = 1;
             return true;
         }
-        if (IsInputMessage(msg)) {
+        if (party_panel::Open() && IsInputMessage(msg)) {
             *result = 0;
             return true;
         }
+        if (menus::InGarage() && ImGui::GetIO().WantCaptureMouse && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) {
+            *result = 0;
+            return true;
+        }
+    }
+    const bool stance_was_open = stance_panel::Open();
+    if (stance_panel::Message(msg, wp)) {
+        if (stance_was_open != stance_panel::Open()) {
+            pointer::SetPanelOpen(party_panel::Open() || stance_panel::Open());
+            pointer::RefreshCursor(window);
+        }
+        *result = 0;
+        return true;
     }
     look::Message(window, msg, wp, lp);
     if (full_screen::Asked(msg, wp, lp)) {
@@ -171,6 +188,7 @@ void Init() {
     texture_packs::Look();
     mods::Apply();
     music_library::Look();
+    stance::Load();
 }
 
 // The first reading of the settings asks the graphics card for Direct3D 12 and Vulkan, over 100 ms: done here, before

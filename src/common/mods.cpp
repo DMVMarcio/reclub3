@@ -57,7 +57,8 @@ bool IsAssetDirName(const std::string& low) {
 
 bool IsXboxAssetExt(const std::string& ext) {
     return ext == ".xbpf" || ext == ".xbpmap" || ext == ".xbck" || ext == ".xsb" || ext == ".xwb" || ext == ".dat" ||
-           ext == ".bik" || ext == ".csv" || ext == ".tune" || ext == ".race";
+           ext == ".bik" || ext == ".csv" || ext == ".tune" || ext == ".race" || ext == ".veh" || ext == ".cfg" ||
+           ext == ".xml" || ext == ".skel" || ext == ".anim";
 }
 
 bool IsPs2OnlyExt(const std::string& ext) { return ext == ".pck" || ext == ".bnk" || ext == ".td" || ext == ".pnach"; }

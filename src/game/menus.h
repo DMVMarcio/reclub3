@@ -30,11 +30,13 @@ inline uint32_t InFront() {
 }
 
 inline bool InGarage() {
+    if (!g_base) return false;
     uint32_t game = R32(kGameState);
     return game && R32(game + 4) == kGarage;
 }
 
 inline bool InRace() {
+    if (!g_base) return false;
     uint32_t game = R32(kGameState);
     return game && R32(game + 4) == kRace;
 }

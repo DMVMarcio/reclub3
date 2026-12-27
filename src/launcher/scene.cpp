@@ -65,9 +65,6 @@ float3 City(float2 p, float soft) {
         float roof = step(0.72, Hash(id * 5.3 + row)) * smoothstep(0.006, 0.0, abs(p.y - tall + 0.006));
         body += float3(1.0, 0.10, 0.05) * roof * 0.9;
         c = lerp(c, body + kHaze * 0.05 * exp(-p.y * 9) * (1 - near), wall);
-        // and green ones down a few corners, as in the game's streets
-        float tube = step(0.80, Hash(id * 9.1 + row * 3)) * smoothstep(0.022, 0.008, abs(f - 0.07)) * step(p.y, tall - 0.012);
-        c += float3(0.22, 1.0, 0.20) * tube * edge * lerp(0.25, 0.65, near) * step(0.5, near);
         c += float3(1.0, 0.12, 0.05) * exp(-abs(p.y - tall) * 60) * step(0.72, Hash(id * 5.3 + row)) * 0.05 * edge * smoothstep(0.02, 0.06, tall);
     }
     return c;
