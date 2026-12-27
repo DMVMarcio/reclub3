@@ -18,6 +18,7 @@
 #include "app/app.h"
 #include "common/language.h"
 #include "common/party.h"
+#include "common/sandbox.h"
 #include "core/input.h"
 #include "menu/fonts.h"
 #include "menu/panel_settings.h"
@@ -48,8 +49,11 @@ std::array<char, 16> g_host_address{};
 int g_selected_city = 0;
 int g_selected_kind = 0;  // 0 = Career Race, 1 = Arcade Race, 2 = Arcade Cruise, 3 = Change City
 int g_selected_event = 0;
+constexpr int kSandboxTab = panel_settings::kTabCount;
+constexpr int kTotalTabs = panel_settings::kTabCount + 1;
+
 bool g_open = false;
-int g_tab = 0;  // 0 = Party, 1..7 = Settings pages (panel_settings)
+int g_tab = 0;  // 0 = Party, 1..7 = Settings pages (panel_settings), 8 = Sandbox / Dev
 int g_focus_row = 0;
 int g_settings_rows = 0;
 
@@ -495,7 +499,9 @@ void DrawOverlay() {
         const ImVec2 win_pos = ImGui::GetWindowPos();
         const float hh = 46.0f * u;
         DrawMosaicBar(dl, win_pos, w, hh,
-                      g_tab == 0 ? "PARTY  //  MULTIPLAYER" : Tr("MC3  //  SETTINGS", "MC3  //  CONFIGURACOES"),
+                      g_tab == 0 ? "PARTY  //  MULTIPLAYER"
+                                 : (g_tab == kSandboxTab ? "SANDBOX  //  DEV & MODS"
+                                                         : Tr("RECLUB 3  //  SETTINGS", "RECLUB 3  //  CONFIGURACOES")),
                       "F10 / LB+RB", u);
 
         // Launcher-styled horizontal tab strip (Party + Video/Graphics/Effects/etc.).
@@ -508,8 +514,8 @@ void DrawOverlay() {
             float ty = strip_pos.y;
             ImFont* sf = StrongFont();
             const float fsz = 12.5f * u;
-            for (int t = 0; t < panel_settings::kTabCount; ++t) {
-                const char* name = panel_settings::TabName(t, IsPt());
+            for (int t = 0; t < kTotalTabs; ++t) {
+                const char* name = (t == kSandboxTab) ? "Sandbox" : panel_settings::TabName(t, IsPt());
                 const ImVec2 ts = sf->CalcTextSizeA(fsz, FLT_MAX, 0.0f, name);
                 const float tw = ts.x + 18.0f * u;
                 if (tx + tw > strip_pos.x + inner + 1.0f) {
@@ -535,7 +541,39 @@ void DrawOverlay() {
             ImGui::SetCursorScreenPos(ImVec2(strip_pos.x, ty + th + 10.0f * u));
         }
 
-        if (g_tab > 0) {
+        if (g_tab == kSandboxTab) {
+            const bool unlock = sandbox::g_unlock_all.load(std::memory_order_relaxed);
+            if (DrawToggleRow(
+                    "sb_unlock", inner,
+                    Tr("Unlock all cars, bikes, parts & cities", "Desbloquear todos os carros, pecas e cidades"),
+                    unlock, g_focus_row == 0, u)) {
+                sandbox::g_unlock_all.store(!unlock, std::memory_order_relaxed);
+            }
+            ImGui::Dummy(ImVec2(0, 8.0f * u));
+            const float half = (inner - 10.0f * u) * 0.5f;
+            if (DrawLauncherButton("sb_cash", ImVec2(half, 40.0f * u), Tr("+$1,000,000 CASH", "+$1.000.000 DINHEIRO"),
+                                   true, g_focus_row == 1, u)) {
+                sandbox::RequestCash(1000000);
+            }
+            ImGui::SameLine(0, 10.0f * u);
+            if (DrawLauncherButton("sb_garage", ImVec2(half, 40.0f * u), Tr("GO TO GARAGE NOW", "IR PARA GARAGEM"),
+                                   false, g_focus_row == 2, u)) {
+                sandbox::RequestGarage();
+                g_open = false;
+            }
+            ImGui::Dummy(ImVec2(0, 10.0f * u));
+            ImGui::PushFont(BodyFont());
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kDim));
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
+            ImGui::TextUnformatted(
+                Tr("Sandbox mode unlocks all vehicles in Showroom/Arcade without modifying your career save. "
+                   "Use it to quickly preview and tune custom car mods.",
+                   "O modo Sandbox desbloqueia todos os veiculos no Showroom/Arcade sem alterar seu save. "
+                   "Ideal para testar e tunar mods de carros rapidamente."));
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+            ImGui::PopFont();
+        } else if (g_tab > 0) {
             const float max_h = std::min(430.0f * u, io.DisplaySize.y * 0.58f);
             g_settings_rows =
                 panel_settings::DrawPage(g_tab, inner, max_h, g_focus_row, u, IsPt(), BodyFont(), StrongFont());
@@ -691,15 +729,29 @@ void Pad(input::Pad& pad) {
 
     if (g_open) {
         if (lt && !g_prev_lt) {
-            g_tab = (g_tab + panel_settings::kTabCount - 1) % panel_settings::kTabCount;
+            g_tab = (g_tab + kTotalTabs - 1) % kTotalTabs;
             g_focus_row = 0;
         } else if (rt && !g_prev_rt) {
-            g_tab = (g_tab + 1) % panel_settings::kTabCount;
+            g_tab = (g_tab + 1) % kTotalTabs;
             g_focus_row = 0;
         }
 
         const int delta = (right && !g_prev_right) ? 1 : (left && !g_prev_left) ? -1 : 0;
-        if (g_tab > 0) {
+        if (g_tab == kSandboxTab) {
+            if (up && !g_prev_up) g_focus_row = (g_focus_row + 2) % 3;
+            if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % 3;
+            if (a && !g_prev_a) {
+                if (g_focus_row == 0) {
+                    const bool cur = sandbox::g_unlock_all.load(std::memory_order_relaxed);
+                    sandbox::g_unlock_all.store(!cur, std::memory_order_relaxed);
+                } else if (g_focus_row == 1) {
+                    sandbox::RequestCash(1000000);
+                } else if (g_focus_row == 2) {
+                    sandbox::RequestGarage();
+                    g_open = false;
+                }
+            }
+        } else if (g_tab > 0) {
             if (g_settings_rows > 0) {
                 if (up && !g_prev_up) g_focus_row = (g_focus_row + g_settings_rows - 1) % g_settings_rows;
                 if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % g_settings_rows;

@@ -46,7 +46,8 @@ std::string Facts(const mods::Mod& m) {
     if (m.bytes > 0) add(Bytes(m.bytes));
     if (m.has_assets) add("Assets");
     if (m.has_textures) add(Pt() ? "Texturas" : "Textures");
-    if (m.has_ps2_only) add("PS2");
+    if (m.has_ps2_meshes) add("PS2->Xbox");
+    if (m.has_ps2_only && !m.has_ps2_meshes) add("PS2");
     return out;
 }
 
@@ -193,11 +194,16 @@ void About(ImVec2 from, ImVec2 size) {
                    : "Replacement textures (.png/.dds) mounted automatically",
               {0.35f, 0.85f, 0.48f, 1.0f});
     }
+    if (mod->has_ps2_meshes) {
+        badge(Pt() ? "Modelos 3D PS2 (" + std::to_string(mod->ps2_mesh_count) +
+                         " .mesh.pck) convertidos automaticamente para Xbox (.xbck)"
+                   : "PS2 3D meshes (" + std::to_string(mod->ps2_mesh_count) +
+                         " .mesh.pck) automatically converted to Xbox (.xbck)",
+              {0.35f, 0.85f, 0.48f, 1.0f});
+    }
     if (mod->has_ps2_only) {
-        badge(Pt() ? "Aviso: contém arquivos de PS2 (.pck/.bnk/.pnach). Texturas .png funcionam nativamente; "
-                     "modelos 3D e áudio de PS2 precisam de conversão para o formato Xbox."
-                   : "Note: contains PS2-only files (.pck/.bnk/.pnach). PNG textures work natively; "
-                     "PS2 3D meshes and audio require conversion to Xbox format.",
+        badge(Pt() ? "Contém também outros arquivos de PS2 (.pck base/.bnk/.pnach) ainda não convertidos."
+                   : "Also contains other PS2-only files (base .pck/.bnk/.pnach) not yet converted.",
               kAmber);
     }
 

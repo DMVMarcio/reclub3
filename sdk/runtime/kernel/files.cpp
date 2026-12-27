@@ -256,7 +256,26 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     for (auto& e : g_devices)
         if (up.compare(0, e.first.size(), e.first) == 0 && (up.size() == e.first.size() || up[e.first.size()] == '\\'))
             if (!best || e.first.size() > best->first.size()) best = &e;
-    if (!best) return {};
+    if (!best) {
+        if (!p.empty() && p[0] != '\\' && p.find(':') == std::string::npos && !g_mod_overlays.empty()) {
+            std::vector<std::string> rel_parts;
+            size_t s = 0;
+            while (s < p.size()) {
+                size_t e = p.find('\\', s);
+                if (e == std::string::npos) e = p.size();
+                if (e > s) rel_parts.push_back(p.substr(s, e - s));
+                s = e + 1;
+            }
+            if (!rel_parts.empty()) {
+                std::error_code ec;
+                for (const fs::path& mod_root : g_mod_overlays) {
+                    fs::path candidate = MatchCase(mod_root, rel_parts);
+                    if (fs::exists(candidate, ec) && !fs::is_directory(candidate, ec)) return {candidate.string()};
+                }
+            }
+        }
+        return {};
+    }
     std::vector<std::string> parts;
     std::string rest = p.substr(best->first.size());
     size_t s = 0;
@@ -324,6 +343,30 @@ void SetModOverlays(std::vector<std::string> roots) {
         if (!r.empty()) g_mod_overlays.emplace_back(r);
     }
     if (!g_mod_overlays.empty()) LOGI("files: %zu mod overlay(s) active over D:", g_mod_overlays.size());
+}
+
+bool HasModOverlay(const std::string& path) {
+    std::lock_guard<std::mutex> lock(g_links_lock);
+    if (g_mod_overlays.empty() || path.empty()) return false;
+    std::string p = Normalize(path);
+    if (p.size() >= 2 && p[1] == ':') p = p.substr(2);
+    while (!p.empty() && p.front() == '\\') p.erase(p.begin());
+    if (p.empty()) return false;
+    std::vector<std::string> parts;
+    size_t s = 0;
+    while (s < p.size()) {
+        size_t e = p.find('\\', s);
+        if (e == std::string::npos) e = p.size();
+        if (e > s) parts.push_back(p.substr(s, e - s));
+        s = e + 1;
+    }
+    if (parts.empty()) return false;
+    std::error_code ec;
+    for (const fs::path& mod_root : g_mod_overlays) {
+        fs::path candidate = MatchCase(mod_root, parts);
+        if (fs::exists(candidate, ec) && !fs::is_directory(candidate, ec)) return true;
+    }
+    return false;
 }
 
 bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out) {

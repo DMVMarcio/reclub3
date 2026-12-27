@@ -19,7 +19,9 @@ struct Mod {
     uint32_t file_count = 0;
     bool has_assets = false;
     bool has_textures = false;
+    bool has_ps2_meshes = false;
     bool has_ps2_only = false;
+    uint32_t ps2_mesh_count = 0;
     std::string assets_rel;    // relative subpath overlaid onto D:\ (e.g. "" or "assets")
     std::string textures_rel;  // relative subpath containing replacement .png/.dds textures
 };

@@ -23,6 +23,7 @@
 
 #include "app/app.h"
 #include "common/paths.h"
+#include "common/ps2_mesh_conv.h"
 #include "common/texture_packs.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -77,7 +78,9 @@ void InspectMod(Mod& m) {
     m.file_count = 0;
     m.has_assets = false;
     m.has_textures = false;
+    m.has_ps2_meshes = false;
     m.has_ps2_only = false;
+    m.ps2_mesh_count = 0;
     m.assets_rel.clear();
     m.textures_rel.clear();
     if (!m.there) return;
@@ -98,19 +101,24 @@ void InspectMod(Mod& m) {
     for (const auto& entry : fs::directory_iterator(root, ec)) {
         if (!entry.is_directory(ec)) continue;
         const std::string low = Lower(paths::Utf8(entry.path().filename()));
+        if (low == ".xbox_cache") continue;
         if (low == "assets") m.assets_rel = paths::Utf8(entry.path().filename());
         if (low == "textures" || low == "replacements" || low == "replacement")
             m.textures_rel = paths::Utf8(entry.path().filename());
     }
 
     bool root_has_tex = false;
+    bool any_xbox_ext = false;
     for (const auto& entry : fs::recursive_directory_iterator(root, ec)) {
         if (!entry.is_regular_file(ec)) continue;
-        m.file_count++;
-        m.bytes += entry.file_size(ec);
-        const std::string ext = Lower(paths::Utf8(entry.path().extension()));
         const fs::path rel = entry.path().lexically_relative(root);
         const std::string first = rel.empty() ? "" : Lower(paths::Utf8(rel.begin()->filename()));
+        if (first == ".xbox_cache") continue;
+
+        m.file_count++;
+        m.bytes += entry.file_size(ec);
+        const std::string fname = Lower(paths::Utf8(entry.path().filename()));
+        const std::string ext = Lower(paths::Utf8(entry.path().extension()));
 
         if (IsTextureExt(ext)) {
             if (!m.textures_rel.empty() && Lower(m.textures_rel) == first) {
@@ -119,7 +127,14 @@ void InspectMod(Mod& m) {
                 root_has_tex = true;
             }
         }
-        if (IsPs2OnlyExt(ext)) m.has_ps2_only = true;
+        const bool is_mesh_pck = fname.size() > 9 && fname.compare(fname.size() - 9, 9, ".mesh.pck") == 0;
+        if (is_mesh_pck) {
+            m.has_ps2_meshes = true;
+            m.ps2_mesh_count++;
+        } else if (IsPs2OnlyExt(ext)) {
+            m.has_ps2_only = true;
+        }
+        if (IsXboxAssetExt(ext)) any_xbox_ext = true;
         if (IsXboxAssetExt(ext) || IsAssetDirName(first) || first == "assets") m.has_assets = true;
     }
     if (!m.has_textures && root_has_tex && m.textures_rel.empty()) {
@@ -127,17 +142,7 @@ void InspectMod(Mod& m) {
         m.textures_rel = ".";
     }
     // If the mod has only PS2 files and no native Xbox asset extensions, mark has_assets accurately.
-    if (m.has_ps2_only && !m.has_textures) {
-        bool any_xbox = false;
-        for (const auto& entry : fs::recursive_directory_iterator(root, ec)) {
-            if (!entry.is_regular_file(ec)) continue;
-            if (IsXboxAssetExt(Lower(paths::Utf8(entry.path().extension())))) {
-                any_xbox = true;
-                break;
-            }
-        }
-        m.has_assets = any_xbox;
-    }
+    if ((m.has_ps2_only || m.has_ps2_meshes) && !any_xbox_ext) m.has_assets = false;
 }
 
 std::string FreeModFolder(const std::string& wanted) {
@@ -411,10 +416,16 @@ std::vector<fs::path> EnabledTextureFolders() {
 void Apply() {
     std::vector<std::string> overlays;
     for (const Mod& m : g_all) {
-        if (!m.on || !m.there || !m.has_assets) continue;
+        if (!m.on || !m.there) continue;
         const fs::path base = Of(m);
-        const fs::path asset_root = m.assets_rel.empty() ? base : (base / paths::From(m.assets_rel));
-        overlays.push_back(asset_root.string());
+        if (m.has_ps2_meshes) {
+            const auto rep = ps2_mesh_conv::ConvertModFolder(base);
+            if (!rep.cache_root.empty()) overlays.push_back(rep.cache_root.string());
+        }
+        if (m.has_assets) {
+            const fs::path asset_root = m.assets_rel.empty() ? base : (base / paths::From(m.assets_rel));
+            overlays.push_back(asset_root.string());
+        }
     }
     kernel::SetModOverlays(std::move(overlays));
     texture_packs::Apply();

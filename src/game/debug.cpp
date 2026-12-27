@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "common/party.h"
+#include "common/sandbox.h"
 #include "game/menus.h"
 #include "game/net_activities.h"
 #include "game/net_cars.h"
@@ -85,4 +86,5 @@ void WatchStage(X86Context& ctx, uint8_t*) {
     net_npcs::Tick(stage, screen);
     net_activities::Tick(ctx, stage, screen);
     net_cars::Tick(ctx, stage);
+    sandbox::Tick(ctx, stage);
 }
