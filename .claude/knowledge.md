@@ -73,7 +73,7 @@ Run from the repository root in PowerShell.
 | `./dev.ps1 -Exec "<cmd>"` | Run a command inside the toolchain environment |
 | `./tools/run.ps1 -Shots 10,30 [-Capture 20]` | Run the port, take window pictures, show the log, close it |
 | `./tools/scenarios.ps1 -Inputs @{name="12:start ..."} -Shots 42,50` | Several scripted runs at once in `out/test/<name>` |
-| `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$rain`, `$race`), without the opening movies |
+| `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$rain`, `$race`, `$tokyo`), in the city after about 15 s |
 | `./tools/renderers.ps1 -Shots 60,64` | The same scripted input on D3D12, D3D11 and Vulkan |
 | `python tools/sheet.py out.png <name>...` | Contact sheet of the pictures in `out/shots/<name>` |
 | `python tools/xdis.py dis\|calls\|refs\|str <arg>` | Disassemble and search `default.xbe` |
@@ -83,6 +83,6 @@ Run from the repository root in PowerShell.
 | `python tools/pictures.py list\|sheet ...` | The menus' pictures, with the key the runtime gives each |
 | `python tools/pcsx2_names.py <pack>` | Table from PCSX2's texture names to our keys (about 90 s) |
 
-Environment variables: `MC3_INPUT` (scripted input), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `MC3_HURRY=0` (no hurry through the menus), `MC3_SKY`, `MC3_LOOK`, `MC3_LOOK_AT` (what a run sees), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

@@ -1,0 +1,76 @@
+#include "game/test_views.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+#include "game/sun_moon.h"
+#include "input/script.h"
+#include "xdk/hle.h"
+
+using namespace kernel;
+using scene::operator+, scene::operator*;
+using scene::Vec3;
+
+namespace {
+
+// the conditions of the city and those it goes to
+constexpr uint32_t kConditions[] = {0x53F2E0, 0x53F2E4}, kHour = 4, kWeather = 8;
+
+void ForceSky() {
+    static const char* const text = std::getenv("MC3_SKY");
+    uint32_t hour = 0, weather = 0;
+    if (!text || std::sscanf(text, "%u %u", &hour, &weather) != 2) return;
+    for (uint32_t at : kConditions)
+        if (uint32_t conditions = R32(at)) W32(conditions + kHour, hour), W32(conditions + kWeather, weather);
+}
+
+// the item of a list parted by semicolons, empty past its end
+std::string Item(std::string list, size_t number) {
+    for (; number && !list.empty(); number--) {
+        size_t end = list.find(';');
+        list = end == std::string::npos ? "" : list.substr(end + 1);
+    }
+    return list.substr(0, list.find(';'));
+}
+
+}  // namespace
+
+bool test_views::Look(const Vec3& car, std::array<Vec3, 4>& view) {
+    static const char* const text = std::getenv("MC3_LOOK");
+    if (!text) return false;
+    static const char* const at = std::getenv("MC3_LOOK_AT");
+    constexpr double kEach = 2;
+    double since = script::InCity() - (at ? std::atof(at) : 3);
+    if (since < 0) return false;
+    std::string item = Item(text, size_t(since / kEach));
+    float yaw, pitch, up, back, side;
+    if (std::sscanf(item.c_str(), "%f,%f,%f,%f,%f", &yaw, &pitch, &up, &back, &side) != 5) return false;
+    if (yaw > 50) {
+        const Vec3 light = sun_moon::Now().way;
+        yaw = yaw - 100 + std::atan2(-light[2], light[0]);
+    }
+    const Vec3 ahead = {std::cos(pitch) * std::cos(yaw), std::sin(pitch), -std::cos(pitch) * std::sin(yaw)};
+    const Vec3 across = {std::sin(yaw), 0, std::cos(yaw)};
+    const Vec3 over = {-across[2] * ahead[1], across[2] * ahead[0] - across[0] * ahead[2], across[0] * ahead[1]};
+    view = {across, over, ahead * -1, {}};
+    if (size_t mark = item.find('@'); mark != std::string::npos) {
+        view[3] = Vec3{up, back, side} + ahead * float(std::atof(item.c_str() + mark + 1) * std::fmod(since, kEach));
+    } else {
+        view[3] = car + Vec3{0, up, 0} + Vec3{ahead[0], 0, ahead[2]} * -back + across * side;
+    }
+    return true;
+}
+
+// the city is put together, and later its sky and lights
+X86_EXTERN_FUNC(__imp__sub_00021D30);
+X86_FUNC(sub_00021D30) {
+    ForceSky();
+    __imp__sub_00021D30(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00029FC0);
+X86_FUNC(sub_00029FC0) {
+    ForceSky();
+    __imp__sub_00029FC0(ctx, base);
+}

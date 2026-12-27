@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 
+#include "game/menus.h"
 #include "input/script.h"
 #include "xdk/hle.h"
 
@@ -59,9 +60,11 @@ X86_FUNC(sub_001E2D40) {
     ctx.esp += 4;  // ret
 }
 
-// The movies before the title, ended as a press of A would, for the test runs that start from the menu
+// The movies before the title, and those on the way to the city, ended as a press of A would for the test runs that
+// start from the menu
 bool SkipOpening(X86Context&, uint8_t*) {
     if (!script::StartsAtMenu()) return false;
+    if (script::Hurries()) return true;
     std::string_view movie = static_cast<const char*>(HostPtr(R32(kGameState) + kMovieName));
     return movie == "rockstar" || movie == "sdlogo" || movie == "mc3intro";
 }
@@ -69,6 +72,7 @@ bool SkipOpening(X86Context&, uint8_t*) {
 // each turn of the game's main loop, for the steps of a test run that wait for the menu or the city
 void WatchStage(X86Context&, uint8_t*) {
     uint32_t stage = R32(R32(kStage) + 4);
+    script::Screen(menus::InFront());
     if (stage == kMenuStage) script::Reached(script::kMenu);
     if (stage == kCityStage) script::Reached(script::kCity);
 }

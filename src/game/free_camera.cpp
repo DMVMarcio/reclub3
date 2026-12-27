@@ -14,6 +14,7 @@
 
 #include "game/menus.h"
 #include "game/scene.h"
+#include "game/test_views.h"
 #include "input/look.h"
 
 using namespace kernel;
@@ -219,6 +220,10 @@ bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     bool cut = scene::Dot(way, p.before) < 0.5f * Length(way) * Length(p.before);
     p.before = way;
     if (cut) p.Forget();
+    if (test_views::Look(target, p.view)) {
+        p.camera = shown;
+        return true;
+    }
     if (!menus::InFront()) {
         if (leaving) {
             GoBack(p, seconds);

@@ -1,10 +1,12 @@
-# Scripted ways into the game, for -Inputs of tools/scenarios.ps1 and MC3_INPUT: they skip the opening movies and count
-# from when the menu, then the city, is there. They use the first profile, which must exist.
-#   . ./tools/paths.ps1; ./tools/scenarios.ps1 -Inputs @{ drive = "$arcade city+4:right_trigger:5" } -Shots 40
-$mainmenu = "menu+2:start menu+4:a menu+7:a"  # there at about 21 s
-$career = "$mainmenu menu+11:a menu+13.5:a menu+16:a menu+18:a menu+20:a city+2:b"  # San Diego
-$pick = "$mainmenu menu+10.5:dpad_down:0.1 menu+11.2:dpad_down:0.1 menu+12:a"  # Arcade's first page
-$arcade = "$pick menu+14.5:a menu+17:a menu+19.5:a menu+22:a"  # a drive through the city offered first: San Diego
-$rain = "$pick menu+14.5:a menu+16.7:dpad_down:0.1 menu+17.2:dpad_right:0.1 menu+17.6:dpad_right:0.1 menu+18:dpad_right:0.1 menu+19:a menu+21.5:a menu+24:a"  # the same in rain
-$tokyo = "$mainmenu menu+10.5:dpad_down:0.1 menu+12:a menu+14.5:a menu+17:a menu+20:a menu+23:a menu+26:a menu+29:a menu+32:a"  # Tokyo Challenge, there at about 43 s
-$race = "$pick menu+14.5:dpad_down:0.1 menu+15.3:dpad_right:0.1 menu+16.5:a menu+19:a menu+21.5:a menu+24:a menu+26.5:a menu+29:a"  # five rivals
+# Scripted ways into the game, for -Inputs of tools/scenarios.ps1 and MC3_INPUT: they skip the opening movies and hurry
+# through the menus, pressing what each screen needs once it is in front (src/input/script.h). They use the first profile,
+# which must exist. The city is there about 15 s after the start; add steps from then on, as "city+4:right_trigger:5".
+#   . ./tools/paths.ps1; ./tools/scenarios.ps1 -Inputs @{ drive = "$arcade city+4:right_trigger:5" } -Shots 22
+$signin = "@41:start @40:a @37:a"  # the title, the profiles, their loading
+$mainmenu = "$signin menu+0:a:0.01"  # stops at the main menu, screen 20
+$career = "$signin @20:a @28:a"  # San Diego
+$start = "@26:a @27:a"
+$arcade = "$signin @20:dpad_down,dpad_down,a @25:a $start"  # a drive through the city offered first: San Diego
+$rain = "$signin @20:dpad_down,dpad_down,a @25:a @26:dpad_down,dpad_right,dpad_right,dpad_right,a @27:a"  # the same in rain
+$tokyo = "$signin @20:dpad_down,a @28:a"  # Tokyo Challenge
+$race = "$signin @20:dpad_down,dpad_down,a @25:dpad_down,dpad_right,a $start"  # five rivals

@@ -629,6 +629,7 @@ call = "DisplayPart"
 [[hook]]
 at = 0x1B9E9
 call = "LegalScreenLoaded"
+on_true = 0x1BA18
 
 # the glow of cars' lamps does not grow as they drive away (src/game/car_lamps.cpp)
 [[hook]]

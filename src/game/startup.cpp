@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include "game/menu_wall.h"
+#include "input/script.h"
 #include "menu/game_font.h"
 #include "menu/overlay.h"
 #include "xdk/hle.h"
@@ -41,12 +42,14 @@ X86_FUNC(sub_0001ADD0) {
 // In that thread, each turn: al is set once the game has loaded what it needs, and the movie is told to leave, at which
 // its script stops fading in. The console took long enough to load for the fade to end; here the legal screen stayed at
 // 70 percent, with the text showing through the logo and through the black bands above and below.
-void LegalScreenLoaded(X86Context& ctx, uint8_t*) {
+bool LegalScreenLoaded(X86Context& ctx, uint8_t*) {
     uint32_t movie = ctx.ecx;
-    if (!movie) return;
+    if (!movie) return false;
+    if (script::Hurries() && (ctx.eax & 0xFF)) return true;  // out at once
     uint32_t turns = ++g_turns;
     uint32_t player = R32(movie + kPlayer), header = player ? R32(player + kHeader) : 0;
-    if (!header) return;
+    if (!header) return false;
     float frames = float(turns) * kTurn * float(G<uint16_t>(header + kRate)) / 256.0f;
     if (frames < kFadeFrames) ctx.eax &= ~0xFFu;
+    return false;
 }

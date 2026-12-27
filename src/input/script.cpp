@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <sstream>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/log.h"
 #include "input/controls.h"
 #include "input/key_names.h"
 #include "input/look.h"
@@ -38,9 +40,43 @@ struct Step {
 // when each place was reached, in seconds since the first poll, below 0 before that
 std::atomic<double> g_reached[kPlaces] = {0, -1, -1};
 
-double Now() {
+// the script's clock: by the frame while it hurries, else so far ahead of the real one
+std::atomic<double> g_frames = 0, g_ahead = 0;
+std::atomic<bool> g_by_frames = false;
+
+double Real() {
     static const auto start = std::chrono::steady_clock::now();
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+double Now() { return g_by_frames ? double(g_frames) : Real() + g_ahead; }
+
+// what to press on a screen
+struct Rule {
+    uint32_t screen;
+    std::vector<size_t> controls;
+};
+std::vector<Rule> g_rules;
+std::atomic<uint32_t> g_screen = 0;
+std::atomic<double> g_shown = 0;  // since when
+
+void AddRule(const std::string& item, size_t colon) {
+    Rule rule{uint32_t(std::atoi(item.c_str() + 1)), {}};
+    std::stringstream list(item.substr(colon + 1));
+    for (std::string id; std::getline(list, id, ',');)
+        if (size_t control = controls::Index(id); control < controls::kCount) rule.controls.push_back(control);
+    if (!rule.controls.empty()) g_rules.push_back(std::move(rule));
+}
+
+void Follow(input::Pad& pad) {
+    constexpr double kSettles = 0.6, kEach = 0.45, kHeld = 0.12, kAgain = 1.2;  // seconds
+    if (g_reached[kCity] >= 0) return;
+    for (const Rule& r : g_rules) {
+        double since = Now() - g_shown - kSettles, whole = double(r.controls.size()) * kEach;
+        if (r.screen != g_screen || since < 0) continue;
+        since = std::fmod(since, whole + kAgain);
+        if (since < whole && std::fmod(since, kEach) < kHeld) controls::Press(pad, r.controls[size_t(since / kEach)]);
+    }
 }
 
 // takes "menu+" or "city+" off the front of a step
@@ -59,6 +95,10 @@ std::vector<Step>& Steps() {
             Place from = TakePlace(item);
             size_t a = item.find(':'), b = item.find(':', a + 1);
             if (a == std::string::npos) continue;
+            if (item[0] == '@') {
+                AddRule(item, a);
+                continue;
+            }
             std::string id = item.substr(a + 1, b == std::string::npos ? b : b - a - 1);
             double at = std::atof(item.c_str()),
                    length = b == std::string::npos ? 0.15 : std::atof(item.c_str() + b + 1);
@@ -105,8 +145,9 @@ bool Held(const Step& s) {
 }  // namespace
 
 void Press(input::Pad& pad) {
-    if (Steps().empty()) return;
+    if (Steps().empty() && g_rules.empty()) return;
     pad.connected = true;
+    Follow(pad);
     for (Step& s : Steps()) {
         if (!Held(s)) continue;
         if (!s.text.empty() && !std::exchange(s.typed, true)) typing::Type(s.text);
@@ -131,13 +172,49 @@ bool KeyDown(int vk) {
 }
 
 void Reached(Place place) {
-    if (g_reached[place] < 0) g_reached[place] = Now();
+    if (g_reached[place] >= 0) return;
+    g_reached[place] = Now();
+    if (StartsAtMenu()) LOGR("script: %s after %.1f s", place == kMenu ? "the menu" : "the city", Real());
 }
 
 bool StartsAtMenu() {
     static const bool from_menu =
-        std::any_of(Steps().begin(), Steps().end(), [](const Step& s) { return s.from != kStart; });
+        std::any_of(Steps().begin(), Steps().end(), [](const Step& s) { return s.from != kStart; }) || !g_rules.empty();
     return from_menu;
+}
+
+double InCity() { return g_reached[kCity] < 0 ? -1 : Now() - g_reached[kCity]; }
+
+void Screen(uint32_t id) {
+    if (g_screen == id) return;
+    g_shown = Now();
+    g_screen = id;
+    if (StartsAtMenu()) LOGR("script: screen %u after %.1f s", id, Real());
+}
+
+bool Hurries() {
+    static const bool wanted = [] {
+        const char* hurry = std::getenv("MC3_HURRY");
+        return StartsAtMenu() && !(hurry && *hurry == '0');
+    }();
+    static const bool to_city =
+        std::any_of(Steps().begin(), Steps().end(), [](const Step& s) { return s.from == kCity; }) || !g_rules.empty();
+    if (!wanted || g_reached[kCity] >= 0) return false;
+    // one that stays in the menus hurries until its last press
+    return to_city || g_reached[kMenu] < 0 ||
+           std::any_of(
+               Steps().begin(), Steps().end(),
+               [](const Step& s) { return s.from == kMenu && Now() - g_reached[kMenu] < s.until; });
+}
+
+void Frame(float seconds) {
+    const double now = Now();
+    if (Hurries()) {
+        g_frames = now + seconds;
+        g_by_frames = true;
+    } else if (g_by_frames.exchange(false)) {
+        g_ahead = now - Real();
+    }
 }
 
 }  // namespace script

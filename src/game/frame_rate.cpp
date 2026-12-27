@@ -12,6 +12,7 @@
 #include "app/app.h"
 #include "core/log.h"
 #include "game/replay.h"
+#include "input/script.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -62,6 +63,18 @@ float g_console_step = float(kConsoleStep);  // what the game itself set for the
 uint32_t Interval() {
     uint32_t cap = app::Get().fps_cap;
     return cap > app::kFpsCapRefresh && cap <= 30 ? kTwoBlanks : kOneBlank;
+}
+
+// A test run on its way to the city: true while it hurries. The settings that hold the frames back wait until it is there
+bool Hurry() {
+    static app::Settings kept = app::Get();
+    static bool was = false;
+    const bool now = script::Hurries();
+    app::Settings& s = app::Get();
+    if (now && !was) kept = s;
+    if (now) s.fps_cap = 0, s.vsync = false;
+    if (was && !now) s.fps_cap = kept.fps_cap, s.vsync = kept.vsync;
+    return was = now;
 }
 
 // frames in a console frame, at least one
@@ -120,6 +133,8 @@ X86_FUNC(sub_0020B6F0) {
     static Stepper stepper;
     static bool was_console = frame_rate::g_console;
     float step = stepper.Next();
+    if (Hurry()) step = float(kConsoleStep);
+    script::Frame(step);
     if (!frame_rate::g_console) {
         uint32_t interval = R32(kInterval);
         // MAX FRAME RATE changes at any time
@@ -148,6 +163,7 @@ X86_FUNC(sub_0020BB00) {
 // presentation interval, cdecl(index, unused): two blanks after every movie and at boot, whatever the screen's step
 X86_EXTERN_FUNC(__imp__sub_002D27C0);
 X86_FUNC(sub_002D27C0) {
+    Hurry();
     if (!frame_rate::g_console && R32(ctx.esp + 4) == kTwoBlanks) W32(ctx.esp + 4, Interval());
     __imp__sub_002D27C0(ctx, base);
 }
