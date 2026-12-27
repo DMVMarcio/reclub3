@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
@@ -155,30 +156,37 @@ bool AllowMultiplayerPedestrians(X86Context&, uint8_t*) {
 }
 
 // Player matrix getter: thiscall(), ret 0.
-// In multiplayer, 0x226900 loops over [0x558814]+0x28 slots and passes GetPlayer(i) to 0x2C84D0; an empty/remote
-// slot returns NULL, crashing on [ecx+0x14]. Find the local player's valid matrix (works on both host and guests).
+// In multiplayer, 0x226900 loops over [0x558814]+0x28 slots and passes GetPlayer(i) to 0x2C84D0; an empty or
+// disconnected slot (e.g. when the host leaves) has NULL player or NULL [player+0x14], causing __imp__sub_002C84D0
+// to dereference GetPlayer(0) -> NULL. Guard all null cases and fall back to any valid player or a safe dummy matrix.
 X86_EXTERN_FUNC(__imp__sub_002C84D0);
 X86_FUNC(sub_002C84D0) {
-    if (!ctx.ecx || (!R32(ctx.ecx + 0x14) && !R32(ctx.ecx + 0x54))) {
+    const uint32_t car = ctx.ecx ? R32(ctx.ecx + 0x14) : 0;
+    const uint32_t body = car ? R32(car + 0x1C) : 0;
+    if (!ctx.ecx || !car || !body) {
         const uint32_t root = R32(0x558814);
         const uint32_t cfg = R32(kGameConfig);
         const uint32_t local = (cfg && G<uint8_t>(cfg + 0x108)) ? R32(cfg + 0x3D8) : 0;
         uint32_t mat = 0;
         if (root) {
-            for (uint32_t idx : {local, 0u, 1u, 2u, 3u}) {
+            for (uint32_t idx : {local, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u}) {
                 const uint32_t p = ThisCall(ctx, 0x2BD910, root, {idx});
                 if (!p) continue;
-                if (const uint32_t car = R32(p + 0x14)) {
-                    if (const uint32_t body = R32(car + 0x1C)) {
-                        mat = body + 0x10;
+                if (const uint32_t c = R32(p + 0x14)) {
+                    if (const uint32_t b = R32(c + 0x1C)) {
+                        mat = b + 0x10;
                         break;
                     }
                 }
-                if (const uint32_t m = R32(p + 0x54)) {
-                    mat = m;
-                    break;
-                }
             }
+        }
+        if (!mat) {
+            static uint32_t dummy_mat = 0;
+            if (!dummy_mat) {
+                dummy_mat = CallGuest(ctx, 0x1B3B90, {64});
+                if (dummy_mat) std::memset(HostPtr(dummy_mat), 0, 64);
+            }
+            mat = dummy_mat;
         }
         Return(ctx, mat, 0);
         return;

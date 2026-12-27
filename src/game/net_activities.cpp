@@ -91,19 +91,27 @@ void UpdateStartBarrier(uint32_t stage) {
     const party::Room room = party::Snapshot();
     uint8_t ready = 0;
     uint8_t loading = 0;
+    uint8_t not_ready = 0;
     for (unsigned i = 0; i < room.players.size(); ++i) {
-        if (room.players[i] == party::Presence::Loading) {
-            ++loading;
-        } else if (room.players[i] == party::Presence::Driving || room.players[i] == party::Presence::Paused) {
+        const auto p = room.players[i];
+        if (p == party::Presence::Empty) continue;
+        if (p == party::Presence::Driving || p == party::Presence::Paused) {
             ++ready;
+        } else if (p == party::Presence::Loading) {
+            ++loading;
+            ++not_ready;
+        } else {
+            ++not_ready;  // e.g. still leaving the lobby Menu into Loading
         }
     }
 
     const uint64_t elapsed = NowMs() - g_wait_start_ms;
-    if (loading == 0 || elapsed >= kMaxStartWaitMs) {
+    // During the first 1.5s, also wait for members still transitioning out of the lobby Menu into Loading.
+    const uint8_t pending = elapsed < 1500 ? not_ready : loading;
+    if (pending == 0 || elapsed >= kMaxStartWaitMs) {
         if (g_waiting_for_players.exchange(false)) {
-            LOGI("net_activities: start barrier released (ready=%u, loading=%u, waited=%llu ms)", unsigned(ready),
-                 unsigned(loading), static_cast<unsigned long long>(elapsed));
+            LOGI("net_activities: start barrier released (ready=%u, pending=%u, waited=%llu ms)", unsigned(ready),
+                 unsigned(pending), static_cast<unsigned long long>(elapsed));
             party::SetWaitStatus({});
         }
         g_wait_armed = false;
@@ -112,10 +120,10 @@ void UpdateStartBarrier(uint32_t stage) {
 
     const uint8_t secs = uint8_t((kMaxStartWaitMs - elapsed + 999) / 1000);
     if (!g_waiting_for_players.exchange(true)) {
-        LOGI("net_activities: holding race start for %u loading peer(s) (%u/%u ready)", unsigned(loading),
-             unsigned(ready), unsigned(ready + loading));
+        LOGI("net_activities: holding race start for %u peer(s) (%u/%u ready)", unsigned(pending), unsigned(ready),
+             unsigned(ready + pending));
     }
-    party::SetWaitStatus({.active = true, .ready = ready, .total = uint8_t(ready + loading), .seconds_left = secs});
+    party::SetWaitStatus({.active = true, .ready = ready, .total = uint8_t(ready + pending), .seconds_left = secs});
 }
 
 uint32_t LocalCarPosVa() {

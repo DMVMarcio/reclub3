@@ -188,10 +188,10 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     const uint8_t rules = uint8_t(R32(kGameRules));
 
     using enum party::Presence;
-    const party::Presence presence = stage == menus::kGarage ? Garage
-                                     : stage == 4            ? Loading
-                                     : stage == kCityStage   ? (screen ? Paused : Driving)
-                                                             : Menu;
+    const party::Presence presence = stage == menus::kGarage     ? Garage
+                                     : stage == kCityStage       ? (screen ? Paused : Driving)
+                                     : stage == menus::kFrontEnd ? Menu
+                                                                 : Loading;
     party::UpdateLocal(presence, city, rules, pos, {});
 
     if (stage == menus::kGarage) {

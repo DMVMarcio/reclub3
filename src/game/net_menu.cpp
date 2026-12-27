@@ -33,6 +33,12 @@ constexpr uint32_t kKeyboardSetText = 0x34C8F0;  // thiscall(ascii) on keyboard
 constexpr uint32_t kKeyboardMaxLen = 0x34D900;   // thiscall(max_chars) on keyboard
 constexpr uint32_t kKeyboardScale = 0x44DB28;    // float scale used by Enter Nickname
 constexpr uint32_t kJoinGameMethod = 0x16CD00;   // thiscall() on MenuNetworkHostJoin
+constexpr uint32_t kNetStack = 0x523994;         // +0x9B8: network stack initialized
+constexpr uint32_t kNetManager = 0x557EFC;       // network lobby manager
+constexpr uint32_t kNetInit = 0x1B0AD0;          // thiscall() on [kNetStack]
+constexpr uint32_t kNetShutdown = 0x1B2340;      // thiscall() on [kNetStack]
+constexpr uint32_t kNetResetA = 0x1ADB80;        // thiscall(0) on [kNetManager]
+constexpr uint32_t kNetResetB = 0x1AD480;        // thiscall(0) on [kNetManager]
 constexpr uint32_t kPromptKeyVa = 0x45E7FC;      // "CM_Networking" (localized "Rede" / "Networking" header)
 
 constexpr uint32_t kAddRow = 0x348BE0;      // thiscall(row, 0, kind, action[4]) on the list
@@ -206,8 +212,19 @@ X86_FUNC(sub_0016CF40) {
         app::Get().join_ip = ip;
         app::Save();
     }
-    // Refresh the row label to display the saved IP, then enter Join Game immediately when non-empty.
+    // Refresh the row label to display the saved IP, then re-init the network stack so XNetGetTitleXnAddr()
+    // re-queries the routed VPN adapter for this join_ip before entering Join Game.
     ThisCall(ctx, R32(R32(self) + 0xDC), self, {});
-    if (!ip.empty()) ThisCall(ctx, kJoinGameMethod, self, {});
+    if (!ip.empty()) {
+        if (uint32_t net = R32(kNetStack)) {
+            if (G<uint8_t>(net + 0x9B8)) ThisCall(ctx, kNetShutdown, net, {});
+            ThisCall(ctx, kNetInit, net, {});
+        }
+        if (uint32_t mgr = R32(kNetManager)) {
+            ThisCall(ctx, kNetResetA, mgr, {0});
+            ThisCall(ctx, kNetResetB, mgr, {0});
+        }
+        ThisCall(ctx, kJoinGameMethod, self, {});
+    }
     Return(ctx, 0, 0);
 }

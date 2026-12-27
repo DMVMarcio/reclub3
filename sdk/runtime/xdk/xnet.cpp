@@ -382,6 +382,8 @@ void Pump() {
 
 void OwnXnAddr(uint8_t* x) {
     const uint32_t local = EffectiveLocalAddress();
+    static std::atomic<uint32_t> last_logged{0};
+    if (last_logged.exchange(local) != local) LOGR("xnet: advertising XNADDR %s", Ip(local).c_str());
     std::memset(x, 0, kXnAddrSize);
     std::memcpy(x, &local, 4);
     // Microsoft's OUI, then the address's last three bytes
@@ -459,7 +461,8 @@ HLE_STDCALL(XNetGetTitleXnAddr, 1) {
     return kXnAddrEthernet;
 }
 HLE_STDCALL(XNetXnAddrToInAddr, 3) {
-    uint32_t ina = R32(a[0]);
+    uint32_t raw = R32(a[0]);
+    uint32_t ina = raw;
     if (!ina) return WSAEINVAL;
     const uint32_t local = EffectiveLocalAddress();
     if (ina != g_local && ina != local && Private(ina) && !g_instance) {
@@ -467,6 +470,7 @@ HLE_STDCALL(XNetXnAddrToInAddr, 3) {
         if (join && !Private(join)) ina = join;
         else if (remote) ina = remote;
     }
+    LOG_FIRST(20, "xnet: resolve peer XNADDR %s -> %s", Ip(raw).c_str(), Ip(ina).c_str());
     {
         std::lock_guard<std::mutex> lock(g_lock);
         std::memcpy(g_peers[ina].data(), HostPtr(a[0]), kXnAddrSize);
