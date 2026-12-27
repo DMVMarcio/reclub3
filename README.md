@@ -152,8 +152,9 @@ if flashing lights bother you. **Clouds** puts clouds with volume over the city,
 place of those painted on the sky, whose colours they keep. **Ground Mist** lays banks of mist by the water and in low streets, which take the light of
 lamps and headlights. **Stars & Far Lights** puts stars between the clouds at midnight, shows the street lamps of the whole city from afar, which
 on the console go out some streets away, and lights towns along the horizon. **Grass** grows tufts on lawns and verges near the
-camera, which the wind and cars move. **Swaying Trees** lets the wind move the trees; palms, which are part of the city's
-walls and ground, stay still. Off, each is as on the console.
+camera, which the wind and cars move. **Volumetric Foliage** fills out nearby tree crowns and palm fronds with layers of leaves
+that catch the light at different angles. **Swaying Trees** adds wind movement to the city's tree props. Each option can be turned
+off for the console appearance.
 
 PC Options > **Surfaces and Street** is about what the city and its cars are made of, and what goes on in its streets. **Surface Relief** gives depth to bricks, joints and cracks, which lamps,
 headlights and reflections follow. **Surface Detail** adds grain and stains finer than the game's textures, so that asphalt and walls are

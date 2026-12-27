@@ -11,6 +11,7 @@
 #include "game/clouds.h"
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
+#include "game/foliage.h"
 #include "game/grass.h"
 #include "game/light_beams.h"
 #include "game/lightning.h"
@@ -85,6 +86,7 @@ public:
         sky_light::Reset();
         low_mist::Reset();
         grass::Reset();
+        foliage::Reset();
         bounced_light::Reset();
         paint_map::Reset();
         scene_pass::Reset(context);
@@ -110,6 +112,7 @@ public:
     }
     bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
         if (city_shape::Take(state, geometry)) return false;
+        foliage::Collect(state, geometry);
         ray_scene::Draw(state, geometry);
         return true;
     }
@@ -186,6 +189,12 @@ public:
             case scene::kGrass:
                 grass::Draw(context, state, values, count);
                 break;
+            case scene::kFoliageBegin:
+                foliage::Begin(state, values, count);
+                break;
+            case scene::kFoliage:
+                foliage::Draw(context, state);
+                break;
             case scene::kLitter:
                 litter_pass::Draw(context, state, values, count);
                 break;
@@ -230,6 +239,7 @@ public:
     }
     gpu::Picture* Frame(gpu::RenderContext&, gpu::TargetBase&) override {
         fill_window::EndFrame();
+        foliage::EndView();
         materials::Forget();
         return nullptr;
     }

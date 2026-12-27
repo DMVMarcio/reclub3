@@ -81,6 +81,7 @@ const Flag kFlags[] = {
     {&effects::g_steam, B | C | U},
     {&effects::g_litter, B | C | U},
     {&effects::g_grass, B | C | U},
+    {&effects::g_foliage, C | U},
     {&effects::g_trees, L | B | C | U},
     {&effects::g_lightning, B | C | U},
     {&effects::g_car_paint, B | C | U},

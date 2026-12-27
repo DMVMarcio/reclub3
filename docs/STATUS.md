@@ -107,6 +107,9 @@ first, which on 2026-12-25 was San Diego.
   three renderers alike. Over the city at midnight a frame takes 18.0 to 19.2 ms with and without.
 - Grass on the lawns and verges of San Diego at dawn, dusk and midnight and in rain, on the three renderers. It bends with the wind; pressed down and pulled along by a
   car was seen with a made-up one, in a test build. On a lawn a frame takes 4.0 to 4.1 ms with it and 3.9 to 4.0 without. No lawn was found in Tokyo.
+- Volumetric foliage in San Diego at dawn. Close views show layers of shaded leaves across tree crowns and along palm fronds on
+  Direct3D 12, Direct3D 11 and Vulkan. With Swaying Trees off, the Portuguese Weather and Nature page turns the volume off at once
+  and saves the setting. The original cards give the canopy its colour and shape.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
   1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93
@@ -292,6 +295,8 @@ profile loads with three copies of the game running at once.
 
 - Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the
   fixed view, two-second frame medians after loading were 3.66 to 3.76 ms with mist and 3.69 to 4.08 ms without it.
+- Volumetric foliage at 1280x720 on Direct3D 12 in a fixed close view of a San Diego tree. The median of five two-second windows
+  after loading was 2.02 ms with the option off and 2.15 ms with it on, one copy at a time without a frame cap or vsync.
 - Upscaling. Direct3D 12: FSR 1, FSR 3 and DLSS, driving in Tokyo, resizing the window meanwhile; FSR 3 also in a race and at 21:9,
   DLSS also in a race and in rain. FSR 1 on Direct3D 11 with MSAA 4x and on Vulkan. The method and the renderer change at once from the
   menu; without Direct3D 12, FSR 3 and DLSS become FSR 1. Rows read in English and Portuguese. Paused in San Diego at 2560x1440
@@ -363,6 +368,7 @@ profile loads with three copies of the game running at once.
 - Life in the street in Atlanta and Detroit, in split screen, replays, a long race and on a modest graphics card; litter raised by the traffic was only measured, not
   seen. How trees, steam and litter look in motion, and rays from the sky in play, are for the player to judge.
 - Grass under a real car that drives over it, in Atlanta and Detroit, in split screen, replays and on a modest graphics card.
+- Volumetric foliage in Atlanta, Detroit and Tokyo, in split screen or replays, with temporal upscaling and on a modest graphics card.
 - Low mist, stars and far lamps in Atlanta and Detroit, in rain, split screen, replays and on a modest graphics card.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.

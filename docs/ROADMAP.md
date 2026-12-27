@@ -165,8 +165,7 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
    city, shadows or not, and ours comes on top; without ray tracing cars and trees cast none; the sky's pictures for wet roads and cars show no disc.
    Later: rays through the gaps between the clouds (`sun_rays.cpp`), which stand over the city wherever the camera looks, and stronger beams.
 6. **Life in the street** (done, `src/game/steam.cpp`, `litter.cpp`, `trees.cpp`, `people.cpp`, all moved by the air of `street_air.cpp`): steam from
-   manholes, leaves and paper that cars raise, trees that sway, and up to 100 people. Left as they are: palms, which are part of the city's
-   blocks, and people beyond 100, as the game keeps a place for only so many on each stretch of pavement.
+   manholes, leaves and paper that cars raise, tree props that sway, and up to 100 people. The game's limit comes from the number of people each stretch of pavement can hold.
 7. **Details of cars**: glowing brake discs, hot air behind exhausts, dirt that gathers, better tyre marks.
 
 ### A World of Today
@@ -179,6 +178,9 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 4. **Low mist** (done): banks of it near water and in low streets, lit by lamps and headlights (`src/game/low_mist.cpp`, `src/game/low_land.cpp`).
 5. **Rain that comes and goes**: the street gets wet little by little and dries in patches.
 6. **Horizon and sky** (done): stars on clear nights and more lights in the distance (`src/game/night_sky.cpp`, `src/game/far_lamps.cpp`).
+
+**Volumetric foliage** (done): shaded sprays of leaves fill out nearby tree crowns and palm fronds in the city's blocks. The
+`effect_foliage` setting is independent of **Swaying Trees** (`src/game/foliage.cpp`, `src/game/foliage_surface.cpp`).
 
 ## 7. Multiplayer
 

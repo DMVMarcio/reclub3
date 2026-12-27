@@ -430,6 +430,13 @@
   "Bäume wiegen sich im Wind, bei schlechtem Wetter stärker. Palmen bleiben starr.",
   "Gli alberi ondeggiano al vento, di più col maltempo. Le palme restano ferme.",
   "As árvores balançam com o vento, mais com o tempo ruim. As palmeiras ficam paradas."}},
+{"VOLUMETRIC FOLIAGE", 0,
+ {"Adds layers of leaves with depth and shading to nearby tree crowns and palm fronds.",
+  "Añade capas de hojas con profundidad y sombreado a las copas de los árboles y a las palmeras cercanas.",
+  "Ajoute des couches de feuilles en relief et ombrées aux arbres et aux palmiers proches.",
+  "Ergänzt die Kronen naher Bäume und Palmen um räumlich angeordnete, schattierte Blätter.",
+  "Aggiunge strati di foglie con profondità e ombre alle chiome degli alberi e delle palme vicine.",
+  "Dá volume às copas e às folhas das palmeiras próximas, com camadas de folhas iluminadas em 3D."}},
 {"PEOPLE AMOUNT", 1,
  {"Sets how many pedestrians walk around the city. 100% matches the console version. Changes apply when a city "
   "loads.",

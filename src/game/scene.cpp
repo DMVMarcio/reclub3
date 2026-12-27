@@ -12,6 +12,7 @@
 #include "game/city_shape.h"
 #include "game/clouds.h"
 #include "game/distance_fog.h"
+#include "game/foliage.h"
 #include "game/grass.h"
 #include "game/light_beams.h"
 #include "game/light_sources.h"
@@ -88,11 +89,13 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 // the next
 void BeginScene(X86Context& ctx, uint8_t*) {
     lightning::Step(CameraToCome());
-    if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted()) return;
+    const bool detail = foliage::Wanted();
+    if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted() && !detail) return;
     SendDrawing(ctx);
     scene::Camera camera = CameraToCome();
     if (car_paint::Wanted()) car_paint::SendBegin(camera);
     if (ray_tracing::Any()) ray_scene::SendBegin(camera);
+    if (detail) foliage::SendBegin(camera);
     if (!scene_pass::Wanted()) return;
     scene_pass::SendBegin(camera);
     CallGuest(ctx, kClear, {kClearDepth, 0, std::bit_cast<uint32_t>(1.0f), 0});
@@ -123,11 +126,13 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
     const bool streets = litter_pass::Wanted() || steam::Wanted() || low_mist::Wanted() || grass::Wanted();
+    const bool detail = foliage::Wanted();
     bool in_air = puffs::Wanted() || rain::Wanted() || litter_pass::Wanted();
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || low_mist::Wanted() || in_air;
     bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any() ||
                sun_rays::Wanted() || night_sky::Wanted();
-    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky && !streets)
+    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky && !streets &&
+        !detail)
         return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
@@ -142,6 +147,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (bounced_light::Wanted()) bounced_light::Send(camera);
     if (streets) street_air::Step(camera.place);
     if (grass::Wanted()) grass::Send(camera);
+    if (detail) foliage::Send();
     if (lightning::Wanted()) lightning::Send(camera);
     if (clouds::Wanted()) clouds::Send(camera);
     if (sun_moon::Wanted()) sun_moon::Send(camera);
