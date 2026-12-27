@@ -34,6 +34,7 @@
 #include "launcher/home_page.h"
 #include "launcher/hud_preview.h"
 #include "launcher/option_page.h"
+#include "launcher/addons/cover.h"
 #include "launcher/addons/folder_question.h"
 #include "launcher/addons/music_install.h"
 #include "launcher/addons/music_section.h"
@@ -138,11 +139,16 @@ void TitleBar(ImDrawList* list, float width) {
     list->AddRectFilledMultiColor({0, 0}, {width, S(kTitle + 26)}, Paint({0, 0, 0, 0.72f}), Paint({0, 0, 0, 0.72f}),
                                   Paint({0, 0, 0, 0}), Paint({0, 0, 0, 0}));
     float y = S(34), begin = Aside(width);
-    list->AddRectFilled({begin + S(40), y - S(13)}, {begin + S(48), y + S(13)}, Paint({0.50f, 0.51f, 0.50f, 1}));
-    list->AddRectFilled({begin + S(50), y - S(13)}, {begin + S(96), y + S(13)}, Paint({0.50f, 0.03f, 0.035f, 1}));
-    Mosaic(list, {begin + S(50), y - S(13)}, {S(46), S(26)}, kRed, 0.7f);
-    WriteMiddle(list, kTab, {begin + S(73), y}, Paint(kText), "MC3");
-    float x = begin + S(122), left = 0, right = 0;
+    if (cover::Picture logo = cover::Logo(); logo.id) {
+        const float sz = S(40);
+        list->AddImage(logo.id, {begin + S(42), y - sz / 2}, {begin + S(42) + sz, y + sz / 2});
+    } else {
+        list->AddRectFilled({begin + S(40), y - S(13)}, {begin + S(48), y + S(13)}, Paint({0.50f, 0.51f, 0.50f, 1}));
+        list->AddRectFilled({begin + S(50), y - S(13)}, {begin + S(96), y + S(13)}, Paint({0.50f, 0.03f, 0.035f, 1}));
+        Mosaic(list, {begin + S(50), y - S(13)}, {S(46), S(26)}, kRed, 0.7f);
+        WriteMiddle(list, kTab, {begin + S(73), y}, Paint(kText), "R3");
+    }
+    float x = begin + S(104), left = 0, right = 0;
     for (int i = 0; i < kTabs; i++) {
         std::string name = words::Get(kTabNames[i]);
         float wide = Measure(kTab, name).x + S(28);

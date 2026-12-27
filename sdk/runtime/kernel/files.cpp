@@ -19,6 +19,7 @@ namespace {
 std::mutex g_links_lock;
 std::map<std::string, std::string> g_links;    // upper case "\??\D:" -> "\Device\CdRom0"
 std::map<std::string, fs::path> g_devices;     // upper case device -> host directory
+std::vector<fs::path> g_mod_overlays;          // priority-ordered mod asset roots overlaid over D:
 constexpr char kCdRom[] = "\\DEVICE\\CDROM0";
 
 std::string Upper(std::string s) {
@@ -268,8 +269,16 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     // no Xbox name holds ':', and fs::path would take "D:" as a host drive
     for (auto& part : parts)
         if (part.find(':') != std::string::npos) return {};
-    if (best->first == kCdRom)
+    if (best->first == kCdRom) {
+        if (!parts.empty() && !g_mod_overlays.empty()) {
+            std::error_code ec;
+            for (const fs::path& mod_root : g_mod_overlays) {
+                fs::path candidate = MatchCase(mod_root, parts);
+                if (fs::exists(candidate, ec) && !fs::is_directory(candidate, ec)) return {candidate.string()};
+            }
+        }
         if (const Disc* disc = MountedDisc()) return {{}, true, disc->Find(parts)};
+    }
     return {MatchCase(best->second, parts).string()};
 }
 
@@ -307,6 +316,15 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
 }  // namespace
 
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle) { return Resolve(xbox_path, root_handle).host; }
+
+void SetModOverlays(std::vector<std::string> roots) {
+    std::lock_guard<std::mutex> lock(g_links_lock);
+    g_mod_overlays.clear();
+    for (const std::string& r : roots) {
+        if (!r.empty()) g_mod_overlays.emplace_back(r);
+    }
+    if (!g_mod_overlays.empty()) LOGI("files: %zu mod overlay(s) active over D:", g_mod_overlays.size());
+}
 
 bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out) {
     Target t = Resolve(xbox_path, 0);

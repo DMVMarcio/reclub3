@@ -37,6 +37,9 @@ endif()
 
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
 add_xbe_image(MC3 default.xbe game.toml ${GAME_PARTITIONS} game)
+if(WIN32)
+    target_sources(MC3 PRIVATE src/reclub3.rc)
+endif()
 include(cmake/Miniz.cmake)
 add_miniz(MC3)
 include(cmake/AudioDecoders.cmake)

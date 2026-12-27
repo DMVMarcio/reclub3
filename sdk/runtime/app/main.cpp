@@ -372,6 +372,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     wc.lpfnWndProc = app::WndProc;
     wc.hInstance = inst;
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                               GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
     wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     wc.lpszClassName = app::kGame.name;
     RegisterClassExW(&wc);
@@ -396,11 +398,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
     input::Init();
     if (app::kGame.window) app::kGame.window(app::g_hwnd);
-    std::wstring hdd = app::kGame.hdd ? app::kGame.hdd : L"hdd";
-    if (app::Instance() > 1) hdd += std::to_wstring(app::Instance());
+    std::filesystem::path hdd_path;
+    if (app::Instance() > 1) {
+        std::wstring hdd = app::kGame.hdd ? app::kGame.hdd : L"hdd";
+        hdd += std::to_wstring(app::Instance());
+        hdd_path = app::ExeDir() / hdd;
+    } else if (!app::Get().save_pack.empty()) {
+        const std::string& sp = app::Get().save_pack;
+        std::wstring wsp;
+        int n = MultiByteToWideChar(CP_UTF8, 0, sp.data(), int(sp.size()), nullptr, 0);
+        if (n > 0) {
+            wsp.resize(size_t(n));
+            MultiByteToWideChar(CP_UTF8, 0, sp.data(), int(sp.size()), wsp.data(), n);
+        }
+        hdd_path = wsp.empty() ? (app::ExeDir() / (app::kGame.hdd ? app::kGame.hdd : L"hdd"))
+                               : (app::ExeDir() / L"save_packs" / wsp);
+    } else {
+        hdd_path = app::ExeDir() / (app::kGame.hdd ? app::kGame.hdd : L"hdd");
+    }
     if (app::Instance())
         SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [" + std::to_wstring(app::Instance()) + L"]").c_str());
-    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::ExeDir() / hdd).string())) {
+    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), hdd_path.string())) {
         MessageBoxW(app::g_hwnd, L"The game failed to start, see the log in the logs folder.", app::kGame.short_title,
                     MB_ICONERROR);
         return 1;

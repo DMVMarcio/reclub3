@@ -44,6 +44,25 @@ std::vector<std::filesystem::path> Choose(Kind kind) {
     return out;
 }
 
+std::filesystem::path SaveZip(const std::wstring& default_name) {
+    ComPtr<IFileSaveDialog> dialog;
+    ComPtr<IShellItem> item;
+    if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return {};
+    DWORD options = 0;
+    dialog->GetOptions(&options);
+    dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
+    const COMDLG_FILTERSPEC zip{L"ZIP", L"*.zip"};
+    dialog->SetFileTypes(1, &zip);
+    dialog->SetDefaultExtension(L"zip");
+    if (!default_name.empty()) dialog->SetFileName(default_name.c_str());
+    if (FAILED(dialog->Show(static_cast<HWND>(window::Handle()))) || FAILED(dialog->GetResult(&item))) return {};
+    PWSTR path = nullptr;
+    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return {};
+    std::filesystem::path out(path);
+    CoTaskMemFree(path);
+    return out;
+}
+
 void Show(const std::filesystem::path& folder) {
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);

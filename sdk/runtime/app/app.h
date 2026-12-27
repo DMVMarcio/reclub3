@@ -41,6 +41,7 @@ struct Settings {
     uint32_t audio_output = 0;         // audio::kOutputAuto, Stereo, Surround or Mono
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
     std::string bind_ip;                   // IPv4 of the adapter to use for System Link, empty for automatic
+    std::string save_pack;                 // active save pack folder under save_packs, empty for default hdd
 };
 
 Settings& Get();

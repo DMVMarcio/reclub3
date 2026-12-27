@@ -201,12 +201,11 @@ void Cards(ImVec2 from, ImVec2 size, int now) {
 
 void Draw(ImVec2 from, ImVec2 size) {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    Write(list, kTab, {from.x + S(4), from.y + S(10)}, Paint(kAmber), "DUB EDITION REMIX");
-    Write(list, kHero, {from.x + S(3), from.y + S(21)}, Paint(kRed, 0.9f), "MIDNIGHT CLUB 3");
-    Write(list, kHero, {from.x, from.y + S(18)}, Paint(kText), "MIDNIGHT CLUB 3");
-    Write(list, kBody, {from.x + S(4), from.y + S(130)}, Paint(kDim), words::Get(words::Tagline));
+    Write(list, kTab, {from.x + S(4), from.y + S(10)}, Paint(kAmber), "MIDNIGHT CLUB 3: DUB EDITION REMIX");
+    Write(list, kHero, {from.x + S(3), from.y + S(21)}, Paint(kRed, 0.9f), "RECLUB 3");
+    Write(list, kHero, {from.x, from.y + S(18)}, Paint(kText), "RECLUB 3");
     if (dlss_panel::Offered() && !dlss_panel::Busy() &&
-        Button("##dlss", {from.x + S(4), from.y + S(168)}, S(190, 38), words::Get(words::DlssGet), Look::Plain))
+        Button("##dlss", {from.x + S(4), from.y + S(136)}, S(190, 38), words::Get(words::DlssGet), Look::Plain))
         dlss_panel::Ask();
 
     int now = Now();

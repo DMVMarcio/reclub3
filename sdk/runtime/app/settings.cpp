@@ -81,6 +81,7 @@ void Load() {
     s.async_shaders = t["async_shaders"].value_or(s.async_shaders);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
     s.bind_ip = t["bind_ip"].value_or(s.bind_ip);
+    s.save_pack = t["save_pack"].value_or(s.save_pack);
     s.pause_on_focus_loss = t["pause_on_focus_loss"].value_or(s.pause_on_focus_loss);
     s.audio_output = std::min(t["audio_output"].value_or(s.audio_output), audio::kOutputMono);
     for (const Option& o : kGame.options) {
@@ -113,6 +114,7 @@ toml::table Table() {
                   {"async_shaders", s.async_shaders},
                   {"join_ip", s.join_ip},
                   {"bind_ip", s.bind_ip},
+                  {"save_pack", s.save_pack},
                   {"pause_on_focus_loss", s.pause_on_focus_loss},
                   {"audio_output", int64_t(s.audio_output)}};
     // a game setting under a runtime key is the one kept

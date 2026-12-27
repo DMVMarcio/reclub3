@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "launcher/logo_data.h"
 #include "launcher/window.h"
 
 using Microsoft::WRL::ComPtr;
@@ -24,6 +25,8 @@ namespace {
 
 std::filesystem::path g_file;
 ComPtr<ID3D11ShaderResourceView> g_view;
+ComPtr<ID3D11ShaderResourceView> g_logo;
+bool g_logo_tried = false;
 float g_shape = 0;
 
 // no larger than a panel ever shows it
@@ -71,8 +74,41 @@ Picture Get(const std::filesystem::path& file) {
     return {ImTextureID(g_view.Get()), g_shape};
 }
 
+Picture Logo() {
+    if (!g_logo_tried) {
+        g_logo_tried = true;
+        ComPtr<IWICImagingFactory> wic;
+        ComPtr<IWICStream> stream;
+        ComPtr<IWICBitmapDecoder> decoder;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        ComPtr<IWICBitmapSource> source;
+        UINT w = 0, h = 0;
+        if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
+            SUCCEEDED(wic->CreateStream(&stream)) &&
+            SUCCEEDED(
+                stream->InitializeFromMemory(const_cast<BYTE*>(kReclub3LogoPng), DWORD(sizeof(kReclub3LogoPng)))) &&
+            SUCCEEDED(wic->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
+            SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h &&
+            SUCCEEDED(WICConvertBitmapSource(GUID_WICPixelFormat32bppBGRA, frame.Get(), &source))) {
+            std::vector<BYTE> pixels(size_t(w) * h * 4);
+            if (SUCCEEDED(source->CopyPixels(nullptr, w * 4, UINT(pixels.size()), pixels.data()))) {
+                D3D11_TEXTURE2D_DESC desc{
+                    w, h, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE};
+                D3D11_SUBRESOURCE_DATA data{pixels.data(), w * 4};
+                ComPtr<ID3D11Texture2D> texture;
+                if (SUCCEEDED(window::Device()->CreateTexture2D(&desc, &data, &texture)))
+                    window::Device()->CreateShaderResourceView(texture.Get(), nullptr, &g_logo);
+            }
+        }
+    }
+    if (!g_logo) return {};
+    return {ImTextureID(g_logo.Get()), 1.0f};
+}
+
 void Forget() {
     g_view = nullptr;
+    g_logo = nullptr;
+    g_logo_tried = false;
     g_file.clear();
 }
 

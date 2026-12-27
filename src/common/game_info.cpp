@@ -21,6 +21,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
+#include "common/mods.h"
 #include "common/music/library.h"
 #include "common/pcsx2_names.h"
 #include "common/picture_look.h"
@@ -85,6 +86,7 @@ void LoadTables(const void* settings) {
     pad_mapping::Load(settings);
     launcher::own_profiles::Load(settings);
     addon_folders::Load(settings);
+    mods::Load(settings);
     texture_packs::Load(settings);
     music_library::Load(settings);
 }
@@ -94,6 +96,7 @@ void SaveTables(void* settings) {
     controller::Save(settings);
     pad_mapping::Save(settings);
     addon_folders::Save(settings);
+    mods::Save(settings);
     texture_packs::Save(settings);
     music_library::Save(settings);
     launcher::own_profiles::Save(settings);
@@ -164,8 +167,9 @@ void Init() {
     party_panel::Init();
     picture_hooks::Init();
     gpu::texturedumper::SetNames(pcsx2_names::Find);
+    mods::Look();
     texture_packs::Look();
-    texture_packs::Apply();
+    mods::Apply();
     music_library::Look();
 }
 
@@ -180,12 +184,12 @@ void WindowUp(void* window) {
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {
-    .title = L"Midnight Club 3: DUB Edition Remix",  // window and splash
-    .short_title = L"Midnight Club 3",               // message boxes
-    .name = L"Midnight Club 3",                      // window classes, crash dumps, handover event
-    .log = "mc3",                                    // log file prefix
-    .settings = "settings.toml",                     // settings file beside the exe
-    .splash = L"splash",                             // optional splash.png or splash.bmp beside the exe
+    .title = L"ReClub 3",         // window and splash
+    .short_title = L"ReClub 3",   // message boxes
+    .name = L"ReClub 3",          // window classes, crash dumps, handover event
+    .log = "mc3",                 // log file prefix
+    .settings = "settings.toml",  // settings file beside the exe
+    .splash = L"splash",          // optional splash.png or splash.bmp beside the exe
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
     .images = {{"default.xbe", "MC3"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},

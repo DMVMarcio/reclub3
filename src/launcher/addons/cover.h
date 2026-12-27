@@ -11,6 +11,7 @@ struct Picture {
     float shape = 0;  // width over height, 0 for no picture
 };
 Picture Get(const std::filesystem::path& file);
+Picture Logo();  // embedded ReClub 3 brand logo
 void Forget();
 
 }  // namespace launcher::cover

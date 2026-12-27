@@ -7,6 +7,7 @@
 
 #include "app/app.h"
 #include "common/addon_folders.h"
+#include "common/mods.h"
 #include "common/paths.h"
 #include "gpu/texturedumper.h"
 
@@ -120,7 +121,7 @@ std::string Link(const fs::path& folder) {
 }
 
 void Apply() {
-    std::vector<fs::path> folders;
+    std::vector<fs::path> folders = mods::EnabledTextureFolders();
     for (const Pack& pack : g_all)
         if (pack.on && pack.there) folders.push_back(Of(pack));
     gpu::texturedumper::SetPacks(std::move(folders));
