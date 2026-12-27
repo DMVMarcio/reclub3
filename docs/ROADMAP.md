@@ -209,6 +209,16 @@ Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_c
 - Only the four cameras behind the car and the one of wheels spinning on the spot: inside it, in crashes, pursuits and replays the game's own
   stay, and where it goes to one gradually, the turn is undone on the way.
 
+- Done: it goes down to the road, and closer to the car where the road is in the way.
+
+## Beyond the List: People Who Fall, Damage, the Console's Picture
+
+Asked for by the user.
+- Done: people whom a car touches are thrown, fall and get up (`src/game/people_falls.cpp`, `src/game/ragdoll.cpp`; `people_falls`). Nobody dies.
+- Done: sharp scratches in the car's own axes and light on the dents (`src/game/car_damage_hlsl.h`; `effect_car_damage`). How much a car is
+  damaged stays the console's, as the user chose.
+- Done: F8 shows the console's picture beside the player's (`src/launcher/comparison.cpp`).
+
 ## Beyond the List: Launcher
 
 - Done: a window before the game (`src/launcher/`) with five profiles and the player's own, every option of PC Options with an explanation, a picture

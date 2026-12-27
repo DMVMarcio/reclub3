@@ -213,6 +213,17 @@ first, which on 2026-12-25 was San Diego.
 - The free camera, with a scripted stick and mouse: it stays where it is left while the car stands, comes back in about a second as it
   moves, turns while accelerating, stops at the highest and lowest place, keeps out of the car beside a wall, and gives way to the look
   back, to a change of camera and to the pause menu. In a race too, and on the three renderers at 75 fps. Off, the stick does nothing.
+- Fine scratches and lit dents: a car damaged all over by a test (`MC3_HURT`), and a little, in San Diego on D3D12, D3D11 and Vulkan, plain and with
+  a vinyl put on by a temporary test, which stays whole under them; on, off, and with F8 there and back, when the game's own scratched picture comes and goes. In
+  a race and in Tokyo from crashes of the run. A frame takes 6.6 to 7.5 ms with them and without. Rows read in Portuguese in the game and the launcher.
+- People who fall: hit in San Diego at some 20, 50 and 80 km/h on D3D12 in sequences of pictures: thrown, sliding, lying, and getting up from their face and
+  from their back; stopped by a building's wall. Those with time to do so still jump aside.
+- The free camera down to the road, closer to the car where the road stops it.
+- F8: the console's picture and back on the three renderers, with the settings file keeping the player's values.
+- Shadows of buildings that go out of view stay while driving with ray traced shadows; the same drive in San Diego went from 45 to 59 fps to
+  66 to 93, with other copies running at once. Before, they went out after about half a minute and the frame rate fell with them.
+- The garage shows the player's money from the start above 60 fps. The marks of tournaments are hidden by the buildings before them.
+- A race against five cars with ray tracing and DLSS holds a 75 Hz screen: 99% of the frames under 14 ms.
 - Ray traced shadows on a car seen from above, with a lamp's light grazing its roof: no dots.
 - The launcher, with scripted clicks and window messages: its pages in Portuguese, German and at Windows' scale of 125% and 150%; each row
   of Screen, Quality, Race Display and System changes its line in `settings.toml`; the profiles and the way back to one's own settings;
@@ -275,6 +286,9 @@ profile loads with three copies of the game running at once.
 - The launcher with a real mouse, keyboard and controller, dragged between monitors, on a computer without DLSS, FSR 3 or ray tracing, and
   its texts in French, Italian and Spanish on every page. The download of DLSS over a slow or broken connection, and cancelled.
 - Side-by-side comparison with an Xbox or an emulator. Fidelity was judged from the port's own pictures.
+- People who fall: on Direct3D 11 and Vulkan, hit by traffic or rivals, run over again while they lie, and in split screen.
+- The new default keys pressed by a hand, E at the start of an event above all.
+- A repair of a car with fine scratches, in the garage or in a race, and those of rivals seen up close.
 - The free camera with a real mouse, whose movement and hidden pointer scripts leave out, how fast it feels, and in split screen.
 - A physical DualSense, DualShock or generic controller, its rumble, by Bluetooth, and two at once.
 - The letters in HD in the shops and the race editor, and with a render scale above the screen's resolution. The pictures in HD in the
@@ -343,7 +357,7 @@ profile loads with three copies of the game running at once.
 - Sharp reflections show only what is on the screen: a sign above its edge leaves the road as it goes out of view, where the
   console's streaks go on. Split screen has none, as on the console, which draws no road reflections there.
 
-- Ray tracing knows what the game drew: the blocks of the last seconds out of view stay, cars and people out of view do not, so none
+- Ray tracing knows what the game drew: blocks and lamp posts near the camera are there also out of view, cars and people out of view are not, so none
   of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
 - A car that slides on grass leaves the smoke of a road: what is under its wheels is not looked at. In rain, wheels throw up only the spray the game makes.

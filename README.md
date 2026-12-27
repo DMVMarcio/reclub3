@@ -78,7 +78,8 @@ Turn off a whole folder, or single songs, in the launcher.
 
 The right stick, its keys (I J K L) or the mouse turn the **camera** around the car. Standing, it stays where you leave it; driving, it goes
 back behind the car as soon as you let go, or once the mouse is still for a moment. The mouse pointer hides while you drive and is back in
-the pause menu. PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.
+the pause menu. It goes down to the road, and comes closer to the car where the road is in the way.
+PC Options > Camera has it all: on or off, the mouse, the speed, and up and down swapped.
 On a screen that asks for a text (a name, a code) just type: Enter accepts, Esc leaves. **Keyboard Typing** in PC Options > General turns it off.
 A steering key turns the wheel little by little; **Key Steering** in PC Options > General makes it turn all the way at once.
 
@@ -153,10 +154,11 @@ headlights and reflections follow. **Surface Detail** adds grain and stains fine
 not blurred up close. **Puddles** puts standing water on the road, a little on dry nights and much in rain; it needs **Road Reflections**
 and **Sharp Reflections**, or their ray traced version. **Car Paint** puts a clear coat over the paint of cars and tells chrome, glass and
 plastic apart. **Window Depth** sets shops and offices back from the glass, so that they move behind frames and posters as you drive
-by, and reflects the street in the glass when seen from the side. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. In
+by, and reflects the street in the glass when seen from the side. **Fine Scratches** draws scratches and chipped paint sharp, more of them with each hit, and lets the light follow the dents; how much a car is damaged stays the same. **Lights on Cars** makes street lamps, headlights and the lit city shine on them and run over the body as they move. In
 the garage the two show its walls and its fluorescent tubes on your car. **Street Steam** rises from manholes and takes the colour of the lights around
 it, **Leaves and Litter** lie by the kerbs and under trees and fly up behind cars, and **Swaying Trees** lets the wind move the trees; palms, which are
-part of the city's walls and ground, stay still. **Pedestrian Count** goes up to twice the console's.
+part of the city's walls and ground, stay still. **Pedestrian Count** goes up to twice the console's. With
+**Pedestrian Falls** people whom a car hits are thrown by its force, fall, and get up once the way is clear; off, cars go through them, as on the console.
 
 PC Options > **Light and Colour** sets the look of the city. **HDR Lighting** keeps the detail of paint and walls where strong lights meet;
 off, it ends in white, as on the console. **Natural Glow** makes signs, lamps and headlights glow by how bright they are, in place of the
