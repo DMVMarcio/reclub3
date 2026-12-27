@@ -82,7 +82,14 @@ void Go(int tab) {
 bool CanPlay() { return game_check::Known() && game_check::Get() != app::GameThere::No; }
 
 void Play() {
-    if (g.leaving < 0 && CanPlay()) g.leaving = 0;
+    if (g.leaving >= 0 || !CanPlay()) return;
+    app::CodeBuildStatus build = app::GameCodeBuildStatus();
+    if (build.running) return;
+    if (build.needed) {
+        app::StartGameCodeBuild();
+        return;
+    }
+    g.leaving = 0;
 }
 
 // something is over the pages
@@ -157,8 +164,9 @@ void TitleBar(ImDrawList* list, float width) {
     WindowButtons(list, width);
 }
 
-void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size) {
+void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size, const app::CodeBuildStatus& build) {
     bool can = CanPlay();
+    bool pt = language::g_setting == 9;
     ImGui::BeginDisabled(!can);
     Area a = Touch("##play", from, size);
     ImGui::SetItemDefaultFocus();
@@ -168,17 +176,25 @@ void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size) {
     ImVec2 to{a.to.x + grow, a.to.y + push};
     from = {from.x - grow, from.y + push};
     ImVec2 corners[] = {{from.x + lean, from.y}, {to.x, from.y}, {to.x - lean, to.y}, {from.x, to.y}};
-    ImVec4 color = Mix({0.30f, 0.30f, 0.32f, 0.7f}, Mix({0.62f, 0.04f, 0.04f, 1}, {0.80f, 0.09f, 0.07f, 1}, lit), on);
+    ImVec4 base_lo = build.running  ? ImVec4{0.22f, 0.22f, 0.26f, 1}
+                     : build.needed ? ImVec4{0.72f, 0.42f, 0.04f, 1}
+                                    : ImVec4{0.62f, 0.04f, 0.04f, 1};
+    ImVec4 base_hi = build.running  ? ImVec4{0.34f, 0.22f, 0.24f, 1}
+                     : build.needed ? ImVec4{0.88f, 0.56f, 0.08f, 1}
+                                    : ImVec4{0.80f, 0.09f, 0.07f, 1};
+    ImVec4 accent = build.needed && !build.running ? kAmber : kRed;
+    ImVec4 color = Mix({0.30f, 0.30f, 0.32f, 0.7f}, Mix(base_lo, base_hi, lit), on);
     for (int i = 4; i > 0; i--) {  // its light on what is around it
         float s = S(4) * float(i);
         list->AddQuadFilled({corners[0].x - s, corners[0].y - s}, {corners[1].x + s, corners[1].y - s},
                             {corners[2].x + s, corners[2].y + s}, {corners[3].x - s, corners[3].y + s},
-                            Paint(kRed, 0.06f * on * (0.5f + lit)));
+                            Paint(accent, 0.06f * on * (0.5f + lit)));
     }
     list->AddQuadFilled(corners[0], corners[1], corners[2], corners[3], Paint(color));
-    if (on > 0.02f)
-        Mosaic(list, {from.x + size.x * 0.40f, from.y}, {size.x * 0.60f - lean * 1.1f, to.y - from.y}, kRed, 0.8f * on);
-    if (can) {  // a glint across it now and then
+    if (on > 0.02f && !build.running)
+        Mosaic(list, {from.x + size.x * 0.40f, from.y}, {size.x * 0.60f - lean * 1.1f, to.y - from.y}, accent,
+               0.8f * on);
+    if (can && !build.running) {  // a glint across it now and then
         float run = float(std::fmod(ImGui::GetTime() * 0.35, 1.0)) * 2.2f * size.x - size.x * 0.4f, wide = S(26);
         float l = std::clamp(run, 0.0f, size.x - lean), r = std::clamp(run + wide, 0.0f, size.x - lean);
         if (r > l)
@@ -186,13 +202,60 @@ void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size) {
                                 {from.x + l, to.y}, Paint({1, 1, 1, 0.16f}));
     }
     ImVec4 ink = Mix(kDim, kText, on);
-    std::string name = words::Get(words::Play);
+    std::string name = build.running  ? (pt ? "CANCELAR" : "CANCEL")
+                       : build.needed ? (pt ? "COMPILAR" : "COMPILE")
+                                      : words::Get(words::Play);
     ImVec2 middle{(from.x + to.x) / 2, (from.y + to.y) / 2};
-    float wide = Measure(kHeading, name).x + S(30), x = middle.x - wide / 2, t = S(9);
-    list->AddTriangleFilled({x, middle.y - t}, {x + S(16), middle.y}, {x, middle.y + t}, Paint(ink));
-    WriteLine(list, kHeading, {x + S(28), middle.y}, Paint(ink), name);
+    if (!build.running && !build.needed) {
+        float wide = Measure(kHeading, name).x + S(30), x = middle.x - wide / 2, t = S(9);
+        list->AddTriangleFilled({x, middle.y - t}, {x + S(16), middle.y}, {x, middle.y + t}, Paint(ink));
+        WriteLine(list, kHeading, {x + S(28), middle.y}, Paint(ink), name);
+    } else {
+        WriteMiddle(list, kHeading, middle, Paint(ink), name);
+    }
     if (a.focused) list->AddPolyline(corners, 4, Paint(kAmber), ImDrawFlags_Closed, S(2.5f));
-    if (a.clicked) Play();
+    if (a.clicked) {
+        if (build.running)
+            app::CancelGameCodeBuild();
+        else
+            Play();
+    }
+}
+
+void BuildProgressBar(ImDrawList* list, float x, float y, float width, const app::CodeBuildStatus& build) {
+    bool pt = language::g_setting == 9;
+    std::string status;
+    if (build.stage == 0) {
+        status = pt ? "Preparando codigo (apenas na 1a vez)..." : "Translating game code (first run only)...";
+    } else if (build.stage == 1) {
+        int pct = int(build.fraction * 100.0f + 0.5f);
+        status = (pt ? "Compilando " : "Compiling ") + std::to_string(build.files_done) + "/" +
+                 std::to_string(build.files_total) + "  \xC2\xB7  " + std::to_string(pct) + "%";
+    } else {
+        status = pt ? "Finalizando executavel..." : "Linking game code...";
+    }
+    std::string right;
+    if (build.stage == 1) {
+        if (build.eta_seconds < 0) {
+            right = pt ? "Calculando tempo..." : "Estimating time...";
+        } else if (build.eta_seconds < 60) {
+            right = pt ? "< 1 min" : "< 1 min left";
+        } else {
+            int mins = (build.eta_seconds + 30) / 60;
+            right = "~" + std::to_string(mins) + (pt ? " min" : " min left");
+        }
+    }
+    WriteLine(list, kStrong, {x, y - S(14)}, Paint(kText), status, width - S(120));
+    if (!right.empty()) {
+        float rw = Measure(kSmall, right).x;
+        WriteLine(list, kSmall, {x + width - rw, y - S(14)}, Paint(kDim), right);
+    }
+    float bar_y = y + S(6), bar_h = S(12), round = S(6);
+    list->AddRectFilled({x, bar_y}, {x + width, bar_y + bar_h}, Paint({1, 1, 1, 0.10f}), round);
+    float fill_w = std::max(S(12), width * std::clamp(build.fraction, 0.03f, 1.0f));
+    list->AddRectFilledMultiColor({x, bar_y}, {x + fill_w, bar_y + bar_h}, Paint(kRed), Paint(kAmber), Paint(kAmber),
+                                  Paint(kRed));
+    list->AddRect({x, bar_y}, {x + width, bar_y + bar_h}, Paint(kLine), round);
 }
 
 void BottomBar(ImDrawList* list, float width, float height) {
@@ -209,20 +272,38 @@ void BottomBar(ImDrawList* list, float width, float height) {
     Write(list, kSmall, {x, y - S(23)}, Paint(kFaint), words::Get(words::Profile));
     WriteLine(list, kTab, {x, y + S(8)}, Paint(kAmber), profile, S(156));
     x += S(170);
+    app::CodeBuildStatus build = CanPlay() ? app::GameCodeBuildStatus() : app::CodeBuildStatus{};
+    bool pt = language::g_setting == 9;
+    float btn_x = width - Aside(width) - S(kSide + 210);
     if (game_check::Known()) {
         bool there = CanPlay(), sure = game_check::Get() == app::GameThere::Yes;
-        ImVec4 color = sure ? kGreen : there ? kAmber : kRed;
-        list->AddCircleFilled({x + S(5), y - (there ? 0 : S(11))}, S(4.5f), Paint(color), 16);
-        words::Word word = sure ? words::GameFound : there ? words::GameOther : words::GameMissing;
-        WriteLine(list, kStrong, {x + S(20), y - (there ? 0 : S(11))}, Paint(kText), words::Get(word), S(360));
-        if (!there) {
-            WriteLine(list, kSmall, {x + S(20), y + S(12)}, Paint(kDim), words::Get(words::GameMissingText), S(340));
-            if (Button("##open", {x + S(378), y - S(19)}, S(190, 38), words::Get(words::OpenFolder), Look::Plain))
-                game_check::OpenFolder();
+        if (there && build.running) {
+            float bar_w = std::max(S(240), btn_x - x - S(28));
+            BuildProgressBar(list, x, y, bar_w, build);
+        } else if (there && build.needed) {
+            list->AddCircleFilled({x + S(5), y - S(11)}, S(4.5f), Paint(kAmber), 16);
+            WriteLine(list, kStrong, {x + S(20), y - S(11)}, Paint(kText),
+                      pt ? "Compilacao necessaria" : "Compilation required", S(360));
+            std::string sub = !build.error.empty()
+                                  ? build.error
+                                  : (pt ? "Apenas na primeira vez neste PC." : "Only needed once on this PC.");
+            WriteLine(list, kSmall, {x + S(20), y + S(12)}, Paint(!build.error.empty() ? kRed : kDim), sub,
+                      std::max(S(340), btn_x - x - S(36)));
+        } else {
+            ImVec4 color = sure ? kGreen : there ? kAmber : kRed;
+            list->AddCircleFilled({x + S(5), y - (there ? 0 : S(11))}, S(4.5f), Paint(color), 16);
+            words::Word word = sure ? words::GameFound : there ? words::GameOther : words::GameMissing;
+            WriteLine(list, kStrong, {x + S(20), y - (there ? 0 : S(11))}, Paint(kText), words::Get(word), S(360));
+            if (!there) {
+                WriteLine(list, kSmall, {x + S(20), y + S(12)}, Paint(kDim), words::Get(words::GameMissingText),
+                          S(340));
+                if (Button("##open", {x + S(378), y - S(19)}, S(190, 38), words::Get(words::OpenFolder), Look::Plain))
+                    game_check::OpenFolder();
+            }
         }
     }
-    if (CanPlay()) dlss_panel::Line(list, {x + S(310), y - S(18)}, S(330));
-    PlayButton(list, {width - Aside(width) - S(kSide + 210), top + S(17)}, S(210, 58));
+    if (CanPlay() && !build.running && !build.needed) dlss_panel::Line(list, {x + S(310), y - S(18)}, S(330));
+    PlayButton(list, {btn_x, top + S(17)}, S(210, 58), build);
 }
 
 void OpenPage(ImVec2 from, ImVec2 size) {
@@ -351,6 +432,7 @@ bool Run() {
             DrawFrame();
         }
         if (!g.play && !window::Lost()) {
+            app::CancelGameCodeBuild();
             download::Cancel();
             pack_install::Cancel();
             music_install::Cancel();

@@ -84,6 +84,22 @@ std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
 bool PrepareGameCode(const GameFiles& game);
+struct CodeBuildStatus {
+    bool needed = false;
+    bool running = false;
+    bool done = false;
+    bool ok = false;
+    uint32_t stage = 0;  // 0 = translating, 1 = compiling, 2 = linking, 3 = ready
+    uint32_t files_done = 0;
+    uint32_t files_total = 0;
+    float fraction = 0.0f;
+    int eta_seconds = -1;
+    std::string error;
+};
+bool NeedsGameCodeBuild();
+void StartGameCodeBuild();
+void CancelGameCodeBuild();
+CodeBuildStatus GameCodeBuildStatus();
 int Instance();  // --instance N on the command line, 0 without: a second copy on this PC for system link tests
 void* Window();  // HWND
 // boot splash: GameInfo::splash .bmp or .png beside the exe, up before the game window

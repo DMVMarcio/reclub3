@@ -354,6 +354,7 @@ const Word kWords[] = {
     {"YOUR GRAPHICS",
      {u"Your graphics", u"Tus gráficos", u"Vos graphismes", u"Deine Grafik", u"La tua grafica", u"Seus gráficos"}},
     {"DETAILED", {u"Detailed", u"Detallado", u"Détaillé", u"Detailliert", u"Dettagliato", u"Detalhado"}},
+    {"PROFILER", {u"Profiler", u"Diagnóstico", u"Diagnostic", u"Diagnose", u"Diagnostica", u"Diagnóstico"}},
     {"BUTTON ICONS",
      {u"Button Icons", u"Iconos de botones", u"Icônes des boutons", u"Tastensymbole", u"Icone dei pulsanti",
       u"Ícones dos botões"}},

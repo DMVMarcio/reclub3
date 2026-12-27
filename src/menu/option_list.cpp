@@ -90,7 +90,7 @@ Option UpscalingQuality() {
 }
 
 Option Overlay() {
-    constexpr const char* kNames[overlay::kLevels] = {"OFF", "FPS", "DETAILED"};
+    constexpr const char* kNames[overlay::kLevels] = {"OFF", "FPS", "DETAILED", "PROFILER"};
     uint32_t at = std::min(overlay::g_level, uint32_t(overlay::kLevels) - 1);
     return {"OVERLAY", kNames[at],
             [at](int step) {

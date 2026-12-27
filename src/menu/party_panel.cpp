@@ -20,6 +20,7 @@
 #include "common/party.h"
 #include "core/input.h"
 #include "menu/fonts.h"
+#include "menu/panel_settings.h"
 
 namespace party_panel {
 namespace {
@@ -48,11 +49,13 @@ int g_selected_city = 0;
 int g_selected_kind = 0;  // 0 = Career Race, 1 = Arcade Race, 2 = Arcade Cruise, 3 = Change City
 int g_selected_event = 0;
 bool g_open = false;
+int g_tab = 0;  // 0 = Party, 1..7 = Settings pages (panel_settings)
 int g_focus_row = 0;
+int g_settings_rows = 0;
 
 bool g_prev_combo = false;
 bool g_prev_up = false, g_prev_down = false, g_prev_left = false, g_prev_right = false;
-bool g_prev_a = false, g_prev_b = false;
+bool g_prev_a = false, g_prev_b = false, g_prev_lt = false, g_prev_rt = false;
 
 constexpr const char* kCities[] = {"San Diego", "Atlanta", "Detroit", "Tokyo"};
 constexpr const char* kKindsEn[] = {"Career Race", "Arcade Race", "Arcade Cruise", "Change City"};
@@ -433,10 +436,10 @@ void DrawOverlay() {
     if (!room.proposal.active || room.proposal.committed) DrawNoticeToast(u);
 
     if (!g_open) return;
-    const float w = 560.0f * u;
+    const float w = std::min(640.0f * u, io.DisplaySize.x - 32.0f * u);
     const float pad = 18.0f * u;
     const float inner = w - pad * 2.0f;
-    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - w) * 0.5f, 54.0f * u), ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - w) * 0.5f, 44.0f * u), ImGuiCond_Appearing);
     ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * u);
@@ -449,10 +452,64 @@ void DrawOverlay() {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 win_pos = ImGui::GetWindowPos();
         const float hh = 46.0f * u;
-        DrawMosaicBar(dl, win_pos, w, hh, "PARTY  //  MULTIPLAYER", "F10 / LB+RB", u);
+        DrawMosaicBar(dl, win_pos, w, hh,
+                      g_tab == 0 ? "PARTY  //  MULTIPLAYER" : Tr("MC3  //  SETTINGS", "MC3  //  CONFIGURACOES"),
+                      "F10 / LB+RB", u);
 
-        ImGui::SetCursorPos(ImVec2(pad, hh + 14.0f * u));
+        // Launcher-styled horizontal tab strip (Party + Video/Graphics/Effects/etc.).
+        ImGui::SetCursorPos(ImVec2(pad, hh + 10.0f * u));
         ImGui::BeginGroup();
+        {
+            const ImVec2 strip_pos = ImGui::GetCursorScreenPos();
+            const float th = 28.0f * u;
+            float tx = strip_pos.x;
+            float ty = strip_pos.y;
+            ImFont* sf = StrongFont();
+            const float fsz = 12.5f * u;
+            for (int t = 0; t < panel_settings::kTabCount; ++t) {
+                const char* name = panel_settings::TabName(t, IsPt());
+                const ImVec2 ts = sf->CalcTextSizeA(fsz, FLT_MAX, 0.0f, name);
+                const float tw = ts.x + 18.0f * u;
+                if (tx + tw > strip_pos.x + inner + 1.0f) {
+                    tx = strip_pos.x;
+                    ty += th + 5.0f * u;
+                }
+                ImGui::SetCursorScreenPos(ImVec2(tx, ty));
+                ImGui::PushID(1000 + t);
+                if (ImGui::InvisibleButton("##tab", ImVec2(tw, th))) {
+                    g_tab = t;
+                    g_focus_row = 0;
+                }
+                const bool hov = ImGui::IsItemHovered();
+                ImGui::PopID();
+                const bool cur = (g_tab == t);
+                dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + tw, ty + th),
+                                  cur ? kAmberSoft : (hov ? kCardHover : kCard), 5.0f * u);
+                dl->AddRect(ImVec2(tx, ty), ImVec2(tx + tw, ty + th), cur ? kAmber : kLine, 5.0f * u, 0,
+                            cur ? 1.4f * u : 1.0f);
+                dl->AddText(sf, fsz, ImVec2(tx + 9.0f * u, ty + (th - ts.y) * 0.5f), cur ? kAmber : kText, name);
+                tx += tw + 6.0f * u;
+            }
+            ImGui::SetCursorScreenPos(ImVec2(strip_pos.x, ty + th + 10.0f * u));
+        }
+
+        if (g_tab > 0) {
+            const float max_h = std::min(430.0f * u, io.DisplaySize.y * 0.58f);
+            g_settings_rows =
+                panel_settings::DrawPage(g_tab, inner, max_h, g_focus_row, u, IsPt(), BodyFont(), StrongFont());
+            ImGui::Dummy(ImVec2(0, 8.0f * u));
+            if (DrawLauncherButton(
+                    "close_cfg", ImVec2(inner, 36.0f * u),
+                    Tr("CLOSE  [F10 / B]   |   LT / RT: SWITCH TAB", "FECHAR  [F10 / B]   |   LT / RT: TROCAR ABA"),
+                    false, false, u))
+                g_open = false;
+            ImGui::Dummy(ImVec2(0, 14.0f * u));
+            ImGui::EndGroup();
+            ImGui::End();
+            ImGui::PopStyleColor(2);
+            ImGui::PopStyleVar(2);
+            return;
+        }
 
         // Status header pill.
         const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
@@ -563,6 +620,8 @@ void DrawOverlay() {
 void Pad(input::Pad& pad) {
     const bool lb = pad.analog[5] > 0;
     const bool rb = pad.analog[4] > 0;
+    const bool lt = pad.analog[6] > 64;
+    const bool rt = pad.analog[7] > 64;
     const bool a = pad.analog[0] > 0;
     const bool b = pad.analog[1] > 0;
     const bool up = (pad.buttons & 0x0001) != 0;
@@ -570,7 +629,7 @@ void Pad(input::Pad& pad) {
     const bool left = (pad.buttons & 0x0004) != 0;
     const bool right = (pad.buttons & 0x0008) != 0;
 
-    // LB + RB toggles our Launcher-styled F10 Party panel directly from the controller.
+    // LB + RB toggles our Launcher-styled F10 panel directly from the controller.
     const bool combo = lb && rb;
     if (combo && !g_prev_combo) g_open = !g_open;
     g_prev_combo = combo;
@@ -589,39 +648,56 @@ void Pad(input::Pad& pad) {
     }
 
     if (g_open) {
-        const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
-        const int max_row = active ? 5 : 3;
-        if (up && !g_prev_up) g_focus_row = (g_focus_row + max_row) % (max_row + 1);
-        if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % (max_row + 1);
-        const int delta = (right && !g_prev_right) ? 1 : (left && !g_prev_left) ? -1 : 0;
+        if (lt && !g_prev_lt) {
+            g_tab = (g_tab + panel_settings::kTabCount - 1) % panel_settings::kTabCount;
+            g_focus_row = 0;
+        } else if (rt && !g_prev_rt) {
+            g_tab = (g_tab + 1) % panel_settings::kTabCount;
+            g_focus_row = 0;
+        }
 
-        if (active) {
-            if (delta != 0) {
-                if (g_focus_row == 0) g_selected_kind = (g_selected_kind + delta + 4) % 4;
-                if (g_focus_row == 1) g_selected_city = (g_selected_city + delta + 4) % 4;
-                if (g_focus_row == 2) g_selected_event = (g_selected_event + delta + 3) % 3;
+        const int delta = (right && !g_prev_right) ? 1 : (left && !g_prev_left) ? -1 : 0;
+        if (g_tab > 0) {
+            if (g_settings_rows > 0) {
+                if (up && !g_prev_up) g_focus_row = (g_focus_row + g_settings_rows - 1) % g_settings_rows;
+                if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % g_settings_rows;
+                if (delta != 0 || (a && !g_prev_a))
+                    panel_settings::HandlePadAction(g_tab, g_focus_row, delta, a && !g_prev_a);
             }
-            if (a && !g_prev_a) {
-                if (room.proposal.active && !room.proposal.committed &&
-                    room.proposal.votes[room.local] == party::Vote::Pending) {
-                    party::VoteProposal(room.proposal.id, true);
-                } else if (g_focus_row == 3) {
-                    ProposeCurrent();
-                } else if (g_focus_row == 4 || g_focus_row == 5) {
+        } else {
+            const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
+            const int max_row = active ? 5 : 3;
+            if (up && !g_prev_up) g_focus_row = (g_focus_row + max_row) % (max_row + 1);
+            if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % (max_row + 1);
+
+            if (active) {
+                if (delta != 0) {
+                    if (g_focus_row == 0) g_selected_kind = (g_selected_kind + delta + 4) % 4;
+                    if (g_focus_row == 1) g_selected_city = (g_selected_city + delta + 4) % 4;
+                    if (g_focus_row == 2) g_selected_event = (g_selected_event + delta + 3) % 3;
+                }
+                if (a && !g_prev_a) {
+                    if (room.proposal.active && !room.proposal.committed &&
+                        room.proposal.votes[room.local] == party::Vote::Pending) {
+                        party::VoteProposal(room.proposal.id, true);
+                    } else if (g_focus_row == 3) {
+                        ProposeCurrent();
+                    } else if (g_focus_row == 4 || g_focus_row == 5) {
+                        party::Options opts = party::GetOptions();
+                        if (g_focus_row == 4) opts.street_garage = !opts.street_garage;
+                        if (g_focus_row == 5) opts.shared_npcs = !opts.shared_npcs;
+                        party::SetOptions(opts);
+                    }
+                }
+            } else if (a && !g_prev_a) {
+                if (g_focus_row == 0) party::Host(app::Get().bind_ip);
+                if (g_focus_row == 1) party::Join(g_host_address.data());
+                if (g_focus_row == 2 || g_focus_row == 3) {
                     party::Options opts = party::GetOptions();
-                    if (g_focus_row == 4) opts.street_garage = !opts.street_garage;
-                    if (g_focus_row == 5) opts.shared_npcs = !opts.shared_npcs;
+                    if (g_focus_row == 2) opts.street_garage = !opts.street_garage;
+                    if (g_focus_row == 3) opts.shared_npcs = !opts.shared_npcs;
                     party::SetOptions(opts);
                 }
-            }
-        } else if (a && !g_prev_a) {
-            if (g_focus_row == 0) party::Host(app::Get().bind_ip);
-            if (g_focus_row == 1) party::Join(g_host_address.data());
-            if (g_focus_row == 2 || g_focus_row == 3) {
-                party::Options opts = party::GetOptions();
-                if (g_focus_row == 2) opts.street_garage = !opts.street_garage;
-                if (g_focus_row == 3) opts.shared_npcs = !opts.shared_npcs;
-                party::SetOptions(opts);
             }
         }
         if (b && !g_prev_b) g_open = false;
@@ -635,6 +711,8 @@ void Pad(input::Pad& pad) {
     g_prev_right = right;
     g_prev_a = a;
     g_prev_b = b;
+    g_prev_lt = lt;
+    g_prev_rt = rt;
 }
 
 bool Message(uint32_t msg, uintptr_t wp) {

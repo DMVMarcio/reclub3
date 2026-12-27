@@ -6,7 +6,7 @@ namespace effects {
 
 inline bool g_glow = true;               // the soft halo around bright parts of the picture
 inline bool g_speed_blur = true;         // the edges of the picture blur as the car speeds up
-inline bool g_light_trails = true;       // lamps and signs leave streaks at speed
+inline bool g_light_trails = false;      // lamps and signs leave streaks at speed (on by default only in Original)
 inline bool g_light_glows = true;        // stars and cones of street lamps and car lights
 inline bool g_sun_glare = true;          // the glare around the sun or the moon
 inline bool g_road_reflections = true;   // the city in the wet road

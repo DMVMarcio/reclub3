@@ -837,4 +837,127 @@ bool PrepareGameCode(const GameFiles& game) {
     return false;
 }
 
+namespace {
+
+std::atomic<bool> g_bg_running{false};
+std::atomic<bool> g_bg_done{false};
+std::atomic<bool> g_bg_ok{false};
+std::mutex g_bg_err_lock;
+std::string g_bg_error;
+
+std::string WideToUtf8(const std::wstring& w) {
+    if (w.empty()) return {};
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string out(size_t(n > 0 ? n : 0), '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+bool DllNeedsBuildQuick() {
+    std::error_code ec;
+    fs::path exe_path = ExeDir() / (std::wstring(kGame.name) + L".exe");
+    fs::path dll_path = ExeDir() / (std::wstring(kGame.name) + L".dll");
+    fs::file_time_type dll_time = fs::last_write_time(dll_path, ec);
+    if (ec) return true;
+    fs::file_time_type exe_time = fs::last_write_time(exe_path, ec);
+    if (ec) return false;
+    std::ifstream stamp_file(ExeDir() / (std::wstring(kGame.name) + L"_built.txt"));
+    if (!stamp_file) return dll_time <= exe_time;
+    std::string line;
+    if (!std::getline(stamp_file, line)) return true;
+    WIN32_FILE_ATTRIBUTE_DATA exe{};
+    if (!GetFileAttributesExW(exe_path.c_str(), GetFileExInfoStandard, &exe)) return false;
+    uint64_t size = (uint64_t(exe.nFileSizeHigh) << 32) | exe.nFileSizeLow;
+    uint64_t time = (uint64_t(exe.ftLastWriteTime.dwHighDateTime) << 32) | exe.ftLastWriteTime.dwLowDateTime;
+    std::string prefix = std::to_string(size) + " " + std::to_string(time) + " ";
+    return line.compare(0, prefix.size(), prefix) != 0;
+}
+
+}  // namespace
+
+bool NeedsGameCodeBuild() {
+    if (g_bg_done && g_bg_ok) return false;
+    return DllNeedsBuildQuick();
+}
+
+void StartGameCodeBuild() {
+    if (g_bg_running.exchange(true)) return;
+    g_bg_done = false;
+    g_bg_ok = false;
+    g_progress.cancel = false;
+    g_progress.stage = Stage::Translating;
+    g_progress.bytes_done = 0;
+    g_progress.bytes_total = 0;
+    g_progress.files_done = 0;
+    g_progress.files_total = 0;
+    g_progress.compile_start = 0;
+    g_failure.clear();
+    {
+        std::lock_guard lock(g_bg_err_lock);
+        g_bg_error.clear();
+    }
+    std::thread([] {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+        std::wstring mutex_name = std::wstring(kGame.name) + L"-GameCode";
+        HANDLE lock = CreateMutexW(nullptr, FALSE, mutex_name.c_str());
+        WaitForSingleObject(lock, INFINITE);
+        bool ok = false;
+        std::wstring err;
+        GameFiles game;
+        if (!FindGame(game)) {
+            err = L"Game files not found in assets.";
+        } else {
+            std::vector<Image> images = Images();
+            std::vector<Target> stale = StaleTargets(game, images);
+            if (stale.empty()) {
+                ok = true;
+            } else if (std::wstring blocker = Blocker(stale); !blocker.empty()) {
+                err = blocker;
+            } else {
+                ok = Build(stale);
+                if (!ok && !g_progress.cancel) err = g_failure;
+            }
+        }
+        if (ok) g_progress.stage = Stage::Ready;
+        {
+            std::lock_guard err_lock(g_bg_err_lock);
+            g_bg_error = WideToUtf8(err);
+        }
+        ReleaseMutex(lock);
+        CloseHandle(lock);
+        SetThreadExecutionState(ES_CONTINUOUS);
+        g_bg_ok = ok;
+        g_bg_done = true;
+        g_bg_running = false;
+    }).detach();
+}
+
+void CancelGameCodeBuild() { g_progress.cancel = true; }
+
+CodeBuildStatus GameCodeBuildStatus() {
+    CodeBuildStatus s;
+    s.running = g_bg_running.load();
+    s.done = g_bg_done.load();
+    s.ok = g_bg_ok.load();
+    s.needed = s.running || NeedsGameCodeBuild();
+    s.stage = uint32_t(g_progress.stage.load());
+    s.files_done = g_progress.files_done.load();
+    s.files_total = g_progress.files_total.load();
+    s.fraction = Fraction();
+    if (s.running && g_progress.stage == Stage::Compiling) {
+        uint64_t done = g_progress.bytes_done.load();
+        uint64_t total = g_progress.bytes_total.load();
+        if (s.files_done >= g_progress.first_wave.load() && done > 0 && total >= done) {
+            double elapsed = double(NowMs() - g_progress.compile_start.load());
+            double left_ms = elapsed * double(total - done) / double(done);
+            s.eta_seconds = std::max(0, int(left_ms / 1000.0 + 0.5));
+        }
+    }
+    {
+        std::lock_guard lock(g_bg_err_lock);
+        s.error = g_bg_error;
+    }
+    return s;
+}
+
 }  // namespace app

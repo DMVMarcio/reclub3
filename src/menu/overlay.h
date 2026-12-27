@@ -5,7 +5,7 @@
 // details, and back. Also a word at the top of the picture for a moment.
 namespace overlay {
 
-enum Level : uint32_t { kOff, kFps, kDetailed, kLevels };
+enum Level : uint32_t { kOff, kFps, kDetailed, kProfiler, kLevels };
 inline uint32_t g_level = kOff;  // the setting
 
 void LoadFonts();                                       // into ImGui's, before its texture is made

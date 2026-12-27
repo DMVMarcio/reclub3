@@ -38,7 +38,7 @@ const Flag kFlags[] = {
     // the game's own
     {&effects::g_glow, kAll},
     {&effects::g_speed_blur, kAll},
-    {&effects::g_light_trails, kAll},
+    {&effects::g_light_trails, O},
     {&effects::g_light_glows, kAll},
     {&effects::g_sun_glare, kAll},
     {&effects::g_road_reflections, kAll},
