@@ -289,6 +289,7 @@ public:
     bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) override;
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
+    bool PutDepth(Picture& from, TargetBase& to) override;
     NativeList Native() override { return {dev_.Get(), cl_.Get()}; }
     void* NativePicture(Picture& p, bool write) override;
     void NativeDone() override { Begin(); }
@@ -1604,6 +1605,17 @@ bool D3D12Backend::RunPass(const PassInfo& p, TargetBase& out) {
     if (!DrawPass(p, Cpu(rtv_heap_.Get(), t.view, rtv_inc_), t.w, t.h, t.fmt, t.samples)) return false;
     t.drawn = true;
     t.written = ++writes_;
+    return true;
+}
+
+bool D3D12Backend::PutDepth(Picture& from, TargetBase& to) {
+    Pic& src = static_cast<Pic&>(from);
+    Target& t = static_cast<Target&>(to);
+    if (!t.depth || !src.res) return false;
+    Transition(src.res, *src.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    if (!DepthPass(src.res, false, Cpu(dsv_heap_.Get(), t.view, dsv_inc_), t.w, t.h, t.samples)) return false;
+    t.drawn = true;
     return true;
 }
 

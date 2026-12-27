@@ -292,6 +292,7 @@ public:
     bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) override;
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
+    bool PutDepth(Picture& from, TargetBase& to) override;
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -914,6 +915,14 @@ bool D3D11Backend::RunPass(const PassInfo& p, Picture& out) {
 bool D3D11Backend::RunPass(const PassInfo& p, TargetBase& out) {
     Target& t = static_cast<Target&>(out);
     if (t.depth || !DrawPass(p, t.rtv.Get(), t.w, t.h)) return false;
+    MarkDrawn(t);
+    return true;
+}
+
+bool D3D11Backend::PutDepth(Picture& from, TargetBase& to) {
+    Target& t = static_cast<Target&>(to);
+    ID3D11ShaderResourceView* src = static_cast<Pic&>(from).srv.Get();
+    if (!t.depth || !src || !DepthPass(src, false, t.dsv.Get(), t.w, t.h)) return false;
     MarkDrawn(t);
     return true;
 }

@@ -272,6 +272,9 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
             motion_blur::Draw(context, *whole, &place.left, *far_near, *g_motion, fitted, movement, wheels);
         }
         lens_drops::Draw(context, *whole, &place.left, closing.water);
+        // the smoke that marks a tournament is drawn with the display, behind the buildings all the same
+        gpu::TargetBase* behind = context.FindTarget(state.zs, true);
+        if (far_near && same && behind && behind != depth) context.PutDepth(*far_near, *behind);
     }
     g_open = {};
 }

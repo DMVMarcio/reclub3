@@ -594,6 +594,7 @@ public:
     bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) override;
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
+    bool PutDepth(Picture& from, TargetBase& to) override;
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -1866,6 +1867,14 @@ bool VulkanBackend::RunPass(const PassInfo& p, Picture& out) {
 bool VulkanBackend::RunPass(const PassInfo& p, TargetBase& out) {
     Target& t = static_cast<Target&>(out);
     if (t.depth || !DrawPass(p, t.img)) return false;
+    MarkDrawn(t);
+    return true;
+}
+
+bool VulkanBackend::PutDepth(Picture& from, TargetBase& to) {
+    Target& t = static_cast<Target&>(to);
+    Image* src = static_cast<Pic&>(from).img;
+    if (!t.depth || !src || !DepthPass(*src, t.img)) return false;
     MarkDrawn(t);
     return true;
 }

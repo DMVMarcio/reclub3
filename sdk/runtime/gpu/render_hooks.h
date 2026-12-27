@@ -95,6 +95,8 @@ public:
     // into a picture of MakePicture's or a colour target; false when its shaders failed
     virtual bool RunPass(const PassInfo& p, Picture& out) = 0;
     virtual bool RunPass(const PassInfo& p, TargetBase& out) = 0;
+    // the depth another depth target holds, as ReadTarget gave it, over all of this one; its stencil stays
+    virtual bool PutDepth(Picture& from, TargetBase& to) = 0;
     // from Drawn, before any pass: the same draw into a picture of the target's size, untested and unblended, with
     // a pixel shader changed from PixelHlsl's; false when it failed
     virtual bool Redraw(const std::string& pixel_hlsl, Picture& out) = 0;
