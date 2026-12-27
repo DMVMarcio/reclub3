@@ -94,7 +94,8 @@ first, which on 2026-12-25 was San Diego.
   renderers. Drops, splashes, rings in puddles and drops on the lens stop there; cars and the ground stay wet. Also under the
   parking house over a street of San Diego, whose blocks the game draws as if they had holes, driving through on D3D12.
 - Water on cars: uneven drops of many sizes that shade as lenses, come and go, and trails that run down and lean back with speed: seen near, from the usual camera,
-  standing, at 80 km/h, in a race, and on the three renderers. 7.5 ms a frame with and without it, near the car. No splash crowns on the race's cars.
+  standing, at 80 km/h, in a race, and on the three renderers. 7.5 ms a frame with and without it, near the car. Splashes do not show on the race's cars; on the ground they
+  are a thin torn sheet, small drops thrown around it and a faint ring, seen close up in the headlights on the three renderers.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
   1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93

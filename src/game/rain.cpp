@@ -134,23 +134,32 @@ float4 drop(Out i) : SV_Target {
     return float4(i.light * shown * saturate(i.part.y * 4) * saturate((1 - i.part.y) * 8) * 1.5, 0);
 }
 
-// a crown of water where a drop lands: how much of one is at a place this high over the road
+// water thrown up where a drop lands: how much of it is at a place this high over the road. Most drops throw little
 float Crown(float2 at, float height, float cells, float seed_) {
     float2 cell = floor(at / cells), in_cell = (frac(at / cells) - 0.5) * cells;
     float beat = seconds * 3.1 + Random(float3(cell, seed_)) * 17, t = frac(beat);
     float3 seed = float3(cell + floor(beat) * float2(7, 19), seed_ + 1);
     if (Random(seed) > 0.75 * amount) return 0;
     float2 from = in_cell - (float2(Random(seed + 11), Random(seed + 23)) - 0.5) * cells * 0.5;
-    float big = 0.6 + 0.8 * Random(seed + 37), away = length(from);
-    // it opens and falls back, in jets of different heights
-    float jet = atan2(from.y, from.x) * 1.7507 + Random(seed + 5) * 11, which = floor(jet);
-    float tall = 0.030 * big * sin(3.14 * min(t * 1.5, 1)) * (0.25 + 0.9 * Random(float3(which, seed.xy)));
-    float ring = (0.005 + 0.030 * sqrt(t)) * big + height * 0.8;
-    float shows = saturate(1 - abs(away - ring) / 0.005) * step(height, tall) * saturate(2 - 5 * abs(frac(jet) - 0.5));
-    // the ring it leaves on the water, and the drop in its middle that jumps back
-    shows += 0.35 * saturate(1 - abs(away - ring) / 0.004) * step(height, 0.004);
-    shows += saturate(1 - away / 0.005) * step(height, 0.022 * big) * step(0.25, t);
-    return shows * (1 - t);
+    float big = Random(seed + 37), away = length(from), shows = 0;
+    big = 0.5 + 0.9 * big * big;
+    if (away > 0.085 * big) return 0;
+    // a thin sheet all around opens and falls back, one side of it higher and brighter, and its edge torn
+    float round_ = atan2(from.y, from.x), turned = Random(seed + 5) * 6.28;
+    float edge = 0.62 + 0.22 * sin(round_ + turned) + 0.10 * sin(round_ * 5 + turned * 3) + 0.06 * sin(round_ * 13 + turned * 7);
+    float tall = 0.028 * big * sin(3.14 * min(t * 1.7, 1)) * edge, ring = (0.004 + 0.026 * sqrt(t)) * big;
+    shows += 0.55 * smoothstep(0.42, 0.9, edge) * saturate(1 - abs(away - ring - height * 0.45) / 0.005) * smoothstep(tall, tall * 0.4, height);
+    // the ring it leaves on the water
+    shows += 0.13 * saturate(1 - abs(away - ring * 1.3) / 0.005) * step(height, 0.004);
+    // and small drops that leave its edge, each on a way of its own
+    [loop] for (int i = 0; i < 7; i++) {
+        float2 chance = float2(Random(seed + 41 + i), Random(seed + 59 + i));
+        float way = Random(seed + 73 + i) * 6.28, flown = min(t * (1.1 + 0.6 * chance.y), 1);
+        float2 there = float2(cos(way), sin(way)) * (0.008 + (0.022 + 0.046 * chance.x) * flown) * big;
+        float over = (0.020 + 0.026 * chance.y) * big * 4 * flown * (1 - flown);
+        shows += (0.5 + 1.3 * chance.y) * saturate(1.5 - length(from - there) / 0.0024) * saturate(1.5 - abs(height - over) / 0.0045) * step(flown, 0.98);
+    }
+    return shows * (1 - t * t);
 }
 
 bool OnCar(float3 at) {
@@ -178,7 +187,7 @@ float4 splash(float4 p : SV_Position) : SV_Target {
     if (Covered(world) || OnCar(world)) return 0;
     float shows = 0;
     float pixel = away * high / abs(scale.y);
-    [loop] for (int i = 0; i < 6; i++) {
+    [loop] for (int i = 0; i < 7; i++) {
         float height = (i + Turn(p.xy)) * 0.006;
         float2 there = world.xz - way.xz / min(way.y, -0.04) * -height;
         shows += Crown(there, height, 0.21, 3) + Crown(there.yx + 9.1, height, 0.33, 8);
