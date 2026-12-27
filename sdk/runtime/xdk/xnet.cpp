@@ -268,14 +268,19 @@ int Recv(uint32_t sock, SOCKET s, const std::vector<Span>& spans, uint32_t from,
     }
     if (done < n) LOG_FIRST(10, "xnet: %d byte datagram cut to %d", n, done);
     uint32_t peer = src.sin_addr.s_addr;
-    if (peer != g_local && !Private(peer)) {
-        if (g_remote.exchange(peer) != peer) LOGI("xnet: peer %s", Addr(src).c_str());
-        auto it = g_sockets.find(sock);
-        std::lock_guard<std::mutex> lock(g_nat_lock);
-        if (it != g_sockets.end() && it->second.port) g_nat[NatKey(peer, it->second.port)] = src.sin_port;
-        std::erase(g_public, peer);
-        g_public.push_back(peer);
-        if (g_public.size() > kMaxPublic) g_public.erase(g_public.begin());
+    if (peer != g_local && peer != EffectiveLocalAddress()) {
+        if (!Private(peer)) {
+            if (g_remote.exchange(peer) != peer) LOGI("xnet: peer %s", Addr(src).c_str());
+            auto it = g_sockets.find(sock);
+            std::lock_guard<std::mutex> lock(g_nat_lock);
+            if (it != g_sockets.end() && it->second.port) g_nat[NatKey(peer, it->second.port)] = src.sin_port;
+            std::erase(g_public, peer);
+            g_public.push_back(peer);
+            if (g_public.size() > kMaxPublic) g_public.erase(g_public.begin());
+        } else {
+            uint32_t expected = 0;
+            g_remote.compare_exchange_strong(expected, peer);
+        }
     }
     if (from) std::memcpy(HostPtr(from), &src, sizeof(src));
     if (fromlen) W32(fromlen, sizeof(src));
@@ -414,6 +419,8 @@ bool InSession() {
     uint64_t sent = g_peer_sent;
     return sent && GetTickCount64() - sent < kSessionHoldMs;
 }
+
+uint32_t RemotePeer() { return g_remote.load(); }
 
 void CloseSockets() {
     std::lock_guard<std::mutex> lock(g_lock);

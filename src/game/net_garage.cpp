@@ -4,13 +4,19 @@
 #include "game/net_garage.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
+#include "app/app.h"
 #include "common/party.h"
 #include "core/log.h"
 #include "game/city_parts.h"
 #include "game/menus.h"
 #include "xdk/hle.h"
+
+namespace xnet {
+uint32_t RemotePeer();
+}
 
 using namespace kernel;
 using menus::ThisCall;
@@ -21,6 +27,7 @@ namespace {
 constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 isNetworkGame
 constexpr uint32_t kGameRules = 0x53F2D4;
 constexpr uint32_t kStageMgr = 0x557ED0;
+constexpr uint32_t kNetManager = 0x557EFC;  // +0x10 local id, +0x18 host id
 constexpr uint32_t kPlayerRoot = 0x558814;  // [[p + 8] + 0x14] + 0x1C + 0x34 -> car Vec3
 constexpr uint32_t kCityStage = 2;
 
@@ -37,6 +44,8 @@ net_garage::ReturnPoint g_return{};
 bool g_was_in_garage = false;
 uint32_t g_opened_door = 0;
 uint32_t g_restore_cooldown = 0;
+uint32_t g_auto_party_peer = 0;
+bool g_auto_party_hosted = false;
 
 bool IsNetworkGame() {
     const uint32_t cfg = R32(kGameConfig);
@@ -175,7 +184,11 @@ X86_FUNC(sub_001E2F70) {
     SaveReturnOutside(car_pos, door_pos);
     party::NotifyEnteringGarage();
     LOGI("net_garage: local player entering garage via trigger (city %u)", unsigned(g_return.city));
+    // Force return mode 3 (ReloadCity = 0x16) so Exit Garage returns to the shared city instead of hanging in FrontEnd.
+    const uint32_t saved_rules = R32(kGameRules);
+    W32(kGameRules, 3);
     __imp__sub_001E2F70(ctx, base);
+    W32(kGameRules, saved_rules);
 }
 
 namespace net_garage {
@@ -186,6 +199,32 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     const bool has_pos = ReadLocalCarPos(pos);
     const uint8_t city = CurrentCity();
     const uint8_t rules = uint8_t(R32(kGameRules));
+
+    // Automatically connect everyone in a System Link session to the same F10 Party (even if they joined via
+    // Rede -> Entrar without using Connect by IP or opening F10).
+    const bool in_net_lobby = (screen == 38 || screen == 47 || IsNetworkGame());
+    if (in_net_lobby && !party::Active()) {
+        const uint32_t mgr = R32(kNetManager);
+        const uint32_t local_id = mgr ? R32(mgr + 0x10) : 0xFFFFFFFFu;
+        const uint32_t host_id = mgr ? R32(mgr + 0x18) : 0xFFFFFFFFu;
+        if (mgr && local_id != 0xFFFFFFFFu && local_id == host_id) {
+            if (!g_auto_party_hosted) {
+                g_auto_party_hosted = true;
+                LOGR("net_garage: auto-hosting PC Party for System Link host");
+                party::Host(app::Get().bind_ip);
+            }
+        } else if (uint32_t peer = xnet::RemotePeer(); peer && peer != g_auto_party_peer) {
+            g_auto_party_peer = peer;
+            char ip[24];
+            std::snprintf(ip, sizeof(ip), "%u.%u.%u.%u", peer & 0xFF, (peer >> 8) & 0xFF, (peer >> 16) & 0xFF,
+                          (peer >> 24) & 0xFF);
+            LOGR("net_garage: auto-joining PC Party at System Link host %s", ip);
+            party::Join(ip);
+        }
+    } else if (!in_net_lobby) {
+        g_auto_party_peer = 0;
+        g_auto_party_hosted = false;
+    }
 
     using enum party::Presence;
     const party::Presence presence = stage == menus::kGarage     ? Garage
@@ -238,7 +277,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
                 g_restore_cooldown = 180;
                 LOGI("net_garage: entering street garage (city %u, dist %.1f m)", unsigned(g_return.city), dist);
                 if (const uint32_t mgr = R32(kStageMgr)) {
-                    CallGuest(ctx, kSaveReturnMode, {R32(kGameRules)});
+                    CallGuest(ctx, kSaveReturnMode, {3});  // 3 -> Exit Garage triggers ReloadCity (0x16)
                     ThisCall(ctx, R32(R32(mgr) + 4), mgr, {kStageGarageReq});
                 }
             }
