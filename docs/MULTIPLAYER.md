@@ -87,8 +87,10 @@ city. Treat each Cruise, race or Arcade launch as a new activity of that party.
 | Garage | A member can enter a garage from the map and manage their vehicles while others continue driving. | Verify the street entrance and garage transition in each city and expose the native entrance to eligible multiplayer players. Keep city authority with a peer that is driving or transfer it before the current authority leaves the city. Restore the returning member's car and position at the garage, then send the current nearby actors. |
 
 Prove membership and activity transitions over LAN before adding a public service. An optional rendezvous can advertise a
-room or exchange reachable endpoints. A relay is a separate role for peers that cannot reach each other directly. Neither
-role needs ownership of career saves or gameplay simulation.
+room with a short room code or exchange reachable endpoints (UDP hole punching). A relay is a separate role for peers
+behind strict NAT/CGNAT that cannot reach each other directly, forwarding Party (`31030`/`31031`) and System Link
+(`1000`/`1001`) traffic without requiring VPN software. Neither role needs ownership of career saves or gameplay
+simulation. (Parked for future work after LAN/VPN verification.)
 
 Use a shared actor identifier and lifetime for each replicated vehicle or pedestrian. Keep rivals relevant throughout their
 event. For city traffic and pedestrians, send updates for actors near each player and prioritize actors that may interact
