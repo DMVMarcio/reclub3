@@ -109,6 +109,7 @@ float4 light(float4 p : SV_Position) : SV_Target {
 
 float2 Whole(float2 half_) { return clamp(floor(half_) * 2 + 0.5, first, last); }
 
+)" SENT_ON_HLSL R"(
 // what the air on the way to a pixel sends of the light that comes to it
 float4 air(float4 p : SV_Position) : SV_Target {
     float2 pixel = Whole(p.xy);
@@ -124,10 +125,7 @@ float4 air(float4 p : SV_Position) : SV_Target {
         // the air is thicker low over the streets
         sum += ShadeAir(place) * (to - from) * exp(-t / 260 - max(place.y - eye_place.y, 0) / 70);
     }
-    // most of it goes on the way it came
-    float facing = dot(along, sun), g = 0.72;
-    float on = (1 - g * g) / pow(1 + g * g - 2 * g * facing, 1.5) * 0.30 + 0.10;
-    return float4(colour * sum * thick * on * land_known, 0);
+    return float4(colour * sum * thick * SentOn(dot(along, sun)) * land_known, 0);
 }
 )";
 

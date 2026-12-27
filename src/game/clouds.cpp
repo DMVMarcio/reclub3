@@ -104,12 +104,8 @@ Texture2D<float4> map : register(t1);    // of `soft` and `spread`, the picture
 Texture2D<float4> dome : register(t2);   // the console's sky, softened
 Texture2D<float4> found : register(t3);
 SamplerState smooth_ : register(s0);
-
-static const float SIZE = 512, EDGE = 2;     // of the map, in texels
-static const float THICK = 520;              // metres of air that holds clouds
-static const float TILE = 5200, DETAIL = 1150;  // metres the map covers, and as its fine part
+)" CLOUD_SHAPE_HLSL R"(
 static const float FLOOR = 48;                // metres up in which the fine part changes
-static const float2 WIND = float2(17, 7);    // metres a second
 static const float DENSE = 0.011;            // of a metre's light a thick cloud stops
 static const float FAR = 11000;              // metres away where they are gone into the haze
 static const int STEPS = 14;
@@ -118,7 +114,6 @@ float3 World(float3 seen_) { return right_ * seen_.x + over * seen_.y + back * s
 float3 Look(float2 at) { return normalize(World(float3((at - middle) / scale * float2(wide, high), -1))); }
 bool IsSky(float2 at) { return depth.Load(int3(clamp(at, first, last), 0)).r <= 0; }
 float2 Whole(float2 half_) { return clamp(floor(half_) * 2 + 0.5, first, last); }
-float4 Map(float2 at) { return map.SampleLevel(smooth_, (frac(at) * SIZE + EDGE) / (SIZE + 2 * EDGE), 0); }
 float2 DomeAt(float2 at) {
     float2 size;
     dome.GetDimensions(size.x, size.y);
@@ -152,9 +147,7 @@ float4 spread(float4 p : SV_Position) : SV_Target {
 // how much of a cloud there is at a place: over 0 inside one. `up` is 0 at the bottom of the layer and 1 at its top
 float Dense(float3 at, float up, bool fine) {
     float2 land = at.xz + WIND * seconds;
-    float shape = Map(land / TILE).r * 0.62 + Map(land / (TILE * 2.7) + 0.37).r * 0.38;
-    // the more sky is covered, the less it takes to be a cloud
-    float body = saturate((shape - lerp(0.72, 0.22, cover)) / 0.24);
+    float body = Body(land);
     float foot = 0.24 * (1 - body), head = foot + 0.18 + 0.62 * body;
     float dense = body * smoothstep(foot, foot + 0.14, up) * (1 - smoothstep(head - 0.28, head, up));
     if (fine && dense > 0) {
@@ -293,6 +286,11 @@ namespace clouds {
 
 bool Wanted() { return effects::g_clouds; }
 
+Layer Now() {
+    return {
+        .seconds = std::fmod(weather::Seconds(), 7200.0f), .cover = weather::Of(kCover), .base = weather::Of(kBase)};
+}
+
 void Send(const scene::Camera& c) {
     sun_moon::Body body = sun_moon::Now();
     // one close to the horizon lights no cloud from above
@@ -301,13 +299,13 @@ void Send(const scene::Camera& c) {
     const lightning::Strike& strike = lightning::Now();
     Constants values{.view = view::Of(c),
                      .right = {c.right[0], c.right[1], c.right[2]},
-                     .seconds = std::fmod(weather::Seconds(), 7200.0f),
+                     .seconds = Now().seconds,
                      .up = {c.up[0], c.up[1], c.up[2]},
-                     .cover = weather::Of(kCover),
+                     .cover = Now().cover,
                      .back = {c.back[0], c.back[1], c.back[2]},
                      .soften = weather::Of(kSoften),
                      .place = {c.place[0], c.place[1], c.place[2]},
-                     .base = weather::Of(kBase),
+                     .base = Now().base,
                      .moon = {body.way[0] * across, rise, body.way[2] * across},
                      .moonlight = weather::Now() == weather::kRainy ? 0.15f
                                   : body.moon                       ? 0.9f
@@ -361,6 +359,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
 }
 
 gpu::Picture* Found() { return g_found; }
+gpu::Picture* Map() { return g_map; }
 
 void Reset() { g_map = g_soft = g_dome = g_found = nullptr; }
 

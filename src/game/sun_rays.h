@@ -2,7 +2,7 @@
 #include "game/scene.h"
 #include "gpu/render_hooks.h"
 
-// Rays that spread from the sun or the moon where clouds and buildings leave gaps before it.
+// Rays of the sun or the moon in the air of the city, where clouds and buildings leave gaps before it.
 namespace sun_rays {
 
 // game thread

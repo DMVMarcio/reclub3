@@ -367,15 +367,12 @@
   "La luce del sole e della luna si vede nell'aria tra gli edifici, di più col tempo nuvoloso.",
   "A luz do sol e da lua aparece no ar entre os prédios, mais com o tempo nublado."}},
 {"SUN RAYS", 1,
- {"Rays of light spread from the sun and the moon through gaps in the clouds and between buildings when they are in "
-  "view.",
-  "Rayos de luz salen del sol y de la luna por los huecos de las nubes y entre los edificios cuando están a la vista.",
-  "Des rayons de lumière partent du soleil et de la lune à travers les nuages et entre les bâtiments quand ils sont "
-  "visibles.",
-  "Lichtstrahlen fächern sich von Sonne und Mond durch Wolkenlücken und zwischen Gebäuden auf, wenn sie im Bild "
-  "sind.",
-  "Raggi di luce si aprono dal sole e dalla luna tra le nuvole e gli edifici quando sono in vista.",
-  "Raios de luz se abrem do sol e da lua pelos vãos das nuvens e entre os prédios quando eles estão à vista."}},
+ {"Rays of sunlight and moonlight come down on the city through gaps in the clouds, and buildings cut them.",
+  "Rayos de sol y de luna bajan sobre la ciudad por los huecos de las nubes, y los edificios los cortan.",
+  "Des rayons de soleil et de lune descendent sur la ville à travers les nuages, et les bâtiments les coupent.",
+  "Strahlen von Sonne und Mond fallen durch Wolkenlücken auf die Stadt, und Gebäude schneiden sie ab.",
+  "Raggi di sole e di luna scendono sulla città tra le nuvole, e gli edifici li interrompono.",
+  "Raios de sol e de lua descem sobre a cidade pelos vãos das nuvens, e os prédios cortam esses raios."}},
 {"STREET STEAM", 0,
  {"Steam rises from manholes in the streets, drifts with the wind and takes on the colour of the lights around it.",
   "Sale vapor de las alcantarillas, que se mueve con el viento y toma el color de las luces cercanas.",

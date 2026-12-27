@@ -18,3 +18,10 @@ void AddAir(gpu::RenderContext& context, const gpu::TargetBase& picture, gpu::Pi
 void Reset();
 
 }  // namespace sky_light
+
+// How much of its light the air sends to the camera, by the cosine between the way looked and the way to the light: most
+// goes on the way it came. The rest is more than in real air, or a beam would go out as the camera turns from the light
+#define SENT_ON_HLSL \
+    R"(
+float SentOn(float facing) { return 0.21 / pow(1.25 - facing, 1.5) + 0.30; }
+)"
