@@ -12,11 +12,22 @@
 #include <numbers>
 #include <optional>
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include "app/app.h"
+#include "app/panel.h"
 #include "game/city_rays.h"
 #include "game/menus.h"
 #include "game/scene.h"
 #include "game/test_views.h"
 #include "input/look.h"
+#include "menu/party_panel.h"
 
 using namespace kernel;
 using scene::operator+, scene::operator-, scene::operator*;
@@ -70,6 +81,23 @@ struct Player {
     void Forget() { yaw = pitch = yaw_speed = pitch_speed = 0, reach = 1, ground.reset(); }
 };
 std::array<Player, 4> g_players;
+
+struct PhotoState {
+    bool active = false;
+    Vec3 pos{};
+    float yaw = 0, pitch = 0;
+    std::chrono::steady_clock::time_point last{};
+};
+PhotoState g_photo;
+
+Vec3 Cross(const Vec3& a, const Vec3& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+
+Vec3 Normalize(const Vec3& v) {
+    const float len = std::sqrt(scene::Dot(v, v));
+    return len > 1e-6f ? v * (1.0f / len) : Vec3{0, 0, 1};
+}
 
 Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
 
@@ -218,8 +246,99 @@ void Steer(X86Context& ctx, Player& p, uint32_t cameras, float seconds) {
     }
 }
 
+// Detached fly/photo camera controlled with WASD, Q/E (or Ctrl/Space), Mouse / Arrows / Right Stick.
+bool UpdatePhotoCam(Player& p, uint32_t cameras) {
+    const bool wanted = free_camera::g_photo_cam.load(std::memory_order_relaxed);
+    if (!wanted) {
+        g_photo.active = false;
+        return false;
+    }
+    const uint32_t view = R32(cameras + kView);
+    const uint32_t shown = view ? R32(view + kShown) : 0;
+    if (!shown) {
+        g_photo.active = false;
+        return false;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!g_photo.active) {
+        const uint32_t matrix = shown + (G<uint8_t>(shown + kPushed) ? kPushedMatrix : kMatrix);
+        const Vec3 back0 = Read(matrix + 24);
+        const Vec3 fwd0 = Normalize(back0 * -1.0f);
+        g_photo.pos = Read(matrix + 36);
+        g_photo.yaw = std::atan2(fwd0[0], fwd0[2]);
+        g_photo.pitch = std::asin(std::clamp(fwd0[1], -0.995f, 0.995f));
+        g_photo.last = now;
+        g_photo.active = true;
+        // Flush any stale mouse delta from normal driving.
+        (void)look::TakeMouse();
+    }
+
+    const float dt = std::clamp(std::chrono::duration<float>(now - g_photo.last).count(), 0.0f, 0.1f);
+    g_photo.last = now;
+
+    const HWND hwnd = static_cast<HWND>(app::Window());
+    const bool interactive =
+        hwnd && GetForegroundWindow() == hwnd && !menus::InFront() && !app::panel::IsOpen() && !party_panel::Open();
+
+    if (interactive) {
+        look::HoldPointer();
+        const look::Turn mouse = look::TakeMouse();
+        const look::Turn stick = look::Stick(0);
+        auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+
+        const float invert = free_camera::g_invert ? -1.0f : 1.0f;
+        constexpr float kMouseSens = 0.0022f;
+        constexpr float kStickYaw = 2.0f, kStickPitch = 1.4f;
+        constexpr float kArrowYaw = 1.6f, kArrowPitch = 1.15f;
+
+        g_photo.yaw -= mouse.right * kMouseSens + stick.right * kStickYaw * dt;
+        g_photo.pitch += (mouse.up * kMouseSens + stick.up * kStickPitch * dt) * invert;
+        if (down(VK_LEFT)) g_photo.yaw += kArrowYaw * dt;
+        if (down(VK_RIGHT)) g_photo.yaw -= kArrowYaw * dt;
+        if (down(VK_UP)) g_photo.pitch += kArrowPitch * dt * invert;
+        if (down(VK_DOWN)) g_photo.pitch -= kArrowPitch * dt * invert;
+
+        constexpr float kMaxPitch = 88.0f * kDegree;
+        g_photo.pitch = std::clamp(g_photo.pitch, -kMaxPitch, kMaxPitch);
+        g_photo.yaw = std::remainder(g_photo.yaw, 2.0f * kPi);
+    } else {
+        (void)look::TakeMouse();
+    }
+
+    const float cp = std::cos(g_photo.pitch), sp = std::sin(g_photo.pitch);
+    const Vec3 fwd = {std::sin(g_photo.yaw) * cp, sp, std::cos(g_photo.yaw) * cp};
+    const Vec3 back = fwd * -1.0f;
+    const Vec3 right = Normalize(Cross(Vec3{0, 1, 0}, back));
+    const Vec3 up = Normalize(Cross(back, right));
+
+    if (interactive) {
+        auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+        float speed = free_camera::g_photo_speed.load(std::memory_order_relaxed);
+        if (down(VK_SHIFT)) speed *= 3.0f;
+        if (down(VK_MENU)) speed *= 0.25f;
+
+        Vec3 move{0, 0, 0};
+        if (down('W')) move = move + fwd;
+        if (down('S')) move = move - fwd;
+        if (down('D')) move = move + right;
+        if (down('A')) move = move - right;
+        if (down('E') || down(VK_SPACE)) move[1] += 1.0f;
+        if (down('Q') || down(VK_CONTROL)) move[1] -= 1.0f;
+        const float len = Length(move);
+        if (len > 1e-4f) g_photo.pos = g_photo.pos + move * ((speed * dt) / len);
+    }
+
+    p.camera = shown;
+    p.view[0] = right;
+    p.view[1] = up;
+    p.view[2] = back;
+    p.view[3] = g_photo.pos;
+    return true;
+}
+
 // the game's camera of a player turned as asked, and what to show in its place; false for the game's own
 bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
+    if (R32(cameras + kPlayer) == 0 && UpdatePhotoCam(p, cameras)) return true;
     auto now = std::chrono::steady_clock::now();
     float seconds = std::min(std::chrono::duration<float>(now - p.last).count(), 0.1f);
     p.last = now;

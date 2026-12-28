@@ -25,6 +25,14 @@ constexpr uint32_t kNetMode = 0x50F14C;              // 0 = none, 1 = System Lin
 constexpr uint32_t kGameConfig = 0x53F2E0;           // active game config
 constexpr uint32_t kGameConfigNext = 0x53F2E4;       // next game config
 constexpr uint32_t kGameConfigEdit = 0x53F2E8;       // menu-edited game config
+constexpr uint32_t kGameRules = 0x53F2D4;            // 1 = arcade/net, 2 = career, 3 = menu, 5 = garage
+constexpr uint32_t kUseArcade = 0x53F2FC;            // byte[8]: 0 = Career garage (0x53F810), 1 = Arcade (0x541700)
+constexpr uint32_t kSelectedCar = 0x53F2FE;          // int16[8]: selected car index per player
+constexpr uint32_t kCareerGarageCount = 0x53F80C;    // uint8: cars owned in the active Career save
+constexpr uint32_t kCareerSelected = 0x53F80D;       // uint8: active car index in the Career save
+constexpr uint32_t kCareerGarage = 0x53F810;         // vehicle[30], stride 0x108
+constexpr uint32_t kVehicleStride = 0x108;
+constexpr uint32_t kCopyVehicle = 0x272010;          // thiscall(src_veh) on dst_veh
 constexpr uint32_t kOptTraffic = 0x4B36C8;           // 0=None, 1=Low, 2=Med, 3=High, 4=Default
 constexpr uint32_t kOptPeds = 0x4B36CC;              // 0=None, 4=Default
 constexpr uint32_t kNetSelectPicked = 0x1E0;         // MenuNetworkSelect::picked_ (1 when returning from screen 32)
@@ -80,6 +88,37 @@ std::string Trim(std::string s) {
     if (first == std::string::npos) return {};
     const auto last = s.find_last_not_of(" \t\r\n");
     return s.substr(first, last - first + 1);
+}
+
+// Load the active player's Career garage save car (0x53F810[0x53F80D]) into System Link instead of leaving the
+// profile default kUseArcade=1 (which spawns stock/reset cars from 0x541700). Falls back safely on empty saves.
+void UseCareerSaveCar(X86Context& ctx) {
+    const uint8_t count = G<uint8_t>(kCareerGarageCount);
+    if (count == 0) return;
+    uint8_t sel = G<uint8_t>(kCareerSelected);
+    if (sel >= count) sel = 0;
+    const uint32_t src_car = kCareerGarage + uint32_t(sel) * kVehicleStride;
+    const uint32_t cfg = R32(kGameConfig);
+    const uint32_t next = R32(kGameConfigNext);
+    const uint32_t edit = R32(kGameConfigEdit);
+    const uint32_t local_slot = (cfg && G<uint8_t>(cfg + 0x108)) ? std::min<uint32_t>(R32(cfg + 0x3D8), 7u) : 0u;
+
+    G<uint8_t>(kUseArcade) = 0;
+    G<int16_t>(kSelectedCar) = int16_t(sel);
+    if (local_slot < 8) {
+        G<uint8_t>(kUseArcade + local_slot) = 0;
+        G<int16_t>(kSelectedCar + local_slot * 2) = int16_t(sel);
+    }
+    for (uint32_t c : {next, edit, cfg}) {
+        if (!c) continue;
+        if (const uint32_t dst0 = R32(c + 0x120)) ThisCall(ctx, kCopyVehicle, dst0, {src_car});
+        if (local_slot != 0) {
+            if (const uint32_t dst_local = R32(c + 0x120 + local_slot * 0x2C))
+                ThisCall(ctx, kCopyVehicle, dst_local, {src_car});
+        }
+    }
+    LOGI("net_menu: loaded local Career save car slot %u (garage count=%u, local_slot=%u)", unsigned(sel),
+         unsigned(count), local_slot);
 }
 
 std::u16string ConnectByIpLabel() {
@@ -175,6 +214,7 @@ X86_FUNC(sub_00180350) {
     if (!(ThisCall(ctx, R32(R32(self) + 0xB0), self, {}) & 0xFF)) return;
     if (g_net_forward) {
         g_net_forward = false;
+        UseCareerSaveCar(ctx);
         ThisCall(ctx, kNetSelectSystemLink, self, {});
     } else if (uint32_t stack = R32(menus::All() + menus::kScreenStack)) {
         ThisCall(ctx, kPopScreen, stack, {kMainMenuScreenId});
@@ -242,6 +282,7 @@ X86_FUNC(sub_0016CF40) {
 X86_EXTERN_FUNC(__imp__sub_0016CCA0);
 X86_FUNC(sub_0016CCA0) {
     if (!party::Active()) party::Host(app::Get().bind_ip);
+    UseCareerSaveCar(ctx);
     __imp__sub_0016CCA0(ctx, base);
 }
 
@@ -256,7 +297,19 @@ X86_FUNC(sub_0016CD00) {
         }
         if (!ip.empty()) party::Join(ip);
     }
+    UseCareerSaveCar(ctx);
     __imp__sub_0016CD00(ctx, base);
+}
+
+// Lobby vehicle cycle (0x18BA00): checks [kGameRules] == 2 to decide between Career garage (0x53F810) and Arcade
+// rentals (0x541700). Let System Link players cycle their own Career save garage when they own vehicles.
+X86_EXTERN_FUNC(__imp__sub_0018BA00);
+X86_FUNC(sub_0018BA00) {
+    const bool use_career = R32(kNetMode) == 1 && G<uint8_t>(kCareerGarageCount) > 0 && G<uint8_t>(kUseArcade) == 0;
+    const uint32_t saved_rules = R32(kGameRules);
+    if (use_career) W32(kGameRules, 2);
+    __imp__sub_0018BA00(ctx, base);
+    if (use_career) W32(kGameRules, saved_rules);
 }
 
 namespace {
@@ -332,34 +385,44 @@ X86_FUNC(sub_00269080) {
 
 // RaceManager::LoadRace (0x1C13E0): apply party-synced traffic, peds, and AI opponents on both host and guests.
 // Ensure the AI road graph (0x5587E0) is allocated and loaded when traffic or AI bots are requested (retail city
-// init at 0x29D21 skipped it for network races), and temporarily clear IsNetworkGame (+0x108) during standard race
-// loading so the loader allocates AI opponent arrays (0x1D239C / 0x1D3A5A / 0x1D2F60) and loads traffic/peds.
+// init at 0x29D21 skipped it for network races), and temporarily clear IsNetworkGame (+0x108) only for ordered
+// races (mode != 0) so the loader allocates AI opponent arrays (0x1D239C / 0x1D3A5A / 0x1D2F60).
 X86_EXTERN_FUNC(__imp__sub_001C13E0);
 X86_FUNC(sub_001C13E0) {
     const uint32_t cfg = R32(kGameConfig);
-    const uint32_t rules = cfg ? R32(cfg + 0x18) : 0;
-    const bool net_race = cfg && G<uint8_t>(cfg + 0x108) != 0 && rules != 1 && rules != 0xA && rules != 0xF;
-    if (net_race) {
+    const uint32_t mode = cfg ? R32(cfg + 0x18) : 0;
+    const bool is_net = cfg && G<uint8_t>(cfg + 0x108) != 0;
+    const bool net_cruise = is_net && mode == 0;
+    const bool net_race = is_net && mode != 0 && mode != 1 && mode != 0xA && mode != 0xF;
+    if (net_cruise || net_race) {
         const auto rs = party::GetRaceSettings();
         W32(cfg + 0x0C, rs.traffic);
         W32(cfg + 0x10, rs.peds);
-        W32(cfg + 0x40, rs.opponents);
         G<uint8_t>(cfg + 0x10B) = rs.traffic != 0 ? 1 : 0;
         G<uint8_t>(cfg + 0x10C) = rs.peds != 0 ? 1 : 0;
-        G<uint8_t>(cfg + 0x10D) = rs.opponents > 0 ? 1 : 0;
-        if ((rs.traffic != 0 || rs.opponents > 0) && R32(0x5587E0) == 0) {
+        if (net_race) {
+            W32(cfg + 0x40, rs.opponents);
+            G<uint8_t>(cfg + 0x10D) = rs.opponents > 0 ? 1 : 0;
+        } else {
+            W32(cfg + 0x40, 0);
+            G<uint8_t>(cfg + 0x10D) = 0;
+        }
+        if ((rs.traffic != 0 || (net_race && rs.opponents > 0)) && R32(0x5587E0) == 0) {
             if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
                 ThisCall(ctx, 0x2B8B20, mem, {});
                 if (const uint32_t graph = R32(0x5587E0)) {
                     const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
                     ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
-                    LOGI("net_menu: loaded AI road graph (0x%08X) for multiplayer race", graph);
+                    LOGI("net_menu: loaded AI road graph (0x%08X) for multiplayer %s", graph,
+                         net_cruise ? "cruise" : "race");
                 }
             }
         }
-        G<uint8_t>(cfg + 0x108) = 0;
-        LOGI("net_menu: loading multiplayer race with traffic=%u peds=%u opponents=%u", unsigned(rs.traffic),
-             unsigned(rs.peds), unsigned(rs.opponents));
+        if (net_race) {
+            G<uint8_t>(cfg + 0x108) = 0;
+            LOGI("net_menu: loading multiplayer race with traffic=%u peds=%u opponents=%u", unsigned(rs.traffic),
+                 unsigned(rs.peds), unsigned(rs.opponents));
+        }
     }
     __imp__sub_001C13E0(ctx, base);
     if (net_race) G<uint8_t>(cfg + 0x108) = 1;

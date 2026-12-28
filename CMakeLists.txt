@@ -1,7 +1,7 @@
 # Midnight Club 3: DUB Edition Remix (original Xbox), statically recompiled
 
 cmake_minimum_required(VERSION 3.25)
-project(mc3 LANGUAGES C CXX)
+project(reclub3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,21 +36,22 @@ if(NOT GAME_PARTITIONS)
 endif()
 
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
-add_xbe_image(MC3 default.xbe game.toml ${GAME_PARTITIONS} game)
+add_xbe_image(ReClub3 default.xbe game.toml ${GAME_PARTITIONS} game)
 if(WIN32)
-    target_sources(MC3 PRIVATE src/reclub3.rc)
+    target_sources(ReClub3 PRIVATE src/reclub3.rc)
+    target_link_options(ReClub3 PRIVATE "LINKER:/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/src/reclub3.manifest")
 endif()
 include(cmake/Miniz.cmake)
-add_miniz(MC3)
+add_miniz(ReClub3)
 include(cmake/AudioDecoders.cmake)
 add_audio_decoders(src/common/music/song_file.cpp)
 include(cmake/Upscalers.cmake)
-add_upscalers(MC3)
+add_upscalers(ReClub3)
 # the letters of the launcher and the overlay go into the executable
 set_source_files_properties(src/menu/fonts.cpp PROPERTIES COMPILE_DEFINITIONS
     MC3_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/src/menu/fonts/")
 
 # The executable takes a DLL older than itself for out of date and builds the game's code again at its start. A build
 # here that relinks the executable alone leaves the DLL as it is, still current: give it the newer time.
-add_custom_target(code_is_current ALL COMMAND ${CMAKE_COMMAND} -E touch $<TARGET_FILE:MC3_code>)
-add_dependencies(code_is_current MC3 MC3_code)
+add_custom_target(code_is_current ALL COMMAND ${CMAKE_COMMAND} -E touch $<TARGET_FILE:ReClub3_code>)
+add_dependencies(code_is_current ReClub3 ReClub3_code)

@@ -22,7 +22,7 @@ $bin = (Resolve-Path $Bin).Path
 if (-not $env:MC3_VOLUME) { $env:MC3_VOLUME = 5 }  # percent: test runs are heard by whoever is at the computer
 New-Item -ItemType Directory -Force $Out | Out-Null; Remove-Item "$Out\shot_*.png"
 if (-not $env:MC3_LAUNCHER -and -not $env:MC3_INPUT) { $env:MC3_LAUNCHER = 0 }  # straight to the game
-$launch = @{FilePath = "$bin\MC3.exe"; WorkingDirectory = $bin; PassThru = $true}
+$launch = @{FilePath = "$bin\ReClub3.exe"; WorkingDirectory = $bin; PassThru = $true}
 $arguments = @()
 if ($Instance) { $arguments += @('--instance', $Instance) }
 if ($Party -eq 'host') { $arguments += '--party-host' }

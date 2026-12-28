@@ -50,7 +50,7 @@ struct Image {
 
 // as CMakePresets.json and CMakeLists.txt compile it for build.bat
 constexpr wchar_t kClangFlags[] =
-    L"-target x86_64-pc-windows-msvc -fms-compatibility-version=19.40 -std=c++20 -O2 -march=x86-64-v2 "
+    L"-target x86_64-pc-windows-msvc -fms-compatibility-version=19.40 -std=c++20 -O2 -march=x86-64 "
     L"-fno-strict-aliasing -DNDEBUG -DX86_GAME_CODE -nostdinc -nostdinc++ -w";
 constexpr wchar_t kLinkFlags[] = L"/dll /noentry /nodefaultlib /machine:x64 /opt:noicf";
 constexpr uint64_t kJobMemory = 512ull << 20;  // a compiler's peak on the biggest file is about half of this
@@ -603,7 +603,29 @@ void Paint(HDC dc, const RECT& client, int unit) {
     DrawLine(dc, l.bottom, TimeLeftText(), g_colors.dim, DT_RIGHT);
 }
 
-int Unit(HWND hwnd) { return MulDiv(10, GetDpiForWindow(hwnd), 96); }
+UINT DpiForWindowCompat(HWND hwnd) {
+    using Fn = UINT(WINAPI*)(HWND);
+    static Fn fn = reinterpret_cast<Fn>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow")));
+    if (fn) return fn(hwnd);
+    HDC dc = GetDC(hwnd);
+    UINT dpi = dc ? UINT(GetDeviceCaps(dc, LOGPIXELSY)) : 96u;
+    if (dc) ReleaseDC(hwnd, dc);
+    return dpi ? dpi : 96u;
+}
+
+UINT DpiForSystemCompat() {
+    using Fn = UINT(WINAPI*)();
+    static Fn fn = reinterpret_cast<Fn>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem")));
+    if (fn) return fn();
+    HDC dc = GetDC(nullptr);
+    UINT dpi = dc ? UINT(GetDeviceCaps(dc, LOGPIXELSY)) : 96u;
+    if (dc) ReleaseDC(nullptr, dc);
+    return dpi ? dpi : 96u;
+}
+
+int Unit(HWND hwnd) { return MulDiv(10, int(DpiForWindowCompat(hwnd)), 96); }
 
 // painted off screen, then copied, so the bar does not flicker
 void PaintWindow(HWND hwnd) {
@@ -749,17 +771,29 @@ HWND OpenWindow() {
     std::wstring class_name = std::wstring(kGame.name) + L"GameCode";
     wc.lpszClassName = class_name.c_str();
     RegisterClassExW(&wc);
-    UINT dpi = GetDpiForSystem();
+    UINT dpi = DpiForSystemCompat();
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     RECT r{0, 0, MulDiv(520, dpi, 96), MulDiv(130, dpi, 96)};
-    AdjustWindowRectExForDpi(&r, style, FALSE, 0, dpi);
+    using AdjustFn = BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD, UINT);
+    static AdjustFn adjust_fn = reinterpret_cast<AdjustFn>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "AdjustWindowRectExForDpi")));
+    if (adjust_fn)
+        adjust_fn(&r, style, FALSE, 0, dpi);
+    else
+        AdjustWindowRectEx(&r, style, FALSE, 0);
     int w = r.right - r.left;
     int h = r.bottom - r.top;
     int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, kGame.title, style, x, y, w, h, nullptr, nullptr, inst, nullptr);
     NONCLIENTMETRICSW metrics{sizeof(metrics)};
-    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
+    using SpiFn = BOOL(WINAPI*)(UINT, UINT, PVOID, UINT, UINT);
+    static SpiFn spi_fn = reinterpret_cast<SpiFn>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SystemParametersInfoForDpi")));
+    if (spi_fn)
+        spi_fn(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
+    else
+        SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(CreateFontIndirectW(&metrics.lfMessageFont)));
     SetTimer(hwnd, 1, 16, nullptr);  // the controller and cursor are read with each repaint
     ShowWindow(hwnd, SW_SHOW);

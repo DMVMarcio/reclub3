@@ -68,6 +68,21 @@ void Corners(bool round) {  // Windows 11; older ones keep square corners
     DwmSetWindowAttribute(g.hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
 }
 
+float DpiForWindowCompat(HWND hwnd) {
+    using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
+    static const auto fn = reinterpret_cast<GetDpiForWindowFn>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+    if (fn) {
+        if (UINT dpi = fn(hwnd)) return float(dpi);
+    }
+    if (HDC dc = GetDC(hwnd)) {
+        int dpi = GetDeviceCaps(dc, LOGPIXELSY);
+        ReleaseDC(hwnd, dc);
+        if (dpi > 0) return float(dpi);
+    }
+    return 96.0f;
+}
+
 void PlaceFull() {
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
@@ -151,31 +166,47 @@ bool MakeWindow() {
     GetCursorPos(&at);
     g.hwnd = CreateWindowExW(0, kClass, app::kGame.title, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, at.x, at.y, 100, 100,
                              nullptr, nullptr, inst, nullptr);
-    if (!g.hwnd) return false;
+    if (!g.hwnd) {
+        LOGE("launcher: CreateWindowExW failed (err=%lu)", GetLastError());
+        return false;
+    }
     DragAcceptFiles(g.hwnd, TRUE);
     g.full = g_full_screen;
     Corners(!g.full);
-    Place(float(GetDpiForWindow(g.hwnd)), true);
+    Place(DpiForWindowCompat(g.hwnd), true);
     return true;
 }
 
 bool MakeDevice() {
+    HRESULT last_hr = S_OK;
     for (D3D_DRIVER_TYPE type : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
         constexpr D3D_FEATURE_LEVEL kLevel = D3D_FEATURE_LEVEL_11_0;
-        if (SUCCEEDED(D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, &kLevel, 1,
-                                        D3D11_SDK_VERSION, &g.device, nullptr, &g.context)))
-            break;
+        last_hr = D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, &kLevel, 1,
+                                    D3D11_SDK_VERSION, &g.device, nullptr, &g.context);
+        if (SUCCEEDED(last_hr)) break;
+        LOGW("launcher: D3D11CreateDevice(type=%d) failed (hr=0x%08lX)", int(type), static_cast<unsigned long>(last_hr));
+    }
+    if (!g.device) {
+        LOGE("launcher: no Direct3D 11 device available (last hr=0x%08lX)", static_cast<unsigned long>(last_hr));
+        return false;
     }
     ComPtr<IDXGIFactory2> factory;
-    if (!g.device || FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)))) return false;
+    HRESULT hr = CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
+    if (FAILED(hr)) {
+        LOGE("launcher: CreateDXGIFactory2 failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
+        return false;
+    }
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     desc.BufferCount = 2;
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    if (FAILED(factory->CreateSwapChainForHwnd(g.device.Get(), g.hwnd, &desc, nullptr, nullptr, &g.chain)))
+    hr = factory->CreateSwapChainForHwnd(g.device.Get(), g.hwnd, &desc, nullptr, nullptr, &g.chain);
+    if (FAILED(hr)) {
+        LOGE("launcher: CreateSwapChainForHwnd failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
         return false;
+    }
     factory->MakeWindowAssociation(g.hwnd, DXGI_MWA_NO_ALT_ENTER);
     return true;
 }
@@ -304,7 +335,7 @@ void Fill(bool on) {
     if (on == g.full) return;
     g.full = on;
     Corners(!on);
-    Place(float(GetDpiForWindow(g.hwnd)), true);
+    Place(DpiForWindowCompat(g.hwnd), true);
     g_full_screen = on;
     app::Save();
 }

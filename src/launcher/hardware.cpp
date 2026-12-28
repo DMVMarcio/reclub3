@@ -37,12 +37,20 @@ bool There(const wchar_t* file) {
 
 // the card the renderer takes, the dedicated one on a laptop with two
 void Ask() {
+    ComPtr<IDXGIFactory1> factory1;
     ComPtr<IDXGIFactory6> factory;
     ComPtr<IDXGIAdapter1> adapter;
     DXGI_ADAPTER_DESC1 desc{};
+    bool got_adapter = false;
     if (SUCCEEDED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory))) &&
         SUCCEEDED(
             factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter)))) {
+        got_adapter = true;
+    } else if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory1))) &&
+               SUCCEEDED(factory1->EnumAdapters1(0, &adapter))) {
+        got_adapter = true;
+    }
+    if (got_adapter) {
         adapter->GetDesc1(&desc);
         const std::wstring name = desc.Description;
         g_card.name = utf8::From(std::u16string(name.begin(), name.end()));

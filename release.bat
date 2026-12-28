@@ -1,5 +1,7 @@
 @echo off
-set "GAME_EXE=MC3"
+set "GAME_EXE=ReClub3"
+set "RELEASE_NAME=ReClub3-v1.0.0-Windows-x64"
+if not "%~1"=="" set "RELEASE_NAME=%~1"
 cd /d "%~dp0"
 set "OUT=out\build\release"
 set "D3DCOMPILER=%ProgramFiles(x86)%\Windows Kits\10\Redist\D3D\x64\d3dcompiler_47.dll"
@@ -14,7 +16,7 @@ rem the configure step writes where the SDK is
 if not exist "%OUT%\sdk_dir.txt" cmake --preset release >nul || exit /b 1
 if not exist "%OUT%\sdk_dir.txt" echo %OUT%\sdk_dir.txt was not written, update the SDK. && exit /b 1
 set /p SDK=<out\build\release\sdk_dir.txt
-del /q "%GAME_EXE%.zip" 2>nul
+del /q "%RELEASE_NAME%.zip" 2>nul
 rem an empty assets folder beside the exe, where the game (files or .iso) goes
 rd /s /q "%OUT%\release" 2>nul
 mkdir "%OUT%\release\assets"
@@ -26,4 +28,4 @@ rem AMD's FSR 3 may go along; NVIDIA's DLSS stays out, the launcher downloads it
 set "UPSCALER="
 if exist "%OUT%\amd_fidelityfx_dx12.dll" set "UPSCALER=".\%OUT%\amd_fidelityfx_dx12.dll""
 rem the compiler folder without its work folder: no game code goes in the zip, the first start builds it
-7z a "%GAME_EXE%.zip" ".\%OUT%\%GAME_EXE%.exe" ".\%OUT%\release\assets" ".\%OUT%\compiler" ".\%OUT%\dxcompiler.dll" ".\%OUT%\dxil.dll" .\README.md .\THIRD_PARTY.md .\src\launcher\fonts\OFL-Barlow.txt %UPSCALER% "%SDK%\THIRD_PARTY.txt" "%D3DCOMPILER%" "%VCRUNTIME%\msvcp140.dll" "%VCRUNTIME%\vcruntime140.dll" "%VCRUNTIME%\vcruntime140_1.dll" -xr!work
+7z a "%RELEASE_NAME%.zip" ".\%OUT%\%GAME_EXE%.exe" ".\%OUT%\release\assets" ".\%OUT%\compiler" ".\%OUT%\dxcompiler.dll" ".\%OUT%\dxil.dll" .\recomplauncher.json .\README.md .\THIRD_PARTY.md .\src\menu\fonts\OFL-Barlow.txt %UPSCALER% "%SDK%\THIRD_PARTY.txt" "%D3DCOMPILER%" "%VCRUNTIME%\msvcp140.dll" "%VCRUNTIME%\msvcp140_atomic_wait.dll" "%VCRUNTIME%\msvcp140_2.dll" "%VCRUNTIME%\vcruntime140.dll" "%VCRUNTIME%\vcruntime140_1.dll" -xr!work

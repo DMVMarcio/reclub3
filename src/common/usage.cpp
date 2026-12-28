@@ -93,10 +93,18 @@ void Watch() {
     ProcessorLoad processor;
     // the card the renderer takes, the dedicated one on a laptop with two
     ComPtr<IDXGIFactory6> factory;
+    ComPtr<IDXGIFactory1> factory1;
     ComPtr<IDXGIAdapter3> card;
     Reading now;
+    bool got_card = false;
     if (SUCCEEDED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory))) &&
         SUCCEEDED(factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&card)))) {
+        got_card = true;
+    } else if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory1)))) {
+        ComPtr<IDXGIAdapter1> a1;
+        if (SUCCEEDED(factory1->EnumAdapters1(0, &a1)) && SUCCEEDED(a1.As(&card))) got_card = true;
+    }
+    if (got_card) {
         DXGI_ADAPTER_DESC desc{};
         card->GetDesc(&desc);
         const std::wstring name = desc.Description;

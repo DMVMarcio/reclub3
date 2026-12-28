@@ -10,6 +10,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <cstdio>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace logx {
@@ -22,21 +26,31 @@ static auto g_start = std::chrono::steady_clock::now();
 
 constexpr int kKeep = 30;
 
+static std::string Utf8Path(const fs::path& p) {
+    const auto u8 = p.u8string();
+    return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+}
+
 // the run number of prefix_NNN.log, 0 for another name
 static int RunNumber(const fs::path& file, const std::string& prefix) {
-    std::string name = file.filename().string();
+    std::string name = Utf8Path(file.filename());
     if (file.extension() != ".log" || name.size() <= prefix.size() + 1 || name.compare(0, prefix.size() + 1, prefix + "_"))
         return 0;
     return std::atoi(name.c_str() + prefix.size() + 1);
 }
 
-void Init(const std::string& dir, const std::string& prefix, bool append) {
+static void InitPath(const fs::path& dir, const std::string& prefix, bool append) {
     std::lock_guard<std::mutex> lock(g_mutex);
     std::error_code ec;
     fs::create_directories(dir, ec);
     if (!kVerbose) {
-        g_path = (fs::path(dir) / (prefix + ".log")).string();
-        g_file = std::fopen(g_path.c_str(), append ? "a" : "w");
+        const fs::path full = dir / (prefix + ".log");
+        g_path = Utf8Path(full);
+#ifdef _WIN32
+        g_file = _wfopen(full.c_str(), append ? L"a" : L"w");
+#else
+        g_file = std::fopen(full.c_str(), append ? "a" : "w");
+#endif
         return;
     }
     std::vector<std::pair<int, fs::path>> runs;
@@ -46,8 +60,21 @@ void Init(const std::string& dir, const std::string& prefix, bool append) {
     for (size_t i = 0; i + kKeep <= runs.size(); i++) fs::remove(runs[i].second, ec);
     char name[256];
     std::snprintf(name, sizeof(name), "%s_%03d.log", prefix.c_str(), runs.empty() ? 1 : runs.back().first + 1);
-    g_path = (fs::path(dir) / name).string();
-    g_file = std::fopen(g_path.c_str(), "w");
+    const fs::path full = dir / name;
+    g_path = Utf8Path(full);
+#ifdef _WIN32
+    g_file = _wfopen(full.c_str(), L"w");
+#else
+    g_file = std::fopen(full.c_str(), "w");
+#endif
+}
+
+void Init(const std::string& dir, const std::string& prefix, bool append) {
+    InitPath(fs::path(dir), prefix, append);
+}
+
+void InitW(const wchar_t* dir, const char* prefix, bool append) {
+    InitPath(dir ? fs::path(dir) : fs::path(), prefix ? std::string(prefix) : std::string(), append);
 }
 
 const std::string& Path() { return g_path; }

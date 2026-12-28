@@ -66,7 +66,7 @@ garage) and coordinates:
   co-op features are active, and provides activity proposals with unanimous voting keyed to the party's membership revision
   (`membership_rev`), local return-point restoration, and at-most-once per-save reward eligibility checks.
 
-Use `MC3.exe --party-host` or `MC3.exe --party-join=192.0.2.10` to open a party at launch. For local scripted tests, give
+Use `ReClub3.exe --party-host` or `ReClub3.exe --party-join=192.0.2.10` to open a party at launch. For local scripted tests, give
 the host copy `bind_ip = '127.0.0.1'` and pass `-Party @{ b0 = 'host' }` to its scenario. Once the host is running, launch
 the guest copy in a second scenario with `-Party @{ m2 = '127.0.0.1' }`. With `XBE_VERBOSE=1`, both logs show the roster's
 presence changes, city authority transfers, and garage door transitions. Check the game screenshots to validate the scene

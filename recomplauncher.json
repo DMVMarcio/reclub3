@@ -1,0 +1,266 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "ReClub 3",
+  "repo": "DMVMarcio/reclub3",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Midnight Club 3: DUB Edition Remix (Xbox) disc image (.iso) or extracted game folder (with default.xbe).",
+      "help": "No game files are included. Drop your own ISO or extracted folder here.",
+      "formats": [
+        { "type": "file", "extensions": ["iso"] },
+        { "type": "folder" }
+      ],
+      "check": { "file": "default.xbe" },
+      "into": "assets"
+    }
+  ],
+  "start": {
+    "program": ["ReClub3.exe"],
+    "args": ["--play"],
+    "env": {
+      "WINEDLLOVERRIDES": "d3dcompiler_47=n,b"
+    },
+    "opens": "game"
+  },
+  "saves": [
+    "{install}/hdd",
+    "{install}/save_packs",
+    "{install}/settings.toml"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": "{install}/settings.toml"
+    }
+  ],
+  "settings": [
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "group": "Video",
+      "help": "Graphics API used to render the game. Direct3D 12 is required for Ray Tracing, FSR 3 and DLSS.",
+      "choices": [
+        { "label": "Direct3D 11", "set": { "renderer": "'d3d11'" } },
+        { "label": "Direct3D 12", "set": { "renderer": "'d3d12'" } },
+        { "label": "Vulkan", "set": { "renderer": "'vulkan'" } }
+      ],
+      "defaults": { "renderer": "'d3d12'" }
+    },
+    {
+      "id": "display_mode",
+      "label": "Display Mode",
+      "group": "Video",
+      "help": "Fullscreen, borderless fullscreen, or resizable window.",
+      "choices": [
+        { "label": "Fullscreen", "set": { "display_mode": "'fullscreen'" } },
+        { "label": "Borderless", "set": { "display_mode": "'borderless'" } },
+        { "label": "Windowed", "set": { "display_mode": "'windowed'" } }
+      ],
+      "defaults": { "display_mode": "'borderless'" }
+    },
+    {
+      "id": "fps_cap",
+      "label": "Frame Rate Limit",
+      "group": "Video",
+      "help": "Maximum frames per second. 30 matches the original Xbox console.",
+      "choices": [
+        { "label": "30 FPS", "set": { "fps_cap": "30" } },
+        { "label": "60 FPS", "set": { "fps_cap": "60" } },
+        { "label": "Refresh Rate", "set": { "fps_cap": "1" } },
+        { "label": "120 FPS", "set": { "fps_cap": "120" } },
+        { "label": "Unlimited", "set": { "fps_cap": "0" } }
+      ],
+      "defaults": { "fps_cap": "60" }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Video",
+      "help": "Synchronize frames with your monitor to prevent screen tearing.",
+      "choices": [
+        { "label": "Off", "set": { "vsync": "false" } },
+        { "label": "On", "set": { "vsync": "true" } }
+      ],
+      "defaults": { "vsync": "true" }
+    },
+    {
+      "id": "ultrawide",
+      "label": "Ultrawide",
+      "group": "Video",
+      "help": "Show more of the city on 21:9 and 32:9 displays.",
+      "choices": [
+        { "label": "Off", "set": { "ultrawide": "false" } },
+        { "label": "On", "set": { "ultrawide": "true" } }
+      ],
+      "defaults": { "ultrawide": "true" }
+    },
+    {
+      "id": "upscaling",
+      "label": "Upscaling",
+      "group": "Graphics",
+      "help": "Render at a lower internal resolution and upscale. FSR 3 and DLSS need Direct3D 12.",
+      "choices": [
+        { "label": "Off", "set": { "upscaling": "0" } },
+        { "label": "FSR 1", "set": { "upscaling": "1" } },
+        { "label": "FSR 3", "set": { "upscaling": "2" } },
+        { "label": "DLSS", "set": { "upscaling": "3" } }
+      ],
+      "defaults": { "upscaling": "0" }
+    },
+    {
+      "id": "upscaling_quality",
+      "label": "Upscaling Quality",
+      "group": "Graphics",
+      "help": "Quality preset for FSR 1, FSR 3 or DLSS.",
+      "choices": [
+        { "label": "Native", "set": { "upscaling_quality": "0" } },
+        { "label": "Quality", "set": { "upscaling_quality": "1" } },
+        { "label": "Balanced", "set": { "upscaling_quality": "2" } },
+        { "label": "Performance", "set": { "upscaling_quality": "3" } },
+        { "label": "Ultra Performance", "set": { "upscaling_quality": "4" } }
+      ],
+      "defaults": { "upscaling_quality": "1" }
+    },
+    {
+      "id": "msaa",
+      "label": "Anti-Aliasing (MSAA)",
+      "group": "Graphics",
+      "help": "Hardware multisample anti-aliasing.",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "0" } },
+        { "label": "2x", "set": { "msaa": "2" } },
+        { "label": "4x", "set": { "msaa": "4" } },
+        { "label": "8x", "set": { "msaa": "8" } }
+      ],
+      "defaults": { "msaa": "0" }
+    },
+    {
+      "id": "draw_distance",
+      "label": "Draw Distance",
+      "group": "Graphics",
+      "help": "How far street lamps, signs, trees and traffic are drawn. 100% matches Xbox.",
+      "slider": { "key": "draw_distance", "min": 100, "max": 400, "step": 25, "format": "%.0f" },
+      "defaults": { "draw_distance": "200" }
+    },
+    {
+      "id": "colour_style",
+      "label": "Colour Style",
+      "group": "Graphics",
+      "help": "Overall color grading for the city.",
+      "choices": [
+        { "label": "Original", "set": { "colour_style": "0" } },
+        { "label": "Natural", "set": { "colour_style": "1" } },
+        { "label": "Vivid", "set": { "colour_style": "2" } },
+        { "label": "Cinema", "set": { "colour_style": "3" } },
+        { "label": "Neon", "set": { "colour_style": "4" } }
+      ],
+      "defaults": { "colour_style": "1" }
+    },
+    {
+      "id": "hdr_lighting",
+      "label": "HDR Lighting",
+      "group": "Graphics",
+      "help": "Preserves paint and wall detail under strong lights.",
+      "choices": [
+        { "label": "Off", "set": { "hdr_lighting": "false" } },
+        { "label": "On", "set": { "hdr_lighting": "true" } }
+      ],
+      "defaults": { "hdr_lighting": "true" }
+    },
+    {
+      "id": "ray_shadows",
+      "label": "Ray Traced Shadows",
+      "group": "Ray Tracing",
+      "help": "Requires Direct3D 12 and a ray-tracing capable GPU.",
+      "choices": [
+        { "label": "Off", "set": { "ray_shadows": "false" } },
+        { "label": "On", "set": { "ray_shadows": "true" } }
+      ],
+      "defaults": { "ray_shadows": "false" }
+    },
+    {
+      "id": "ray_occlusion",
+      "label": "Ray Traced Ambient Occlusion",
+      "group": "Ray Tracing",
+      "help": "Requires Direct3D 12 and a ray-tracing capable GPU.",
+      "choices": [
+        { "label": "Off", "set": { "ray_occlusion": "false" } },
+        { "label": "On", "set": { "ray_occlusion": "true" } }
+      ],
+      "defaults": { "ray_occlusion": "false" }
+    },
+    {
+      "id": "ray_road_reflections",
+      "label": "Ray Traced Road Reflections",
+      "group": "Ray Tracing",
+      "help": "Requires Direct3D 12 and a ray-tracing capable GPU.",
+      "choices": [
+        { "label": "Off", "set": { "ray_road_reflections": "false" } },
+        { "label": "On", "set": { "ray_road_reflections": "true" } }
+      ],
+      "defaults": { "ray_road_reflections": "false" }
+    },
+    {
+      "id": "ray_car_reflections",
+      "label": "Ray Traced Car Reflections",
+      "group": "Ray Tracing",
+      "help": "Requires Direct3D 12 and a ray-tracing capable GPU.",
+      "choices": [
+        { "label": "Off", "set": { "ray_car_reflections": "false" } },
+        { "label": "On", "set": { "ray_car_reflections": "true" } }
+      ],
+      "defaults": { "ray_car_reflections": "false" }
+    },
+    {
+      "id": "ray_bounced_light",
+      "label": "Ray Traced Bounced Light",
+      "group": "Ray Tracing",
+      "help": "Requires Direct3D 12 and a ray-tracing capable GPU.",
+      "choices": [
+        { "label": "Off", "set": { "ray_bounced_light": "false" } },
+        { "label": "On", "set": { "ray_bounced_light": "true" } }
+      ],
+      "defaults": { "ray_bounced_light": "false" }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "group": "General",
+      "help": "Game text language. Brazilian Portuguese uses ReClub 3's built-in translation.",
+      "choices": [
+        { "label": "English", "set": { "language": "1" } },
+        { "label": "Spanish", "set": { "language": "5" } },
+        { "label": "French", "set": { "language": "4" } },
+        { "label": "German", "set": { "language": "3" } },
+        { "label": "Italian", "set": { "language": "6" } },
+        { "label": "Português (BR)", "set": { "language": "9" } }
+      ],
+      "defaults": { "language": "1" }
+    },
+    {
+      "id": "display_kmh",
+      "label": "Speed Unit",
+      "group": "General",
+      "help": "Display speed in mph or km/h.",
+      "choices": [
+        { "label": "MPH", "set": { "display_kmh": "false" } },
+        { "label": "KM/H", "set": { "display_kmh": "true" } }
+      ],
+      "defaults": { "display_kmh": "false" }
+    },
+    {
+      "id": "pause_on_focus_loss",
+      "label": "Pause on Focus Loss",
+      "group": "General",
+      "help": "Disable when testing or playing multiplayer with another window focused.",
+      "choices": [
+        { "label": "Off", "set": { "pause_on_focus_loss": "false" } },
+        { "label": "On", "set": { "pause_on_focus_loss": "true" } }
+      ],
+      "defaults": { "pause_on_focus_loss": "true" }
+    }
+  ]
+}

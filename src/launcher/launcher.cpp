@@ -46,6 +46,7 @@
 #include "launcher/scene.h"
 #include "launcher/script.h"
 #include "launcher/ui.h"
+#include "launcher/updater.h"
 #include "launcher/window.h"
 #include "launcher/words.h"
 #include "menu/menu_text.h"
@@ -95,7 +96,8 @@ void Play() {
 
 // something is over the pages
 bool Covered() {
-    return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open() || folder_question::Open();
+    return dlss_panel::Open() || profile_editor::Open() || pad_setup_dialog::Open() || folder_question::Open() ||
+           update_panel::Open();
 }
 
 float Aside(float width) { return std::max((width - S(kWidest)) / 2, 0.0f); }
@@ -309,6 +311,7 @@ void BottomBar(ImDrawList* list, float width, float height) {
         }
     }
     if (CanPlay() && !build.running && !build.needed) dlss_panel::Line(list, {x + S(310), y - S(18)}, S(330));
+    if (!build.running && update_panel::Available()) update_panel::Button(btn_x - S(194), top + S(27));
     PlayButton(list, {btn_x, top + S(17)}, S(210, 58), build);
 }
 
@@ -394,6 +397,7 @@ void DrawFrame() {
     profile_editor::Dialog();
     pad_setup_dialog::Dialog();
     folder_question::Dialog();
+    update_panel::Dialog();
     if (profile_editor::ToGraphics()) Go(kGraphics);
     ImGui::PopStyleVar();
     window::End();
@@ -419,6 +423,7 @@ bool Run() {
     if (g.fresh || !language::g_setting) language::g_setting = words::WindowsLanguage();
     input::Init();
     hardware::Start();
+    update_panel::Start();
     game_check::Look();
     pack_install::CleanUp();
     music_install::CleanUp();
@@ -440,6 +445,7 @@ bool Run() {
         if (!g.play && !window::Lost()) {
             app::CancelGameCodeBuild();
             download::Cancel();
+            update_panel::Cancel();
             pack_install::Cancel();
             music_install::Cancel();
         }

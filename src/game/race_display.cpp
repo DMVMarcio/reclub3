@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "common/hud.h"
+#include "common/free_camera.h"
 #include "game/fill_window.h"
 #include "game/gauges.h"
 #include "game/scene.h"
@@ -136,11 +137,13 @@ struct PixelOf {
 
 // Hook before each part of the display is drawn, the part in ecx
 void DisplayPart(X86Context& ctx, uint8_t*) {
-    if (!Changed()) return;
+    const bool hide_all = free_camera::g_hide_hud.load(std::memory_order_relaxed);
+    if (!Changed() && !hide_all) return;
     uint32_t part = ctx.ecx, eax = ctx.eax, edx = ctx.edx;
     uint32_t anchors = R32(part + kAnchors);
     uint32_t anchor = R32(part + kAnchor);
-    if (anchors && ((anchor == kGaugesAnchor && !hud::g_gauges) || (anchor == kRaceAnchor && !hud::g_race_info))) {
+    if (hide_all ||
+        (anchors && ((anchor == kGaugesAnchor && !hud::g_gauges) || (anchor == kRaceAnchor && !hud::g_race_info)))) {
         Send(ctx, Away());
     } else if (!anchors) {
         Send(ctx, {.on = true});

@@ -75,11 +75,18 @@ void PadHook(int port, input::Pad& pad) {
         menu_mouse::Pad(pad);
         controls_screen::Pad(pad);
         party_panel::Pad(pad);
+        if (free_camera::g_photo_cam.load(std::memory_order_relaxed) && !menus::InFront()) {
+            // Freeze car controls while flying the detached photo camera.
+            pad = input::Pad{.connected = pad.connected, .lx = pad.lx, .ly = pad.ly, .rx = pad.rx, .ry = pad.ry};
+        }
     } else {
         controller::Apply(pad);
     }
     app::panel::Pad(port, pad);
     look::Seen(port, pad);
+    if (port == 0 && free_camera::g_photo_cam.load(std::memory_order_relaxed) && !menus::InFront()) {
+        pad.lx = pad.ly = pad.rx = pad.ry = 0;
+    }
 }
 
 void LoadTables(const void* settings) {
@@ -141,6 +148,21 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
         }
     }
     look::Message(window, msg, wp, lp);
+    if (msg == WM_KEYDOWN && !(lp & (1LL << 30))) {
+        if (wp == VK_F7) {
+            const bool next = !free_camera::g_photo_cam.load(std::memory_order_relaxed);
+            free_camera::g_photo_cam.store(next, std::memory_order_relaxed);
+            *result = 0;
+            return true;
+        }
+        if (wp == 'H' && free_camera::g_photo_cam.load(std::memory_order_relaxed) && !app::panel::IsOpen() &&
+            !party_panel::Open()) {
+            const bool next = !free_camera::g_hide_hud.load(std::memory_order_relaxed);
+            free_camera::g_hide_hud.store(next, std::memory_order_relaxed);
+            *result = 0;
+            return true;
+        }
+    }
     if (full_screen::Asked(msg, wp, lp)) {
         full_screen::Toggle();
         *result = 0;
@@ -194,7 +216,7 @@ const app::GameInfo app::kGame = {
     .settings = "settings.toml",  // settings file beside the exe
     .splash = L"splash",          // optional splash.png or splash.bmp beside the exe
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
-    .images = {{"default.xbe", "MC3"}},  // each recompiled xbe and its exe, for title launches
+    .images = {{"default.xbe", "ReClub3"}},  // each recompiled xbe and its exe, for title launches
     .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
                 {"ultrawide", &picture_shape::g_ultrawide, nullptr},
                 {"fill_window", &picture_shape::g_fill, nullptr},

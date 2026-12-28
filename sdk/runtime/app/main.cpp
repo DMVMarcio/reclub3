@@ -52,7 +52,24 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
                  (unsigned long long)(va - g));
         }
         kernel::LogGuestStack(*t->ctx, 256);
+    } else if (e && e->ExceptionRecord) {
+        auto* r = e->ExceptionRecord;
+        HMODULE mod = nullptr;
+        wchar_t mod_path[MAX_PATH] = {};
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               static_cast<LPCWSTR>(r->ExceptionAddress), &mod)) {
+            GetModuleFileNameW(mod, mod_path, MAX_PATH);
+        }
+        const uint64_t off =
+            mod ? uint64_t(reinterpret_cast<uintptr_t>(r->ExceptionAddress) - reinterpret_cast<uintptr_t>(mod)) : 0;
+        LOGE("host exception %08lX at %p (%ls+%llX)", r->ExceptionCode, r->ExceptionAddress,
+             mod_path[0] ? mod_path : L"unknown", (unsigned long long)off);
+        if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) {
+            LOGE("  %s %p", r->ExceptionInformation[0] ? "write" : "read",
+                 reinterpret_cast<void*>(r->ExceptionInformation[1]));
+        }
     }
+    logx::Flush();
     auto dir = ExeDir() / "CrashDumps";
     CreateDirectoryW(dir.c_str(), nullptr);
     SYSTEMTIME t;
@@ -346,19 +363,30 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetUnhandledExceptionFilter(app::WriteCrashDump);
     std::signal(SIGABRT, [](int) { app::WriteCrashDump(nullptr); });
     timeBeginPeriod(1);
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    // Load dynamically so Windows 10 builds before 1703 do not fail at process launch.
+    using SetDpiCtxFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+    if (auto fn = reinterpret_cast<SetDpiCtxFn>(
+            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext")))) {
+        fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    } else {
+        SetProcessDPIAware();
+    }
     // one log a session: a relaunch into another image carries on its predecessor's
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     std::filesystem::path capture = DroppedCapture();
-    logx::Init((app::ExeDir() / "logs").string(), log, relaunched || !capture.empty());
+    logx::InitW((app::ExeDir() / L"logs").c_str(), log.c_str(), relaunched || !capture.empty());
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else if (capture.empty()) app::LogSystem();
+    logx::Flush();
 
-    if (!relaunched && capture.empty() && app::kGame.start && !app::kGame.start()) return 0;
+    if (!relaunched && capture.empty() && app::kGame.start && !app::kGame.start()) {
+        logx::Flush();
+        return 0;
+    }
 
     app::GameFiles game;
     if (!app::FindGame(game)) return 1;

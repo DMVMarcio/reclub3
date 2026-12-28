@@ -2,7 +2,7 @@
 setlocal
 set "GAME_TITLE=Midnight Club 3 DUB Edition Remix"
 set "GAME_XBE=default.xbe"
-set "GAME_EXE=MC3"
+set "GAME_EXE=ReClub3"
 title %GAME_TITLE% - Build
 cd /d "%~dp0"
 echo.

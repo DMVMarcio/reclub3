@@ -18,6 +18,7 @@
 #include "app/app.h"
 #include "common/language.h"
 #include "common/party.h"
+#include "common/free_camera.h"
 #include "common/sandbox.h"
 #include "core/input.h"
 #include "menu/fonts.h"
@@ -561,15 +562,26 @@ void DrawOverlay() {
                 sandbox::RequestGarage();
                 g_open = false;
             }
+            ImGui::Dummy(ImVec2(0, 8.0f * u));
+            const bool photo = free_camera::g_photo_cam.load(std::memory_order_relaxed);
+            if (DrawToggleRow("sb_photocam", inner,
+                              Tr("Photo Free Cam [F7]", "Camera Livre / Foto [F7]"), photo, g_focus_row == 3, u)) {
+                free_camera::g_photo_cam.store(!photo, std::memory_order_relaxed);
+                if (!photo) g_open = false;
+            }
+            ImGui::Dummy(ImVec2(0, 4.0f * u));
+            const bool hide_hud = free_camera::g_hide_hud.load(std::memory_order_relaxed);
+            if (DrawToggleRow("sb_hidehud", inner,
+                              Tr("Hide In-Game HUD [H]", "Ocultar HUD do Jogo [H]"), hide_hud, g_focus_row == 4, u)) {
+                free_camera::g_hide_hud.store(!hide_hud, std::memory_order_relaxed);
+            }
             ImGui::Dummy(ImVec2(0, 10.0f * u));
             ImGui::PushFont(BodyFont());
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kDim));
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
             ImGui::TextUnformatted(
-                Tr("Sandbox mode unlocks all vehicles in Showroom/Arcade without modifying your career save. "
-                   "Use it to quickly preview and tune custom car mods.",
-                   "O modo Sandbox desbloqueia todos os veiculos no Showroom/Arcade sem alterar seu save. "
-                   "Ideal para testar e tunar mods de carros rapidamente."));
+                Tr("Free Cam: WASD move  |  E/Space up, Q/Ctrl down  |  Mouse/Arrows/R-Stick look  |  Shift fast, Alt slow  |  H hide HUD  |  F7 exit.",
+                   "Camera Livre: WASD mover  |  E/Espaco subir, Q/Ctrl descer  |  Mouse/Setas/R-Stick olhar  |  Shift rapido, Alt lento  |  H ocultar HUD  |  F7 sair."));
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
             ImGui::PopFont();
@@ -738,8 +750,8 @@ void Pad(input::Pad& pad) {
 
         const int delta = (right && !g_prev_right) ? 1 : (left && !g_prev_left) ? -1 : 0;
         if (g_tab == kSandboxTab) {
-            if (up && !g_prev_up) g_focus_row = (g_focus_row + 2) % 3;
-            if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % 3;
+            if (up && !g_prev_up) g_focus_row = (g_focus_row + 4) % 5;
+            if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % 5;
             if (a && !g_prev_a) {
                 if (g_focus_row == 0) {
                     const bool cur = sandbox::g_unlock_all.load(std::memory_order_relaxed);
@@ -749,6 +761,13 @@ void Pad(input::Pad& pad) {
                 } else if (g_focus_row == 2) {
                     sandbox::RequestGarage();
                     g_open = false;
+                } else if (g_focus_row == 3) {
+                    const bool cur = free_camera::g_photo_cam.load(std::memory_order_relaxed);
+                    free_camera::g_photo_cam.store(!cur, std::memory_order_relaxed);
+                    if (!cur) g_open = false;
+                } else if (g_focus_row == 4) {
+                    const bool cur = free_camera::g_hide_hud.load(std::memory_order_relaxed);
+                    free_camera::g_hide_hud.store(!cur, std::memory_order_relaxed);
                 }
             }
         } else if (g_tab > 0) {

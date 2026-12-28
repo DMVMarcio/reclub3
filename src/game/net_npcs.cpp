@@ -144,13 +144,25 @@ void SyncTraffic() {
 }  // namespace
 
 // Hook at 0x29C99 (on_true = 0x29CA3): enable pedestrian and traffic flags during multiplayer Cruise city init.
-bool AllowMultiplayerPedestrians(X86Context&, uint8_t*) {
+bool AllowMultiplayerPedestrians(X86Context& ctx, uint8_t*) {
     if (!IsNetworkGame() || !party::GetOptions().shared_npcs) return false;
     const uint32_t cfg = R32(kGameConfig);
     if (!cfg) return false;
     G<uint8_t>(cfg + 0x10A) = 1;  // traffic
     G<uint8_t>(cfg + 0x10C) = 1;  // pedestrians
     G<uint8_t>(cfg + 0x10F) = 1;  // city ambient/ped area
+    // Ensure the AI road graph (0x5587E0) exists before 0x6DA35 loads the city traffic pack (which reads [0x5587E0]+0x3C
+    // at 0x83767). On garage return 0x29D31 skips loading it when isNetworkGame == 1 and kGameRules != 3.
+    if (R32(0x5587E0) == 0) {
+        if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
+            ThisCall(ctx, 0x2B8B20, mem, {});
+            if (const uint32_t graph = R32(0x5587E0)) {
+                const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
+                ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
+                LOGI("net_npcs: loaded AI road graph (0x%08X) before city traffic pack", graph);
+            }
+        }
+    }
     LOGI("net_npcs: enabled traffic and pedestrian area for multiplayer Cruise");
     return true;
 }
@@ -224,7 +236,8 @@ X86_FUNC(sub_0006D8B0) {
 X86_EXTERN_FUNC(__imp__sub_001CDB30);
 X86_FUNC(sub_001CDB30) {
     const uint32_t cfg = R32(kGameConfig);
-    const bool allow_traffic = cfg && (R32(cfg + 0x18) == 1 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0));
+    const bool allow_traffic =
+        cfg && (R32(cfg + 0x18) == 0 || R32(cfg + 0x18) == 1 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0));
     if (IsNetworkGame() && party::GetOptions().shared_npcs && allow_traffic && ctx.ecx) {
         if (G<uint16_t>(ctx.ecx + 0x788) == 0) {
             const uint16_t cap =
@@ -241,7 +254,8 @@ X86_EXTERN_FUNC(__imp__sub_0006CC90);
 X86_FUNC(sub_0006CC90) {
     const uint32_t mgr = ctx.ecx;
     const uint32_t cfg = R32(kGameConfig);
-    const bool allow_traffic = cfg && (R32(cfg + 0x18) == 1 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0));
+    const bool allow_traffic =
+        cfg && (R32(cfg + 0x18) == 0 || R32(cfg + 0x18) == 1 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0));
     if (IsNetworkGame() && party::GetOptions().shared_npcs && allow_traffic && mgr) {
         const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 1, party_npcs::kMaxTraffic);
         G<uint8_t>(mgr + kTrafficDisabled) = 0;

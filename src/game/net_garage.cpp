@@ -3,6 +3,8 @@
 // outside the garage upon returning to the shared city.
 #include "game/net_garage.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -24,12 +26,21 @@ using menus::ThisCall;
 namespace {
 
 // Game configuration, stage manager, and player car position (see .claude/knowledge/game-internals.md).
-constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 isNetworkGame
+constexpr uint32_t kGameConfig = 0x53F2E0;      // +0 city, +0x108 isNetworkGame
+constexpr uint32_t kGameConfigNext = 0x53F2E4;  // next game config (copied to kGameConfig on ReloadCity)
 constexpr uint32_t kGameRules = 0x53F2D4;
+constexpr uint32_t kReturnModeByte = 0x50F128;  // 2 = Career, 3 = ReloadCity (0x16), else UnloadCity (6)
+constexpr uint32_t kUseArcade = 0x53F2FC;       // byte[8]
+constexpr uint32_t kSelectedCar = 0x53F2FE;     // int16[8]
+constexpr uint32_t kCareerGarageCount = 0x53F80C;
 constexpr uint32_t kStageMgr = 0x557ED0;
 constexpr uint32_t kNetManager = 0x557EFC;  // +0x10 local id, +0x18 host id
 constexpr uint32_t kPlayerRoot = 0x558814;  // [[p + 8] + 0x14] + 0x1C + 0x34 -> car Vec3
 constexpr uint32_t kCityStage = 2;
+constexpr uint32_t kCfgSize = 0x3E0;
+constexpr uint32_t kVehicleStride = 0x108;
+constexpr uint32_t kPlayerStride = 0x2C;
+constexpr uint32_t kMaxPlayers = 8;
 
 // Native garage door animation and garage entry helpers (verified in 0x364D7C, 0x18C60F, 0x144180).
 constexpr uint32_t kAnimPropPlay = 0x19C550;    // thiscall(state=4, reset=0) on anim_garagedoor prop
@@ -46,6 +57,75 @@ uint32_t g_opened_door = 0;
 uint32_t g_restore_cooldown = 0;
 uint32_t g_auto_party_peer = 0;
 bool g_auto_party_hosted = false;
+
+// Snapshot of the active multiplayer session taken before 0x268F10 wipes kGameConfigNext/kGameConfig on garage entry.
+struct SavedMpSession {
+    bool valid = false;
+    bool restore_rules = false;
+    uint32_t rules = 1;
+    uint32_t local_slot = 0;
+    std::array<uint8_t, kCfgSize> cfg{};
+    std::array<std::array<uint8_t, kVehicleStride>, kMaxPlayers> vehicles{};
+    std::array<bool, kMaxPlayers> has_vehicle{};
+    std::array<uint8_t, kMaxPlayers> use_arcade{};
+    std::array<int16_t, kMaxPlayers> sel_words{};
+};
+SavedMpSession g_mp_saved{};
+
+void SaveMpSession() {
+    const uint32_t cfg = R32(kGameConfig);
+    if (!cfg || G<uint8_t>(cfg + 0x108) == 0) return;
+    g_mp_saved = {};
+    g_mp_saved.valid = true;
+    const uint32_t cur_rules = R32(kGameRules);
+    const uint32_t ret_rules = G<uint8_t>(kReturnModeByte);
+    g_mp_saved.rules = (cur_rules != 5 && cur_rules != 3 && cur_rules != 0)   ? cur_rules
+                       : (ret_rules != 5 && ret_rules != 3 && ret_rules != 0) ? ret_rules
+                                                                              : 1u;
+    g_mp_saved.local_slot = std::min<uint32_t>(R32(cfg + 0x3D8), kMaxPlayers - 1);
+    std::memcpy(g_mp_saved.cfg.data(), HostPtr(cfg), kCfgSize);
+    for (uint32_t i = 0; i < kMaxPlayers; ++i) {
+        g_mp_saved.use_arcade[i] = G<uint8_t>(kUseArcade + i);
+        g_mp_saved.sel_words[i] = G<int16_t>(kSelectedCar + i * 2);
+        if (const uint32_t vptr = R32(cfg + 0x120 + i * kPlayerStride)) {
+            std::memcpy(g_mp_saved.vehicles[i].data(), HostPtr(vptr), kVehicleStride);
+            g_mp_saved.has_vehicle[i] = true;
+        }
+    }
+    LOGI("net_garage: saved multiplayer session before garage (rules=%u, maxP=%u, local_slot=%u)", g_mp_saved.rules,
+         R32(cfg + 0x4C), g_mp_saved.local_slot);
+}
+
+void RestoreMpSessionToNext(const uint8_t* chosen_veh, bool has_chosen, uint8_t chosen_career_sel) {
+    const uint32_t next = R32(kGameConfigNext);
+    if (!next || !g_mp_saved.valid) return;
+
+    // Preserve the live guest heap pointers at +0x120 + i * 0x2C while restoring all scalar/metadata fields.
+    std::array<uint32_t, kMaxPlayers> live_ptrs{};
+    for (uint32_t i = 0; i < kMaxPlayers; ++i) live_ptrs[i] = R32(next + 0x120 + i * kPlayerStride);
+    std::memcpy(HostPtr(next), g_mp_saved.cfg.data(), kCfgSize);
+    for (uint32_t i = 0; i < kMaxPlayers; ++i) {
+        W32(next + 0x120 + i * kPlayerStride, live_ptrs[i]);
+        if (live_ptrs[i] && g_mp_saved.has_vehicle[i]) {
+            std::memcpy(HostPtr(live_ptrs[i]), g_mp_saved.vehicles[i].data(), kVehicleStride);
+        }
+        G<uint8_t>(kUseArcade + i) = g_mp_saved.use_arcade[i];
+        G<int16_t>(kSelectedCar + i * 2) = g_mp_saved.sel_words[i];
+    }
+
+    const uint32_t local = g_mp_saved.local_slot;
+    if (has_chosen && live_ptrs[local]) {
+        std::memcpy(HostPtr(live_ptrs[local]), chosen_veh, kVehicleStride);
+        if (G<uint8_t>(kCareerGarageCount) > 0 && G<uint8_t>(0x50F130) == 0) {
+            G<uint8_t>(kUseArcade + local) = 0;
+            G<int16_t>(kSelectedCar + local * 2) = int16_t(chosen_career_sel);
+        }
+    }
+    // Use return mode 1 (stage request 6 -> return straight to City stage 2). Mode 3 triggers request 0x16 (FrontEnd).
+    G<uint8_t>(kReturnModeByte) = uint8_t(g_mp_saved.rules);
+    g_mp_saved.restore_rules = true;
+    LOGI("net_garage: restored multiplayer session for city return (rules=%u, local_slot=%u)", g_mp_saved.rules, local);
+}
 
 bool IsNetworkGame() {
     const uint32_t cfg = R32(kGameConfig);
@@ -175,6 +255,48 @@ X86_FUNC(sub_00023D00) {
     __imp__sub_00023D00(ctx, base);
 }
 
+// Garage entry config reset, cdecl(), ret 0 (called from 0x21B0E and 0x21B61 when entering the Garage stage).
+// Retail MC3 wipes kGameConfigNext/kGameConfig to single-player here (isNetworkGame=0, maxPlayers=1, AI=1), which
+// kicked multiplayer players into a solo save upon exiting the garage. Snapshot the live session first.
+X86_EXTERN_FUNC(__imp__sub_00268F10);
+X86_FUNC(sub_00268F10) {
+    SaveMpSession();
+    __imp__sub_00268F10(ctx, base);
+}
+
+// Garage exit (0x142E20) and quick exit (0x143160), thiscall(), ret 0.
+// Force ReloadCity (0x50F128 = 3), restore the saved multiplayer kGameConfigNext after the native exit copies the
+// chosen car into slot 0, and place the chosen car into local_slot instead of overwriting slot 0 for guests.
+static void HandleGarageExit(X86Context& ctx, uint8_t* base, void (*imp)(X86Context&, uint8_t*)) {
+    if (!g_mp_saved.valid) {
+        imp(ctx, base);
+        return;
+    }
+    std::array<uint8_t, kVehicleStride> chosen{};
+    bool has_chosen = false;
+    uint8_t chosen_career_sel = 0;
+    if (ctx.ecx) {
+        const uint32_t idx = R32(ctx.ecx + 0x72C);
+        chosen_career_sel = G<uint8_t>(ctx.ecx + 0x731);
+        if (idx < 2) {
+            if (const uint32_t car_ptr = R32(ctx.ecx + idx * 4 + 0x71C); city_parts::Filled(car_ptr)) {
+                std::memcpy(chosen.data(), HostPtr(car_ptr), kVehicleStride);
+                has_chosen = true;
+            }
+        }
+    }
+    // Restore return mode to saved multiplayer rules (1) so 0x142E20 requests stage 6 (City), not 0x16 (FrontEnd).
+    G<uint8_t>(kReturnModeByte) = uint8_t(g_mp_saved.rules);
+    imp(ctx, base);
+    RestoreMpSessionToNext(chosen.data(), has_chosen, chosen_career_sel);
+}
+
+X86_EXTERN_FUNC(__imp__sub_00142E20);
+X86_FUNC(sub_00142E20) { HandleGarageExit(ctx, base, __imp__sub_00142E20); }
+
+X86_EXTERN_FUNC(__imp__sub_00143160);
+X86_FUNC(sub_00143160) { HandleGarageExit(ctx, base, __imp__sub_00143160); }
+
 // Garage entry trigger callback, thiscall(arg0, arg1), ret 8 (vtable 0x46B8A0 +0x20).
 X86_EXTERN_FUNC(__imp__sub_001E2F70);
 X86_FUNC(sub_001E2F70) {
@@ -196,9 +318,9 @@ X86_FUNC(sub_001E2F70) {
     SaveReturnOutside(car_pos, door_pos);
     party::NotifyEnteringGarage();
     LOGI("net_garage: local player entering garage via trigger (city %u)", unsigned(g_return.city));
-    // Force return mode 3 (ReloadCity = 0x16) so Exit Garage returns to the shared city instead of hanging in FrontEnd.
+    // Force return mode 1 so Exit Garage returns directly to the shared city (stage 6 -> 2) instead of FrontEnd (0x16).
     const uint32_t saved_rules = R32(kGameRules);
-    W32(kGameRules, 3);
+    W32(kGameRules, 1);
     __imp__sub_001E2F70(ctx, base);
     W32(kGameRules, saved_rules);
 }
@@ -253,6 +375,21 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         party::NotifyExitingGarage();
     }
 
+    // Restore the saved multiplayer kGameRules (e.g. 1) once back in the city stage (never force it in FrontEnd).
+    if (g_mp_saved.restore_rules && stage != menus::kGarage && stage != 4) {
+        if (stage == kCityStage) {
+            if (R32(kGameRules) != g_mp_saved.rules) {
+                W32(kGameRules, g_mp_saved.rules);
+                LOGI("net_garage: restored kGameRules=%u after garage exit (stage=%u)", g_mp_saved.rules, stage);
+            }
+            g_mp_saved.restore_rules = false;
+            g_mp_saved.valid = false;
+        } else {
+            g_mp_saved.restore_rules = false;
+            g_mp_saved.valid = false;
+        }
+    }
+
     if (!IsNetworkGame() || stage != kCityStage) {
         g_opened_door = 0;
         return;
@@ -289,7 +426,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
                 g_restore_cooldown = 180;
                 LOGI("net_garage: entering street garage (city %u, dist %.1f m)", unsigned(g_return.city), dist);
                 if (const uint32_t mgr = R32(kStageMgr)) {
-                    CallGuest(ctx, kSaveReturnMode, {3});  // 3 -> Exit Garage triggers ReloadCity (0x16)
+                    CallGuest(ctx, kSaveReturnMode, {R32(kGameRules)});
                     ThisCall(ctx, R32(R32(mgr) + 4), mgr, {kStageGarageReq});
                 }
             }

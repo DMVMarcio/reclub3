@@ -1022,10 +1022,16 @@ std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
 
 bool D3D12Supported() {
     Microsoft::WRL::ComPtr<IDXGIFactory6> f6;
+    Microsoft::WRL::ComPtr<IDXGIFactory1> f1;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
-    if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&f6)))) return false;
-    // the adapter the renderer asks for first: the dedicated GPU on hybrid laptops
-    HRESULT found = f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter));
+    HRESULT found = E_FAIL;
+    if (SUCCEEDED(CreateDXGIFactory2(0, IID_PPV_ARGS(&f6)))) {
+        // the adapter the renderer asks for first: the dedicated GPU on hybrid laptops
+        found = f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter));
+    }
+    if (FAILED(found) && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&f1)))) {
+        found = f1->EnumAdapters1(0, &adapter);
+    }
     if (FAILED(found)) return false;
     DXGI_ADAPTER_DESC1 ad{};
     adapter->GetDesc1(&ad);
