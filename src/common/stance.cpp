@@ -100,12 +100,16 @@ Tuning Current() {
     return it == g_map.end() ? Tuning{} : it->second;
 }
 
-void SetCurrent(const Tuning& tuning) {
+void SetCurrent(const Tuning& tuning, bool persist) {
     {
         std::lock_guard lock(g_lock);
-        g_map[g_current_key] = Clamp(tuning);
+        const Tuning clamped = Clamp(tuning);
+        if (clamped.Active())
+            g_map[g_current_key] = clamped;
+        else
+            g_map.erase(g_current_key);
     }
-    Save();
+    if (persist) Save();
 }
 
 void ResetCurrent() {

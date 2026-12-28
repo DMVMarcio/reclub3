@@ -56,7 +56,6 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "menu/fine_pictures.h"
 #include "menu/overlay.h"
 #include "menu/party_panel.h"
-#include "menu/stance_panel.h"
 
 namespace {
 
@@ -76,7 +75,6 @@ void PadHook(int port, input::Pad& pad) {
         menu_mouse::Pad(pad);
         controls_screen::Pad(pad);
         party_panel::Pad(pad);
-        stance_panel::Pad(pad);
     } else {
         controller::Apply(pad);
     }
@@ -111,8 +109,7 @@ void DrawUi(double fps) {
     controls_screen::Draw();
     overlay::Draw();
     party_panel::DrawOverlay();
-    stance_panel::Draw();
-    pointer::SetPanelOpen(party_panel::Open() || stance_panel::Open());
+    pointer::SetPanelOpen(party_panel::Open());
 }
 
 bool IsInputMessage(uint32_t msg) {
@@ -131,30 +128,17 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
         *result = 0;
         return true;
     }
-    if (party_panel::Open() || stance_panel::Open() || (menus::InGarage() && IsInputMessage(msg))) {
+    if (party_panel::Open()) {
         ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window), msg, wp, lp);
-        if ((party_panel::Open() || stance_panel::Open()) && msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+        if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
             SetCursor(LoadCursorW(nullptr, IDC_ARROW));
             *result = 1;
             return true;
         }
-        if (party_panel::Open() && IsInputMessage(msg)) {
+        if (IsInputMessage(msg)) {
             *result = 0;
             return true;
         }
-        if (menus::InGarage() && ImGui::GetIO().WantCaptureMouse && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) {
-            *result = 0;
-            return true;
-        }
-    }
-    const bool stance_was_open = stance_panel::Open();
-    if (stance_panel::Message(msg, wp)) {
-        if (stance_was_open != stance_panel::Open()) {
-            pointer::SetPanelOpen(party_panel::Open() || stance_panel::Open());
-            pointer::RefreshCursor(window);
-        }
-        *result = 0;
-        return true;
     }
     look::Message(window, msg, wp, lp);
     if (full_screen::Asked(msg, wp, lp)) {

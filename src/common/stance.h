@@ -29,7 +29,7 @@ bool CurrentIsCar();
 
 Tuning Get(const std::string& key);
 Tuning Current();
-void SetCurrent(const Tuning& tuning);
+void SetCurrent(const Tuning& tuning, bool persist = true);
 void ResetCurrent();
 
 }  // namespace stance
