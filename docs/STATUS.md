@@ -357,7 +357,7 @@ profile loads with three copies of the game running at once.
 - How gradual steering feels; its speeds were chosen by calculation.
 - Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
-- System Link race results, NPC synchronization and multi-PC connections (LAN, direct IP and virtual LAN). Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
+- System Link race results, NPC synchronization, authoritative multiplayer AI bot sync (`MCB1` batched 40 Hz snapshots with guest AI suppression), and multi-PC connections (LAN, direct IP and virtual LAN). Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs. Single-player race regression check passed with the `sub_001E4840` override active (San Diego, exit 0).
 - PC party integration with race proposals, career eligibility, Arcade launches and entering or returning from map garages in the shared city.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.

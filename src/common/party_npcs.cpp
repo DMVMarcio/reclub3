@@ -21,11 +21,14 @@ using namespace std::chrono_literals;
 
 constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'N', 1};
 constexpr std::array<uint8_t, 4> kCarMagic{'M', 'C', 'V', 1};
+constexpr std::array<uint8_t, 4> kBotMagic{'M', 'C', 'B', 1};
 constexpr auto kSendInterval = 66ms;     // ~15 Hz authoritative NPC snapshots
 constexpr auto kCarSendInterval = 25ms;  // 40 Hz high-rate player car snapshots
+constexpr auto kBotSendInterval = 25ms;  // 40 Hz atomic batched AI bot snapshots
 constexpr auto kHeartbeatInterval = 1s;
 constexpr auto kStaleAfter = 3s;
-constexpr unsigned kMaxGameSlots = 16;  // 0..7 human players, 8..15 AI opponents
+constexpr unsigned kMaxGameSlots = 8;  // 0..7 human players; AI bots use MCB1 batched packets
+constexpr size_t kMaxPendingBotSnapshots = 32;
 
 #pragma pack(push, 1)
 struct PacketHeader {
@@ -64,18 +67,42 @@ struct WireCar {
     float up[3];
     float forward[3];
 };
+
+struct WireBotHeader {
+    std::array<uint8_t, 4> magic;
+    uint32_t race_epoch;
+    uint16_t seq;
+    uint32_t sender_ms;
+    uint8_t city;
+    uint8_t bot_count;
+};
+
+struct WireBotState {
+    uint8_t bot_index;
+    uint8_t flags;
+    uint8_t reset_gen;
+    uint8_t reserved;
+    float pos[3];
+    float vel[3];
+    float ang_vel[3];
+    float quat[4];
+    float speed;
+};
 #pragma pack(pop)
 
 SOCKET g_sock = INVALID_SOCKET;
 bool g_wsa_ready = false;
 uint16_t g_seq = 0;
+uint16_t g_bot_seq = 0;
 std::array<uint16_t, kMaxGameSlots> g_car_seq{};
 Clock::time_point g_last_send{};
+Clock::time_point g_last_bot_send{};
 std::array<Clock::time_point, kMaxGameSlots> g_last_car_send{};
 Clock::time_point g_last_heartbeat{};
 Clock::time_point g_last_recv{};
 Snapshot g_remote{};
 std::array<CarSample, kMaxGameSlots> g_remote_cars{};
+std::vector<BotSnapshot> g_pending_bots;
 std::array<sockaddr_in, party::kCapacity> g_peer_endpoints{};
 
 uint64_t SteadyMs() {
@@ -144,6 +171,41 @@ void SendToSlot(const uint8_t* data, size_t len, unsigned slot, uint32_t fallbac
     to.sin_port = htons(party::kNpcPort);
     to.sin_addr.s_addr = fallback_ipv4;
     SendTo(data, len, to);
+}
+
+bool ParseBotPacket(const uint8_t* buf, size_t len, BotSnapshot& out) {
+    if (len < sizeof(WireBotHeader)) return false;
+    WireBotHeader hdr{};
+    std::memcpy(&hdr, buf, sizeof(hdr));
+    if (hdr.magic != kBotMagic) return false;
+    if (hdr.bot_count > kMaxBots) return false;
+    const size_t expected = sizeof(WireBotHeader) + hdr.bot_count * sizeof(WireBotState);
+    if (len != expected) return false;
+
+    out.race_epoch = hdr.race_epoch;
+    out.seq = hdr.seq;
+    out.sender_ms = hdr.sender_ms;
+    out.recv_ms = SteadyMs();
+    out.city = hdr.city;
+    out.bots.resize(hdr.bot_count);
+
+    size_t off = sizeof(WireBotHeader);
+    for (unsigned i = 0; i < hdr.bot_count; ++i) {
+        WireBotState wb{};
+        std::memcpy(&wb, buf + off, sizeof(wb));
+        off += sizeof(wb);
+        out.bots[i] = {
+            .bot_index = wb.bot_index,
+            .flags = wb.flags,
+            .reset_gen = wb.reset_gen,
+            .speed = wb.speed,
+            .pos = {wb.pos[0], wb.pos[1], wb.pos[2]},
+            .vel = {wb.vel[0], wb.vel[1], wb.vel[2]},
+            .ang_vel = {wb.ang_vel[0], wb.ang_vel[1], wb.ang_vel[2]},
+            .quat = {wb.quat[0], wb.quat[1], wb.quat[2], wb.quat[3]},
+        };
+    }
+    return true;
 }
 
 bool ParsePacket(const uint8_t* buf, size_t len, Snapshot& out) {
@@ -238,6 +300,20 @@ void Pump() {
                 for (unsigned i = 1; i < party::kCapacity; ++i) {
                     if (i == wc.party_slot || room.members[i].presence == party::Presence::Empty) continue;
                     SendToSlot(buf, size_t(n), i, room.members[i].ipv4);
+                }
+            }
+            continue;
+        }
+
+        if (size_t(n) >= sizeof(WireBotHeader) && std::memcmp(buf, kBotMagic.data(), 4) == 0) {
+            // Only guests consume authoritative host bot snapshots.
+            if (room.state == party::State::Joined) {
+                BotSnapshot snap{};
+                if (ParseBotPacket(buf, size_t(n), snap)) {
+                    if (g_pending_bots.size() >= kMaxPendingBotSnapshots) {
+                        g_pending_bots.erase(g_pending_bots.begin());
+                    }
+                    g_pending_bots.push_back(std::move(snap));
                 }
             }
             continue;
@@ -353,6 +429,59 @@ void PublishLocalCar(uint8_t game_slot, const std::array<float, 3>& pos, const s
     }
 }
 
+void PublishBots(uint32_t race_epoch, uint8_t city, const std::vector<BotState>& bots) {
+    if (!party::Active() || bots.empty()) return;
+    const party::Room room = party::Snapshot();
+    if (room.state != party::State::Hosting) return;
+    if (!EnsureSocket()) return;
+
+    const auto now = Clock::now();
+    if (now - g_last_bot_send < kBotSendInterval) return;
+    g_last_bot_send = now;
+
+    const uint8_t count = uint8_t(std::min<size_t>(bots.size(), size_t(kMaxBots)));
+    WireBotHeader hdr{kBotMagic, race_epoch, ++g_bot_seq, uint32_t(SteadyMs()), city, count};
+    std::vector<uint8_t> pkt(sizeof(hdr) + count * sizeof(WireBotState));
+    std::memcpy(pkt.data(), &hdr, sizeof(hdr));
+
+    size_t off = sizeof(hdr);
+    for (unsigned i = 0; i < count; ++i) {
+        const BotState& b = bots[i];
+        WireBotState wb{};
+        wb.bot_index = b.bot_index;
+        wb.flags = b.flags;
+        wb.reset_gen = b.reset_gen;
+        wb.reserved = 0;
+        for (int k = 0; k < 3; ++k) {
+            wb.pos[k] = b.pos[size_t(k)];
+            wb.vel[k] = b.vel[size_t(k)];
+            wb.ang_vel[k] = b.ang_vel[size_t(k)];
+        }
+        for (int k = 0; k < 4; ++k) wb.quat[k] = b.quat[size_t(k)];
+        wb.speed = b.speed;
+        std::memcpy(pkt.data() + off, &wb, sizeof(wb));
+        off += sizeof(wb);
+    }
+
+    for (unsigned i = 1; i < party::kCapacity; ++i) {
+        if (room.members[i].presence == party::Presence::Empty) continue;
+        SendToSlot(pkt.data(), pkt.size(), i, room.members[i].ipv4);
+    }
+}
+
+void DrainBotSnapshots(std::vector<BotSnapshot>& out) {
+    out.clear();
+    if (g_pending_bots.empty()) return;
+    out.swap(g_pending_bots);
+}
+
+void ClearRaceState() {
+    g_remote_cars = {};
+    g_pending_bots.clear();
+    g_last_bot_send = {};
+    g_last_car_send = {};
+}
+
 bool LatestRemoteCar(uint8_t game_slot, CarSample& out) {
     if (game_slot >= kMaxGameSlots) return false;
     const CarSample& s = g_remote_cars[game_slot];
@@ -367,9 +496,12 @@ void Reset() {
     CloseSocket();
     g_remote = {};
     g_remote_cars = {};
+    g_pending_bots.clear();
     g_peer_endpoints = {};
     g_seq = 0;
+    g_bot_seq = 0;
     g_car_seq = {};
+    g_last_bot_send = {};
     g_last_car_send = {};
 }
 
