@@ -20,8 +20,8 @@ uint8_t* Base() { return g_base; }
 
 // physical memory shows at 0x80000000 and again at 0xF0000000 (write combined view)
 static bool InPhysical(uint32_t va) {
-    return (va >= kContiguousBase && va < kContiguousBase + kPhysicalSize) ||
-           (va >= kWriteCombineBase && va < kWriteCombineBase + kPhysicalSize);
+    return (va >= kContiguousBase && va - kContiguousBase < kPhysicalSize) ||
+           (va >= kWriteCombineBase && va - kWriteCombineBase < kPhysicalSize);
 }
 
 bool Init() {
@@ -34,18 +34,22 @@ bool Init() {
         VirtualFree(b, 0, MEM_RELEASE);
         // reserve around the two physical windows, then map the same memory into both
         const uint64_t cuts[][2] = {{0, kContiguousBase},
-                                    {kContiguousBase + kPhysicalSize, kWriteCombineBase},
-                                    {kWriteCombineBase + kPhysicalSize, size}};
+                                    {uint64_t(kContiguousBase) + kPhysicalSize, kWriteCombineBase},
+                                    {uint64_t(kWriteCombineBase) + kPhysicalSize, size}};
         bool ok = ram != nullptr;
-        for (auto& c : cuts)
+        for (auto& c : cuts) {
+            if (c[1] <= c[0]) continue;
             ok = ok && VirtualAlloc(b + c[0], size_t(c[1] - c[0]), MEM_RESERVE, PAGE_NOACCESS) == b + c[0];
+        }
         ok = ok && MapViewOfFileEx(ram, FILE_MAP_ALL_ACCESS, 0, 0, kPhysicalSize, b + kContiguousBase) == b + kContiguousBase;
         ok = ok && MapViewOfFileEx(ram, FILE_MAP_ALL_ACCESS, 0, 0, kPhysicalSize, b + kWriteCombineBase) == b + kWriteCombineBase;
         if (ok) {
             g_base = b;
             break;
         }
-        for (auto& c : cuts) VirtualFree(b + c[0], 0, MEM_RELEASE);
+        for (auto& c : cuts) {
+            if (c[1] > c[0]) VirtualFree(b + c[0], 0, MEM_RELEASE);
+        }
         UnmapViewOfFile(b + kContiguousBase);
         UnmapViewOfFile(b + kWriteCombineBase);
     }
