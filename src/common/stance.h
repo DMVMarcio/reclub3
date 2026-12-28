@@ -21,9 +21,11 @@ struct Tuning {
 void Load();
 void Save();
 
-// Current active vehicle key (e.g. model hash/pointer name reported by wheel_stance.cpp).
+// Current active vehicle key (e.g. "vp_skyline_02") and whether it is a 4-wheeled car (false for motorcycles).
 void SetCurrentVehicle(const std::string& key);
 std::string CurrentVehicle();
+void SetCurrentIsCar(bool is_car);
+bool CurrentIsCar();
 
 Tuning Get(const std::string& key);
 Tuning Current();

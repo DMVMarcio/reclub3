@@ -15,6 +15,7 @@ namespace {
 std::mutex g_lock;
 std::unordered_map<std::string, Tuning> g_map;
 std::string g_current_key = "default";
+bool g_current_is_car = true;
 
 std::filesystem::path FilePath() { return app::ExeDir() / L"stance.toml"; }
 
@@ -75,6 +76,16 @@ void SetCurrentVehicle(const std::string& key) {
 std::string CurrentVehicle() {
     std::lock_guard lock(g_lock);
     return g_current_key;
+}
+
+void SetCurrentIsCar(bool is_car) {
+    std::lock_guard lock(g_lock);
+    g_current_is_car = is_car;
+}
+
+bool CurrentIsCar() {
+    std::lock_guard lock(g_lock);
+    return g_current_is_car;
 }
 
 Tuning Get(const std::string& key) {

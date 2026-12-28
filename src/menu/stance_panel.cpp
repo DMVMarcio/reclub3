@@ -44,13 +44,15 @@ constexpr ImU32 kGreenA = IM_COL32(108, 196, 62, 255);
 constexpr ImU32 kRedB = IM_COL32(218, 56, 46, 255);
 
 bool g_open = false;
+bool g_native_focused = false;
 int g_row = 0;
 
-bool g_prev_x = false;
 bool g_prev_a = false;
 bool g_prev_b = false;
 bool g_prev_up = false;
 bool g_prev_down = false;
+bool g_swallow_a = false;
+bool g_swallow_b = false;
 float g_repeat_timer = 0.0f;
 
 bool Pt() { return language::g_setting == 9; }
@@ -156,16 +158,21 @@ void DrawChevron(ImDrawList* dl, ImVec2 tip, float s, ImU32 col) {
 
 }  // namespace
 
-bool Open() { return g_open && menus::InGarage(); }
+bool Open() { return g_open && menus::InGarage() && stance::CurrentIsCar(); }
+
+void SetNativeSlotFocused(bool focused) { g_native_focused = focused; }
+bool NativeSlotFocused() { return g_native_focused; }
 
 bool Message(uint32_t msg, uintptr_t wp) {
-    if (!menus::InGarage() || party_panel::Open()) return false;
-    if (msg == WM_KEYDOWN && wp == VK_F7) {
-        g_open = !g_open;
-        g_row = 0;
-        return true;
+    if (!menus::InGarage() || party_panel::Open() || !stance::CurrentIsCar()) return false;
+    if (!g_open) {
+        if (g_native_focused && msg == WM_KEYDOWN && (wp == VK_RETURN || wp == VK_SPACE)) {
+            g_open = true;
+            g_row = 0;
+            return true;
+        }
+        return false;
     }
-    if (!g_open) return false;
     if (msg == WM_KEYDOWN) {
         stance::Tuning st = stance::Current();
         const int count = RowCount(st);
@@ -199,13 +206,13 @@ bool Message(uint32_t msg, uintptr_t wp) {
 }
 
 void Pad(input::Pad& pad) {
-    if (!menus::InGarage() || party_panel::Open()) {
+    if (!menus::InGarage() || party_panel::Open() || !stance::CurrentIsCar()) {
         g_open = false;
-        g_prev_x = g_prev_a = g_prev_b = g_prev_up = g_prev_down = false;
+        g_prev_a = g_prev_b = g_prev_up = g_prev_down = false;
+        g_swallow_a = g_swallow_b = false;
         return;
     }
 
-    const bool x_btn = pad.analog[2] > 0;
     const bool a_btn = pad.analog[0] > 0;
     const bool b_btn = pad.analog[1] > 0;
     const bool up = (pad.buttons & 0x0001) != 0 || pad.ly > 16000;
@@ -213,11 +220,31 @@ void Pad(input::Pad& pad) {
     const bool left = (pad.buttons & 0x0004) != 0 || pad.lx < -14000;
     const bool right = (pad.buttons & 0x0008) != 0 || pad.lx > 14000;
 
-    // X toggles the native Garage Stance tab.
-    if (x_btn && !g_prev_x) {
-        g_open = !g_open;
+    // Swallow A/B until released after opening or closing so held presses never bleed into the underlying menu.
+    if (g_swallow_a) {
+        if (a_btn)
+            pad.analog[0] = 0;
+        else
+            g_swallow_a = false;
+    }
+    if (g_swallow_b) {
+        if (b_btn)
+            pad.analog[1] = 0;
+        else
+            g_swallow_b = false;
+    }
+
+    // Pressing A while highlighting the injected native Camber & Spacing item inside Funilaria -> Rodas opens it.
+    if (!g_open && g_native_focused && a_btn && !g_prev_a) {
+        g_open = true;
         g_row = 0;
-        pad.analog[2] = 0;
+        g_swallow_a = true;
+        pad.analog[0] = 0;
+        g_prev_a = a_btn;
+        g_prev_b = b_btn;
+        g_prev_up = up;
+        g_prev_down = down;
+        return;
     }
 
     if (g_open) {
@@ -231,7 +258,10 @@ void Pad(input::Pad& pad) {
             AdjustRow(st, KindOf(st, g_row), 0.0f, true);
             g_row = std::min(g_row, RowCount(stance::Current()) - 1);
         }
-        if (b_btn && !g_prev_b) g_open = false;
+        if (b_btn && !g_prev_b) {
+            g_open = false;
+            g_swallow_b = true;
+        }
 
         const float dt = ImGui::GetIO().DeltaTime > 0.0f ? ImGui::GetIO().DeltaTime : (1.0f / 60.0f);
         if (left || right) {
@@ -250,7 +280,6 @@ void Pad(input::Pad& pad) {
         pad = input::Pad{.connected = connected, .rx = rx, .ry = ry};
     }
 
-    g_prev_x = x_btn;
     g_prev_a = a_btn;
     g_prev_b = b_btn;
     g_prev_up = up;
@@ -258,68 +287,19 @@ void Pad(input::Pad& pad) {
 }
 
 void Draw() {
-    if (!menus::InGarage() || party_panel::Open()) {
+    if (!menus::InGarage() || party_panel::Open() || !stance::CurrentIsCar()) {
         g_open = false;
         return;
     }
+
+    if (!g_open) return;
 
     const ImGuiIO& io = ImGui::GetIO();
     const float W = io.DisplaySize.x;
     const float H = io.DisplaySize.y;
     const float u = std::max(H / 900.0f, 0.78f);
 
-    // 1. Native Garage header tab (sits directly inside MC3's chrome top header bar with a wheel icon).
-    {
-        const char* tab_label = Pt() ? "CAMBAGEM" : "STANCE";
-        const ImVec2 ts = ImGui::CalcTextSize(tab_label);
-        const float tab_h = 34.0f * u;
-        const float icon_r = 10.5f * u;
-        const float badge_r = 8.5f * u;
-        const float tab_w = 14.0f * u + icon_r * 2.0f + 10.0f * u + ts.x + 12.0f * u + badge_r * 2.0f + 12.0f * u;
-        // Align vertically with MC3's Garage "MENU PRINCIPAL" header bar (~6.5% from top, right edge ~89.5% of width).
-        const float tab_x = W * 0.895f - tab_w;
-        const float tab_y = H * 0.064f;
-
-        ImGui::SetNextWindowPos(ImVec2(tab_x, tab_y), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(tab_w, tab_h), ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-        if (ImGui::Begin("##garage_stance_tab", nullptr,
-                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav)) {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            const ImVec2 p0 = ImGui::GetWindowPos();
-            const ImVec2 p1{p0.x + tab_w, p0.y + tab_h};
-            if (ImGui::InvisibleButton("##stance_tab_btn", ImVec2(tab_w, tab_h))) {
-                g_open = !g_open;
-                g_row = 0;
-            }
-            const bool hov = ImGui::IsItemHovered();
-            const bool lit = g_open || hov;
-
-            dl->AddRectFilled(p0, p1, lit ? IM_COL32(18, 28, 40, 238) : kHeaderBg, 8.0f * u);
-            dl->AddRect(p0, p1, lit ? kBorderLit : kBorderChrome, 8.0f * u, 0, lit ? 1.8f * u : 1.2f * u);
-            if (g_open) {
-                dl->AddRectFilled(ImVec2(p0.x + 8.0f * u, p1.y - 3.0f * u), ImVec2(p1.x - 8.0f * u, p1.y), kCyan,
-                                  1.5f * u);
-            }
-
-            const float cy = (p0.y + p1.y) * 0.5f;
-            DrawWheelIcon(dl, ImVec2(p0.x + 14.0f * u + icon_r, cy), icon_r, lit ? kGold : kWhite,
-                          IM_COL32(16, 18, 22, 255));
-            const float tx = p0.x + 14.0f * u + icon_r * 2.0f + 10.0f * u;
-            dl->AddText(ImVec2(tx, cy - ts.y * 0.5f), lit ? kGold : kWhite, tab_label);
-            DrawButtonBadge(dl, ImVec2(p1.x - 12.0f * u - badge_r, cy), badge_r, kBlueX, "X");
-        }
-        ImGui::End();
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
-    }
-
-    if (!g_open) return;
-
-    // 2. Native MC3 Garage-styled Stance sub-menu panel (docked cleanly on the left so the car remains visible).
+    // Native MC3 Garage-styled Stance sub-menu panel (docked cleanly on the left so the car remains visible).
     stance::Tuning st = stance::Current();
     const int count = RowCount(st);
     g_row = std::clamp(g_row, 0, count - 1);
