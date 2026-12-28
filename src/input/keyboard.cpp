@@ -69,7 +69,7 @@ constexpr size_t kMenuKeyCount = std::size(kMenuKeys);
 struct State {
     std::mutex lock;
     bool enabled = true;
-    bool gradual = true;  // steering
+    bool gradual = false;  // steering (immediate by default)
     KeySteering steering;
     // in the order of controls::kAll. Escape stays with its control: it is the key a rebinding cannot give back
     Bindings bindings{
@@ -170,7 +170,7 @@ void Load(const void* settings) {
     State& s = Get();
     std::lock_guard lock(s.lock);
     s.enabled = (*static_cast<const toml::table*>(settings))[kTable]["enabled"].value_or(true);
-    s.gradual = (*static_cast<const toml::table*>(settings))[kTable][kGradual].value_or(true);
+    s.gradual = (*static_cast<const toml::table*>(settings))[kTable][kGradual].value_or(false);
     s.bindings.Load(settings, kTable);
     const auto& saved = (*static_cast<const toml::table*>(settings))[kTable];
     if (saved.is_table() && saved[kKeysOf].value_or(1) < kLatestKeys) TakeNewDefaults(s.bindings);

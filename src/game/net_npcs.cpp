@@ -167,6 +167,68 @@ bool AllowMultiplayerPedestrians(X86Context& ctx, uint8_t*) {
     return true;
 }
 
+// Nearest player in front of this AI actor within max_dist_sq: thiscall(float max_dist_sq), ret 4.
+// Retail 0x1E9E51 loops i = 0..[cfg+0x4C] (maxP, e.g. 4 in multiplayer) and dereferences GetPlayer(i) (0x2BF570)
+// without checking for NULL — crashing with 0xC0000005 when an empty or finished slot is NULL at race finish.
+X86_FUNC(sub_001E9D70) {
+    const uint32_t self = ctx.ecx;
+    const float max_dist_sq = GF(ctx.esp + 4);
+    const uint32_t self_obj = self ? R32(self + 0x0C) : 0;
+    const uint32_t self_holder = self_obj ? R32(self_obj + 0x20) : 0;
+    const uint32_t self_body = self_holder ? R32(self_holder + 0x1C) : 0;
+    if (!self_body) {
+        Return(ctx, 0, 1);
+        return;
+    }
+
+    float fx = -GF(self_body + 0x28);
+    float fy = -GF(self_body + 0x2C);
+    float fz = -GF(self_body + 0x30);
+    const float flen_sq = fx * fx + fy * fy + fz * fz;
+    if (flen_sq > GF(0x44CDCC)) {
+        const float inv = (flen_sq > 0.0f) ? (GF(0x447C1C) / std::sqrt(flen_sq)) : 0.0f;
+        fx *= inv;
+        fy *= inv;
+        fz *= inv;
+    } else {
+        fx = GF(0x447C1C);
+        fy = 0.0f;
+        fz = 0.0f;
+    }
+
+    const float sx = GF(self_body + 0x34);
+    const float sy = GF(self_body + 0x38);
+    const float sz = GF(self_body + 0x3C);
+    const float min_dot = GF(0x46BDEC);
+    const uint32_t cfg = R32(kGameConfig);
+    const int32_t count = cfg ? int32_t(R32(cfg + 0x4C)) : 0;
+
+    float best_d2 = max_dist_sq;
+    uint32_t best = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        const uint32_t player = CallGuest(ctx, 0x2BF570, {uint32_t(i)});
+        if (!player) continue;
+        const uint32_t vt = R32(player);
+        if (!vt) continue;
+        const uint32_t get_mat = R32(vt + 4);
+        if (!get_mat) continue;
+        const uint32_t mat = ThisCall(ctx, get_mat, player, {});
+        if (!mat) continue;
+
+        const float dx = GF(mat + 0x24) - sx;
+        const float dy = GF(mat + 0x28) - sy;
+        const float dz = GF(mat + 0x2C) - sz;
+        const float dot = dx * fx + dy * fy + dz * fz;
+        if (dot <= min_dot) continue;
+        const float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best = player;
+        }
+    }
+    Return(ctx, best, 1);
+}
+
 // Player matrix getter: thiscall(), ret 0.
 // In multiplayer, 0x226900 loops over [0x558814]+0x28 slots and passes GetPlayer(i) to 0x2C84D0; an empty or
 // disconnected slot (e.g. when the host leaves) has NULL player or NULL [player+0x14], causing __imp__sub_002C84D0
@@ -263,7 +325,10 @@ X86_FUNC(sub_0006CC90) {
         G<uint32_t>(mgr + kTrafficCapNetB) = cap;
     }
     __imp__sub_0006CC90(ctx, base);
-    SyncTraffic();
+    // Do NOT overwrite guest traffic drawings by raw array index: when host and guest spawn different
+    // models/counts or drive in different areas of the city, index-based pose copying teleports and spins
+    // local cars wildly. Each peer simulates native traffic around its own bubble until deterministic
+    // actor-ID spawning is implemented, while party_npcs::Pump() continues carrying 40 Hz player car sync.
 }
 
 namespace net_npcs {
@@ -278,50 +343,9 @@ void Tick(uint32_t stage, uint32_t) {
     }
 }
 
-void SyncPeople(X86Context& ctx, uint32_t people) {
-    if (!SharedActive() || !people) return;
-    const uint32_t first = R32(people + kPeopleList);
-    const uint32_t count = G<uint16_t>(people + kPeopleCount);
-    if (!city_parts::Filled(first) || !count) return;
-
-    if (party::IsCityAuthority()) {
-        g_auth_peds.clear();
-        const size_t cap = std::min<size_t>(party::GetOptions().ped_cap, party_npcs::kMaxPeds);
-        for (uint32_t i = 0; i < count && g_auth_peds.size() < cap; ++i) {
-            const uint32_t person = R32(first + i * 4);
-            if (!city_parts::Filled(person)) continue;
-            const auto pos = Read(person + kPersonPlace);
-            g_auth_peds.push_back({.net_id = IdFor(g_ped_ids, g_next_ped_id, person),
-                                   .anim = uint16_t(R32(person + kPersonFlags) & 0xFFFFu),
-                                   .pos = {pos[0], pos[1], pos[2]},
-                                   .heading = GF(person + kPersonHeading)});
-        }
-        party_npcs::PublishAuthority(CurrentCity(), g_auth_traffic, g_auth_peds);
-        return;
-    }
-
-    const auto& remote = party_npcs::LatestRemote();
-    if (!remote.valid || remote.city != CurrentCity() || remote.peds.empty()) return;
-    const size_t n = std::min<size_t>(count, remote.peds.size());
-    for (size_t i = 0; i < n; ++i) {
-        const uint32_t person = R32(first + uint32_t(i) * 4);
-        if (!city_parts::Filled(person)) continue;
-        const auto& target = remote.peds[i];
-        const float cx = GF(person + kPersonPlace);
-        const float cy = GF(person + kPersonPlace + 4);
-        const float cz = GF(person + kPersonPlace + 8);
-        const float dx = target.pos[0] - cx, dy = target.pos[1] - cy, dz = target.pos[2] - cz;
-        const float t = (dx * dx + dy * dy + dz * dz) > 225.0f ? 1.0f : 0.35f;
-        const float nx = Lerp(cx, target.pos[0], t);
-        const float ny = Lerp(cy, target.pos[1], t);
-        const float nz = Lerp(cz, target.pos[2], t);
-        G<float>(person + kPersonPlace) = G<float>(person + kPersonMatrix + 36) = nx;
-        G<float>(person + kPersonPlace + 4) = G<float>(person + kPersonMatrix + 40) = ny;
-        G<float>(person + kPersonPlace + 8) = G<float>(person + kPersonMatrix + 44) = nz;
-        G<float>(person + kPersonHeading) = target.heading;
-        if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {person + kPersonInCell});
-        ThisCall(ctx, kSetDetail, person, {});
-    }
+void SyncPeople(X86Context&, uint32_t) {
+    // Same as traffic above: keep each peer's native pedestrian simulation running cleanly around its own car
+    // instead of teleporting mismatched pedestrians across the city by array index.
 }
 
 void Reset() {
