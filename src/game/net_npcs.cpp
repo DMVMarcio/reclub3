@@ -268,6 +268,63 @@ X86_FUNC(sub_002C84D0) {
     __imp__sub_002C84D0(ctx, base);
 }
 
+// Nearest player to XZ point with distance squared and scaled speed: ret 12 (pos, out_dist_sq, out_speed).
+// In multiplayer when a peer/host disconnects (e.g. ALT+F4), GetPlayer(i) becomes NULL. Retail 0x226900
+// never skips NULL slots, so even with sub_002C84D0 guarded it can select the NULL slot as best_idx and crash
+// reading [0x00000014] at 0x226957 (confirmed by crash dump ReClub 3.2026.12.28_17.57.04.dmp).
+X86_FUNC(sub_002268D0) {
+    const uint32_t pos_va = R32(ctx.esp + 4);
+    const uint32_t out_dist_sq_va = R32(ctx.esp + 8);
+    const uint32_t out_speed_va = R32(ctx.esp + 12);
+    const uint32_t root = R32(0x558814);
+    const int32_t count = root ? int32_t(R32(root + 0x28)) : 0;
+
+    float best_d2 = GF(0x44B5AC);
+    uint32_t best_player = 0;
+    uint32_t best_mat = 0;
+    if (pos_va && root && count > 0) {
+        const float px = GF(pos_va);
+        const float pz = GF(pos_va + 8);
+        for (int32_t i = 0; i < count; ++i) {
+            const uint32_t p = ThisCall(ctx, 0x2BD910, root, {uint32_t(i)});
+            if (!p) continue;
+            const uint32_t car = R32(p + 0x14);
+            const uint32_t body = car ? R32(car + 0x1C) : 0;
+            if (!car || !body) continue;
+            const uint32_t mat = body + 0x10;
+            const float dx = GF(mat + 0x24) - px;
+            const float dz = GF(mat + 0x2C) - pz;
+            const float d2 = dx * dx + dz * dz;
+            if (d2 < best_d2) {
+                best_d2 = d2;
+                best_player = p;
+                best_mat = mat;
+            }
+        }
+    }
+
+    if (out_dist_sq_va) G<float>(out_dist_sq_va) = best_d2;
+    if (out_speed_va) {
+        float speed = 0.0f;
+        if (best_player) {
+            const uint32_t car = R32(best_player + 0x14);
+            const uint32_t sim = car ? R32(car + 0x08) : 0;
+            if (sim) speed = GF(sim + 0xB0) * GF(0x44CFD0);
+        }
+        G<float>(out_speed_va) = speed;
+    }
+
+    if (!best_mat) {
+        static uint32_t dummy_mat = 0;
+        if (!dummy_mat) {
+            dummy_mat = CallGuest(ctx, 0x1B3B90, {64});
+            if (dummy_mat) std::memset(HostPtr(dummy_mat), 0, 64);
+        }
+        best_mat = dummy_mat;
+    }
+    Return(ctx, best_mat, 3);
+}
+
 // Pedestrian area initialization: cdecl(), ret 0.
 X86_EXTERN_FUNC(__imp__sub_00223310);
 X86_FUNC(sub_00223310) {

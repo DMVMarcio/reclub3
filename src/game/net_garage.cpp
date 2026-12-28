@@ -132,6 +132,11 @@ bool IsNetworkGame() {
     return cfg && G<uint8_t>(cfg + 0x108) != 0;
 }
 
+bool IsOpenCityMode() {
+    const uint32_t cfg = R32(kGameConfig);
+    return cfg && R32(cfg + 0x18) == 0;  // 0 = Cruise / open city (never allow garage entry during a race)
+}
+
 uint8_t CurrentCity() {
     const uint32_t cfg = R32(kGameConfig);
     return cfg ? uint8_t(R32(cfg)) : party::kNoCity;
@@ -209,8 +214,8 @@ void SaveReturnOutside(const std::array<float, 3>& car_pos, const std::array<flo
 // Hook at 0x1CD838 (on_true = 0x1CD860): bypass the single-player gate so garage door openers (0x1E3140) and
 // entry triggers (0x1E2DA0) are created in multiplayer Cruise when street_garage is enabled.
 bool AllowMultiplayerGarageDoors(X86Context&, uint8_t*) {
-    if (!IsNetworkGame() || !party::GetOptions().street_garage) return false;
-    LOGI("net_garage: enabling street garage doors and triggers in multiplayer");
+    if (!IsNetworkGame() || !IsOpenCityMode() || !party::GetOptions().street_garage) return false;
+    LOGI("net_garage: enabling street garage doors and triggers in multiplayer Cruise");
     return true;
 }
 
@@ -218,7 +223,7 @@ bool AllowMultiplayerGarageDoors(X86Context&, uint8_t*) {
 X86_EXTERN_FUNC(__imp__sub_001E2D60);
 X86_EXTERN_FUNC(sub_00364C30);
 X86_FUNC(sub_001E2D60) {
-    if (!IsNetworkGame() || !party::GetOptions().street_garage) {
+    if (!IsNetworkGame() || !IsOpenCityMode() || !party::GetOptions().street_garage) {
         __imp__sub_001E2D60(ctx, base);
         return;
     }
@@ -304,7 +309,7 @@ X86_FUNC(sub_001E2F70) {
         __imp__sub_001E2F70(ctx, base);
         return;
     }
-    if (!party::GetOptions().street_garage || g_restore_cooldown > 0) {
+    if (!party::GetOptions().street_garage || !IsOpenCityMode() || g_restore_cooldown > 0) {
         Return(ctx, 0, 2);
         return;
     }
@@ -409,8 +414,8 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         }
     }
 
-    // Street garage door proximity opener and bay entry in multiplayer (works for both host and guests).
-    if (!screen && has_pos && party::GetOptions().street_garage && g_restore_cooldown == 0) {
+    // Street garage door proximity opener and bay entry in multiplayer Cruise only (blocked during races).
+    if (!screen && has_pos && IsOpenCityMode() && party::GetOptions().street_garage && g_restore_cooldown == 0) {
         uint32_t door_prop = 0;
         std::array<float, 3> door_pos{};
         float dist = 999.0f;
