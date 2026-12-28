@@ -38,6 +38,12 @@ constexpr std::array<uint32_t, 2> kSpeedColored = {52, 64}, kRevsColored = {111,
 
 constexpr int kFinest = 8;
 std::atomic<uint32_t> g_height = 480;
+std::atomic<int64_t> g_height_seen_ms = 0;
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
 
 struct Drawing {
     int finer = 0;
@@ -147,7 +153,16 @@ uint32_t Find(const Original& original, const gpu::TextureDesc& d, uint32_t pale
 
 namespace gauges {
 
-void SetHeight(uint32_t pixels) { g_height = pixels; }
+void SetHeight(uint32_t pixels) {
+    // Sub-resolution passes (DLSS, reflections, effects) can share gh == 480 with the output target.
+    // Hold the tallest height seen in the last second so gauges do not thrash or reallocate every frame.
+    const int64_t now = NowMs();
+    const uint32_t cur = g_height.load(std::memory_order_relaxed);
+    if (pixels >= cur || now - g_height_seen_ms.load(std::memory_order_relaxed) > 1000) {
+        g_height.store(pixels, std::memory_order_relaxed);
+        g_height_seen_ms.store(now, std::memory_order_relaxed);
+    }
+}
 
 void Draw(gpu::State& state) {
     if (g_replaced || !(hud::g_sharp || hud::g_kmh) || state.vs_handle & 1 || !state.textures[0]) return;

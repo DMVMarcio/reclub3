@@ -26,10 +26,14 @@ bool Fit(Texture& t, uint32_t w, uint32_t h) {
     if (t.data && t.w == w && t.h == h) return true;
     constexpr uint32_t kArgb = 6, kTwoDimensions = 2 << 4, kColorBorder = 1 << 3, kOneLevel = 1 << 16;
     uint32_t bytes = w * h * 4;
-    uint32_t data = mem::AllocContiguous(bytes, 0, 0xFFFFFFFF, 0x1000);
-    if (!data) return false;
-    mem::LeaveOut(bytes);
-    t.w = w, t.h = h, t.data = data;
+    if (!t.data || bytes > t.capacity) {
+        uint32_t data = mem::AllocContiguous(bytes, 0, 0xFFFFFFFF, 0x1000);
+        if (!data) return false;
+        mem::LeaveOut(bytes);
+        t.data = data;
+        t.capacity = bytes;
+    }
+    t.w = w, t.h = h;
     if (!t.header) t.header = mem::AllocSystem(20);
     W32(t.header, 0x00040001);  // a texture with one reference
     W32(t.header + 4, mem::PhysicalFromVirtual(t.data));

@@ -8,6 +8,7 @@ namespace guest_texture {
 struct Texture {
     uint32_t header = 0, data = 0;  // a D3DTexture and its pixels, 0 before there is memory for them
     uint32_t w = 0, h = 0;
+    uint32_t capacity = 0;  // bytes reserved in data, reused when resizing smaller or equal
 };
 
 // memory for a picture of this size, sides powers of two; one that already has it is left alone. False without memory

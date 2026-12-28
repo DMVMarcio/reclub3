@@ -8,7 +8,7 @@ constexpr uint32_t kPage = 0x1000;
 constexpr uint32_t kUserLow = 0x00010000;
 constexpr uint32_t kUserHigh = 0x7FFE0000;
 constexpr uint32_t kContiguousBase = 0x80000000;  // guest VA = kContiguousBase | physical
-constexpr uint32_t kPhysicalSize = 256u << 20;  // 256 MB (safe max fitting 0xF0000000..0x100000000) for long sessions, mods & MP
+constexpr uint32_t kPhysicalSize = 128u << 20;  // 128 MB (Xbox DevKit size; 256 MB breaks MC3 textures/title)
 constexpr uint32_t kWriteCombineBase = 0xF0000000;
 constexpr uint32_t kKernelDataBase = 0x80000000;   // the kernel's own pages hold its variables
 constexpr uint32_t kKernelDataSize = 0x00010000;   // the rest is free: D3D report pages need the first 16 MB
