@@ -38,13 +38,18 @@ using Quat = std::array<float, 4>;  // (x, y, z, w), right-handed unit quaternio
 
 // Verified game addresses and offsets.
 constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 isNetworkGame, +0x3D8 local player slot
+constexpr uint32_t kNetManager = 0x557EFC;  // +0x10 local net player id
 constexpr uint32_t kPlayerRoot = 0x558814;  // +0x28 player count, 0x2BD910 GetPlayer(i)
 constexpr uint32_t kAiManager = 0x534074;   // +0 count, +8 AI array (stride 0x43C, racer at +0xC)
 constexpr uint32_t kAiStride = 0x43C;
 constexpr uint32_t kAiRacerOff = 0x0C;
 constexpr uint32_t kCityStage = 2;
 
-// Vehicle / physics offsets (verified in 0x330500, 0x3432B0, 0x343300, 0x120EE0, race_cars.cpp).
+// Player / vehicle / physics offsets (verified in 0x2C0540, 0x2C1812, 0x2A35A0, 0x330500, 0x3432B0, 0x343300).
+constexpr uint32_t kPlayerSlot = 0x5C;
+constexpr uint32_t kPlayerNetPose = 0x90;  // 7 floats packed by 0x8B970 (quat + pos)
+constexpr uint32_t kPlayerNetVel = 0xAC;   // 3 floats (linear velocity)
+constexpr uint32_t kPlayerNetValid = 0xBC;
 constexpr uint32_t kRacerCar = 0x14;
 constexpr uint32_t kCarSim = 0x08;
 constexpr uint32_t kCarSelf = 0x1C;
@@ -53,16 +58,20 @@ constexpr uint32_t kSimCollider = 0x68;
 constexpr uint32_t kSimSpeed = 0xB0;
 constexpr uint32_t kSimWheels = 0xD8;
 constexpr uint32_t kSimHoldFlags = 0x15C;
+constexpr uint32_t kColliderBody = 0x04;
 constexpr uint32_t kColliderIcs = 0x10;
 constexpr uint32_t kIcsLinVel = 0x44;  // phInertialCS linear velocity (Vec3)
 constexpr uint32_t kIcsAngVel = 0x50;  // phInertialCS angular velocity (Vec3)
 constexpr uint32_t kWheelRadius = 0x100;
 constexpr uint32_t kWheelSpin = 0x17C;
 
-constexpr uint32_t kFnGetPlayer = 0x2BD910;
-constexpr uint32_t kFnSetHoldFlags = 0x120EE0;  // thiscall(flags) on sim, ret 4
-constexpr uint32_t kFnIcsSetLinVel = 0x3432B0;  // thiscall(const Vec3*) on phInertialCS, ret 4
-constexpr uint32_t kFnIcsSetAngVel = 0x343300;  // thiscall(const Vec3*) on phInertialCS, ret 4
+constexpr uint32_t kFnIsLocalPlayer = 0x269470;   // cdecl(slot), ret 0 (1 if local controller)
+constexpr uint32_t kFnGetPlayer = 0x2BD910;       // thiscall(i) on [0x558814], ret 4
+constexpr uint32_t kFnPackMatrix34 = 0x8B970;     // thiscall(const Matrix34*) on player+0x90, ret 4
+constexpr uint32_t kFnColliderSetMat = 0x2A35A0;  // thiscall(const Matrix34*) on phCollider, ret 4
+constexpr uint32_t kFnSetHoldFlags = 0x120EE0;    // thiscall(flags) on sim, ret 4
+constexpr uint32_t kFnIcsSetLinVel = 0x3432B0;    // thiscall(const Vec3*) on phInertialCS, ret 4
+constexpr uint32_t kFnIcsSetAngVel = 0x343300;    // thiscall(const Vec3*) on phInertialCS, ret 4
 
 constexpr unsigned kMaxPlayers = 8;
 constexpr unsigned kMaxBots = party_npcs::kMaxBots;
@@ -100,6 +109,30 @@ struct Pose {
     Vec3 pos{};
 };
 
+// Scoped guest stack allocation for passing a Matrix34 (48 bytes) to native helpers (0x2A35A0, 0x8B970).
+class GuestMatrix34 {
+public:
+    GuestMatrix34(X86Context& ctx, const Pose& p) : ctx_(ctx), esp_(ctx.esp) {
+        ctx.esp -= 48;
+        addr_ = ctx.esp;
+        for (int i = 0; i < 3; ++i) {
+            G<float>(addr_ + uint32_t(i * 4)) = p.right[size_t(i)];
+            G<float>(addr_ + 12 + uint32_t(i * 4)) = p.up[size_t(i)];
+            G<float>(addr_ + 24 + uint32_t(i * 4)) = p.forward[size_t(i)];
+            G<float>(addr_ + 36 + uint32_t(i * 4)) = p.pos[size_t(i)];
+        }
+    }
+    ~GuestMatrix34() { ctx_.esp = esp_; }
+    GuestMatrix34(const GuestMatrix34&) = delete;
+    GuestMatrix34& operator=(const GuestMatrix34&) = delete;
+    uint32_t Address() const { return addr_; }
+
+private:
+    X86Context& ctx_;
+    uint32_t esp_;
+    uint32_t addr_;
+};
+
 struct BufferedSample {
     double time_s = 0.0;
     Vec3 pos{};
@@ -114,13 +147,12 @@ struct RemoteTrack {
     unsigned count = 0;
     unsigned head = 0;
     uint16_t last_udp_seq = 0;
-    uint32_t last_sender_ms = 0;
-    double last_arrival_s = 0.0;
+    bool has_seq = false;
+    double clock_offset_s = 0.0;
+    bool has_clock = false;
+    double last_sender_s = 0.0;
+    double last_recv_s = 0.0;
     double jitter_s = 0.015;
-    Pose last_native{};
-    bool has_native = false;
-    Pose last_written{};
-    bool has_written = false;
 };
 
 struct BotSample {
@@ -163,6 +195,7 @@ Vec3 g_local_prev_pos{};
 Vec3 g_local_vel{};
 double g_local_prev_s = 0.0;
 bool g_has_local_prev = false;
+unsigned g_diag_count = 0;
 
 // Authoritative AI bot state (host).
 uint32_t g_host_epoch = 0;
@@ -383,16 +416,18 @@ const BufferedSample& PlayerSampleAt(const RemoteTrack& tr, unsigned oldest_idx)
     return tr.ring[(base + oldest_idx) % kHistorySize];
 }
 
-bool EvaluatePlayerTrack(const RemoteTrack& tr, double now_s, Pose& out) {
-    if (tr.count == 0) return false;
+bool EvaluatePlayerTrack(const RemoteTrack& tr, double now_s, Pose& out, Vec3& out_vel) {
+    if (tr.count == 0 || !tr.has_clock) return false;
     const BufferedSample& newest = PlayerSampleAt(tr, tr.count - 1);
     if (tr.count == 1) {
         out = {newest.right, newest.up, newest.forward, newest.pos};
+        out_vel = newest.vel;
         return true;
     }
 
-    const double delay = std::clamp(0.045 + 1.5 * tr.jitter_s, 0.045, 0.110);
-    const double render_t = now_s - delay;
+    // Align render time to the sender's clock so VPN packet bursts never collapse Hermite dt.
+    const double delay = std::clamp(0.055 + 2.0 * tr.jitter_s, 0.055, 0.140);
+    const double render_t = (now_s - tr.clock_offset_s) - delay;
     if (render_t <= newest.time_s) {
         for (unsigned i = tr.count - 1; i > 0; --i) {
             const BufferedSample& a = PlayerSampleAt(tr, i - 1);
@@ -402,18 +437,22 @@ bool EvaluatePlayerTrack(const RemoteTrack& tr, double now_s, Pose& out) {
                 const float u = std::clamp(float((render_t - a.time_s) / dt), 0.0f, 1.0f);
                 out.pos = Hermite(a.pos, a.vel, b.pos, b.vel, dt, u);
                 BlendBasis(a.up, a.forward, b.up, b.forward, u, out);
+                out_vel = Lerp(a.vel, b.vel, u);
                 return true;
             }
         }
     }
 
-    const float extra = std::clamp(float(render_t - newest.time_s), 0.0f, 0.140f);
+    const float extra = std::clamp(float(render_t - newest.time_s), 0.0f, 0.160f);
     const float damp = std::exp(-3.5f * extra);
     const float eff_dt = extra * (0.5f + 0.5f * damp);
     out.right = newest.right;
     out.up = newest.up;
     out.forward = newest.forward;
-    for (int i = 0; i < 3; ++i) out.pos[size_t(i)] = newest.pos[size_t(i)] + newest.vel[size_t(i)] * eff_dt;
+    for (int i = 0; i < 3; ++i) {
+        out.pos[size_t(i)] = newest.pos[size_t(i)] + newest.vel[size_t(i)] * eff_dt;
+        out_vel[size_t(i)] = newest.vel[size_t(i)] * damp;
+    }
     return true;
 }
 
@@ -636,7 +675,14 @@ void ApplyGuestBots(X86Context& ctx, uint32_t ai_count, uint32_t ai_base, uint8_
         const uint32_t body = car ? R32(car + kCarSelf) : 0;
         if (!body) continue;
 
-        WritePose(body + kSelfMatrix, eval.pose);
+        const uint32_t collider = sim ? R32(sim + kSimCollider) : 0;
+        if (collider && R32(collider + kColliderBody) == body && R32(collider)) {
+            // Use phCollider::SetMatrix (0x2A35A0) so the collider broadphase/bounds stay synced with [body + 0x10].
+            GuestMatrix34 gm(ctx, eval.pose);
+            ThisCall(ctx, kFnColliderSetMat, collider, {gm.Address()});
+        } else {
+            WritePose(body + kSelfMatrix, eval.pose);
+        }
 
         if (!sim) continue;
         // Write authoritative linear/angular velocities into phInertialCS so collisions, momentum,
@@ -686,10 +732,17 @@ void SyncHumanPlayers(X86Context& ctx, double now_s) {
 
     const uint32_t count = std::min<uint32_t>(R32(root + 0x28), kMaxPlayers);
     const uint32_t local_slot = R32(cfg + 0x3D8);
+    const uint32_t net_mgr = R32(kNetManager);
+    const uint32_t net_local = net_mgr ? R32(net_mgr + 0x10) : 0xFFFFFFFFu;
+    if (net_local != 0xFFFFFFFFu && net_local != local_slot && g_diag_count < 10) {
+        ++g_diag_count;
+        LOGR("net_cars: slot mismatch cfg+0x3D8=%u net_mgr+0x10=%u", local_slot, net_local);
+    }
 
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t p = ThisCall(ctx, kFnGetPlayer, root, {i});
         const uint32_t car = p ? R32(p + kRacerCar) : 0;
+        const uint32_t sim = car ? R32(car + kCarSim) : 0;
         const uint32_t body = car ? R32(car + kCarSelf) : 0;
         if (!body) continue;
         const uint32_t mat_va = body + kSelfMatrix;
@@ -697,69 +750,78 @@ void SyncHumanPlayers(X86Context& ctx, double now_s) {
         Pose cur{};
         if (!ReadPose(mat_va, cur)) continue;
 
-        if (i == local_slot) {
+        const uint32_t p_slot = R32(p + kPlayerSlot);
+        const bool is_local = (p_slot == local_slot) || (CallGuest(ctx, kFnIsLocalPlayer, {p_slot}) & 0xFF) != 0;
+        if (is_local) {
+            // Read real physics linear velocity from phInertialCS (same as native 0x2C1856) instead of finite diff.
+            Vec3 vel{};
+            if (const uint32_t ics = IcsOfSim(sim)) {
+                const Vec3 v = ReadVec3(ics + kIcsLinVel);
+                if (IsFiniteVec3(v) && DistSq(v, {0, 0, 0}) < 140.0f * 140.0f) vel = v;
+            }
             if (g_has_local_prev) {
                 const float dt = float(now_s - g_local_prev_s);
-                if (dt > 0.002f && dt < 0.25f) {
-                    Vec3 inst_vel{};
-                    for (int k = 0; k < 3; ++k) {
-                        inst_vel[size_t(k)] = (cur.pos[size_t(k)] - g_local_prev_pos[size_t(k)]) / dt;
-                    }
-                    if (DistSq(inst_vel, {0, 0, 0}) < 140.0f * 140.0f) {
-                        g_local_vel = Lerp(g_local_vel, inst_vel, 0.45f);
-                    } else {
-                        g_local_vel = {};
-                    }
+                const float dy = cur.pos[1] - g_local_prev_pos[1];
+                if (dt > 0.002f && dt < 0.25f && dy < -1.5f && g_diag_count < 10) {
+                    ++g_diag_count;
+                    LOGR("net_cars: local car vertical drop dy=%.2f (y %.2f -> %.2f, dt=%.3f s, slot=%u, vel=%.1f)", dy,
+                         g_local_prev_pos[1], cur.pos[1], dt, p_slot, vel[1]);
                 }
             }
             g_local_prev_pos = cur.pos;
+            g_local_vel = vel;
             g_local_prev_s = now_s;
             g_has_local_prev = true;
-            party_npcs::PublishLocalCar(uint8_t(i), cur.pos, g_local_vel, cur.right, cur.up, cur.forward);
+            party_npcs::PublishLocalCar(uint8_t(p_slot < kMaxPlayers ? p_slot : i), cur.pos, g_local_vel, cur.right,
+                                        cur.up, cur.forward);
             continue;
         }
 
-        RemoteTrack& tr = g_player_tracks[i];
+        const unsigned track_idx = p_slot < kMaxPlayers ? p_slot : i;
+        RemoteTrack& tr = g_player_tracks[track_idx];
+
+        // Feed fresh 40 Hz MCV1 updates into MC3's native remote-player target ([player+0x90], [player+0xAC],
+        // [player+0xBC]) instead of overwriting [body+0x10] raw and fighting sub_002C0540's spring-damper physics.
         party_npcs::CarSample udp{};
-        if (party_npcs::LatestRemoteCar(uint8_t(i), udp)) {
-            if (tr.last_udp_seq == 0 || SeqNewer(udp.seq, tr.last_udp_seq)) {
-                if (tr.last_udp_seq != 0 && tr.last_arrival_s > 0.0) {
-                    const double arr_dt = now_s - tr.last_arrival_s;
-                    const double snd_dt = double(udp.sender_ms - tr.last_sender_ms) * 0.001;
-                    if (snd_dt > 0.0 && snd_dt < 0.5) {
-                        const double diff = std::abs(arr_dt - snd_dt);
-                        tr.jitter_s += (std::min(diff, 0.08) - tr.jitter_s) * 0.15;
-                    }
-                }
-                tr.last_udp_seq = udp.seq;
-                tr.last_sender_ms = udp.sender_ms;
-                tr.last_arrival_s = now_s;
-                PushPlayerSample(tr, {now_s, udp.pos, udp.vel, udp.right, udp.up, udp.forward});
-            }
-        } else {
-            const bool changed_from_written = !tr.has_written || DistSq(cur.pos, tr.last_written.pos) > 0.0004f;
-            if (changed_from_written) {
-                Vec3 vel{};
-                if (tr.has_native) {
-                    const float dt = float(now_s - tr.last_arrival_s);
-                    if (dt > 0.01f && dt < 0.5f && DistSq(cur.pos, tr.last_native.pos) < kSnapDistSq) {
-                        for (int k = 0; k < 3; ++k) {
-                            vel[size_t(k)] = (cur.pos[size_t(k)] - tr.last_native.pos[size_t(k)]) / dt;
-                        }
-                    }
-                }
-                tr.last_native = cur;
-                tr.last_arrival_s = now_s;
-                tr.has_native = true;
-                PushPlayerSample(tr, {now_s, cur.pos, vel, cur.right, cur.up, cur.forward});
-            }
+        if (!party_npcs::LatestRemoteCar(uint8_t(track_idx), udp)) continue;
+        if (!IsFiniteVec3(udp.pos) || !IsFiniteVec3(udp.vel) || !IsFiniteVec3(udp.right) || !IsFiniteVec3(udp.up) ||
+            !IsFiniteVec3(udp.forward)) {
+            continue;
         }
 
-        Pose smoothed{};
-        if (EvaluatePlayerTrack(tr, now_s, smoothed)) {
-            WritePose(mat_va, smoothed);
-            tr.last_written = smoothed;
-            tr.has_written = true;
+        if (!tr.has_seq || SeqNewer(udp.seq, tr.last_udp_seq)) {
+            const double sender_s = double(udp.sender_ms) * 0.001;
+            const double recv_s = double(udp.recv_ms) * 0.001;
+            const double measured_offset = recv_s - sender_s;
+            if (!tr.has_clock) {
+                tr.clock_offset_s = measured_offset;
+                tr.has_clock = true;
+            } else {
+                const double alpha = (measured_offset < tr.clock_offset_s) ? 0.15 : 0.02;
+                tr.clock_offset_s += (measured_offset - tr.clock_offset_s) * alpha;
+                const double arr_dt = recv_s - tr.last_recv_s;
+                const double snd_dt = sender_s - tr.last_sender_s;
+                if (snd_dt > 0.0 && snd_dt < 0.5) {
+                    const double diff = std::abs(arr_dt - snd_dt);
+                    tr.jitter_s += (std::min(diff, 0.10) - tr.jitter_s) * 0.15;
+                }
+            }
+            tr.last_udp_seq = udp.seq;
+            tr.has_seq = true;
+            tr.last_sender_s = sender_s;
+            tr.last_recv_s = recv_s;
+            PushPlayerSample(tr, {sender_s, udp.pos, udp.vel, udp.right, udp.up, udp.forward});
+        }
+
+        Pose target{};
+        Vec3 target_vel{};
+        if (EvaluatePlayerTrack(tr, now_s, target, target_vel)) {
+            GuestMatrix34 gm(ctx, target);
+            ThisCall(ctx, kFnPackMatrix34, p + kPlayerNetPose, {gm.Address()});
+            G<float>(p + kPlayerNetVel) = target_vel[0];
+            G<float>(p + kPlayerNetVel + 4) = target_vel[1];
+            G<float>(p + kPlayerNetVel + 8) = target_vel[2];
+            G<uint8_t>(p + kPlayerNetValid) = 1;
         }
     }
 }
@@ -784,6 +846,7 @@ void Reset() {
     g_player_tracks = {};
     g_has_local_prev = false;
     g_local_vel = {};
+    g_diag_count = 0;
     g_host_last_ai_mgr = 0;
     g_host_last_ai_count = 0;
     g_host_bot_prev = {};
