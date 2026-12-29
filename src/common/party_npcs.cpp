@@ -23,11 +23,12 @@ using namespace std::chrono_literals;
 constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'N', 1};
 constexpr std::array<uint8_t, 4> kCarMagic{'M', 'C', 'V', 1};
 constexpr std::array<uint8_t, 4> kBotMagic{'M', 'C', 'B', 1};
-constexpr std::array<uint8_t, 4> kTrafficMagic{'M', 'C', 'T', 1};
-constexpr auto kSendInterval = 66ms;         // ~15 Hz authoritative NPC snapshots
-constexpr auto kCarSendInterval = 25ms;      // 40 Hz high-rate player car snapshots
-constexpr auto kBotSendInterval = 25ms;      // 40 Hz atomic batched AI bot snapshots
-constexpr auto kTrafficSendInterval = 33ms;  // 30 Hz atomic batched traffic snapshots
+constexpr std::array<uint8_t, 4> kTrafficMagic{'M', 'C', 'T', 2};
+constexpr unsigned kTrafficChunkMaxCars = 28;  // 18 + 28*36 = 1026 bytes (< 1200 MTU)
+constexpr auto kSendInterval = 66ms;           // ~15 Hz authoritative NPC snapshots
+constexpr auto kCarSendInterval = 25ms;        // 40 Hz high-rate player car snapshots
+constexpr auto kBotSendInterval = 25ms;        // 40 Hz atomic batched AI bot snapshots
+constexpr auto kTrafficSendInterval = 33ms;    // 30 Hz atomic batched traffic snapshots
 constexpr auto kHeartbeatInterval = 250ms;
 constexpr auto kStaleAfter = 3s;
 constexpr unsigned kMaxGameSlots = 8;  // 0..7 human players; AI bots use MCB1 batched packets
@@ -100,6 +101,8 @@ struct WireTrafficHeader {
     uint32_t sender_ms;
     uint8_t city;
     uint8_t car_count;
+    uint8_t chunk_idx;
+    uint8_t chunk_count;
 };
 
 struct WireTrafficCar {
@@ -132,6 +135,18 @@ Clock::time_point g_last_recv{};
 Snapshot g_remote{};
 std::array<CarSample, kMaxGameSlots> g_remote_cars{};
 std::vector<BotSnapshot> g_pending_bots;
+struct TrafficChunkAssembly {
+    bool active = false;
+    uint32_t epoch = 0;
+    uint16_t seq = 0;
+    uint32_t sender_ms = 0;
+    uint8_t city = 0xFF;
+    uint8_t chunk_count = 0;
+    uint8_t received_mask = 0;
+    std::vector<TrafficCarState> cars;
+};
+
+TrafficChunkAssembly g_traffic_asm{};
 std::vector<TrafficSnapshot> g_pending_traffic;
 std::array<sockaddr_in, party::kCapacity> g_peer_endpoints{};
 
@@ -248,41 +263,78 @@ bool ParseBotPacket(const uint8_t* buf, size_t len, BotSnapshot& out) {
     return true;
 }
 
-bool ParseTrafficPacket(const uint8_t* buf, size_t len, TrafficSnapshot& out) {
+bool ParseTrafficChunk(const uint8_t* buf, size_t len, TrafficSnapshot& out_complete) {
     if (len < sizeof(WireTrafficHeader)) return false;
     WireTrafficHeader hdr{};
     std::memcpy(&hdr, buf, sizeof(hdr));
     if (hdr.magic != kTrafficMagic) return false;
-    if (hdr.car_count > kMaxTraffic) return false;
+    if (hdr.car_count > kTrafficChunkMaxCars || hdr.chunk_count == 0 || hdr.chunk_count > 4 ||
+        hdr.chunk_idx >= hdr.chunk_count) {
+        return false;
+    }
     const size_t expected = sizeof(WireTrafficHeader) + hdr.car_count * sizeof(WireTrafficCar);
     if (len != expected) return false;
 
-    out.traffic_epoch = hdr.traffic_epoch;
-    out.seq = hdr.seq;
-    out.sender_ms = hdr.sender_ms;
-    out.recv_ms = SteadyMs();
-    out.city = hdr.city;
-    out.cars.resize(hdr.car_count);
+    auto decode_cars = [&](std::vector<TrafficCarState>& dst) {
+        size_t off = sizeof(WireTrafficHeader);
+        for (unsigned i = 0; i < hdr.car_count; ++i) {
+            WireTrafficCar wc{};
+            std::memcpy(&wc, buf + off, sizeof(wc));
+            off += sizeof(wc);
+            dst.push_back({
+                .slot_idx = wc.slot_idx,
+                .model_idx = wc.model_idx,
+                .color_packed = wc.color_packed,
+                .reset_gen = wc.reset_gen,
+                .lane_idx = wc.lane_idx,
+                .flags = wc.flags,
+                .speed = float(wc.speed_cm) * 0.01f,
+                .pos = {wc.pos[0], wc.pos[1], wc.pos[2]},
+                .vel = {float(wc.vel_cm[0]) * 0.01f, float(wc.vel_cm[1]) * 0.01f, float(wc.vel_cm[2]) * 0.01f},
+                .quat = {float(wc.quat_snorm[0]) / 32767.0f, float(wc.quat_snorm[1]) / 32767.0f,
+                         float(wc.quat_snorm[2]) / 32767.0f, float(wc.quat_snorm[3]) / 32767.0f},
+            });
+        }
+    };
 
-    size_t off = sizeof(WireTrafficHeader);
-    for (unsigned i = 0; i < hdr.car_count; ++i) {
-        WireTrafficCar wc{};
-        std::memcpy(&wc, buf + off, sizeof(wc));
-        off += sizeof(wc);
-        out.cars[i] = {
-            .slot_idx = wc.slot_idx,
-            .model_idx = wc.model_idx,
-            .color_packed = wc.color_packed,
-            .reset_gen = wc.reset_gen,
-            .lane_idx = wc.lane_idx,
-            .flags = wc.flags,
-            .speed = float(wc.speed_cm) * 0.01f,
-            .pos = {wc.pos[0], wc.pos[1], wc.pos[2]},
-            .vel = {float(wc.vel_cm[0]) * 0.01f, float(wc.vel_cm[1]) * 0.01f, float(wc.vel_cm[2]) * 0.01f},
-            .quat = {float(wc.quat_snorm[0]) / 32767.0f, float(wc.quat_snorm[1]) / 32767.0f,
-                     float(wc.quat_snorm[2]) / 32767.0f, float(wc.quat_snorm[3]) / 32767.0f},
-        };
+    if (hdr.chunk_count == 1) {
+        out_complete.traffic_epoch = hdr.traffic_epoch;
+        out_complete.seq = hdr.seq;
+        out_complete.sender_ms = hdr.sender_ms;
+        out_complete.recv_ms = SteadyMs();
+        out_complete.city = hdr.city;
+        out_complete.cars.clear();
+        out_complete.cars.reserve(hdr.car_count);
+        decode_cars(out_complete.cars);
+        return true;
     }
+
+    // Reassemble multi-chunk snapshot atomically by (epoch, seq).
+    if (!g_traffic_asm.active || g_traffic_asm.epoch != hdr.traffic_epoch || g_traffic_asm.seq != hdr.seq) {
+        g_traffic_asm = {};
+        g_traffic_asm.active = true;
+        g_traffic_asm.epoch = hdr.traffic_epoch;
+        g_traffic_asm.seq = hdr.seq;
+        g_traffic_asm.sender_ms = hdr.sender_ms;
+        g_traffic_asm.city = hdr.city;
+        g_traffic_asm.chunk_count = hdr.chunk_count;
+        g_traffic_asm.cars.reserve(kMaxTraffic);
+    }
+    const uint8_t bit = uint8_t(1u << hdr.chunk_idx);
+    if ((g_traffic_asm.received_mask & bit) == 0) {
+        g_traffic_asm.received_mask |= bit;
+        decode_cars(g_traffic_asm.cars);
+    }
+    const uint8_t want_mask = uint8_t((1u << g_traffic_asm.chunk_count) - 1u);
+    if (g_traffic_asm.received_mask != want_mask) return false;
+
+    out_complete.traffic_epoch = g_traffic_asm.epoch;
+    out_complete.seq = g_traffic_asm.seq;
+    out_complete.sender_ms = g_traffic_asm.sender_ms;
+    out_complete.recv_ms = SteadyMs();
+    out_complete.city = g_traffic_asm.city;
+    out_complete.cars.swap(g_traffic_asm.cars);
+    g_traffic_asm = {};
     return true;
 }
 
@@ -401,7 +453,7 @@ void Pump() {
             // Only guests consume authoritative host traffic snapshots.
             if (room.state == party::State::Joined) {
                 TrafficSnapshot snap{};
-                if (ParseTrafficPacket(buf, size_t(n), snap)) {
+                if (ParseTrafficChunk(buf, size_t(n), snap)) {
                     if (g_pending_traffic.size() >= kMaxPendingTrafficSnapshots) {
                         g_pending_traffic.erase(g_pending_traffic.begin());
                     }
@@ -577,35 +629,43 @@ void PublishTraffic(uint32_t traffic_epoch, uint8_t city, const std::vector<Traf
     if (now - g_last_traffic_send < kTrafficSendInterval) return;
     g_last_traffic_send = now;
 
-    const uint8_t count = uint8_t(std::min<size_t>(cars.size(), size_t(kMaxTraffic)));
-    WireTrafficHeader hdr{kTrafficMagic, traffic_epoch, ++g_traffic_seq, uint32_t(SteadyMs()), city, count};
-    std::vector<uint8_t> pkt(sizeof(hdr) + count * sizeof(WireTrafficCar));
-    std::memcpy(pkt.data(), &hdr, sizeof(hdr));
+    const size_t total = std::min<size_t>(cars.size(), size_t(kMaxTraffic));
+    const uint16_t seq = ++g_traffic_seq;
+    const uint32_t sender_ms = uint32_t(SteadyMs());
+    const uint8_t chunk_count = uint8_t(std::max<size_t>(1, (total + kTrafficChunkMaxCars - 1) / kTrafficChunkMaxCars));
 
-    size_t off = sizeof(hdr);
-    for (unsigned i = 0; i < count; ++i) {
-        const TrafficCarState& c = cars[i];
-        WireTrafficCar wc{};
-        wc.slot_idx = c.slot_idx;
-        wc.model_idx = c.model_idx;
-        wc.color_packed = c.color_packed;
-        wc.reset_gen = c.reset_gen;
-        wc.lane_idx = c.lane_idx;
-        wc.flags = c.flags;
-        wc.reserved = 0;
-        for (int k = 0; k < 3; ++k) {
-            wc.pos[k] = c.pos[size_t(k)];
-            wc.vel_cm[k] = PackCm(c.vel[size_t(k)]);
+    for (uint8_t chunk_idx = 0; chunk_idx < chunk_count; ++chunk_idx) {
+        const size_t begin = size_t(chunk_idx) * kTrafficChunkMaxCars;
+        const uint8_t count = uint8_t(std::min<size_t>(kTrafficChunkMaxCars, total > begin ? total - begin : 0));
+        WireTrafficHeader hdr{kTrafficMagic, traffic_epoch, seq, sender_ms, city, count, chunk_idx, chunk_count};
+        std::vector<uint8_t> pkt(sizeof(hdr) + count * sizeof(WireTrafficCar));
+        std::memcpy(pkt.data(), &hdr, sizeof(hdr));
+
+        size_t off = sizeof(hdr);
+        for (unsigned i = 0; i < count; ++i) {
+            const TrafficCarState& c = cars[begin + i];
+            WireTrafficCar wc{};
+            wc.slot_idx = c.slot_idx;
+            wc.model_idx = c.model_idx;
+            wc.color_packed = c.color_packed;
+            wc.reset_gen = c.reset_gen;
+            wc.lane_idx = c.lane_idx;
+            wc.flags = c.flags;
+            wc.reserved = 0;
+            for (int k = 0; k < 3; ++k) {
+                wc.pos[k] = c.pos[size_t(k)];
+                wc.vel_cm[k] = PackCm(c.vel[size_t(k)]);
+            }
+            for (int k = 0; k < 4; ++k) wc.quat_snorm[k] = PackSnorm16(c.quat[size_t(k)]);
+            wc.speed_cm = PackCm(c.speed);
+            std::memcpy(pkt.data() + off, &wc, sizeof(wc));
+            off += sizeof(wc);
         }
-        for (int k = 0; k < 4; ++k) wc.quat_snorm[k] = PackSnorm16(c.quat[size_t(k)]);
-        wc.speed_cm = PackCm(c.speed);
-        std::memcpy(pkt.data() + off, &wc, sizeof(wc));
-        off += sizeof(wc);
-    }
 
-    for (unsigned i = 1; i < party::kCapacity; ++i) {
-        if (room.members[i].presence == party::Presence::Empty) continue;
-        SendToSlot(pkt.data(), pkt.size(), i, room.members[i].ipv4);
+        for (unsigned i = 1; i < party::kCapacity; ++i) {
+            if (room.members[i].presence == party::Presence::Empty) continue;
+            SendToSlot(pkt.data(), pkt.size(), i, room.members[i].ipv4);
+        }
     }
 }
 
@@ -617,6 +677,7 @@ void DrainTrafficSnapshots(std::vector<TrafficSnapshot>& out) {
 
 void ClearTrafficState() {
     g_pending_traffic.clear();
+    g_traffic_asm = {};
     g_last_traffic_send = {};
 }
 
@@ -643,6 +704,7 @@ void Reset() {
     g_remote_cars = {};
     g_pending_bots.clear();
     g_pending_traffic.clear();
+    g_traffic_asm = {};
     g_peer_endpoints = {};
     g_seq = 0;
     g_bot_seq = 0;

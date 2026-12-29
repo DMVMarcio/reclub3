@@ -133,6 +133,10 @@ double g_guest_jitter_s = 0.015;
 std::array<GuestTrafficTrack, kMaxTrafficSlots> g_guest_tracks{};
 std::vector<party_npcs::TrafficSnapshot> g_drain_buf;
 unsigned g_guest_logged_synced = 0;
+unsigned g_guest_expected_cars = 0;
+uint16_t g_last_good_lane = 0;
+bool g_has_good_lane = false;
+unsigned g_guest_spawn_fail_logs = 0;
 
 double NowSeconds() {
     using namespace std::chrono;
@@ -259,11 +263,27 @@ bool SharedTrafficActive() {
 
 bool IsGuestTrafficReceiver() { return SharedTrafficActive() && party::Snapshot().state == party::State::Joined; }
 
+// Exact native visibility check from sub_00092D20 (TrafficDrawing::IsVisible on car + 0x10): catches EVERY
+// rendered traffic car on the host, even when sound handles (+0x2C) are saturated or the car is parked/ambient.
 bool IsCarActive(uint32_t car) {
-    if (!car) return false;
-    if (G<uint16_t>(car + kCarActiveHandle) == 0xFFFFu) return false;
-    if (!R32(car + kCarModelDef)) return false;
-    return R32(car + kCarLanePtr) != 0 || R32(car + kCarAmbientFlag) == 1 || R32(car + kCarBody) != 0;
+    if (!car || !R32(car + kCarModelDef)) return false;
+    const uint32_t drawing = car + 0x10;
+    const uint32_t list = R32(drawing + 0x10);
+    if (list && (R32(drawing + 0x04) != 0 || R32(drawing + 0x08) != 0 || R32(list + 0x1C) == drawing)) {
+        return true;
+    }
+    return G<uint16_t>(car + kCarActiveHandle) != 0xFFFFu &&
+           (R32(car + kCarLanePtr) != 0 || R32(car + kCarAmbientFlag) == 1 || R32(car + kCarBody) != 0);
+}
+
+bool IsLaneAcceptingTraffic(uint16_t lane_idx) {
+    const uint32_t graph = R32(kRoadGraph);
+    if (!graph) return false;
+    const uint16_t lane_count = G<uint16_t>(graph + 0x38);
+    const uint32_t lanes_base = R32(graph + 0x3C);
+    if (!lanes_base || lane_idx >= lane_count) return false;
+    // Verified in sub_00071F50 (0x71F65..0x71F7C): lane flags byte (+0x12) bits 0x20 and 0x02 reject traffic spawns.
+    return (G<uint8_t>(lanes_base + uint32_t(lane_idx) * 20u + 0x12u) & 0x22u) == 0;
 }
 
 uint8_t FindModelIndex(uint32_t mgr, uint32_t model_def) {
@@ -300,6 +320,10 @@ void ResetGuestTrafficState() {
     g_guest_jitter_s = 0.015;
     g_guest_tracks = {};
     g_guest_logged_synced = 0;
+    g_guest_expected_cars = 0;
+    g_last_good_lane = 0;
+    g_has_good_lane = false;
+    g_guest_spawn_fail_logs = 0;
 }
 
 void DespawnGuestCar(X86Context& ctx, uint32_t mgr, int32_t guest_slot) {
@@ -388,7 +412,8 @@ bool EvaluateTrafficTrack(const GuestTrafficTrack& tr, double render_sender_s, T
     return true;
 }
 
-int32_t TrySpawnGuestCar(X86Context& ctx, uint32_t mgr, uint8_t model_idx, uint16_t lane_idx, uint8_t color_packed) {
+int32_t TrySpawnGuestCar(X86Context& ctx, uint32_t mgr, uint8_t host_slot, uint8_t model_idx, uint16_t lane_idx,
+                         uint8_t color_packed) {
     const uint16_t model_count = G<uint16_t>(mgr + kTrafficModelCount);
     const uint16_t max_cars = G<uint16_t>(mgr + kTrafficMaxCars);
     if (!mgr || model_idx >= model_count || max_cars == 0) return -1;
@@ -396,21 +421,51 @@ int32_t TrySpawnGuestCar(X86Context& ctx, uint32_t mgr, uint8_t model_idx, uint1
     const uint32_t color_c = color_packed & 0x0Fu;
     const uint8_t color_e = uint8_t((color_packed >> 4) & 0x0Fu);
 
-    // Try the host's exact lane first, then safe low fallback lanes in case 0x71F50 rejects a busy lane.
-    std::array<uint16_t, 9> lanes{lane_idx, 0, 1, 2, 3, 4, 5, 6, 7};
-    for (size_t attempt = 0; attempt < lanes.size(); ++attempt) {
-        if (attempt > 0 && lanes[attempt] == lane_idx) continue;
-        const int32_t slot = int32_t(ThisCall(
-            ctx, kFnSpawnTrafficCar, mgr, {0xFFFFFFFFu, uint32_t(model_idx), uint32_t(lanes[attempt]), 0u, color_c}));
-        if (slot >= 0 && uint32_t(slot) < uint32_t(max_cars)) {
-            const uint32_t cars_base = R32(mgr + kTrafficCarsBase);
-            if (cars_base) {
-                const uint32_t car = cars_base + uint32_t(slot) * kTrafficCarStride;
-                G<uint8_t>(car + kCarColorC) = uint8_t(color_c);
-                G<uint8_t>(car + kCarColorE) = color_e;
-            }
-            return slot;
+    // Build a list of guaranteed-valid road lanes (pre-filtered against 0x71F50's 0x22 mask) so parked/ambient
+    // cars with lane_idx==0 never fail to spawn on the guest.
+    std::vector<uint16_t> lanes;
+    lanes.reserve(16);
+    auto add_lane = [&](uint16_t idx) {
+        if (!IsLaneAcceptingTraffic(idx)) return;
+        for (uint16_t existing : lanes) {
+            if (existing == idx) return;
         }
+        lanes.push_back(idx);
+    };
+    add_lane(lane_idx);
+    if (g_has_good_lane) add_lane(g_last_good_lane);
+    const uint32_t graph = R32(kRoadGraph);
+    const uint16_t lane_count = graph ? G<uint16_t>(graph + 0x38) : 0;
+    const uint16_t scan_limit = std::min<uint16_t>(lane_count, 256);
+    for (uint16_t i = 0; i < scan_limit && lanes.size() < 12; ++i) add_lane(i);
+    if (lanes.empty()) lanes.push_back(lane_idx);
+
+    // Prefer deterministic slot parity (host_slot) first, then fall back to any free car in that model's pool (-1).
+    const std::array<uint32_t, 2> slot_prefs{
+        (host_slot < max_cars) ? uint32_t(host_slot) : 0xFFFFFFFFu,
+        0xFFFFFFFFu,
+    };
+    for (uint32_t pref : slot_prefs) {
+        for (uint16_t candidate_lane : lanes) {
+            const int32_t slot = int32_t(ThisCall(ctx, kFnSpawnTrafficCar, mgr,
+                                                  {pref, uint32_t(model_idx), uint32_t(candidate_lane), 0u, color_c}));
+            if (slot >= 0 && uint32_t(slot) < uint32_t(max_cars)) {
+                g_last_good_lane = candidate_lane;
+                g_has_good_lane = true;
+                const uint32_t cars_base = R32(mgr + kTrafficCarsBase);
+                if (cars_base) {
+                    const uint32_t car = cars_base + uint32_t(slot) * kTrafficCarStride;
+                    G<uint8_t>(car + kCarColorC) = uint8_t(color_c);
+                    G<uint8_t>(car + kCarColorE) = color_e;
+                }
+                return slot;
+            }
+        }
+    }
+    if (g_guest_spawn_fail_logs < 8) {
+        ++g_guest_spawn_fail_logs;
+        LOGW("net_npcs: guest failed to spawn traffic car (host_slot=%u model=%u lane=%u)", unsigned(host_slot),
+             unsigned(model_idx), unsigned(lane_idx));
     }
     return -1;
 }
@@ -559,8 +614,13 @@ void SyncGuestTraffic(X86Context& ctx, uint32_t mgr, uint8_t city) {
         g_guest_last_sender_s = sender_s;
         g_guest_last_recv_s = recv_s;
 
+        g_guest_expected_cars = unsigned(snap.cars.size());
         for (const auto& c : snap.cars) {
             if (c.slot_idx >= kMaxTrafficSlots) continue;
+            if (c.lane_idx != 0 && IsLaneAcceptingTraffic(c.lane_idx)) {
+                g_last_good_lane = c.lane_idx;
+                g_has_good_lane = true;
+            }
             GuestTrafficTrack& tr = g_guest_tracks[c.slot_idx];
             tr.last_seen_s = now_s;
             PushTrafficSample(tr, {
@@ -627,9 +687,10 @@ void SyncGuestTraffic(X86Context& ctx, uint32_t mgr, uint8_t city) {
                 tr.guest_slot = -1;
             }
             if (now_s < tr.spawn_retry_after_s) continue;
-            const int32_t spawned = TrySpawnGuestCar(ctx, mgr, newest.model_idx, newest.lane_idx, newest.color_packed);
+            const int32_t spawned =
+                TrySpawnGuestCar(ctx, mgr, uint8_t(slot), newest.model_idx, newest.lane_idx, newest.color_packed);
             if (spawned < 0) {
-                tr.spawn_retry_after_s = now_s + 0.25;
+                tr.spawn_retry_after_s = now_s + 0.15;
                 continue;
             }
             tr.guest_slot = spawned;
@@ -668,7 +729,8 @@ void SyncGuestTraffic(X86Context& ctx, uint32_t mgr, uint8_t city) {
     if (active_synced > 0 && active_synced != g_guest_logged_synced &&
         (g_guest_logged_synced == 0 || std::abs(int(active_synced) - int(g_guest_logged_synced)) >= 4)) {
         g_guest_logged_synced = active_synced;
-        LOGI("net_npcs: guest synced %u authoritative traffic cars (epoch=0x%08X)", active_synced, g_guest_epoch);
+        LOGI("net_npcs: guest synced %u/%u authoritative traffic cars (epoch=0x%08X)", active_synced,
+             g_guest_expected_cars, g_guest_epoch);
     }
 }
 

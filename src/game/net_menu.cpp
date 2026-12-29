@@ -451,14 +451,33 @@ X86_FUNC(sub_0018BA50) {
 
 // CycleVehicle (0x155280, thiscall(bool career_only, int dir, int class_filter, int player_slot, int unused), ret 0x14):
 // Called by BOTH Lobby (screen 38, 0x155ED0 hardcodes career_only=0!) and Vehicle Select (screen 47, 0x18BA37).
-// In Co-op Career, force career_only=1 so players can ONLY pick from their own owned Career garage (0x53F810)
-// with full tuning/configuration — never Arcade rentals or unowned cars!
+// In Co-op Career:
+// - If the player owns Career garage cars (kCareerGarageCount > 0), force career_only=1 so they ONLY pick their own
+//   purchased/tuned Career cars (0x53F810) — never Arcade rentals or unowned cars.
+// - If the player has a brand-new save with 0 Career cars (kCareerGarageCount == 0), never block them from playing!
+//   Instead restrict selection to Class D starter cars (class_filter = 3) as a fair starter loaner until they drive
+//   into the Garage and buy their first real Career car with their starting cash.
 X86_EXTERN_FUNC(__imp__sub_00155280);
 X86_FUNC(sub_00155280) {
-    if (IsCareerLobbyOrSession() && G<uint8_t>(kCareerGarageCount) > 0) {
-        W32(ctx.esp + 4, 1);  // force career_only = true
-        const uint32_t slot = std::min<uint32_t>(R32(ctx.esp + 0x10), 7u);
-        G<uint8_t>(kUseArcade + slot) = 0;
+    if (IsCareerLobbyOrSession()) {
+        if (G<uint8_t>(kCareerGarageCount) > 0) {
+            W32(ctx.esp + 4, 1);  // force career_only = true
+            const uint32_t slot = std::min<uint32_t>(R32(ctx.esp + 0x10), 7u);
+            G<uint8_t>(kUseArcade + slot) = 0;
+        } else {
+            W32(ctx.esp + 0x0C, 3);  // Class D starter cars only (0x15368E -> IsClassD && car)
+            static bool s_loaner_hint_shown = false;
+            if (!s_loaner_hint_shown) {
+                s_loaner_hint_shown = true;
+                const bool pt = language::Translated();
+                party::PostNotice(pt ? "CARRO INICIAL (CLASSE D)" : "STARTER LOANER (CLASS D)",
+                                  pt ? "Save novo (0 carros): usando carro inicial Classe D! Visite a Garagem para "
+                                       "comprar seu 1o carro."
+                                     : "New Career save (0 cars): using Class D starter loaner! Visit the Garage to "
+                                       "buy your first car.",
+                                  true);
+            }
+        }
     }
     __imp__sub_00155280(ctx, base);
 }

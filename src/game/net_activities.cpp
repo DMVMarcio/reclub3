@@ -695,6 +695,28 @@ X86_FUNC(sub_001545C0) {
     __imp__sub_001545C0(ctx, base);
 }
 
+// MusicPlayer::Update (0x01D190, thiscall(), ret 0): at 0x1D2C8 when kGameRules == 2 (Career), retail calls
+// GetPlayer(0) -> [eax + 0x58] without checking for NULL. When exiting the Garage back to San Diego in Co-op Career,
+// kGameRules is already 2 while PlayerRoot still has 0 players during the loading screen, crashing at 0x1D2DA
+// reading guest 0x00000058 (verified in crash dump ReClub 3.2026.12.29_02.57.53.dmp).
+X86_EXTERN_FUNC(__imp__sub_0001D190);
+X86_FUNC(sub_0001D190) {
+    const uint32_t rules = R32(kGameRules);
+    if (rules == 2) {
+        const uint32_t root = R32(kPlayerRoot);
+        const uint32_t count = root ? R32(root + 0x28) : 0;
+        const uint32_t p0 = (root && count > 0) ? R32(root + 8) : 0;
+        if (!p0) {
+            W32(kGameRules, 1);
+            __imp__sub_0001D190(ctx, base);
+            W32(kGameRules, rules);
+            return;
+        }
+    }
+    ScopedLocalPlayerZero guard;
+    __imp__sub_0001D190(ctx, base);
+}
+
 // MapUI::Update (0x0B2D80, thiscall(), ret 0): at 0xB2DB6 retail hardcodes GetPlayer(0) -> [car->input + 0x64] ->
 // 0x2CAAD0. On a System Link guest (local_slot != 0), player[0] is the remote host whose +0x64 input object is NULL,
 // crashing in 0x2CAAD0 reading [0x00000008] (verified in crash dump ReClub 3.2026.12.29_01.57.33.dmp).

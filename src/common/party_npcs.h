@@ -6,7 +6,7 @@
 
 namespace party_npcs {
 
-constexpr unsigned kMaxTraffic = 32;
+constexpr unsigned kMaxTraffic = 48;
 constexpr unsigned kMaxTrafficSlots = 64;
 constexpr unsigned kMaxPeds = 32;
 constexpr unsigned kMaxBots = 8;
