@@ -21,7 +21,7 @@ _Target version: `v1.0.2`_
 - _(none yet)_
 
 ### Fixed
-- _(none yet)_
+- Infinite black screen when returning to the menu from Career free roam (`FATAL: Heap overrun` while reloading `mcstrings_x.strtbl` into the retail 47 MB main heap; expanded to 64 MB within the 128 MB PC RAM pool).
 
 ### Notes
 - _(none yet)_

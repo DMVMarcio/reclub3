@@ -2,8 +2,10 @@
 // first screen it shows, with the logo and the legal text
 #include <atomic>
 
+#include "core/log.h"
 #include "game/menu_wall.h"
 #include "input/script.h"
+#include "kernel/memory.h"
 #include "menu/game_font.h"
 #include "menu/overlay.h"
 #include "menu/party_panel.h"
@@ -22,6 +24,19 @@ constexpr float kFadeFrames = 3 + 100 / 4 + 1;
 std::atomic<uint32_t> g_turns = 0;  // of the thread, for the screen it shows
 
 }  // namespace
+
+// Main game heap init, cdecl(name, heap_mb, a, b, c).
+// Retail MC3 hardcodes 47 MB (0x2F at 0x12503) for the 64 MB Xbox. On Career return-to-menu transitions (when city
+// usage nears ~42.3 MB), LoadHeap (0x1BC17) carves 800 KB off the top right before 0x22915 reloads mcstrings_x.strtbl (4.16 MB), overflowing
+// 46.2 MB -> FATAL: Heap overrun -> infinite spin loop (0x1A2924) on a black screen. Expand to 64 MB on 128 MB RAM.
+X86_EXTERN_FUNC(__imp__sub_002698C0);
+X86_FUNC(sub_002698C0) {
+    if (R32(ctx.esp + 8) == 0x2Fu && mem::kPhysicalSize >= (128u << 20)) {
+        W32(ctx.esp + 8, 0x40u);
+        LOGI("startup: expanded main game heap from 47 MB to 64 MB (physical pool %u MB)", mem::kPhysicalSize >> 20);
+    }
+    __imp__sub_002698C0(ctx, base);
+}
 
 // the whole game, cdecl(), called by its main
 X86_EXTERN_FUNC(__imp__sub_001A1950);
