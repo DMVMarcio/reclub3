@@ -37,8 +37,9 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 - [Runtime & Local SDK Patches](knowledge/runtime-patches.md) — how the runtime works, what we changed and why, how to update the SDK.
 - [Game Archives & Mods](knowledge/archives-and-mods.md) — "Dave" format, asset layout, loose-file mods.
 - [Reference Ports](knowledge/reference-ports.md) — where RDR and BLACK already solved items of our roadmap.
+- [Release & Deploy Workflow](knowledge/release-workflow.md) — version bump locations, `release.bat` packaging, zip safety audit, tagging, GitHub Releases, and continuous release notes.
 - [Subsystem Documentation Template](knowledge/templates/subsystem-deep-dive-template.md)
-- User-facing docs: [STATUS](../docs/STATUS.md) (verified / unverified / limitations), [ROADMAP](../docs/ROADMAP.md) (the 8 improvements).
+- User-facing docs: [STATUS](../docs/STATUS.md) (verified / unverified / limitations), [ROADMAP](../docs/ROADMAP.md) (the 8 improvements), [RELEASE_NOTES](../docs/RELEASE_NOTES.md) (living `[Unreleased]` changelog).
 
 ---
 
@@ -55,6 +56,7 @@ Record **ONLY** instructions explicitly intended to govern future work. Do not i
 - `[SDK]` XboxXBERecomp is the main tool of the port; the ports in `archives/recomps/` serve as examples.
 - `[Memory]` Keep knowledge limited to explicit standing rules and verified architecture.
 - `[Git]` Commit mode: `auto`. After the required validation, commit each task without asking, as atomic English Conventional Commits, and report the hash. Push only when authorized.
+- `[Release Notes]` Continuously update `docs/RELEASE_NOTES.md` under `## [Unreleased]` after every player-facing change (feature, fix, or behavior change) in concise English grouped under `Added` / `Changed` / `Fixed` / `Notes`, so notes accumulate across chats and AI agents until release. Follow `.claude/knowledge/release-workflow.md` when cutting or publishing a new version.
 - `[Comments]` Comment mode: `free`. Explain the why: guest addresses, console behavior, and constraints are not self-evident.
 - `[Format]` clang-format on `src/` only, never on `sdk/`: `./dev.ps1 -Exec "clang-format -i src/input/keyboard.cpp"`; check with `./dev.ps1 -Exec "clang-format --dry-run -Werror src/input/keyboard.cpp"`. Format only the files changed in the task.
 - `[Canonical Code]` Reuse the runtime's helpers and our tools before writing new ones (see the `canonical-design` skill).
