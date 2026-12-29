@@ -542,7 +542,9 @@ void SyncHostBots(uint32_t ai_mgr, uint32_t ai_count, uint32_t ai_base, uint8_t 
         g_host_last_ai_count = ai_count;
         g_host_epoch = NextEpoch();
         g_host_bot_prev = {};
-        LOGI("net_cars: host AI race epoch -> 0x%08X (%u bots, city=%u)", g_host_epoch, ai_count, unsigned(city));
+        const uint32_t cfg = R32(kGameConfig);
+        LOGI("net_cars: host AI race epoch -> 0x%08X (%u bots, active=%u, mode=%u, city=%u)", g_host_epoch, ai_count,
+             R32(ai_mgr + 4), cfg ? R32(cfg + 0x18) : 99u, unsigned(city));
     }
 
     g_host_bots_buf.clear();
@@ -828,9 +830,50 @@ void SyncHumanPlayers(X86Context& ctx, double now_s) {
 
 }  // namespace
 
+// AI manager creation: thiscall(arg), ret 4 (called at 0x0294F1 during city load).
+// Guarantee [cfg + 0x10D] == 1 and the AI road graph ([0x5587E0]) is present whenever RaceData has AI bots
+// (ordered/circuit race opponents or CareerCruiseMode roaming Hookmen), and verify guest bots are visible.
+X86_EXTERN_FUNC(__imp__sub_001E43C0);
+X86_FUNC(sub_001E43C0) {
+    const uint32_t self = ctx.ecx;
+    const uint32_t cfg = R32(kGameConfig);
+    const uint32_t race_holder = R32(0x533E24);
+    const uint32_t race_data = race_holder ? R32(race_holder + 4) : 0;
+    const uint32_t expected_bots = race_data ? R32(race_data + 0x18) : 0;
+    if (IsNetworkGame() && cfg && expected_bots > 0) {
+        G<uint8_t>(cfg + 0x10D) = 1;
+        if (R32(0x5587E0) == 0) {
+            if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
+                ThisCall(ctx, 0x2B8B20, mem, {});
+                if (const uint32_t graph = R32(0x5587E0)) {
+                    const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
+                    ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
+                }
+            }
+        }
+    }
+    __imp__sub_001E43C0(ctx, base);
+    if (IsNetworkGame() && self) {
+        const uint32_t created = R32(self);
+        LOGI("net_cars: ai_mgr::CreateBots created %u/%u AI bots (party_state=%u)", created, expected_bots,
+             unsigned(party::Snapshot().state));
+        // Ensure every created AI bot's car model active/visible flag ([model + 0x12D]) is enabled on guests.
+        if (created > 0) {
+            if (const uint32_t ai_base = R32(self + 8)) {
+                for (uint32_t i = 0; i < std::min<uint32_t>(created, kMaxBots); ++i) {
+                    const uint32_t racer = ai_base + i * kAiStride + kAiRacerOff;
+                    const uint32_t car = R32(racer + kRacerCar);
+                    const uint32_t model = car ? R32(car + 0x0C) : 0;
+                    if (model && G<uint8_t>(model + 0x12D) == 0) G<uint8_t>(model + 0x12D) = 1;
+                }
+            }
+        }
+    }
+}
+
 // AI manager per-frame tick: thiscall(), ret 0.
 // On party guests in a multiplayer session, suppress local AI driving/thinking/stuck-respawn so the host's
-// authoritative MCB1 physics stream is the single source of truth for every racing bot.
+// authoritative MCB1 physics stream is the single source of truth for every racing bot and roaming Hookman.
 X86_EXTERN_FUNC(__imp__sub_001E4840);
 X86_FUNC(sub_001E4840) {
     if (IsNetworkGame() && party::Active() && party::Snapshot().state == party::State::Joined) {

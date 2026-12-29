@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <imgui.h>
 
@@ -152,16 +153,49 @@ const char* Name(party::Vote vote) {
     }
 }
 
+std::vector<party::CareerEventSummary> CityCareerEvents(uint8_t city) {
+    std::array<party::CareerEventSummary, party::kMaxSyncEvents> all{};
+    const size_t n = party::GetLocalCareerEvents(all);
+    std::vector<party::CareerEventSummary> out;
+    for (size_t i = 0; i < n; ++i) {
+        if (all[i].city == city) out.push_back(all[i]);
+    }
+    return out;
+}
+
+std::string FormatCareerEventLabel(const party::CareerEventSummary& e) {
+    std::string out;
+    if (e.is_tournament)
+        out += Tr("[Tournament] ", "[Torneio] ");
+    else if (e.is_hookman)
+        out += Tr("[Rival] ", "[Rival] ");
+    out += e.name.data();
+    if (e.cash > 0) {
+        char buf[24];
+        std::snprintf(buf, sizeof(buf), " ($%u)", e.cash);
+        out += buf;
+    }
+    return out;
+}
+
 void ProposeCurrent() {
     const auto kind = g_selected_kind == 0   ? party::ActivityKind::CareerRace
                       : g_selected_kind == 1 ? party::ActivityKind::ArcadeRace
                       : g_selected_kind == 2 ? party::ActivityKind::ArcadeCruise
                                              : party::ActivityKind::ChangeCity;
+    if (kind == party::ActivityKind::CareerRace) {
+        const auto evts = CityCareerEvents(uint8_t(g_selected_city));
+        if (!evts.empty()) {
+            const auto& chosen = evts[size_t(g_selected_event) % evts.size()];
+            party::ProposeActivity(kind, uint8_t(g_selected_city), chosen.event_id, chosen.name.data());
+            return;
+        }
+    }
     const std::string label = g_selected_kind == 3 ? std::string(Tr("Move to ", "Ir para ")) + kCities[g_selected_city]
                               : g_selected_kind == 2 ? std::string(kCities[g_selected_city]) + " Free Cruise"
                                                      : std::string(kCities[g_selected_city]) + " - " +
-                                                           kEvents[g_selected_city][g_selected_event];
-    party::ProposeActivity(kind, uint8_t(g_selected_city), uint32_t(g_selected_event + 1), label);
+                                                           kEvents[g_selected_city][g_selected_event % 3];
+    party::ProposeActivity(kind, uint8_t(g_selected_city), uint32_t((g_selected_event % 3) + 1), label);
 }
 
 // Launcher-style crimson mosaic title bar (matches src/launcher/ui.cpp Heading/Mosaic).
@@ -294,8 +328,12 @@ void DrawMemberCard(ImDrawList* dl, ImVec2 p, float w, unsigned slot, const part
         DrawPill(dl, ImVec2(px, p.y + 9.0f * u), Tr("AUTHORITY", "AUTORIDADE"), kAmberSoft, kAmber, u, pw);
     }
 
-    char status[64];
-    std::snprintf(status, sizeof(status), "%s  •  %s", Name(m.presence), CityName(m.city));
+    char status[80];
+    if (m.rtt_ms > 0)
+        std::snprintf(status, sizeof(status), "%s  •  %s  •  %ums", Name(m.presence), CityName(m.city),
+                      unsigned(m.rtt_ms));
+    else
+        std::snprintf(status, sizeof(status), "%s  •  %s", Name(m.presence), CityName(m.city));
     const float sw = BodyFont()->CalcTextSizeA(14.0f * u, 1e9f, 0, status).x;
     dl->AddText(BodyFont(), 14.0f * u, ImVec2(p.x + w - sw - 14.0f * u, p.y + (h - 14.0f * u) * 0.5f), kDim, status);
 }
@@ -453,18 +491,24 @@ void DrawWaitBanner(float u) {
         const ImVec2 pos = ImGui::GetWindowPos();
         const float hh = 34.0f * u;
         char title[64];
-        std::snprintf(title, sizeof(title), Tr("WAITING FOR PLAYERS (%u/%u)", "AGUARDANDO JOGADORES (%u/%u)"),
-                      unsigned(w.ready), unsigned(w.total));
+        if (w.launching) {
+            std::snprintf(title, sizeof(title), "%s", Tr("ALL PLAYERS READY!", "TODOS PRONTOS!"));
+        } else {
+            std::snprintf(title, sizeof(title), Tr("WAITING FOR PLAYERS (%u/%u)", "AGUARDANDO JOGADORES (%u/%u)"),
+                          unsigned(w.ready), unsigned(w.total));
+        }
         char tag[24];
-        std::snprintf(tag, sizeof(tag), "%us", unsigned(w.seconds_left));
+        std::snprintf(tag, sizeof(tag), w.launching ? "SYNC" : "%us", unsigned(w.seconds_left));
         DrawMosaicBar(dl, pos, width, hh, title, tag, u);
 
         const float pad = 12.0f * u;
         ImGui::SetCursorPos(ImVec2(pad, hh + 9.0f * u));
         ImGui::PushFont(BodyFont());
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kDim));
-        ImGui::TextUnformatted(Tr("Starting as soon as everyone finishes loading...",
-                                  "Iniciando assim que todos terminarem o loading..."));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(w.launching ? kGreen : kDim));
+        ImGui::TextUnformatted(w.launching ? Tr("Starting synchronized intro & 3-2-1 countdown...",
+                                                "Iniciando cutscene e contagem sincronizada...")
+                                           : Tr("Race paused until everyone finishes loading...",
+                                                "Corrida pausada ate todos terminarem o loading..."));
         ImGui::PopStyleColor();
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(width - pad * 2.0f, 10.0f * u));
@@ -564,15 +608,15 @@ void DrawOverlay() {
             }
             ImGui::Dummy(ImVec2(0, 8.0f * u));
             const bool photo = free_camera::g_photo_cam.load(std::memory_order_relaxed);
-            if (DrawToggleRow("sb_photocam", inner,
-                              Tr("Photo Free Cam [F7]", "Camera Livre / Foto [F7]"), photo, g_focus_row == 3, u)) {
+            if (DrawToggleRow("sb_photocam", inner, Tr("Photo Free Cam [F7]", "Camera Livre / Foto [F7]"), photo,
+                              g_focus_row == 3, u)) {
                 free_camera::g_photo_cam.store(!photo, std::memory_order_relaxed);
                 if (!photo) g_open = false;
             }
             ImGui::Dummy(ImVec2(0, 4.0f * u));
             const bool hide_hud = free_camera::g_hide_hud.load(std::memory_order_relaxed);
-            if (DrawToggleRow("sb_hidehud", inner,
-                              Tr("Hide In-Game HUD [H]", "Ocultar HUD do Jogo [H]"), hide_hud, g_focus_row == 4, u)) {
+            if (DrawToggleRow("sb_hidehud", inner, Tr("Hide In-Game HUD [H]", "Ocultar HUD do Jogo [H]"), hide_hud,
+                              g_focus_row == 4, u)) {
                 free_camera::g_hide_hud.store(!hide_hud, std::memory_order_relaxed);
             }
             ImGui::Dummy(ImVec2(0, 10.0f * u));
@@ -580,8 +624,10 @@ void DrawOverlay() {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kDim));
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
             ImGui::TextUnformatted(
-                Tr("Free Cam: WASD move  |  E/Space up, Q/Ctrl down  |  Mouse/Arrows/R-Stick look  |  Shift fast, Alt slow  |  H hide HUD  |  F7 exit.",
-                   "Camera Livre: WASD mover  |  E/Espaco subir, Q/Ctrl descer  |  Mouse/Setas/R-Stick olhar  |  Shift rapido, Alt lento  |  H ocultar HUD  |  F7 sair."));
+                Tr("Free Cam: WASD move  |  E/Space up, Q/Ctrl down  |  Mouse/Arrows/R-Stick look  |  Shift fast, Alt "
+                   "slow  |  H hide HUD  |  F7 exit.",
+                   "Camera Livre: WASD mover  |  E/Espaco subir, Q/Ctrl descer  |  Mouse/Setas/R-Stick olhar  |  Shift "
+                   "rapido, Alt lento  |  H ocultar HUD  |  F7 sair."));
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
             ImGui::PopFont();
@@ -627,9 +673,16 @@ void DrawOverlay() {
                 g_selected_city = (g_selected_city + d + 4) % 4;
             if (g_selected_kind < 2) {
                 ImGui::Dummy(ImVec2(0, 6.0f * u));
-                if (int d = DrawSelectorRow("act_evt", inner, Tr("Event", "Evento"),
-                                            kEvents[g_selected_city][g_selected_event], g_focus_row == 2, u))
-                    g_selected_event = (g_selected_event + d + 3) % 3;
+                const auto live_evts = g_selected_kind == 0 ? CityCareerEvents(uint8_t(g_selected_city))
+                                                            : std::vector<party::CareerEventSummary>{};
+                const int evt_count = live_evts.empty() ? 3 : int(live_evts.size());
+                if (g_selected_event >= evt_count) g_selected_event = 0;
+                const std::string evt_label = live_evts.empty()
+                                                  ? std::string(kEvents[g_selected_city][g_selected_event])
+                                                  : FormatCareerEventLabel(live_evts[size_t(g_selected_event)]);
+                if (int d = DrawSelectorRow("act_evt", inner, Tr("Event", "Evento"), evt_label.c_str(),
+                                            g_focus_row == 2, u))
+                    g_selected_event = (g_selected_event + d + evt_count) % evt_count;
             }
             ImGui::Dummy(ImVec2(0, 10.0f * u));
             if (DrawLauncherButton("propose", ImVec2(inner, 40.0f * u),
@@ -787,7 +840,12 @@ void Pad(input::Pad& pad) {
                 if (delta != 0) {
                     if (g_focus_row == 0) g_selected_kind = (g_selected_kind + delta + 4) % 4;
                     if (g_focus_row == 1) g_selected_city = (g_selected_city + delta + 4) % 4;
-                    if (g_focus_row == 2) g_selected_event = (g_selected_event + delta + 3) % 3;
+                    if (g_focus_row == 2) {
+                        const auto live_evts = g_selected_kind == 0 ? CityCareerEvents(uint8_t(g_selected_city))
+                                                                    : std::vector<party::CareerEventSummary>{};
+                        const int evt_count = live_evts.empty() ? 3 : int(live_evts.size());
+                        g_selected_event = (g_selected_event + delta + evt_count) % evt_count;
+                    }
                 }
                 if (a && !g_prev_a) {
                     if (room.proposal.active && !room.proposal.committed &&

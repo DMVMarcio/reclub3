@@ -319,6 +319,22 @@ No setting: debris `0x34A40`, window glass `0x40CB0`, explosions `0x3A550`, pict
 ## 9. Not Yet Mapped
 Object matrices, vehicle data in memory, the game's file layer, network session code.
 
+### Verified Multiplayer, RaceState & Co-op Career Hooks
+
+| Address | Meaning |
+| :--- | :--- |
+| `0x1C11E0` | `RaceMode` factory (before `0x1C13E0` `RaceManager::LoadRace`): `mode == 0` constructs `CruiseMode` (`0x1E1A30`), `mode == 1` constructs `CareerCruiseMode` (`0x1D6D70`). `src/game/net_menu.cpp` upgrades System Link Career open world to `mode = 1` + `kGameRules = 2` and initializes `mcCareerMgr` (`0x277350`) while preserving `kGameConfigNext` network fields |
+| `0x1C13E0` | `RaceManager::LoadRace`: temporarily clears `[cfg + 0x108]` (`isNetworkGame`) so native AI arrays and `CareerCruiseMode` load identically on host and guests; applies host's 352-byte AI vehicle block (`cfg + 0x274..0x3D4`) or deterministic `0x26B110(cfg, 0)` |
+| `0x1E43C0` | `ai_mgr::CreateBots`: guarantees `[cfg + 0x10D] = 1`, AI road graph `[0x5587E0]`, and visible `[model + 0x12D] = 1` on guests |
+| `0x1E42D0` | `CareerDifficulty::ApplyOnCityLoad`: iterates `[0x558838]+4` assuming 1 human at slot 0; crashes reading `[0x14]` on empty multiplayer slots, so `src/game/net_activities.cpp` skips it when `isNetworkGame` |
+| `0x1C3610` | `RaceState::Update`: in multiplayer (`0x1C3645`), computes delta from wall clock `0x20E150` rather than `kFixedStep`. Frozen in `src/game/net_activities.cpp` while `WaitingForPlayers()` is active |
+| `0x1C22D0` | `RaceState::RequestState`: ignores premature remote State 4/5 transitions during the start barrier |
+| `0x1C2060`, `0x1C2350` | `SkipRaceIntro` (single caller `0x1C2D1E`) and State 3 intro skip branch; kept enabled in multiplayer races so the full intro cutscene plays before the 3-2-1 countdown |
+| `0x1C2800`, `0x2BDB10`, `0x2BF4F0` | Enter State 5 skips `PlayerMgr::ShowHud(1, 1)` (`0x2BDB10`) if `[StageMgr + 8]` (fade-in flag) is still non-zero (`[player + 0x60]` = `hud_hidden`) |
+| `0x2C0D24`, `0x154550`, `0x1545C0` | `Back` button Large Map (`screen 49`) gate, `OpenLargeMap`, and `CloseLargeMap`. Both `0x154550` and `0x1545C0` hardcode `GetPlayer(0)` (`0x2BD910`) for HUD `+0x58` while inner helper `0xCF630` calls `GetPlayer(local_slot)`; `ScopedLocalPlayerZero` aliases slot 0 to `local_slot` without modifying `player[local_slot]` |
+| `0xD8980` | Multiplayer HUD `POS X/Y` denominator (`[esi + 0x8C]`): retail only counts human players (`0xD8922..0xD8980`); `IncludeMultiplayerBotsInPos` adds `[0x534074]+4` active AI bots |
+| `0x1D8A10`, `0x277990`, `0x277AE0`, `0x277EE0`, `0x278270`, `0x289CE0`, `0x27DC20` | `CareerCruiseMode::StartEvent` (beacons/tournaments/Hookmen), `CareerMgr::StartEvent`, `PrepareRace`, `ReportResult`, `PrepareNext` (preserves System Link fields across races/tournaments), `IsCityUnlocked`, and `TotalCompletedCount` |
+
 ### A player's cameras
 
 - `[0x558814]`: how many players at `+0x28`, each at `+0x8 + i * 4` (`0x2BD910`), its cameras at `+0x54`. In these: the player's own things `+0x4` (its car at `+0x14`), the view `+0xC`, nine cameras from `+0x28`, the number of the one chosen `+0x4C` (0 inside the car, 1 to 4 behind it), the one of pursuits and ends of races `+0x50`, the player `+0x5C`. Updated by `0x2C6300`; `0x2C43B0` looks back.

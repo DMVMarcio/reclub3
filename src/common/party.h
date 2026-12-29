@@ -11,6 +11,8 @@ constexpr uint16_t kPort = 31030;
 constexpr uint16_t kNpcPort = 31031;
 constexpr uint8_t kNoSlot = 0xFF;
 constexpr uint8_t kNoCity = 0xFF;
+constexpr unsigned kMaxSyncEvents = 48;
+constexpr size_t kAiVehicleBlockSize = 0x160;  // 8 AI opponent slots * 0x2C bytes (cfg + 0x274..0x3D4)
 
 enum class Presence : uint8_t { Empty, Menu, Loading, Driving, Paused, Garage };
 
@@ -29,14 +31,27 @@ enum class ActivityKind : uint8_t { None, Cruise, CareerRace, ArcadeRace, Arcade
 
 enum class Vote : uint8_t { Pending, Accepted, Declined };
 
+enum class CareerCmdKind : uint8_t { None = 0, LaunchEvent = 1, ReturnToCity = 2, ChangeCity = 3 };
+
 struct Member {
     Presence presence = Presence::Empty;
     uint8_t city = kNoCity;
     uint8_t rules = 0;
-    uint8_t flags = 0;  // bit 0: return-to-cruise pending, bit 1: reward eligible
+    uint8_t flags = 0;  // bit 0: return-to-cruise pending, bit 1: reward eligible, bit 2: career unlocked
     uint32_t ipv4 = 0;  // network byte order, host-observed peer IPv4
+    uint16_t rtt_ms = 0;
     std::array<float, 3> pos{};
     std::array<char, 24> name{};
+};
+
+// Compact per-player Career save snapshot for adaptive co-op campaign progression.
+struct CareerProgress {
+    uint8_t valid = 0;
+    uint8_t unlocked_cities_mask = 1;  // bit 0=SD, 1=ATL, 2=DET, 3=TOK
+    uint16_t completed_count = 0;
+    uint16_t active_count = 0;
+    uint32_t cash = 0;
+    std::array<uint16_t, kMaxSyncEvents> active_events{};
 };
 
 struct Proposal {
@@ -73,22 +88,56 @@ struct Options {
 };
 
 struct RaceSettings {
+    uint32_t launch_seq = 0;
+    uint8_t is_career = 0;  // 1 = Multiplayer Career session/race; 0 = Arcade System Link (never grants Career cash)
+    uint8_t mode = 0;       // MC3 game config +0x18 mode (1 = CareerCruise, 4/5/... = race modes)
+    uint8_t city = 0;
     uint8_t traffic = 4;    // 0=None, 1=Low, 2=Medium, 3=High, 4=Default
     uint8_t peds = 0;       // 0=None, 4=Default
     uint8_t opponents = 0;  // 0..5 AI bots
+    uint8_t has_ai_block = 0;
+    uint16_t career_event_id = 0;
+    std::array<char, 64> race_name{};
+    std::array<uint8_t, kAiVehicleBlockSize> ai_vehicle_block{};
+};
+
+// Synchronized two-phase race start barrier state (TCP_NODELAY immediate push).
+struct BarrierState {
+    uint32_t epoch = 0;
+    uint8_t active = 0;
+    uint8_t released = 0;
+    uint8_t ready_mask = 0;
+    uint8_t expected_mask = 0;
+    uint32_t go_delay_ms = 0;
+    uint64_t go_at_local_ms = 0;  // monotonic local steady_clock ms when everyone unfreezes together
+};
+
+// Synchronized Co-op Career transition command (launch race/tournament/Hookman or return to Career city).
+struct CareerCommand {
+    uint32_t seq = 0;
+    CareerCmdKind kind = CareerCmdKind::None;
+    uint8_t city = 0;
+    uint16_t event_id = 0;
+    uint8_t proposer = kNoSlot;
+    std::array<char, 48> event_name{};
 };
 
 struct Room {
     State state = State::Idle;
     std::array<Presence, kCapacity> players{};
     std::array<Member, kCapacity> members{};
+    std::array<CareerProgress, kCapacity> career{};
     unsigned local = 0;
     uint32_t membership_rev = 0;
     uint32_t lobby_seq = 0;
     uint8_t city_authority = kNoSlot;
+    uint8_t shared_cities_mask = 1;
+    uint8_t career_guide_slot = 0;  // least-progressed active member driving shared Career world events
     Proposal proposal{};
     ActiveActivity activity{};
     RaceSettings race_settings{};
+    BarrierState barrier{};
+    CareerCommand career_cmd{};
 };
 
 // The control connection lives independently of the guest image and its race lobby.
@@ -99,10 +148,21 @@ Room Snapshot();
 bool Active();
 bool IsCityAuthority();
 
-// Local presence and world telemetry reported from the game loop.
+// Local presence, world telemetry, and Career save progression reported from the game loop.
+struct CareerEventSummary {
+    uint8_t city = 0;
+    uint16_t event_id = 0;
+    bool is_tournament = false;
+    bool is_hookman = false;
+    uint32_t cash = 0;
+    std::array<char, 48> name{};
+};
 void Seen(Presence presence);
 void UpdateLocal(Presence presence, uint8_t city, uint8_t rules, const std::array<float, 3>& pos,
                  std::string_view profile_name);
+void UpdateLocalCareerProgress(const CareerProgress& progress);
+void SetLocalCareerEvents(const std::array<CareerEventSummary, kMaxSyncEvents>& events, size_t count);
+size_t GetLocalCareerEvents(std::array<CareerEventSummary, kMaxSyncEvents>& out);
 
 // Garage handoff: yields city authority before leaving the city so driving peers keep NPC ownership.
 void NotifyEnteringGarage();
@@ -112,22 +172,32 @@ void NotifyExitingGarage();
 void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name);
 void VoteProposal(uint32_t proposal_id, bool accept);
 void CancelProposal();
-void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank);
+void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank, bool is_career,
+                          uint16_t career_event_id);
 void ReturnToCity();
 void ReturnToLobby();
+
+// Authoritative race settings and Co-op Career commands (immediately flushed over TCP_NODELAY).
 void SetRaceSettings(RaceSettings settings);
 RaceSettings GetRaceSettings();
+void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t event_id, std::string_view event_name);
+
+// Two-phase synchronized race start barrier API.
+void BeginRaceBarrier(uint32_t epoch);
+void ReportBarrierReady(uint32_t epoch);
+void ClearRaceBarrier();
 
 // Short-lived toast notice shared from src/game to the launcher-styled overlay in src/menu.
 void PostNotice(std::string_view title, std::string_view detail, bool positive = true);
 bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, bool& positive);
 
-// Race start-line sync barrier state (shown in src/menu while waiting for slower PCs to finish loading).
+// Race start-line sync barrier UI state (shown in src/menu while waiting for slower PCs to finish loading).
 struct WaitStatus {
     bool active = false;
     uint8_t ready = 0;
     uint8_t total = 0;
     uint8_t seconds_left = 0;
+    bool launching = false;
 };
 void SetWaitStatus(const WaitStatus& status);
 WaitStatus CurrentWaitStatus();

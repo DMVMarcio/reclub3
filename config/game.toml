@@ -676,3 +676,20 @@ on_true = 0x1CD7F5
 at = 0x1CD816
 call = "AllowMultiplayerCareerMarkers"
 on_true = 0x1CD81F
+
+# by hand: keep race intro cutscene before 3-2-1 countdown in synchronized multiplayer races (src/game/net_activities.cpp)
+[[hook]]
+at = 0x1C2350
+call = "KeepMultiplayerRaceIntro"
+on_true = 0x1C2366
+
+# by hand: allow Back button to open the Large Map (screen 49) in Multiplayer Career (src/game/net_activities.cpp)
+[[hook]]
+at = 0x2C0D24
+call = "AllowMultiplayerCareerMap"
+on_true = 0x2C0D31
+
+# by hand: include active AI opponent bots in multiplayer HUD position denominator (src/game/net_activities.cpp)
+[[hook]]
+at = 0xD8980
+call = "IncludeMultiplayerBotsInPos"

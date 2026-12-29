@@ -13,6 +13,9 @@ struct EventInfo {
     uint8_t city = 0;
     uint32_t event_id = 0;
     bool locally_eligible = true;
+    bool is_tournament = false;
+    bool is_hookman = false;
+    uint32_t cash = 0;
     std::string name;
 };
 

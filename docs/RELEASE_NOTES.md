@@ -15,17 +15,21 @@ Living changelog maintained continuously across chats and AI agents.
 _Target version: `v1.0.2`_
 
 ### Added
-- _(none yet)_
+- **Synchronized multiplayer race start barrier** (`MCP3` TCP_NODELAY + RTT compensation): every player pauses automatically while anyone is loading or fading in, then unfreezes together into the full **race intro cutscene**, **3-2-1 countdown**, and **GO!**
+- **Complete Co-op Career mode**: selecting Career in System Link now instantiates genuine `CareerCruiseMode` with street race beacons, tournaments, roaming Hookmen rivals, full guest HUD and Large Map (`Back` / `NAV SYSTEM`), adaptive per-save progression checks, synchronized race/tournament launches, and native Team Victory rewards (real cash, cars, and unlocks credited per save).
 
 ### Changed
-- _(none yet)_
+- Upgraded the Party protocol to `MCP3` with `TCP_NODELAY`, immediate dirty-triggered flushes, live per-member RTT ping display in the Party overlay, and faster guest UDP heartbeats (`250 ms`).
 
 ### Fixed
+- AI rival bots in multiplayer races now spawn and race cleanly on both host and guests with deterministic vehicle configs, full HUD position totals (`POS X/N` including bots), and 40 Hz authoritative physics sync.
+- Non-Career multiplayer modes (Circuit, Ordered, Unordered, CTF, Paint, Tag) are now strictly isolated as Arcade and never award Career money or modify Career saves.
+- Guests in Co-op Career no longer spawn with a hidden HUD or fail to open the Large Map (`Back`) when `local_slot != 0`, and no longer crash in single-player Career AI difficulty tuning (`0x1E42D0`).
 - Infinite black screen when returning to the menu from Career free roam (`FATAL: Heap overrun` while reloading `mcstrings_x.strtbl` into the retail 47 MB main heap; expanded to 64 MB within the 128 MB PC RAM pool).
 - Multiplayer "Return to Lobby" double-triggered `sub_0018C1B0` on the host (and showed the guest toast to the host), and could bounce guests entering the city on a stale `lobby_seq`.
 
 ### Notes
-- _(none yet)_
+- Host and guests must run the same build (`v1.0.2` or newer) because the Party control channel uses the `MCP3` protocol on TCP `31030` and `MCB1`/`MCV1` on UDP `31031`.
 
 ---
 

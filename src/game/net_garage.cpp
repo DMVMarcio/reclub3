@@ -134,7 +134,9 @@ bool IsNetworkGame() {
 
 bool IsOpenCityMode() {
     const uint32_t cfg = R32(kGameConfig);
-    return cfg && R32(cfg + 0x18) == 0;  // 0 = Cruise / open city (never allow garage entry during a race)
+    if (!cfg) return false;
+    const uint32_t mode = R32(cfg + 0x18);
+    return mode == 0 || mode == 1;  // 0 = Cruise, 1 = CareerCruise (never allow garage entry during a race)
 }
 
 uint8_t CurrentCity() {
@@ -290,8 +292,9 @@ static void HandleGarageExit(X86Context& ctx, uint8_t* base, void (*imp)(X86Cont
             }
         }
     }
-    // Restore return mode to saved multiplayer rules (1) so 0x142E20 requests stage 6 (City), not 0x16 (FrontEnd).
-    G<uint8_t>(kReturnModeByte) = uint8_t(g_mp_saved.rules);
+    // Force return mode 1 during __imp__ so Exit Garage always requests Stage 6 (City) directly instead of FrontEnd;
+    // RestoreMpSessionToNext then restores g_mp_saved.rules (1 for Arcade Cruise, 2 for Co-op Career).
+    G<uint8_t>(kReturnModeByte) = 1;
     imp(ctx, base);
     RestoreMpSessionToNext(chosen.data(), has_chosen, chosen_career_sel);
 }

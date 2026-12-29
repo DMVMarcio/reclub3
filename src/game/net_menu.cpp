@@ -1,11 +1,14 @@
 // PC networking menu overrides: hide the defunct Xbox Live sign-in badge and selector,
-// and add a native "Connect by IP" row to the Networking menu using the game's own keyboard.
+// add a native "Connect by IP" row, synchronize host AI opponent vehicle specs and race settings
+// deterministically to guests, and launch genuine CareerCruiseMode for Multiplayer Career.
 #include "game/net_menu.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include "app/app.h"
 #include "common/language.h"
@@ -21,18 +24,21 @@ namespace {
 
 constexpr uint32_t kMainMenuScreenId = 0x14;
 constexpr uint32_t kNetSelectScreenId = 0x1E;
-constexpr uint32_t kNetMode = 0x50F14C;              // 0 = none, 1 = System Link / LAN, 2 = Xbox Live
-constexpr uint32_t kGameConfig = 0x53F2E0;           // active game config
-constexpr uint32_t kGameConfigNext = 0x53F2E4;       // next game config
-constexpr uint32_t kGameConfigEdit = 0x53F2E8;       // menu-edited game config
-constexpr uint32_t kGameRules = 0x53F2D4;            // 1 = arcade/net, 2 = career, 3 = menu, 5 = garage
-constexpr uint32_t kUseArcade = 0x53F2FC;            // byte[8]: 0 = Career garage (0x53F810), 1 = Arcade (0x541700)
-constexpr uint32_t kSelectedCar = 0x53F2FE;          // int16[8]: selected car index per player
-constexpr uint32_t kCareerGarageCount = 0x53F80C;    // uint8: cars owned in the active Career save
-constexpr uint32_t kCareerSelected = 0x53F80D;       // uint8: active car index in the Career save
-constexpr uint32_t kCareerGarage = 0x53F810;         // vehicle[30], stride 0x108
+constexpr uint32_t kNetMode = 0x50F14C;            // 0 = none, 1 = System Link / LAN, 2 = Xbox Live
+constexpr uint32_t kGameConfig = 0x53F2E0;         // active game config
+constexpr uint32_t kGameConfigNext = 0x53F2E4;     // next game config
+constexpr uint32_t kGameConfigEdit = 0x53F2E8;     // menu-edited game config
+constexpr uint32_t kGameRules = 0x53F2D4;          // 1 = arcade/net, 2 = career, 3 = menu, 5 = garage
+constexpr uint32_t kCareerMgr = 0x557F0C;          // mcCareerMgr singleton
+constexpr uint32_t kUseArcade = 0x53F2FC;          // byte[8]: 0 = Career garage (0x53F810), 1 = Arcade (0x541700)
+constexpr uint32_t kSelectedCar = 0x53F2FE;        // int16[8]: selected car index per player
+constexpr uint32_t kCareerGarageCount = 0x53F80C;  // uint8: cars owned in the active Career save
+constexpr uint32_t kCareerSelected = 0x53F80D;     // uint8: active car index in the Career save
+constexpr uint32_t kCareerGarage = 0x53F810;       // vehicle[30], stride 0x108
 constexpr uint32_t kVehicleStride = 0x108;
+constexpr uint32_t kAiVehBlockOff = 0x274;           // 8 * 0x2C bytes of AI opponent vehicle specs
 constexpr uint32_t kCopyVehicle = 0x272010;          // thiscall(src_veh) on dst_veh
+constexpr uint32_t kSetAllAiVeh = 0x26B110;          // thiscall(veh_id) on GameConfig, ret 4
 constexpr uint32_t kOptTraffic = 0x4B36C8;           // 0=None, 1=Low, 2=Med, 3=High, 4=Default
 constexpr uint32_t kOptPeds = 0x4B36CC;              // 0=None, 4=Default
 constexpr uint32_t kNetSelectPicked = 0x1E0;         // MenuNetworkSelect::picked_ (1 when returning from screen 32)
@@ -65,6 +71,15 @@ constexpr uint32_t kTextColumn = 2;
 bool g_net_forward = false;  // entering Networking from Main Menu -> jump straight past Xbox Live selector
 bool g_entering_ip = false;  // true while screen 17 keyboard is editing join_ip instead of nickname
 
+// Session mode tracking: distinguishes Co-op Career from Arcade System Link modes.
+bool g_session_is_career = false;
+uint16_t g_pending_career_event_id = 0;
+uint8_t g_pending_career_city = 0;
+uint8_t g_pending_career_opponents = 0;
+uint16_t g_active_career_event_id = 0;
+uint32_t g_last_guest_launch_seq = 0;
+uint32_t g_host_launch_seq = 0;
+
 template <class Char>
 class GuestString {
 public:
@@ -88,6 +103,18 @@ std::string Trim(std::string s) {
     if (first == std::string::npos) return {};
     const auto last = s.find_last_not_of(" \t\r\n");
     return s.substr(first, last - first + 1);
+}
+
+bool HasValidAiVehicleBlock(uint32_t cfg) {
+    if (!cfg) return false;
+    // Check if any of the 8 AI opponent slots has a valid vehicle id (>= 0) or preset name.
+    for (uint32_t i = 0; i < 8; ++i) {
+        const uint32_t slot_va = cfg + kAiVehBlockOff + i * 0x2C;
+        const int32_t veh_id = G<int32_t>(slot_va);
+        const uint8_t preset0 = G<uint8_t>(slot_va + 4);
+        if ((veh_id >= 0 && veh_id < 512) || preset0 != 0) return true;
+    }
+    return false;
 }
 
 // Load the active player's Career garage save car (0x53F810[0x53F80D]) into System Link instead of leaving the
@@ -135,6 +162,52 @@ std::u16string ConnectByIpLabel() {
     return label;
 }
 
+party::RaceSettings CaptureRaceSettings(uint32_t cfg, uint32_t edit, bool bump_seq) {
+    party::RaceSettings rs = party::GetRaceSettings();
+    const uint32_t opt_traffic = R32(kOptTraffic);
+    const uint32_t opt_peds = R32(kOptPeds);
+    const uint32_t cfg_traffic = cfg ? R32(cfg + 0x0C) : opt_traffic;
+    const uint32_t cfg_peds = cfg ? R32(cfg + 0x10) : opt_peds;
+    const uint32_t cfg_opp = cfg ? R32(cfg + 0x40) : 0;
+    const uint32_t edit_opp = edit ? R32(edit + 0x40) : 0;
+    const uint32_t opponents = cfg_opp ? cfg_opp : edit_opp;
+
+    rs.traffic = uint8_t(std::min<uint32_t>(opt_traffic != 4 ? opt_traffic : cfg_traffic, 4u));
+    rs.peds = uint8_t(std::min<uint32_t>(opt_peds != 4 ? opt_peds : cfg_peds, 4u));
+    rs.opponents = uint8_t(std::min<uint32_t>(opponents, 5u));
+    if (cfg) {
+        rs.city = uint8_t(R32(cfg));
+        rs.mode = uint8_t(R32(cfg + 0x18));
+        const std::string rname = ReadCString(cfg + 0x68, rs.race_name.size() - 1);
+        rs.race_name.fill('\0');
+        std::memcpy(rs.race_name.data(), rname.data(), std::min(rname.size(), rs.race_name.size() - 1));
+    }
+
+    // Copy the full 8-slot AI vehicle specification block from whichever config holds it.
+    const uint32_t ai_src = HasValidAiVehicleBlock(cfg) ? cfg : (HasValidAiVehicleBlock(edit) ? edit : 0);
+    if (ai_src) {
+        std::memcpy(rs.ai_vehicle_block.data(), HostPtr(ai_src + kAiVehBlockOff), party::kAiVehicleBlockSize);
+        rs.has_ai_block = 1;
+    }
+
+    // Determine strictly whether this is Co-op Career or an Arcade System Link race.
+    if (g_pending_career_event_id != 0) {
+        rs.is_career = 1;
+        rs.career_event_id = g_pending_career_event_id;
+        if (g_pending_career_opponents > rs.opponents) rs.opponents = g_pending_career_opponents;
+    } else if ((rs.mode == 0 || rs.mode == 1) && party::GetOptions().shared_npcs) {
+        rs.is_career = 1;
+        rs.career_event_id = 0;
+    } else {
+        // Circuit, Ordered, Unordered, CTF, Paint, Tag, etc. launched from Networking menu = strictly Arcade.
+        rs.is_career = 0;
+        rs.career_event_id = 0;
+    }
+
+    if (bump_seq) rs.launch_seq = ++g_host_launch_seq;
+    return rs;
+}
+
 }  // namespace
 
 namespace net_menu {
@@ -177,6 +250,34 @@ void OpenConnectByIp(X86Context& ctx) {
     G<uint8_t>(host_join + 0x1E4) = 1;
     ThisCall(ctx, menus::kOpenScreen, stack, {kKeyboardScreenId});
 }
+
+void EnsureAiRoadGraph(X86Context& ctx) {
+    if (R32(0x5587E0) != 0) return;
+    if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
+        ThisCall(ctx, 0x2B8B20, mem, {});
+        if (const uint32_t graph = R32(0x5587E0)) {
+            const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
+            ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
+            LOGI("net_menu: loaded AI road graph (0x%08X)", graph);
+        }
+    }
+}
+
+bool IsCareerSession() { return g_session_is_career; }
+
+void SetPendingCareerRace(uint16_t event_id, uint8_t city, uint8_t opponents) {
+    g_pending_career_event_id = event_id;
+    g_pending_career_city = city;
+    g_pending_career_opponents = opponents;
+    g_session_is_career = true;
+}
+
+void ClearPendingCareerRace() {
+    g_pending_career_event_id = 0;
+    g_pending_career_opponents = 0;
+}
+
+uint16_t ActiveCareerEventId() { return g_active_career_event_id; }
 
 }  // namespace net_menu
 
@@ -278,7 +379,7 @@ X86_FUNC(sub_0016CF40) {
 }
 
 // MenuNetworkHostJoin::OnHostGame (0x16CCA0): auto-start the PC Party host in the background so start-line sync,
-// shared NPCs, street garages, and co-op rewards work automatically without needing to press F10 first.
+// shared NPCs, street garages, AI bot configs, and Co-op Career work automatically without opening F10 first.
 X86_EXTERN_FUNC(__imp__sub_0016CCA0);
 X86_FUNC(sub_0016CCA0) {
     if (!party::Active()) party::Host(app::Get().bind_ip);
@@ -312,23 +413,6 @@ X86_FUNC(sub_0018BA00) {
     if (use_career) W32(kGameRules, saved_rules);
 }
 
-namespace {
-
-party::RaceSettings CaptureRaceSettings(uint32_t cfg) {
-    party::RaceSettings rs{};
-    const uint32_t opt_traffic = R32(kOptTraffic);
-    const uint32_t opt_peds = R32(kOptPeds);
-    const uint32_t cfg_traffic = cfg ? R32(cfg + 0x0C) : opt_traffic;
-    const uint32_t cfg_peds = cfg ? R32(cfg + 0x10) : opt_peds;
-    const uint32_t cfg_opponents = cfg ? R32(cfg + 0x40) : 0;
-    rs.traffic = uint8_t(std::min<uint32_t>(opt_traffic != 4 ? opt_traffic : cfg_traffic, 4u));
-    rs.peds = uint8_t(std::min<uint32_t>(opt_peds != 4 ? opt_peds : cfg_peds, 4u));
-    rs.opponents = uint8_t(std::min<uint32_t>(cfg_opponents, 5u));
-    return rs;
-}
-
-}  // namespace
-
 // MenuRaceOptions::FillList (0x1662F0): expose Pedestrians, Traffic Density, AI Opponents (Bots), and Opponent
 // Vehicle Class in Multiplayer Custom Options (the original Xbox build hid them whenever kNetMode != 0).
 X86_EXTERN_FUNC(__imp__sub_001662F0);
@@ -339,20 +423,22 @@ X86_FUNC(sub_001662F0) {
     if (saved_net != 0) W32(kNetMode, saved_net);
 }
 
-// MenuRaceOptions::OnAccept (0x166230): capture host-selected traffic, peds, and AI opponents for party sync.
+// MenuRaceOptions::OnAccept (0x166230): capture host-selected traffic, peds, AI opponents, and AI vehicle specs
+// immediately so TCP_NODELAY delivers them to guests before the host even clicks Start.
 X86_EXTERN_FUNC(__imp__sub_00166230);
 X86_FUNC(sub_00166230) {
     __imp__sub_00166230(ctx, base);
     if (R32(kNetMode) != 0) {
-        const auto rs = CaptureRaceSettings(R32(kGameConfigEdit));
+        const uint32_t edit = R32(kGameConfigEdit);
+        const auto rs = CaptureRaceSettings(edit, edit, false);
         party::SetRaceSettings(rs);
-        LOGI("net_menu: race options saved (traffic=%u peds=%u opponents=%u)", unsigned(rs.traffic), unsigned(rs.peds),
-             unsigned(rs.opponents));
+        LOGI("net_menu: race options saved (traffic=%u peds=%u opponents=%u ai_block=%u)", unsigned(rs.traffic),
+             unsigned(rs.peds), unsigned(rs.opponents), unsigned(rs.has_ai_block));
     }
 }
 
 // PrepareRaceOptions (0x13B390, tail-calls 0x13A480): allow AI opponent vehicle assignment in multiplayer races when
-// opponents > 0.
+// opponents > 0, and immediately push the assigned AI vehicle block to the party.
 X86_EXTERN_FUNC(__imp__sub_0013B390);
 X86_FUNC(sub_0013B390) {
     const uint32_t cfg = R32(kGameConfig);
@@ -361,17 +447,24 @@ X86_FUNC(sub_0013B390) {
     if (restore) G<uint8_t>(cfg + 0x108) = 0;
     __imp__sub_0013B390(ctx, base);
     if (restore) G<uint8_t>(cfg + 0x108) = 1;
+    if (R32(kNetMode) != 0 && edit) {
+        const auto rs = CaptureRaceSettings(edit, edit, false);
+        party::SetRaceSettings(rs);
+    }
 }
 
 // CopyNetworkRaceConfig (0x269080): the retail Xbox build zeroes AI opponents (+0x10D and +0x40) on network race
-// launch. Preserve the host's selected traffic, peds, and AI opponent count instead.
+// launch. Preserve the host's selected traffic, peds, AI opponent count, and full AI vehicle block, bump launch_seq,
+// arm the synchronized start barrier for races, and flush immediately over TCP_NODELAY.
 X86_EXTERN_FUNC(__imp__sub_00269080);
 X86_FUNC(sub_00269080) {
     __imp__sub_00269080(ctx, base);
     const uint32_t src = R32(kGameConfig);
     const uint32_t dst = R32(kGameConfigNext);
+    const uint32_t edit = R32(kGameConfigEdit);
     if (!src || !dst) return;
-    const auto rs = CaptureRaceSettings(src);
+
+    const auto rs = CaptureRaceSettings(src, edit, true);
     party::SetRaceSettings(rs);
     W32(dst + 0x0C, rs.traffic);
     W32(dst + 0x10, rs.peds);
@@ -379,51 +472,158 @@ X86_FUNC(sub_00269080) {
     G<uint8_t>(dst + 0x10B) = rs.traffic != 0 ? 1 : 0;
     G<uint8_t>(dst + 0x10C) = rs.peds != 0 ? 1 : 0;
     G<uint8_t>(dst + 0x10D) = rs.opponents > 0 ? 1 : 0;
-    LOGI("net_menu: launching network race (traffic=%u peds=%u opponents=%u)", unsigned(rs.traffic), unsigned(rs.peds),
-         unsigned(rs.opponents));
+    if (rs.opponents > 0 && rs.has_ai_block) {
+        std::memcpy(HostPtr(dst + kAiVehBlockOff), rs.ai_vehicle_block.data(), party::kAiVehicleBlockSize);
+    }
+
+    const bool is_race = rs.mode != 0 && rs.mode != 1;
+    if (is_race && party::Active()) {
+        party::BeginRaceBarrier(rs.launch_seq);
+    }
+    LOGI("net_menu: launching network %s (seq=%u, mode=%u, career=%u, traffic=%u, peds=%u, opponents=%u)",
+         is_race ? "race" : "open-city", rs.launch_seq, unsigned(rs.mode), unsigned(rs.is_career), unsigned(rs.traffic),
+         unsigned(rs.peds), unsigned(rs.opponents));
 }
 
-// RaceManager::LoadRace (0x1C13E0): apply party-synced traffic, peds, and AI opponents on both host and guests.
-// Ensure the AI road graph (0x5587E0) is allocated and loaded when traffic or AI bots are requested (retail city
-// init at 0x29D21 skipped it for network races), and temporarily clear IsNetworkGame (+0x108) only for ordered
-// races (mode != 0) so the loader allocates AI opponent arrays (0x1D239C / 0x1D3A5A / 0x1D2F60).
+// RaceMode Factory (0x1C11E0, thiscall(), ret 0): runs right before RaceManager::LoadRace (0x1C13E0).
+// When entering Multiplayer Career open world (System Link Cruise mode 0 with co-op features active), upgrade
+// [cfg + 0x18] from 0 (plain CruiseMode) to 1 (genuine CareerCruiseMode 0x1D6D70) and set kGameRules = 2 so
+// native street race beacons, tournaments, roaming Hookmen rivals, and Career maps instantiate cleanly.
+X86_EXTERN_FUNC(__imp__sub_001C11E0);
+X86_FUNC(sub_001C11E0) {
+    const uint32_t cfg = R32(kGameConfig);
+    const bool is_net = cfg && G<uint8_t>(cfg + 0x108) != 0;
+    if (is_net) {
+        const uint32_t mode = R32(cfg + 0x18);
+        if ((mode == 0 || mode == 1) && party::GetOptions().shared_npcs && R32(kCareerMgr) != 0) {
+            // Genuine CareerCruiseMode! Initialize CareerMgr for this city without clobbering network fields.
+            W32(cfg + 0x18, 1);
+            W32(kGameRules, 2);
+            g_session_is_career = true;
+            g_active_career_event_id = 0;
+
+            const uint32_t mgr = R32(kCareerMgr);
+            const uint32_t city = R32(cfg);
+            if (mgr && city < 4) {
+                // Attach CareerMgr to current city (sets +0x30 = city, +0x2C = 3 [CareerCruise], updates mcCareerData).
+                // Snapshot kGameConfigNext first because 0x277350 writes city/mode defaults into it.
+                const uint32_t next = R32(kGameConfigNext);
+                std::array<uint8_t, 0x3E0> saved_next{};
+                if (next) std::memcpy(saved_next.data(), HostPtr(next), saved_next.size());
+                ThisCall(ctx, 0x277350, mgr, {city});
+                if (next) std::memcpy(HostPtr(next), saved_next.data(), saved_next.size());
+                W32(mgr + 0x24, 3);  // active state = CareerCruise
+            }
+            LOGI("net_menu: constructing native CareerCruiseMode (mode=1, rules=2, city=%u) for Co-op Career", city);
+        } else if (g_pending_career_event_id != 0) {
+            // Launching a Career race/tournament/Hookman inside Multiplayer Career.
+            W32(kGameRules, 2);
+            g_session_is_career = true;
+            g_active_career_event_id = g_pending_career_event_id;
+            LOGI("net_menu: constructing Co-op Career Race (mode=%u, event=%u)", mode,
+                 unsigned(g_active_career_event_id));
+        } else {
+            // Pure Arcade System Link mode (Circuit, Ordered, Unordered, CTF, Paint, Tag, etc.).
+            W32(kGameRules, 1);
+            g_session_is_career = false;
+            g_active_career_event_id = 0;
+        }
+    } else {
+        g_session_is_career = false;
+        g_active_career_event_id = 0;
+    }
+    __imp__sub_001C11E0(ctx, base);
+}
+
+// RaceManager::LoadRace (0x1C13E0): apply party-synced traffic, peds, AI opponents, and exact AI vehicle specs
+// on both host and guests. Wait briefly on guests if the host's TCP_NODELAY RaceSettings packet is still in flight,
+// load the AI road graph (0x5587E0), and temporarily clear IsNetworkGame (+0x108) so all native AI arrays
+// (0x1D239C / 0x1D3A5A / 0x1D2F60 / 0x1CADB0 / 0x1D39D7) and CareerCruiseMode (mode 1) populate cleanly.
 X86_EXTERN_FUNC(__imp__sub_001C13E0);
 X86_FUNC(sub_001C13E0) {
     const uint32_t cfg = R32(kGameConfig);
     const uint32_t mode = cfg ? R32(cfg + 0x18) : 0;
     const bool is_net = cfg && G<uint8_t>(cfg + 0x108) != 0;
-    const bool net_cruise = is_net && mode == 0;
-    const bool net_race = is_net && mode != 0 && mode != 1 && mode != 0xA && mode != 0xF;
-    if (net_cruise || net_race) {
-        const auto rs = party::GetRaceSettings();
-        W32(cfg + 0x0C, rs.traffic);
-        W32(cfg + 0x10, rs.peds);
-        G<uint8_t>(cfg + 0x10B) = rs.traffic != 0 ? 1 : 0;
-        G<uint8_t>(cfg + 0x10C) = rs.peds != 0 ? 1 : 0;
-        if (net_race) {
-            W32(cfg + 0x40, rs.opponents);
-            G<uint8_t>(cfg + 0x10D) = rs.opponents > 0 ? 1 : 0;
-        } else {
-            W32(cfg + 0x40, 0);
-            G<uint8_t>(cfg + 0x10D) = 0;
-        }
-        if ((rs.traffic != 0 || (net_race && rs.opponents > 0)) && R32(0x5587E0) == 0) {
-            if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
-                ThisCall(ctx, 0x2B8B20, mem, {});
-                if (const uint32_t graph = R32(0x5587E0)) {
-                    const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
-                    ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
-                    LOGI("net_menu: loaded AI road graph (0x%08X) for multiplayer %s", graph,
-                         net_cruise ? "cruise" : "race");
-                }
+    const bool net_open_city = is_net && (mode == 0 || mode == 1);
+    const bool net_race = is_net && !net_open_city && mode != 0xA && mode != 0xF;
+
+    if (net_open_city || net_race) {
+        party::RaceSettings rs = party::GetRaceSettings();
+        const party::Room room = party::Snapshot();
+
+        // On guests entering a network race, wait briefly (up to 350ms) for the host's freshly bumped launch_seq
+        // over TCP_NODELAY so System Link's UDP start packet never outraces the AI bot config packet.
+        if (net_race && room.state == party::State::Joined && rs.launch_seq == g_last_guest_launch_seq) {
+            using namespace std::chrono;
+            const auto deadline = steady_clock::now() + 350ms;
+            while (steady_clock::now() < deadline) {
+                rs = party::GetRaceSettings();
+                if (rs.launch_seq != g_last_guest_launch_seq) break;
+                std::this_thread::sleep_for(5ms);
             }
         }
+        if (room.state == party::State::Joined) g_last_guest_launch_seq = rs.launch_seq;
+
+        // Keep session career flag aligned with host launch config on guests too.
         if (net_race) {
+            if (rs.is_career != 0 || g_pending_career_event_id != 0) {
+                g_session_is_career = true;
+                g_active_career_event_id = rs.career_event_id ? rs.career_event_id : g_pending_career_event_id;
+                W32(kGameRules, 2);
+            } else {
+                g_session_is_career = false;
+                g_active_career_event_id = 0;
+                W32(kGameRules, 1);
+            }
+        }
+
+        if (net_open_city) {
+            // In CareerCruiseMode (mode == 1), enable traffic, peds, AND roaming Hookmen AI rivals (+0x10D = 1)!
+            W32(cfg + 0x0C, rs.traffic ? rs.traffic : 4u);
+            W32(cfg + 0x10, 4u);
+            G<uint8_t>(cfg + 0x10B) = 1;
+            G<uint8_t>(cfg + 0x10C) = 1;
+            G<uint8_t>(cfg + 0x10D) = (mode == 1) ? 1 : 0;
+            W32(cfg + 0x40, (mode == 1) ? 3u : 0u);
+            net_menu::EnsureAiRoadGraph(ctx);
+            if (mode == 1) {
+                // Temporarily clear isNetworkGame during CareerCruiseMode LoadRace so Hookmen and beacons load cleanly.
+                G<uint8_t>(cfg + 0x108) = 0;
+                LOGI("net_menu: loading Co-op Career open world (city=%u, traffic=%u, Hookmen enabled)", R32(cfg),
+                     R32(cfg + 0x0C));
+            }
+        } else if (net_race) {
+            W32(cfg + 0x0C, rs.traffic);
+            W32(cfg + 0x10, rs.peds);
+            G<uint8_t>(cfg + 0x10B) = rs.traffic != 0 ? 1 : 0;
+            G<uint8_t>(cfg + 0x10C) = rs.peds != 0 ? 1 : 0;
+
+            // For Career races, keep the event's native AI opponent count if host didn't override it.
+            uint32_t eff_opponents = rs.opponents;
+            if (g_session_is_career && R32(cfg + 0x40) > eff_opponents) eff_opponents = R32(cfg + 0x40);
+            W32(cfg + 0x40, eff_opponents);
+            G<uint8_t>(cfg + 0x10D) = eff_opponents > 0 ? 1 : 0;
+
+            if (eff_opponents > 0) {
+                if (rs.has_ai_block && !g_session_is_career) {
+                    std::memcpy(HostPtr(cfg + kAiVehBlockOff), rs.ai_vehicle_block.data(), party::kAiVehicleBlockSize);
+                } else if (!HasValidAiVehicleBlock(cfg)) {
+                    // Populate safe valid vehicle IDs for all 8 AI slots so 0x1CADB0 never sees uninitialized slots.
+                    ThisCall(ctx, kSetAllAiVeh, cfg, {0});
+                }
+            }
+            if (rs.traffic != 0 || eff_opponents > 0) net_menu::EnsureAiRoadGraph(ctx);
+
             G<uint8_t>(cfg + 0x108) = 0;
-            LOGI("net_menu: loading multiplayer race with traffic=%u peds=%u opponents=%u", unsigned(rs.traffic),
-                 unsigned(rs.peds), unsigned(rs.opponents));
+            LOGI("net_menu: loading multiplayer %s race (seq=%u, traffic=%u, peds=%u, opponents=%u, ai_block=%u)",
+                 g_session_is_career ? "Career" : "Arcade", rs.launch_seq, unsigned(rs.traffic), unsigned(rs.peds),
+                 eff_opponents, unsigned(rs.has_ai_block));
         }
     }
+
     __imp__sub_001C13E0(ctx, base);
-    if (net_race) G<uint8_t>(cfg + 0x108) = 1;
+
+    if (is_net && cfg) G<uint8_t>(cfg + 0x108) = 1;
+    g_pending_career_event_id = 0;
+    g_pending_career_opponents = 0;
 }

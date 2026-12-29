@@ -25,7 +25,7 @@ constexpr std::array<uint8_t, 4> kBotMagic{'M', 'C', 'B', 1};
 constexpr auto kSendInterval = 66ms;     // ~15 Hz authoritative NPC snapshots
 constexpr auto kCarSendInterval = 25ms;  // 40 Hz high-rate player car snapshots
 constexpr auto kBotSendInterval = 25ms;  // 40 Hz atomic batched AI bot snapshots
-constexpr auto kHeartbeatInterval = 1s;
+constexpr auto kHeartbeatInterval = 250ms;
 constexpr auto kStaleAfter = 3s;
 constexpr unsigned kMaxGameSlots = 8;  // 0..7 human players; AI bots use MCB1 batched packets
 constexpr size_t kMaxPendingBotSnapshots = 32;

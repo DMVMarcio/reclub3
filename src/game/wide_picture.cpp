@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <utility>
 
@@ -35,6 +36,7 @@ thread_local bool g_middle = false;   // a screen laid out for 720x480, which re
 thread_local bool g_map = false;      // the large map, placed for 720x480 before it is drawn
 thread_local bool g_movie = false;    // a movie, spread over the whole width
 thread_local bool g_loading = false;  // a loading screen: a picture, nothing of it goes on to the sides
+std::atomic<int> g_loading_threads{0};
 thread_local bool g_clipped = false;
 thread_local std::pair<float, float> g_projection;  // across, of the draw it was changed for
 
@@ -169,11 +171,15 @@ X86_FUNC(sub_00139730) {
 X86_EXTERN_FUNC(__imp__sub_0001B9D0);
 X86_FUNC(sub_0001B9D0) {
     g_loading = true;
+    g_loading_threads.fetch_add(1, std::memory_order_relaxed);
     __imp__sub_0001B9D0(ctx, base);
+    g_loading_threads.fetch_sub(1, std::memory_order_relaxed);
     g_loading = false;
 }
 
 namespace wide_picture {
+
+bool Loading() { return g_loading_threads.load(std::memory_order_relaxed) > 0; }
 
 constexpr size_t kProjection = 3;  // of the state's transforms
 

@@ -53,18 +53,14 @@ or city change, a live **Party Consent** overlay appears in the top-right corner
 (and UDP port 31031 for shared NPC snapshots) and listens on `bind_ip` if set. Keep the game running to keep the
 connection. The host leaving closes the room.
 
-The party control connection (`MCP2` framed protocol) stays active across game screens (menu, loading, driving, paused,
-garage) and coordinates:
+The party control connection (`MCP3` framed protocol over `TCP_NODELAY` with immediate dirty flushes and live RTT measurement) stays active across game screens (menu, loading, driving, paused, garage) and coordinates:
 
-- **City authority & handoff**: automatically elects a driving member as city authority for shared NPCs and transfers
-  authority to another driving peer whenever the current authority enters the garage or leaves the city.
-- **Street garage access**: opens the native `anim_garagedoor` doors on approach in multiplayer, transitions only the local
-  player into the garage while other peers keep driving, and restores the car outside the garage on return.
-- **Shared traffic and pedestrians**: enables the pedestrian area and traffic manager in multiplayer Cruise and replicates
-  active actors from the city authority over UDP port 31031 (with configurable population caps in **F10 > Party**).
-- **Career label & party activities**: presents the first System Link mode as **Career** (**Carreira** in Portuguese) when
-  co-op features are active, and provides activity proposals with unanimous voting keyed to the party's membership revision
-  (`membership_rev`), local return-point restoration, and at-most-once per-save reward eligibility checks.
+- **Synchronized race start barrier**: freezes both physics (`kFixedStep = 0`) and `RaceState::Update` (`0x1C3610`) while any peer is still loading or fading in (`!wide_picture::Loading() && [StageMgr+8] == 0`), then broadcasts an RTT-compensated `BarrierGo` so all players unfreeze together into the full **race intro cutscene**, **3-2-1 countdown**, and **GO!**.
+- **Authoritative AI rival bots**: host broadcasts the exact AI opponent count and 352-byte vehicle block (`cfg + 0x274..0x3D4`) over `MCP3` and streams 40 Hz `MCB1` UDP physics snapshots (`pos`, `vel`, `ang_vel`, `quat`, `speed`, `hold_flags`) while guests suppress local AI thinking (`sub_001E4840`) and display full `POS X/N` totals including bots.
+- **Co-op Career campaign & Arcade isolation**: selecting **Career** (**Carreira**) in System Link constructs genuine `CareerCruiseMode` (`mode = 1, kGameRules = 2`) with street race beacons, tournaments, roaming Hookmen rivals, full guest HUD and Large Map (`Back` / `NAV SYSTEM`), adaptive per-save progression eligibility, synchronized event/tournament launches, and native Team Victory rewards (`CareerMgr::ReportResult(0)`). Non-Career modes (Circuit, Ordered, Unordered, CTF, Paint, Tag) run strictly as **Arcade** (`kGameRules = 1`, zero Career cash or save changes).
+- **City authority & handoff**: automatically elects a driving member as city authority for shared NPCs and transfers authority to another driving peer whenever the current authority enters the garage or leaves the city.
+- **Street garage access**: opens the native `anim_garagedoor` doors on approach in multiplayer open cities (`mode 0` or `1`), transitions only the local player into the garage while other peers keep driving, and restores the car outside the garage on return.
+- **Shared traffic and pedestrians**: enables the pedestrian area and traffic manager in multiplayer Cruise/Career open worlds.
 
 Use `ReClub3.exe --party-host` or `ReClub3.exe --party-join=192.0.2.10` to open a party at launch. For local scripted tests, give
 the host copy `bind_ip = '127.0.0.1'` and pass `-Party @{ b0 = 'host' }` to its scenario. Once the host is running, launch
