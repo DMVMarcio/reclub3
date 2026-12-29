@@ -83,7 +83,7 @@ struct ActiveActivity {
 struct Options {
     bool street_garage = true;
     bool shared_npcs = true;
-    uint8_t traffic_cap = 8;
+    uint8_t traffic_cap = 24;
     uint8_t ped_cap = 12;
 };
 

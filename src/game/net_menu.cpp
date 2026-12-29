@@ -117,6 +117,18 @@ bool HasValidAiVehicleBlock(uint32_t cfg) {
     return false;
 }
 
+bool IsCareerLobbyOrSession() {
+    if (R32(kNetMode) == 0) return false;
+    if (g_session_is_career) return true;
+    const auto rs = party::GetRaceSettings();
+    if (rs.is_career != 0) return true;
+    const uint32_t edit = R32(kGameConfigEdit);
+    const uint32_t next = R32(kGameConfigNext);
+    const uint32_t cfg = R32(kGameConfig);
+    const uint32_t mode = edit ? R32(edit + 0x18) : (next ? R32(next + 0x18) : (cfg ? R32(cfg + 0x18) : 99u));
+    return (mode == 0 || mode == 1) && party::GetOptions().shared_npcs;
+}
+
 // Load the active player's Career garage save car (0x53F810[0x53F80D]) into System Link instead of leaving the
 // profile default kUseArcade=1 (which spawns stock/reset cars from 0x541700). Falls back safely on empty saves.
 void UseCareerSaveCar(X86Context& ctx) {
@@ -406,11 +418,49 @@ X86_FUNC(sub_0016CD00) {
 // rentals (0x541700). Let System Link players cycle their own Career save garage when they own vehicles.
 X86_EXTERN_FUNC(__imp__sub_0018BA00);
 X86_FUNC(sub_0018BA00) {
-    const bool use_career = R32(kNetMode) == 1 && G<uint8_t>(kCareerGarageCount) > 0 && G<uint8_t>(kUseArcade) == 0;
+    const bool use_career = R32(kNetMode) == 1 && G<uint8_t>(kCareerGarageCount) > 0 &&
+                            (IsCareerLobbyOrSession() || G<uint8_t>(kUseArcade) == 0);
     const uint32_t saved_rules = R32(kGameRules);
-    if (use_career) W32(kGameRules, 2);
+    if (use_career) {
+        W32(kGameRules, 2);
+        G<uint8_t>(kUseArcade) = 0;
+    }
     __imp__sub_0018BA00(ctx, base);
     if (use_career) W32(kGameRules, saved_rules);
+}
+
+// MenuSelectVehicle::FillList (0x18BA50, screen 47): in Co-op Career, lock vehicle selection strictly to the
+// player's own unlocked Career garage cars (0x53F810) with all tuning, paint, vinyls, and upgrades intact.
+X86_EXTERN_FUNC(__imp__sub_0018BA50);
+X86_FUNC(sub_0018BA50) {
+    const bool lock_career = IsCareerLobbyOrSession() && G<uint8_t>(kCareerGarageCount) > 0;
+    const uint32_t saved_rules = R32(kGameRules);
+    if (lock_career) {
+        W32(kGameRules, 2);
+        UseCareerSaveCar(ctx);
+        // Broadcast career flag immediately so guests joining the lobby lock to their own Career garage too.
+        if (party::Snapshot().state == party::State::Hosting) {
+            const uint32_t edit = R32(kGameConfigEdit);
+            const auto rs = CaptureRaceSettings(edit, edit, false);
+            party::SetRaceSettings(rs);
+        }
+    }
+    __imp__sub_0018BA50(ctx, base);
+    if (lock_career) W32(kGameRules, saved_rules);
+}
+
+// CycleVehicle (0x155280, thiscall(bool career_only, int dir, int class_filter, int player_slot, int unused), ret 0x14):
+// Called by BOTH Lobby (screen 38, 0x155ED0 hardcodes career_only=0!) and Vehicle Select (screen 47, 0x18BA37).
+// In Co-op Career, force career_only=1 so players can ONLY pick from their own owned Career garage (0x53F810)
+// with full tuning/configuration — never Arcade rentals or unowned cars!
+X86_EXTERN_FUNC(__imp__sub_00155280);
+X86_FUNC(sub_00155280) {
+    if (IsCareerLobbyOrSession() && G<uint8_t>(kCareerGarageCount) > 0) {
+        W32(ctx.esp + 4, 1);  // force career_only = true
+        const uint32_t slot = std::min<uint32_t>(R32(ctx.esp + 0x10), 7u);
+        G<uint8_t>(kUseArcade + slot) = 0;
+    }
+    __imp__sub_00155280(ctx, base);
 }
 
 // MenuRaceOptions::FillList (0x1662F0): expose Pedestrians, Traffic Density, AI Opponents (Bots), and Opponent
@@ -505,11 +555,14 @@ X86_FUNC(sub_001C11E0) {
             const uint32_t mgr = R32(kCareerMgr);
             const uint32_t city = R32(cfg);
             if (mgr && city < 4) {
-                // Attach CareerMgr to current city (sets +0x30 = city, +0x2C = 3 [CareerCruise], updates mcCareerData).
-                // Snapshot kGameConfigNext first because 0x277350 writes city/mode defaults into it.
+                // Full Single-Player Career initialization sequence (verified at 0x1848B2..0x1848C6):
+                // Reset CareerMgr state (0x277BF0) then attach current city (0x277350) so guests who joined
+                // directly from Main Menu -> Networking have all local Career missions, tournaments, and Hookmen
+                // populated cleanly on their map and streets without clobbering kGameConfigNext network fields.
                 const uint32_t next = R32(kGameConfigNext);
                 std::array<uint8_t, 0x3E0> saved_next{};
                 if (next) std::memcpy(saved_next.data(), HostPtr(next), saved_next.size());
+                ThisCall(ctx, 0x277BF0, mgr, {});
                 ThisCall(ctx, 0x277350, mgr, {city});
                 if (next) std::memcpy(HostPtr(next), saved_next.data(), saved_next.size());
                 W32(mgr + 0x24, 3);  // active state = CareerCruise

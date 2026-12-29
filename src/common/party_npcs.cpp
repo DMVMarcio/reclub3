@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 
 #include "app/app.h"
@@ -22,13 +23,16 @@ using namespace std::chrono_literals;
 constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'N', 1};
 constexpr std::array<uint8_t, 4> kCarMagic{'M', 'C', 'V', 1};
 constexpr std::array<uint8_t, 4> kBotMagic{'M', 'C', 'B', 1};
-constexpr auto kSendInterval = 66ms;     // ~15 Hz authoritative NPC snapshots
-constexpr auto kCarSendInterval = 25ms;  // 40 Hz high-rate player car snapshots
-constexpr auto kBotSendInterval = 25ms;  // 40 Hz atomic batched AI bot snapshots
+constexpr std::array<uint8_t, 4> kTrafficMagic{'M', 'C', 'T', 1};
+constexpr auto kSendInterval = 66ms;         // ~15 Hz authoritative NPC snapshots
+constexpr auto kCarSendInterval = 25ms;      // 40 Hz high-rate player car snapshots
+constexpr auto kBotSendInterval = 25ms;      // 40 Hz atomic batched AI bot snapshots
+constexpr auto kTrafficSendInterval = 33ms;  // 30 Hz atomic batched traffic snapshots
 constexpr auto kHeartbeatInterval = 250ms;
 constexpr auto kStaleAfter = 3s;
 constexpr unsigned kMaxGameSlots = 8;  // 0..7 human players; AI bots use MCB1 batched packets
 constexpr size_t kMaxPendingBotSnapshots = 32;
+constexpr size_t kMaxPendingTrafficSnapshots = 24;
 
 #pragma pack(push, 1)
 struct PacketHeader {
@@ -88,22 +92,58 @@ struct WireBotState {
     float quat[4];
     float speed;
 };
+
+struct WireTrafficHeader {
+    std::array<uint8_t, 4> magic;
+    uint32_t traffic_epoch;
+    uint16_t seq;
+    uint32_t sender_ms;
+    uint8_t city;
+    uint8_t car_count;
+};
+
+struct WireTrafficCar {
+    uint8_t slot_idx;
+    uint8_t model_idx;
+    uint8_t color_packed;
+    uint8_t reset_gen;
+    uint16_t lane_idx;
+    uint8_t flags;
+    uint8_t reserved;
+    float pos[3];
+    int16_t vel_cm[3];
+    int16_t quat_snorm[4];
+    int16_t speed_cm;
+};
 #pragma pack(pop)
 
 SOCKET g_sock = INVALID_SOCKET;
 bool g_wsa_ready = false;
 uint16_t g_seq = 0;
 uint16_t g_bot_seq = 0;
+uint16_t g_traffic_seq = 0;
 std::array<uint16_t, kMaxGameSlots> g_car_seq{};
 Clock::time_point g_last_send{};
 Clock::time_point g_last_bot_send{};
+Clock::time_point g_last_traffic_send{};
 std::array<Clock::time_point, kMaxGameSlots> g_last_car_send{};
 Clock::time_point g_last_heartbeat{};
 Clock::time_point g_last_recv{};
 Snapshot g_remote{};
 std::array<CarSample, kMaxGameSlots> g_remote_cars{};
 std::vector<BotSnapshot> g_pending_bots;
+std::vector<TrafficSnapshot> g_pending_traffic;
 std::array<sockaddr_in, party::kCapacity> g_peer_endpoints{};
+
+int16_t PackCm(float meters_per_sec) {
+    if (!std::isfinite(meters_per_sec)) return 0;
+    return int16_t(std::clamp(std::lround(meters_per_sec * 100.0f), -32767l, 32767l));
+}
+
+int16_t PackSnorm16(float v) {
+    if (!std::isfinite(v)) return 0;
+    return int16_t(std::clamp(std::lround(v * 32767.0f), -32767l, 32767l));
+}
 
 uint64_t SteadyMs() {
     using namespace std::chrono;
@@ -203,6 +243,44 @@ bool ParseBotPacket(const uint8_t* buf, size_t len, BotSnapshot& out) {
             .vel = {wb.vel[0], wb.vel[1], wb.vel[2]},
             .ang_vel = {wb.ang_vel[0], wb.ang_vel[1], wb.ang_vel[2]},
             .quat = {wb.quat[0], wb.quat[1], wb.quat[2], wb.quat[3]},
+        };
+    }
+    return true;
+}
+
+bool ParseTrafficPacket(const uint8_t* buf, size_t len, TrafficSnapshot& out) {
+    if (len < sizeof(WireTrafficHeader)) return false;
+    WireTrafficHeader hdr{};
+    std::memcpy(&hdr, buf, sizeof(hdr));
+    if (hdr.magic != kTrafficMagic) return false;
+    if (hdr.car_count > kMaxTraffic) return false;
+    const size_t expected = sizeof(WireTrafficHeader) + hdr.car_count * sizeof(WireTrafficCar);
+    if (len != expected) return false;
+
+    out.traffic_epoch = hdr.traffic_epoch;
+    out.seq = hdr.seq;
+    out.sender_ms = hdr.sender_ms;
+    out.recv_ms = SteadyMs();
+    out.city = hdr.city;
+    out.cars.resize(hdr.car_count);
+
+    size_t off = sizeof(WireTrafficHeader);
+    for (unsigned i = 0; i < hdr.car_count; ++i) {
+        WireTrafficCar wc{};
+        std::memcpy(&wc, buf + off, sizeof(wc));
+        off += sizeof(wc);
+        out.cars[i] = {
+            .slot_idx = wc.slot_idx,
+            .model_idx = wc.model_idx,
+            .color_packed = wc.color_packed,
+            .reset_gen = wc.reset_gen,
+            .lane_idx = wc.lane_idx,
+            .flags = wc.flags,
+            .speed = float(wc.speed_cm) * 0.01f,
+            .pos = {wc.pos[0], wc.pos[1], wc.pos[2]},
+            .vel = {float(wc.vel_cm[0]) * 0.01f, float(wc.vel_cm[1]) * 0.01f, float(wc.vel_cm[2]) * 0.01f},
+            .quat = {float(wc.quat_snorm[0]) / 32767.0f, float(wc.quat_snorm[1]) / 32767.0f,
+                     float(wc.quat_snorm[2]) / 32767.0f, float(wc.quat_snorm[3]) / 32767.0f},
         };
     }
     return true;
@@ -314,6 +392,20 @@ void Pump() {
                         g_pending_bots.erase(g_pending_bots.begin());
                     }
                     g_pending_bots.push_back(std::move(snap));
+                }
+            }
+            continue;
+        }
+
+        if (size_t(n) >= sizeof(WireTrafficHeader) && std::memcmp(buf, kTrafficMagic.data(), 4) == 0) {
+            // Only guests consume authoritative host traffic snapshots.
+            if (room.state == party::State::Joined) {
+                TrafficSnapshot snap{};
+                if (ParseTrafficPacket(buf, size_t(n), snap)) {
+                    if (g_pending_traffic.size() >= kMaxPendingTrafficSnapshots) {
+                        g_pending_traffic.erase(g_pending_traffic.begin());
+                    }
+                    g_pending_traffic.push_back(std::move(snap));
                 }
             }
             continue;
@@ -475,6 +567,59 @@ void DrainBotSnapshots(std::vector<BotSnapshot>& out) {
     out.swap(g_pending_bots);
 }
 
+void PublishTraffic(uint32_t traffic_epoch, uint8_t city, const std::vector<TrafficCarState>& cars) {
+    if (!party::Active() || !party::GetOptions().shared_npcs) return;
+    const party::Room room = party::Snapshot();
+    if (room.state != party::State::Hosting) return;
+    if (!EnsureSocket()) return;
+
+    const auto now = Clock::now();
+    if (now - g_last_traffic_send < kTrafficSendInterval) return;
+    g_last_traffic_send = now;
+
+    const uint8_t count = uint8_t(std::min<size_t>(cars.size(), size_t(kMaxTraffic)));
+    WireTrafficHeader hdr{kTrafficMagic, traffic_epoch, ++g_traffic_seq, uint32_t(SteadyMs()), city, count};
+    std::vector<uint8_t> pkt(sizeof(hdr) + count * sizeof(WireTrafficCar));
+    std::memcpy(pkt.data(), &hdr, sizeof(hdr));
+
+    size_t off = sizeof(hdr);
+    for (unsigned i = 0; i < count; ++i) {
+        const TrafficCarState& c = cars[i];
+        WireTrafficCar wc{};
+        wc.slot_idx = c.slot_idx;
+        wc.model_idx = c.model_idx;
+        wc.color_packed = c.color_packed;
+        wc.reset_gen = c.reset_gen;
+        wc.lane_idx = c.lane_idx;
+        wc.flags = c.flags;
+        wc.reserved = 0;
+        for (int k = 0; k < 3; ++k) {
+            wc.pos[k] = c.pos[size_t(k)];
+            wc.vel_cm[k] = PackCm(c.vel[size_t(k)]);
+        }
+        for (int k = 0; k < 4; ++k) wc.quat_snorm[k] = PackSnorm16(c.quat[size_t(k)]);
+        wc.speed_cm = PackCm(c.speed);
+        std::memcpy(pkt.data() + off, &wc, sizeof(wc));
+        off += sizeof(wc);
+    }
+
+    for (unsigned i = 1; i < party::kCapacity; ++i) {
+        if (room.members[i].presence == party::Presence::Empty) continue;
+        SendToSlot(pkt.data(), pkt.size(), i, room.members[i].ipv4);
+    }
+}
+
+void DrainTrafficSnapshots(std::vector<TrafficSnapshot>& out) {
+    out.clear();
+    if (g_pending_traffic.empty()) return;
+    out.swap(g_pending_traffic);
+}
+
+void ClearTrafficState() {
+    g_pending_traffic.clear();
+    g_last_traffic_send = {};
+}
+
 void ClearRaceState() {
     g_remote_cars = {};
     g_pending_bots.clear();
@@ -497,11 +642,14 @@ void Reset() {
     g_remote = {};
     g_remote_cars = {};
     g_pending_bots.clear();
+    g_pending_traffic.clear();
     g_peer_endpoints = {};
     g_seq = 0;
     g_bot_seq = 0;
+    g_traffic_seq = 0;
     g_car_seq = {};
     g_last_bot_send = {};
+    g_last_traffic_send = {};
     g_last_car_send = {};
 }
 

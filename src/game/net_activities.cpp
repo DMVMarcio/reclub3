@@ -345,7 +345,22 @@ void ScanLocalCareerProgress(X86Context& ctx, bool force) {
     party::UpdateLocalCareerProgress(prog);
 }
 
-bool CityUnlockedLocally(uint8_t city) {
+bool CityUnlockedLocally(X86Context& ctx, uint8_t city) {
+    if (city == 0) return true;
+    if (city >= 4) return false;
+    if ((g_local_unlocked_cities & uint8_t(1u << city)) != 0) return true;
+    // Query mcCareerData live so city-load hooks never fail before the 1 Hz scan runs.
+    const uint32_t mgr = R32(kCareerMgr);
+    const uint32_t career = mgr ? R32(mgr + 0x0C) : 0;
+    const uint32_t unlocks = career ? R32(career + 0x0C) : 0;
+    if (city_parts::Filled(unlocks) && (ThisCall(ctx, kFnIsCityUnlocked, unlocks, {uint32_t(city)}) & 0xFF)) {
+        g_local_unlocked_cities |= uint8_t(1u << city);
+        return true;
+    }
+    return false;
+}
+
+bool CityUnlockedLocallyCached(uint8_t city) {
     if (city == 0) return true;
     return city < 4 && (g_local_unlocked_cities & uint8_t(1u << city)) != 0;
 }
@@ -365,7 +380,7 @@ bool EventInProgress(const party::CareerProgress& cp, uint16_t event_id) {
 bool CheckPartyCareerEligibility(const party::Room& room, uint8_t city, uint16_t event_id, unsigned& blocking_slot) {
     blocking_slot = party::kNoSlot;
     if (city >= 4) return false;
-    if (!party::Active()) return CityUnlockedLocally(city);
+    if (!party::Active()) return CityUnlockedLocallyCached(city);
 
     const uint16_t local_done = room.career[room.local].valid ? room.career[room.local].completed_count : 0u;
     for (unsigned i = 0; i < party::kCapacity; ++i) {
@@ -588,15 +603,22 @@ void UpdateStartBarrier(X86Context& ctx, uint32_t stage) {
 bool AllowMultiplayerCareerWorld(X86Context& ctx, uint8_t*) {
     if (!IsNetworkGame() || !IsOpenCityMode() || !party::GetOptions().shared_npcs) return false;
     const uint32_t obj = R32(ctx.esp + 0x24);
-    if (!obj || !R32(kCareerMgr) || !CityUnlockedLocally(CurrentCity())) return false;
+    if (!obj || !R32(kCareerMgr) || !CityUnlockedLocally(ctx, CurrentCity())) return false;
     LOGI("net_activities: enabling Career street markers, tournaments & Hookmen in Co-op Career");
     return true;
 }
 
 // Hook at 0x1CD816 (on_true = 0x1CD81F): attach local Career save and spawn markers/Hookmen in Co-op Career.
-bool AllowMultiplayerCareerMarkers(X86Context&, uint8_t*) {
+bool AllowMultiplayerCareerMarkers(X86Context& ctx, uint8_t*) {
     return IsNetworkGame() && IsOpenCityMode() && party::GetOptions().shared_npcs && R32(kCareerMgr) != 0 &&
-           CityUnlockedLocally(CurrentCity());
+           CityUnlockedLocally(ctx, CurrentCity());
+}
+
+// Hook at 0x1D19A9 (on_true = 0x1D19B2): keep [CareerCruiseMode + 0x1248]->vtable[0x28] active on Reset in
+// Co-op Career so 3D street race beacons, club beacons, and tournament markers stay enabled on both host and guest.
+bool AllowMultiplayerCareerBeacons(X86Context& ctx, uint8_t*) {
+    if (!IsNetworkGame() || !net_menu::IsCareerSession() || !IsOpenCityMode()) return false;
+    return ctx.esi != 0 && R32(ctx.esi + 0x1248) != 0;
 }
 
 // Hook at 0x1C2350 (on_true = 0x1C2366): do not skip the Race Intro Cutscene when entering State 3 in multiplayer.
@@ -671,6 +693,48 @@ X86_EXTERN_FUNC(__imp__sub_001545C0);
 X86_FUNC(sub_001545C0) {
     ScopedLocalPlayerZero guard;
     __imp__sub_001545C0(ctx, base);
+}
+
+// MapUI::Update (0x0B2D80, thiscall(), ret 0): at 0xB2DB6 retail hardcodes GetPlayer(0) -> [car->input + 0x64] ->
+// 0x2CAAD0. On a System Link guest (local_slot != 0), player[0] is the remote host whose +0x64 input object is NULL,
+// crashing in 0x2CAAD0 reading [0x00000008] (verified in crash dump ReClub 3.2026.12.29_01.57.33.dmp).
+X86_EXTERN_FUNC(__imp__sub_000B2D80);
+X86_FUNC(sub_000B2D80) {
+    ScopedLocalPlayerZero guard;
+    __imp__sub_000B2D80(ctx, base);
+}
+
+// Controller/Input device update (0x2CAAD0, thiscall(), ret 0): defensive null-this guard so no guest/remote
+// player slot can ever crash dereferencing [ecx + 8] if a caller passes a remote player's NULL input device.
+X86_EXTERN_FUNC(__imp__sub_002CAAD0);
+X86_FUNC(sub_002CAAD0) {
+    if (!ctx.ecx) {
+        Return(ctx, 0, 0);
+        return;
+    }
+    __imp__sub_002CAAD0(ctx, base);
+}
+
+// CareerCruiseMode::Update (0x1D9330, thiscall(), ret 0): at 0x1D9350 retail hardcodes GetPlayer(0) to test
+// proximity to street beacons, tournaments, and roaming Hookmen. Alias slot 0 -> local_slot so guests trigger
+// beacons and Hookman challenges from their own car position rather than the host's.
+X86_EXTERN_FUNC(__imp__sub_001D9330);
+X86_FUNC(sub_001D9330) {
+    ScopedLocalPlayerZero guard;
+    __imp__sub_001D9330(ctx, base);
+}
+
+// CareerCruiseMode::Draw3DCallouts (0x1D7BF0, thiscall(int local_slot), ret 4): vtable slot +0x104 overrides
+// CruiseMode's native multiplayer player nameplate renderer (0x1CB7D0) with Hookman callouts only.
+// In multiplayer Co-op Career, draw BOTH Hookman callouts AND native MC3 3D player nameplates above every car!
+X86_EXTERN_FUNC(__imp__sub_001D7BF0);
+X86_FUNC(sub_001D7BF0) {
+    const uint32_t self = ctx.ecx;
+    const uint32_t local_slot = R32(ctx.esp + 4);
+    __imp__sub_001D7BF0(ctx, base);
+    if (IsNetworkGame() && self) {
+        ThisCall(ctx, 0x1CB7D0, self, {local_slot});
+    }
 }
 
 // SkipRaceIntro (0x1C2060, thiscall(), ret 0): retail MC3 skips the race intro cutscene whenever player_count > 1
@@ -871,7 +935,7 @@ std::vector<EventInfo> AvailableEvents(uint8_t city) {
     return out;
 }
 
-bool IsLocallyEligible(uint8_t city, uint32_t) { return CityUnlockedLocally(city); }
+bool IsLocallyEligible(uint8_t city, uint32_t) { return CityUnlockedLocallyCached(city); }
 
 bool HasAppliedReward(uint32_t activity_id) { return activity_id != 0 && g_applied_activities.contains(activity_id); }
 

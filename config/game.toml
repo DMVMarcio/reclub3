@@ -693,3 +693,9 @@ on_true = 0x2C0D31
 [[hook]]
 at = 0xD8980
 call = "IncludeMultiplayerBotsInPos"
+
+# by hand: keep Career world beacons ([RaceMode+0x1248]->vtable[0x28]) active on Reset in Co-op Career (src/game/net_activities.cpp)
+[[hook]]
+at = 0x1D19A9
+call = "AllowMultiplayerCareerBeacons"
+on_true = 0x1D19B2
