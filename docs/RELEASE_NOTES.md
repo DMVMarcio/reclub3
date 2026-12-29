@@ -12,7 +12,11 @@ Living changelog maintained continuously across chats and AI agents.
 
 ## [Unreleased]
 
-_Target version: `v1.0.2`_
+_(none yet)_
+
+---
+
+## v1.0.2 — 2026-12-29
 
 ### Added
 - **Synchronized multiplayer race start barrier** (`MCP4` TCP_NODELAY + RTT compensation): every player pauses automatically while anyone is loading or fading in, then unfreezes together into the full **race intro cutscene**, **3-2-1 countdown**, and **GO!**
