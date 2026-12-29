@@ -28,10 +28,20 @@ Pose PoseOf(uint32_t drawing) {
 
 // the car's box in its own axes, as its neon takes it (0xFABAE), or 0
 uint32_t BoxOf(uint32_t drawing) {
+    if (!city_parts::ValidStruct(drawing)) return 0;
     uint32_t va = R32(drawing + kOwner);
+    uint32_t step = 0;
     for (uint32_t offset : {0x8, 0x4, 0x1C, 0x4, 0xC}) {
-        if (!va) return 0;
+        if (!city_parts::ValidStruct(va)) {
+            city_parts::LogInvalidPointer("race_cars::BoxOf", va, step);
+            return 0;
+        }
         va = R32(va + offset);
+        ++step;
+    }
+    if (!city_parts::ValidStruct(va)) {
+        city_parts::LogInvalidPointer("race_cars::BoxOf.result", va, step);
+        return 0;
     }
     return va;
 }
@@ -69,12 +79,24 @@ std::vector<Car> List() {
 
 std::vector<Wheel> Wheels(const Car& car) {
     std::vector<Wheel> wheels;
-    uint32_t owner = R32(car.drawing + kOwner), body = owner ? R32(owner + kBody) : 0;
-    if (!body) return wheels;
+    if (!city_parts::ValidStruct(car.drawing)) return wheels;
+    uint32_t owner = R32(car.drawing + kOwner);
+    if (!city_parts::ValidStruct(owner)) {
+        city_parts::LogInvalidPointer("race_cars::Wheels.owner", owner);
+        return wheels;
+    }
+    uint32_t body = R32(owner + kBody);
+    if (!city_parts::ValidStruct(body)) {
+        city_parts::LogInvalidPointer("race_cars::Wheels.body", body);
+        return wheels;
+    }
     const Pose now = PoseOf(car.drawing);
     for (uint32_t i = 0; i < 4; i++) {
         uint32_t it = R32(body + kWheels + i * 4);
-        if (!it) continue;
+        if (!city_parts::ValidStruct(it)) {
+            city_parts::LogInvalidPointer("race_cars::Wheels.wheel", it, i);
+            continue;
+        }
         Wheel wheel{.radius = kernel::G<float>(it + kWheelRadius),
                     .width = kernel::G<float>(it + kWheelWidth),
                     .spin = kernel::G<float>(it + kWheelSpin)};

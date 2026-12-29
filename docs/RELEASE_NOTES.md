@@ -24,6 +24,7 @@ _Target version: `v1.0.2`_
 - Upgraded the Party protocol to `MCP4` with `TCP_NODELAY`, immediate dirty-triggered flushes, live per-member RTT ping display in the Party overlay, replicated per-player Garage vehicle configs (`VehicleUpdate`) and active Career event lists (`SyncCareerEvent`), and faster guest UDP heartbeats (`250 ms`).
 
 ### Fixed
+- Hardened city render-pass pointer traversal (`city_parts`, `city_blocks`, `race_cars`, `scene`) against unaligned or out-of-range guest pointers (preventing `guest 00000001` crashes on imported or unexpected save states) and added diagnostic logging for invalid pointers and city render transitions.
 - Launcher no longer shows the **Compile / Compilar** button when the game DLL is already up to date (`DllNeedsBuildQuick` now inspects actual `kGame.images` build outputs instead of looking for `"ReClub 3.dll"` with a space).
 - Fixed a GPU render-target read-back heap overflow (`D3D_BlockOnResource` -> `Sync` in D3D11/D3D12/Vulkan) that could crash on city reload when a former render-target address was reused by a smaller or compressed texture.
 - Fixed a multiplayer race start-barrier race condition where clearing the barrier immediately on host release could overwrite `BarrierGo` on a guest during a slow frame and leave the guest stuck on the "Waiting for players" banner until timeout.

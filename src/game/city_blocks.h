@@ -21,10 +21,17 @@ struct List {
     uint32_t at = 0, count = 0;
 };
 inline List All() {
-    uint32_t city = kernel::R32(kCity), blocks = city ? kernel::R32(city + kBlocks) : 0;
-    List all;
-    if (blocks) all = {kernel::R32(blocks + kList), kernel::R32(blocks + kCount)};
-    return all.at && all.count <= kMost ? all : List{};
+    constexpr uint32_t kCached = 0x80000000;
+    const auto valid = [](uint32_t p) {
+        const uint32_t phys = p & ~kCached;
+        return p && !(p & 3) && phys >= 0x10000u && phys < mem::kPhysicalSize;
+    };
+    uint32_t city = kernel::R32(kCity);
+    if (!valid(city)) return {};
+    uint32_t blocks = kernel::R32(city + kBlocks);
+    if (!valid(blocks)) return {};
+    List all{kernel::R32(blocks + kList), kernel::R32(blocks + kCount)};
+    return valid(all.at) && all.count <= kMost ? all : List{};
 }
 
 inline bool Placed(uint32_t block) { return kernel::R32(block) == kPlaced; }
@@ -33,14 +40,17 @@ inline bool Placed(uint32_t block) { return kernel::R32(block) == kPlaced; }
 // nowhere
 inline bool Is(uint32_t block) {
     constexpr uint32_t kCached = 0x80000000;  // where the console sees its memory, besides 0
-    if (!block || block & 3 || (block & ~kCached) >= mem::kPhysicalSize) return false;
+    const uint32_t phys = block & ~kCached;
+    if (!block || (block & 3) || phys < 0x10000u || phys >= mem::kPhysicalSize) return false;
     return kernel::R32(block) == kPlaced || kernel::R32(block) == kInPlace;
 }
 
 // whether the game has the shape it would draw: the city comes from the disc bit by bit
 inline bool Loaded(uint32_t block) {
+    constexpr uint32_t kCached = 0x80000000;
     uint32_t model = kernel::R32(block + kModel);
-    if (!model) return false;
+    const uint32_t phys = model & ~kCached;
+    if (!model || (model & 3) || phys < 0x10000u || phys >= mem::kPhysicalSize) return false;
     for (uint32_t i = 0; i < kShapeCount; i++)
         if (kernel::R32(model + kShapes + i * 4)) return true;
     return false;

@@ -4,6 +4,7 @@
 #include <bit>
 
 #include "common/ray_tracing.h"
+#include "core/log.h"
 #include "game/ambient_occlusion.h"
 #include "game/bounced_light.h"
 #include "game/car_paint.h"
@@ -60,7 +61,9 @@ constexpr uint32_t kCity = 0x50715C, kPlayerDrawn = 0x454;
 scene::Vec3 Read(uint32_t va) { return {G<float>(va), G<float>(va + 4), G<float>(va + 8)}; }
 
 scene::Camera ReadCamera(uint32_t world = kCameraWorld, uint32_t row = 16) {
-    uint32_t va = R32(kCamera), projection = va + kProjection, viewport = va + kViewport;
+    uint32_t va = R32(kCamera);
+    if (!va || (va & 3u) || (va & ~0x80000000u) < 0x10000u) return {};
+    uint32_t projection = va + kProjection, viewport = va + kViewport;
     return {.right = Read(world),
             .up = Read(world + row),
             .back = Read(world + row * 2),
@@ -75,8 +78,10 @@ scene::Camera ReadCamera(uint32_t world = kCameraWorld, uint32_t row = 16) {
 
 // the one the view about to be drawn was made with
 scene::Camera CameraToCome() {
-    uint32_t view = R32(R32(kCity) + kPlayerDrawn) * 2;
-    return ReadCamera(R32(kViews) + kFirstView + view * kViewSize, 12);
+    uint32_t city = R32(kCity), views = R32(kViews);
+    if (!city || !views || (city & 3u) || (views & 3u)) return {};
+    uint32_t view = R32(city + kPlayerDrawn) * 2;
+    return ReadCamera(views + kFirstView + view * kViewSize, 12);
 }
 
 // the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
@@ -182,6 +187,20 @@ void AfterParticles(X86Context& ctx, uint8_t*) {
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
+    {
+        static uint32_t last_sig = 0xFFFFFFFFu;
+        const uint32_t cfg = R32(0x53F2E0u);
+        const uint32_t city = (cfg && !(cfg & 3u)) ? R32(cfg) : 0xFFu;
+        const uint32_t mode = (cfg && !(cfg & 3u)) ? R32(cfg + 0x18u) : 0xFFu;
+        const uint32_t rules = R32(0x53F2D4u);
+        const uint32_t sig = (city & 0xFFu) | ((mode & 0xFFu) << 8) | ((rules & 0xFFu) << 16);
+        if (sig != last_sig) {
+            last_sig = sig;
+            const uint32_t garage_count = G<uint8_t>(0x53F80Cu);
+            LOGI("scene: entering city render (city=%u, mode=%u, rules=%u, garage_cars=%u)", city, mode, rules,
+                 garage_count);
+        }
+    }
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
         city_shape::Gather(ctx);
     if (ray_tracing::Any()) ray_blocks::Teach(ctx, ReadCamera());
