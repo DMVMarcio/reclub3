@@ -12,6 +12,8 @@ Living changelog maintained continuously across chats and AI agents.
 
 ## [Unreleased]
 
+_Target version: `v1.0.2`_
+
 ### Added
 - _(none yet)_
 

@@ -4,7 +4,7 @@
 // Respects RECOMPLAUNCHER=1 (skips self-update when managed by RecompLauncher).
 namespace launcher::update_panel {
 
-inline constexpr const char* kCurrentVersion = "1.0.1";
+inline constexpr const char* kCurrentVersion = "1.0.2";
 inline constexpr const wchar_t* kRepoApiHost = L"api.github.com";
 inline constexpr const wchar_t* kRepoApiPath = L"/repos/DMVMarcio/reclub3/releases/latest";
 
