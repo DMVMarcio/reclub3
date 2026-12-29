@@ -53,11 +53,14 @@ constexpr uint32_t kStageGarageReq = 0x12;      // [0x557ED0]->vtable[+4](0x12) 
 // Prop vtables with world position at +0x48 vs +0x14 (verified by out/network_world.py).
 constexpr uint32_t kPropVtableMatrixA = 0x4640B8;
 constexpr uint32_t kPropVtableMatrixB = 0x464E48;
+constexpr uint32_t kGarageEntryVtable = 0x46B8A0;
 
 net_garage::ReturnPoint g_return{};
 bool g_was_in_garage = false;
 bool g_returning_from_garage = false;
 uint32_t g_opened_door = 0;
+uint32_t g_approach_door = 0;
+std::array<float, 3> g_approach_pos{};
 uint32_t g_restore_cooldown = 0;
 uint32_t g_auto_party_peer = 0;
 bool g_auto_party_hosted = false;
@@ -222,11 +225,50 @@ void SaveReturnOutside(const std::array<float, 3>& car_pos, const std::array<flo
 }  // namespace
 
 // Hook at 0x1CD838 (on_true = 0x1CD860): bypass the single-player gate so garage door openers (0x1E3140) and
-// entry triggers (0x1E2DA0) are created in multiplayer Cruise when street_garage is enabled.
+// interior bay entry triggers (0x1E2DA0) are created in multiplayer Cruise AND Co-op Career (where LoadRace
+// temporarily clears cfg+0x108 to 0 while constructing CareerCruiseMode).
 bool AllowMultiplayerGarageDoors(X86Context&, uint8_t*) {
-    if (!IsNetworkGame() || !IsOpenCityMode() || !party::GetOptions().street_garage) return false;
-    LOGI("net_garage: enabling street garage doors and triggers in multiplayer Cruise");
+    if ((!IsNetworkGame() && !net_menu::IsLoadingNetworkSession()) || !IsOpenCityMode() ||
+        !party::GetOptions().street_garage) {
+        return false;
+    }
+    LOGI("net_garage: enabling street garage doors and triggers in multiplayer %s",
+         net_menu::IsCareerSession() ? "Co-op Career" : "Cruise");
     return true;
+}
+
+// Career::IsCityUnlocked (0x289CE0, thiscall(uint32_t city_id), ret 4):
+// During multiplayer open-city load (0x1CDA74), always treat the active city as unlocked so street garage
+// triggers are instantiated in San Diego, Atlanta, Detroit, and Tokyo even on brand-new guest saves.
+X86_EXTERN_FUNC(__imp__sub_00289CE0);
+X86_FUNC(sub_00289CE0) {
+    if (net_menu::IsLoadingNetworkSession() && IsOpenCityMode() && party::GetOptions().street_garage) {
+        if (R32(ctx.esp + 4) == CurrentCity()) {
+            Return(ctx, 1, 1);
+            return;
+        }
+    }
+    __imp__sub_00289CE0(ctx, base);
+}
+
+// Line-crossing trigger test (0x364FB0, thiscall(player), ret 4; vtable 0x46B8A0 +0x10 for GarageEntry):
+// In multiplayer, only test the LOCAL player's car against GarageEntry triggers so remote peers driving into
+// the bay never trip or permanently consume ([trigger+0x0C] = 2) the local player's garage entry trigger.
+X86_EXTERN_FUNC(__imp__sub_00364FB0);
+X86_FUNC(sub_00364FB0) {
+    if (ctx.ecx && R32(ctx.ecx) == kGarageEntryVtable && IsNetworkGame()) {
+        if (!IsOpenCityMode() || !party::GetOptions().street_garage || g_restore_cooldown > 0) {
+            Return(ctx, 0, 1);
+            return;
+        }
+        const uint32_t tested_player = R32(ctx.esp + 4);
+        const uint32_t local_player = LocalPlayerVa();
+        if (!local_player || tested_player != local_player) {
+            Return(ctx, 0, 1);
+            return;
+        }
+    }
+    __imp__sub_00364FB0(ctx, base);
 }
 
 // Garage door proximity check, thiscall(player), ret 4 (vtable 0x46B928 +0x10).
@@ -374,14 +416,21 @@ X86_FUNC(sub_001E2F70) {
         Return(ctx, 0, 2);
         return;
     }
-    SaveReturnOutside(car_pos, door_pos);
+    const std::array<float, 3>& outside_ref = (g_approach_door == door_prop) ? g_approach_pos : car_pos;
+    SaveReturnOutside(outside_ref, door_pos);
+    g_approach_door = 0;
     g_restore_cooldown = 180;
     party::NotifyEnteringGarage();
     LOGI("net_garage: local player entering garage via trigger (city %u)", unsigned(g_return.city));
-    // Force return mode 1 so Exit Garage returns directly to the shared city (stage 6 -> 2) instead of FrontEnd (0x16).
+    // Force return mode 1 and match trigger city to current city so Exit Garage returns directly to the shared city
+    // (stage 6 -> 2) instead of FrontEnd (0x16) or a single-player city-transfer prompt.
+    const uint32_t trig = ctx.ecx;
     const uint32_t saved_rules = R32(kGameRules);
+    const uint32_t saved_trig_city = trig ? R32(trig + 0x54) : 0u;
     W32(kGameRules, 1);
+    if (trig) W32(trig + 0x54, CurrentCity());
     __imp__sub_001E2F70(ctx, base);
+    if (trig) W32(trig + 0x54, saved_trig_city);
     W32(kGameRules, saved_rules);
 }
 
@@ -496,6 +545,10 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         std::array<float, 3> door_pos{};
         float dist = 999.0f;
         if (NearestGarageDoor(pos, door_prop, door_pos, dist)) {
+            if (dist >= 6.0f && dist < 24.0f) {
+                g_approach_door = door_prop;
+                g_approach_pos = pos;
+            }
             if (dist < 22.0f && g_opened_door != door_prop) {
                 g_opened_door = door_prop;
                 ThisCall(ctx, kAnimPropPlay, door_prop, {4, 0});

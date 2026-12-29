@@ -23,6 +23,10 @@ void RefreshCareerProgression(X86Context& ctx, uint32_t city);
 // and false for all Arcade System Link modes (Circuit, Ordered, Unordered, CTF, Paint, Tag, etc.).
 bool IsCareerSession();
 
+// True while RaceManager::LoadRace (0x1C13E0) is loading a multiplayer session (even while cfg+0x108
+// is temporarily cleared to 0 so native CareerCruiseMode Hookmen, beacons, and garage triggers load).
+bool IsLoadingNetworkSession();
+
 // Marks whether the next multiplayer race launch is a Co-op Career event (with real event_id) or Arcade.
 void SetPendingCareerRace(uint16_t event_id, uint8_t city, uint8_t opponents);
 void ClearPendingCareerRace();

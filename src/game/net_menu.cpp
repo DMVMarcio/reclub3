@@ -25,6 +25,7 @@ namespace {
 
 constexpr uint32_t kMainMenuScreenId = 0x14;
 constexpr uint32_t kNetSelectScreenId = 0x1E;
+constexpr uint32_t kHostJoinScreenId = 0x20;
 constexpr uint32_t kNetMode = 0x50F14C;            // 0 = none, 1 = System Link / LAN, 2 = Xbox Live
 constexpr uint32_t kGameConfig = 0x53F2E0;         // active game config
 constexpr uint32_t kGameConfigNext = 0x53F2E4;     // next game config
@@ -74,6 +75,7 @@ bool g_entering_ip = false;  // true while screen 17 keyboard is editing join_ip
 
 // Session mode tracking: distinguishes Co-op Career from Arcade System Link modes.
 bool g_session_is_career = false;
+bool g_loading_net_session = false;
 uint16_t g_pending_career_event_id = 0;
 uint8_t g_pending_career_city = 0;
 uint8_t g_pending_career_opponents = 0;
@@ -336,6 +338,8 @@ void RefreshCareerProgression(X86Context& ctx, uint32_t city) {
 
 bool IsCareerSession() { return g_session_is_career; }
 
+bool IsLoadingNetworkSession() { return g_loading_net_session; }
+
 void SetPendingCareerRace(uint16_t event_id, uint8_t city, uint8_t opponents) {
     g_pending_career_event_id = event_id;
     g_pending_career_city = city;
@@ -360,8 +364,102 @@ X86_FUNC(sub_0018CAD0) {
     Return(ctx, 0, 0);
 }
 
-// MenuNetworkSelect::OnOpen, thiscall(bool show): track whether we entered from Main Menu (picked_ == 0)
-// or returned via Back from screen 32 (picked_ != 0 before __imp__ clears it).
+// ScreenStack::StackContains (0x1612F0, thiscall(uint32_t screen_id), ret 4):
+// Screen 0x1E is bypassed in favor of opening 0x20 (MenuNetworkHostJoin) directly, so queries checking
+// whether we are inside the Networking menu subtree (0x16352C) check for 0x20 instead.
+X86_EXTERN_FUNC(__imp__sub_001612F0);
+X86_FUNC(sub_001612F0) {
+    if (R32(ctx.esp + 4) == kNetSelectScreenId) {
+        W32(ctx.esp + 4, kHostJoinScreenId);
+    }
+    __imp__sub_001612F0(ctx, base);
+}
+
+// ScreenStack::PlayBuildingTransition (0x1614B0, thiscall(uint32_t from_id, uint32_t to_id), ret 8):
+// Retail MC3 only plays the Main Menu <-> Networking building camera animation (and switches the Flash
+// zone via 0x159B90(4) / 0x159B90(0), which sets Flash "OKforLobby") for 0x14 <-> 0x1E. Map 0x14 <-> 0x20
+// onto the exact same single building transition so "Rede" plays ONE clean animation and Lobby works natively.
+X86_EXTERN_FUNC(__imp__sub_001614B0);
+X86_FUNC(sub_001614B0) {
+    const uint32_t from = R32(ctx.esp + 4);
+    const uint32_t to = R32(ctx.esp + 8);
+    if (from == kMainMenuScreenId && to == kHostJoinScreenId) {
+        W32(ctx.esp + 8, kNetSelectScreenId);
+    } else if (from == kHostJoinScreenId && to == kMainMenuScreenId) {
+        W32(ctx.esp + 4, kNetSelectScreenId);
+        W32(kNetMode, 0);
+    }
+    __imp__sub_001614B0(ctx, base);
+}
+
+// ScreenStack::MoveCameraForScreen (0x1634F0, thiscall(uint32_t target_id), ret 4):
+// Match retail's 0x14 <-> 0x1E behavior for 0x14 <-> 0x20: skip the intermediate camera sweep so
+// sub_001614B0 plays ONE single building transition, and keep sub-screens inside Networking locked to the
+// Networking building camera ([all + 0x78]).
+X86_EXTERN_FUNC(__imp__sub_001634F0);
+X86_FUNC(sub_001634F0) {
+    const uint32_t stack = ctx.ecx;
+    const uint32_t cur = stack ? R32(stack + menus::kScreenId) : 0u;
+    const uint32_t target = R32(ctx.esp + 4);
+    if ((cur == kMainMenuScreenId && target == kHostJoinScreenId) ||
+        (cur == kHostJoinScreenId && target == kMainMenuScreenId)) {
+        Return(ctx, 0, 1);
+        return;
+    }
+    if (stack && cur == kHostJoinScreenId && target != kMainMenuScreenId) {
+        W32(stack + menus::kScreenId, kNetSelectScreenId);
+        __imp__sub_001634F0(ctx, base);
+        W32(stack + menus::kScreenId, kHostJoinScreenId);
+        return;
+    }
+    __imp__sub_001634F0(ctx, base);
+}
+
+// ScreenStack::OpenScreen (0x163830, thiscall(uint32_t screen_id), ret 4):
+// Clicking "Networking" ("Rede") on the Main Menu requests screen 0x1E (Xbox Live vs System Link selector).
+// Redirect 0x1E directly to screen 0x20 (MenuNetworkHostJoin) BEFORE the first camera fly-in starts so the
+// building transition animation plays ONCE instead of chaining 0x14 -> 0x1E -> 0x20 (2-3 transitions).
+X86_EXTERN_FUNC(__imp__sub_00163830);
+X86_FUNC(sub_00163830) {
+    const uint32_t target = R32(ctx.esp + 4);
+    if (target == kNetSelectScreenId) {
+        const uint32_t stack = ctx.ecx;
+        const bool popping_back = stack && G<uint8_t>(stack + 0xF2) != 0;
+        if (popping_back) {
+            W32(ctx.esp + 4, kMainMenuScreenId);
+            __imp__sub_00163830(ctx, base);
+            return;
+        }
+        // Perform the exact System Link initialization from MenuNetworkSelect::OnSystemLink (0x1801C0).
+        if (const uint32_t flash = R32(menus::kFlash)) G<uint8_t>(flash + 0x44) = 0;
+        W32(kNetMode, 1);
+        if (const uint32_t net = R32(kNetStack); net && G<uint8_t>(net + 0x9B8) == 0) {
+            ThisCall(ctx, kNetInit, net, {});
+        }
+        UseCareerSaveCar(ctx);
+        ctx.ecx = stack;
+        W32(ctx.esp + 4, kHostJoinScreenId);
+        __imp__sub_00163830(ctx, base);
+        if (const uint32_t mgr = R32(kNetManager)) {
+            ThisCall(ctx, kNetResetA, mgr, {0});
+            ThisCall(ctx, kNetResetB, mgr, {0});
+        }
+        return;
+    }
+    __imp__sub_00163830(ctx, base);
+}
+
+// ScreenStack::PopScreen (0x163C40, thiscall(uint32_t target_id), ret 4):
+// Any caller explicitly popping back to the defunct screen 0x1E returns straight to the Main Menu (0x14).
+X86_EXTERN_FUNC(__imp__sub_00163C40);
+X86_FUNC(sub_00163C40) {
+    if (R32(ctx.esp + 4) == kNetSelectScreenId) {
+        W32(ctx.esp + 4, kMainMenuScreenId);
+    }
+    __imp__sub_00163C40(ctx, base);
+}
+
+// MenuNetworkSelect::OnOpen, thiscall(bool show): fallback if anything still opens screen 30 directly.
 X86_EXTERN_FUNC(__imp__sub_00180490);
 X86_FUNC(sub_00180490) {
     if (R32(ctx.esp + 4) & 0xFF) g_net_forward = (R32(ctx.ecx + kNetSelectPicked) == 0);
@@ -741,7 +839,9 @@ X86_FUNC(sub_001C13E0) {
         }
     }
 
+    g_loading_net_session = is_net;
     __imp__sub_001C13E0(ctx, base);
+    g_loading_net_session = false;
 
     if (is_net && cfg) G<uint8_t>(cfg + 0x108) = 1;
     g_pending_career_event_id = 0;
