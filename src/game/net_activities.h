@@ -12,6 +12,7 @@ namespace net_activities {
 struct EventInfo {
     uint8_t city = 0;
     uint32_t event_id = 0;
+    int16_t race_idx = -1;
     bool locally_eligible = true;
     bool is_tournament = false;
     bool is_hookman = false;

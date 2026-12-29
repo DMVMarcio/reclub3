@@ -10,10 +10,13 @@
 #include <cstring>
 
 #include "app/app.h"
+#include "common/language.h"
 #include "common/party.h"
 #include "core/log.h"
 #include "game/city_parts.h"
 #include "game/menus.h"
+#include "game/net_menu.h"
+#include "game/wide_picture.h"
 #include "xdk/hle.h"
 
 namespace xnet {
@@ -58,6 +61,8 @@ uint32_t g_opened_door = 0;
 uint32_t g_restore_cooldown = 0;
 uint32_t g_auto_party_peer = 0;
 bool g_auto_party_hosted = false;
+std::array<uint32_t, party::kCapacity> g_seen_vehicle_seq{};
+bool g_vehicle_seq_synced = false;
 
 // Snapshot of the active multiplayer session taken before 0x268F10 wipes kGameConfigNext/kGameConfig on garage entry.
 struct SavedMpSession {
@@ -145,17 +150,19 @@ uint8_t CurrentCity() {
     return cfg ? uint8_t(R32(cfg)) : party::kNoCity;
 }
 
-uint32_t LocalCarPosVa() {
+uint32_t LocalPlayerVa() {
     const uint32_t root = R32(kPlayerRoot);
     if (!root) return 0;
     const uint32_t cfg = R32(kGameConfig);
-    const uint32_t local = (cfg && G<uint8_t>(cfg + 0x108)) ? R32(cfg + 0x3D8) : 0;
-    uint32_t p = R32(root + 8);
-    if (local != 0) {
-        // Player array starts at [root + 8] in single-player; use player slot pointer when local != 0.
-        if (const uint32_t slot_p = R32(root + 8 + local * 4); city_parts::Filled(slot_p)) p = slot_p;
-    }
-    if (!city_parts::Filled(p)) return 0;
+    const uint32_t local = (cfg && G<uint8_t>(cfg + 0x108)) ? std::min<uint32_t>(R32(cfg + 0x3D8), 7u) : 0u;
+    uint32_t p = R32(root + 8 + local * 4);
+    if (!city_parts::Filled(p)) p = R32(root + 8);
+    return city_parts::Filled(p) ? p : 0;
+}
+
+uint32_t LocalCarPosVa() {
+    uint32_t p = LocalPlayerVa();
+    if (!p) return 0;
     p = R32(p + 0x14);
     if (!city_parts::Filled(p)) return 0;
     p = R32(p + 0x1C);
@@ -222,12 +229,19 @@ bool AllowMultiplayerGarageDoors(X86Context&, uint8_t*) {
     return true;
 }
 
-// Garage door proximity check, thiscall(car), ret 4 (vtable 0x46B928 +0x10).
+// Garage door proximity check, thiscall(player), ret 4 (vtable 0x46B928 +0x10).
+// In multiplayer, only test the LOCAL player's car so a remote player entering a garage bay never pulls us in.
 X86_EXTERN_FUNC(__imp__sub_001E2D60);
 X86_EXTERN_FUNC(sub_00364C30);
 X86_FUNC(sub_001E2D60) {
     if (!IsNetworkGame() || !IsOpenCityMode() || !party::GetOptions().street_garage) {
         __imp__sub_001E2D60(ctx, base);
+        return;
+    }
+    const uint32_t tested_player = R32(ctx.esp + 4);
+    const uint32_t local_player = LocalPlayerVa();
+    if (!local_player || tested_player != local_player) {
+        Return(ctx, 0, 1);
         return;
     }
     sub_00364C30(ctx, base);
@@ -299,6 +313,25 @@ static void HandleGarageExit(X86Context& ctx, uint8_t* base, void (*imp)(X86Cont
     G<uint8_t>(kReturnModeByte) = 1;
     imp(ctx, base);
     RestoreMpSessionToNext(chosen.data(), has_chosen, chosen_career_sel);
+
+    // If this player just purchased their first Career car (or upgraded/swapped cars) in Co-op Career,
+    // run native Career progression triggers immediately so San Diego races & Hookmen unlock on city return.
+    if (g_mp_saved.rules == 2 && G<uint8_t>(kCareerGarageCount) > 0) {
+        const uint32_t next = R32(kGameConfigNext);
+        const uint32_t city = next ? R32(next) : 0u;
+        net_menu::RefreshCareerProgression(ctx, city);
+    }
+
+    // Broadcast the player's updated 0x108-byte vehicle configuration to all party peers so remote screens
+    // immediately load the newly bought, swapped, or customized vehicle instead of keeping the old car!
+    if (has_chosen && party::Active()) {
+        const uint32_t local = g_mp_saved.local_slot;
+        const uint8_t use_arc = G<uint8_t>(kUseArcade + local);
+        const int16_t sel = G<int16_t>(kSelectedCar + local * 2);
+        party::PublishLocalVehicle(uint8_t(local), use_arc, sel, chosen.data());
+        LOGI("net_garage: broadcast updated vehicle config for game_slot=%u (arcade=%u, sel=%d)", local,
+             unsigned(use_arc), int(sel));
+    }
 }
 
 X86_EXTERN_FUNC(__imp__sub_00142E20);
@@ -342,6 +375,7 @@ X86_FUNC(sub_001E2F70) {
         return;
     }
     SaveReturnOutside(car_pos, door_pos);
+    g_restore_cooldown = 180;
     party::NotifyEnteringGarage();
     LOGI("net_garage: local player entering garage via trigger (city %u)", unsigned(g_return.city));
     // Force return mode 1 so Exit Garage returns directly to the shared city (stage 6 -> 2) instead of FrontEnd (0x16).
@@ -454,7 +488,9 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         }
     }
 
-    // Street garage door proximity opener and bay entry in multiplayer Cruise only (blocked during races).
+    // Street garage door proximity opener in multiplayer Cruise only (blocked during races).
+    // Physical bay entry is handled strictly by MC3's native interior trigger (sub_001E2DA0 -> sub_001E2F70)
+    // once the player actually drives inside the garage bay (never teleporting prematurely from the street).
     if (!screen && has_pos && IsOpenCityMode() && party::GetOptions().street_garage && g_restore_cooldown == 0) {
         uint32_t door_prop = 0;
         std::array<float, 3> door_pos{};
@@ -465,14 +501,83 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
                 ThisCall(ctx, kAnimPropPlay, door_prop, {4, 0});
                 LOGI("net_garage: opened street garage door (dist %.1f m)", dist);
             }
-            if (dist < 9.5f) {
-                SaveReturnOutside(pos, door_pos);
-                party::NotifyEnteringGarage();
-                g_restore_cooldown = 180;
-                LOGI("net_garage: entering street garage (city %u, dist %.1f m)", unsigned(g_return.city), dist);
+        }
+    }
+
+    // Apply remote peers' updated Garage vehicle configs (0x108 bytes) so newly bought/customized cars appear
+    // visually in 3D on every peer's screen via a seamless ~1.8s local reload (keeping System Link connected).
+    if (!party::Active()) {
+        g_vehicle_seq_synced = false;
+        g_seen_vehicle_seq.fill(0);
+    } else {
+        const party::Room room = party::Snapshot();
+        if (!g_vehicle_seq_synced) {
+            g_vehicle_seq_synced = true;
+            for (unsigned i = 0; i < party::kCapacity; ++i) g_seen_vehicle_seq[i] = room.vehicles[i].seq;
+        } else {
+            const uint32_t cfg = R32(kGameConfig);
+            const uint32_t next = R32(kGameConfigNext);
+            const uint32_t local_game_slot = cfg ? std::min<uint32_t>(R32(cfg + 0x3D8), kMaxPlayers - 1) : 0u;
+            bool need_visual_reload = false;
+            unsigned updated_party_slot = party::kNoSlot;
+
+            for (unsigned i = 0; i < party::kCapacity; ++i) {
+                const auto& vs = room.vehicles[i];
+                if (!vs.valid || vs.seq == g_seen_vehicle_seq[i]) continue;
+                g_seen_vehicle_seq[i] = vs.seq;
+                if (i == room.local || vs.game_slot >= kMaxPlayers || vs.game_slot == local_game_slot) continue;
+
+                const uint32_t gs = vs.game_slot;
+                bool bytes_changed = true;
+                if (cfg) {
+                    if (const uint32_t cur_ptr = R32(cfg + 0x120 + gs * kPlayerStride); city_parts::Filled(cur_ptr)) {
+                        bytes_changed = (std::memcmp(HostPtr(cur_ptr), vs.data.data(), kVehicleStride) != 0);
+                        std::memcpy(HostPtr(cur_ptr), vs.data.data(), kVehicleStride);
+                    }
+                }
+                if (next) {
+                    if (const uint32_t nxt_ptr = R32(next + 0x120 + gs * kPlayerStride); city_parts::Filled(nxt_ptr)) {
+                        std::memcpy(HostPtr(nxt_ptr), vs.data.data(), kVehicleStride);
+                    }
+                }
+                G<uint8_t>(kUseArcade + gs) = vs.use_arcade;
+                G<int16_t>(kSelectedCar + gs * 2) = vs.sel_car;
+                LOGI("net_garage: applied remote vehicle update from P%u (game_slot=%u, changed=%s)", i + 1, gs,
+                     bytes_changed ? "yes" : "no");
+                if (bytes_changed) {
+                    need_visual_reload = true;
+                    updated_party_slot = i;
+                }
+            }
+
+            if (need_visual_reload && IsOpenCityMode() && !screen && !g_returning_from_garage &&
+                !wide_picture::Loading() && cfg && next) {
+                if (has_pos) g_return = {true, city, pos};
+                // Copy active GameConfig -> GameConfigNext while preserving live vehicle heap pointers.
+                std::array<uint32_t, kMaxPlayers> live_ptrs{};
+                for (uint32_t j = 0; j < kMaxPlayers; ++j) live_ptrs[j] = R32(next + 0x120 + j * kPlayerStride);
+                std::memcpy(HostPtr(next), HostPtr(cfg), kCfgSize);
+                for (uint32_t j = 0; j < kMaxPlayers; ++j) {
+                    W32(next + 0x120 + j * kPlayerStride, live_ptrs[j]);
+                    const uint32_t src_v = R32(cfg + 0x120 + j * kPlayerStride);
+                    if (live_ptrs[j] && city_parts::Filled(src_v)) {
+                        std::memcpy(HostPtr(live_ptrs[j]), HostPtr(src_v), kVehicleStride);
+                    }
+                }
+                g_returning_from_garage = true;
                 if (const uint32_t mgr = R32(kStageMgr)) {
-                    CallGuest(ctx, kSaveReturnMode, {R32(kGameRules)});
-                    ThisCall(ctx, R32(R32(mgr) + 4), mgr, {kStageGarageReq});
+                    const bool pt = language::Translated();
+                    char msg[96];
+                    std::snprintf(msg, sizeof(msg),
+                                  pt ? "Player %u saiu da garagem com outro carro. Atualizando visual..."
+                                     : "Player %u exited the garage in a different car. Updating visuals...",
+                                  updated_party_slot + 1);
+                    party::PostNotice(pt ? "CARRO ATUALIZADO" : "VEHICLE UPDATED", msg, true);
+                    LOGI("net_garage: triggering seamless local city reload to render P%u's new car",
+                         updated_party_slot + 1);
+                    const uint32_t vtbl = R32(mgr);
+                    ThisCall(ctx, R32(vtbl + 4), mgr, {8});  // Unload current city
+                    ThisCall(ctx, R32(vtbl + 4), mgr, {6});  // Load kGameConfigNext with updated car
                 }
             }
         }

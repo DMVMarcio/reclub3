@@ -15,6 +15,10 @@ void OpenConnectByIp(X86Context& ctx);
 // Ensures the city AI road graph ([0x5587E0]) is allocated and loaded for the active city.
 void EnsureAiRoadGraph(X86Context& ctx);
 
+// Evaluates native MC3 Career triggers & unlock scripts for the local save (e.g. unlocking initial San Diego
+// rivals/races after buying a 1st car on a brand-new save) without clobbering System Link network fields.
+void RefreshCareerProgression(X86Context& ctx, uint32_t city);
+
 // True when the current multiplayer session is Co-op Career (open world or Career race/tournament),
 // and false for all Arcade System Link modes (Circuit, Ordered, Unordered, CTF, Paint, Tag, etc.).
 bool IsCareerSession();

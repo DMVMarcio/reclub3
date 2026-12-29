@@ -153,23 +153,128 @@ const char* Name(party::Vote vote) {
     }
 }
 
-std::vector<party::CareerEventSummary> CityCareerEvents(uint8_t city) {
+struct PartyCareerOption {
+    uint8_t city = 0;
+    uint16_t event_id = 0;
+    int16_t race_idx = -1;
+    bool is_tournament = false;
+    bool is_hookman = false;
+    uint32_t cash = 0;
+    uint8_t owner_slot = party::kNoSlot;  // non-local player who owns this event (when helper is assisting them)
+    std::string name;
+};
+
+bool HasActiveEvent(const party::CareerProgress& cp, uint16_t event_id) {
+    const uint16_t n = std::min<uint16_t>(cp.active_count, uint16_t(party::kMaxSyncEvents));
+    for (uint16_t i = 0; i < n; ++i) {
+        if (cp.active_events[i] == event_id) return true;
+    }
+    return false;
+}
+
+bool IsPartyEligibleEvent(const party::Room& room, uint8_t city, uint16_t event_id) {
+    bool any_owner = false;
+    uint16_t min_owner_done = 0xFFFFu;
+    for (unsigned i = 0; i < party::kCapacity; ++i) {
+        if (room.members[i].presence == party::Presence::Empty) continue;
+        const auto& cp = room.career[i];
+        if (!cp.valid) return false;
+        if ((cp.unlocked_cities_mask & uint8_t(1u << city)) == 0) return false;
+        if (HasActiveEvent(cp, event_id)) {
+            any_owner = true;
+            if (cp.completed_count < min_owner_done) min_owner_done = cp.completed_count;
+        }
+    }
+    if (!any_owner) return false;
+    for (unsigned i = 0; i < party::kCapacity; ++i) {
+        if (room.members[i].presence == party::Presence::Empty) continue;
+        const auto& cp = room.career[i];
+        if (HasActiveEvent(cp, event_id)) continue;
+        if (cp.completed_count <= min_owner_done) return false;
+    }
+    return true;
+}
+
+// Build the shared list of party-eligible Career events for `city`, merging ALL connected members' unlocked
+// events (prioritizing the least-progressed player's events!) so an advanced Host can directly start a friend's
+// unlocked races/Hookmen to help them progress.
+std::vector<PartyCareerOption> CityCareerEvents(const party::Room& room, uint8_t city) {
+    std::vector<PartyCareerOption> out;
+    auto push_unique = [&](const PartyCareerOption& opt) {
+        if (!opt.event_id || opt.city != city) return;
+        for (const auto& existing : out) {
+            if (existing.event_id == opt.event_id) return;
+        }
+        out.push_back(opt);
+    };
+
+    const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
+    if (active) {
+        const auto& local_cp = room.career[room.local];
+        // Visit the guide slot (least-progressed player) first so their progression events are front and center.
+        std::array<unsigned, party::kCapacity> order{};
+        unsigned ord_n = 0;
+        if (room.career_guide_slot < party::kCapacity) order[ord_n++] = room.career_guide_slot;
+        for (unsigned i = 0; i < party::kCapacity; ++i) {
+            if (i != room.career_guide_slot) order[ord_n++] = i;
+        }
+
+        for (unsigned oi = 0; oi < ord_n; ++oi) {
+            const unsigned slot = order[oi];
+            if (room.members[slot].presence == party::Presence::Empty) continue;
+            const auto& cp = room.career[slot];
+            if (!cp.valid) continue;
+            const uint16_t dn = std::min<uint16_t>(cp.detail_count, uint16_t(party::kMaxSyncEventDetails));
+            for (uint16_t k = 0; k < dn; ++k) {
+                const auto& d = cp.event_details[k];
+                if (d.city != city || d.event_id == 0) continue;
+                if (!IsPartyEligibleEvent(room, city, d.event_id)) continue;
+                const bool in_local = local_cp.valid && HasActiveEvent(local_cp, d.event_id);
+                push_unique({
+                    .city = d.city,
+                    .event_id = d.event_id,
+                    .race_idx = d.race_idx,
+                    .is_tournament = (d.flags & 1u) != 0,
+                    .is_hookman = (d.flags & 2u) != 0,
+                    .cash = d.cash,
+                    .owner_slot = in_local ? party::kNoSlot : uint8_t(slot),
+                    .name = d.name.data(),
+                });
+            }
+        }
+        return out;
+    }
+
     std::array<party::CareerEventSummary, party::kMaxSyncEvents> all{};
     const size_t n = party::GetLocalCareerEvents(all);
-    std::vector<party::CareerEventSummary> out;
     for (size_t i = 0; i < n; ++i) {
-        if (all[i].city == city) out.push_back(all[i]);
+        if (all[i].city != city) continue;
+        push_unique({
+            .city = all[i].city,
+            .event_id = all[i].event_id,
+            .race_idx = all[i].race_idx,
+            .is_tournament = all[i].is_tournament,
+            .is_hookman = all[i].is_hookman,
+            .cash = all[i].cash,
+            .owner_slot = party::kNoSlot,
+            .name = all[i].name.data(),
+        });
     }
     return out;
 }
 
-std::string FormatCareerEventLabel(const party::CareerEventSummary& e) {
+std::string FormatCareerEventLabel(const PartyCareerOption& e) {
     std::string out;
+    if (e.owner_slot < party::kCapacity) {
+        char ptag[16];
+        std::snprintf(ptag, sizeof(ptag), "[P%u] ", unsigned(e.owner_slot + 1));
+        out += ptag;
+    }
     if (e.is_tournament)
         out += Tr("[Tournament] ", "[Torneio] ");
     else if (e.is_hookman)
         out += Tr("[Rival] ", "[Rival] ");
-    out += e.name.data();
+    out += e.name;
     if (e.cash > 0) {
         char buf[24];
         std::snprintf(buf, sizeof(buf), " ($%u)", e.cash);
@@ -179,17 +284,25 @@ std::string FormatCareerEventLabel(const party::CareerEventSummary& e) {
 }
 
 void ProposeCurrent() {
+    const party::Room room = party::Snapshot();
     const auto kind = g_selected_kind == 0   ? party::ActivityKind::CareerRace
                       : g_selected_kind == 1 ? party::ActivityKind::ArcadeRace
                       : g_selected_kind == 2 ? party::ActivityKind::ArcadeCruise
                                              : party::ActivityKind::ChangeCity;
     if (kind == party::ActivityKind::CareerRace) {
-        const auto evts = CityCareerEvents(uint8_t(g_selected_city));
+        const auto evts = CityCareerEvents(room, uint8_t(g_selected_city));
         if (!evts.empty()) {
             const auto& chosen = evts[size_t(g_selected_event) % evts.size()];
-            party::ProposeActivity(kind, uint8_t(g_selected_city), chosen.event_id, chosen.name.data());
+            party::ProposeActivity(kind, uint8_t(g_selected_city), chosen.event_id, chosen.name, chosen.race_idx);
             return;
         }
+        party::PostNotice(Tr("NO SHARED EVENTS", "SEM CORRIDAS LIBERADAS"),
+                          Tr("No unlocked Career events available for all party members in this city.\n"
+                             "New saves must buy their 1st car in the Garage first.",
+                             "Nenhuma corrida de Carreira liberada para todos nesta cidade.\n"
+                             "Saves novos precisam comprar o 1o carro na Garagem primeiro."),
+                          false);
+        return;
     }
     const std::string label = g_selected_kind == 3 ? std::string(Tr("Move to ", "Ir para ")) + kCities[g_selected_city]
                               : g_selected_kind == 2 ? std::string(kCities[g_selected_city]) + " Free Cruise"
@@ -685,13 +798,16 @@ void DrawOverlay() {
                 g_selected_city = (g_selected_city + d + 4) % 4;
             if (g_selected_kind < 2) {
                 ImGui::Dummy(ImVec2(0, 6.0f * u));
-                const auto live_evts = g_selected_kind == 0 ? CityCareerEvents(uint8_t(g_selected_city))
-                                                            : std::vector<party::CareerEventSummary>{};
-                const int evt_count = live_evts.empty() ? 3 : int(live_evts.size());
+                const auto live_evts = g_selected_kind == 0 ? CityCareerEvents(room, uint8_t(g_selected_city))
+                                                            : std::vector<PartyCareerOption>{};
+                const int evt_count = g_selected_kind == 0 ? std::max(1, int(live_evts.size())) : 3;
                 if (g_selected_event >= evt_count) g_selected_event = 0;
-                const std::string evt_label = live_evts.empty()
-                                                  ? std::string(kEvents[g_selected_city][g_selected_event])
-                                                  : FormatCareerEventLabel(live_evts[size_t(g_selected_event)]);
+                const std::string evt_label =
+                    g_selected_kind == 0
+                        ? (live_evts.empty()
+                               ? std::string(Tr("(No shared events - buy 1st car)", "(Sem eventos - compre 1o carro)"))
+                               : FormatCareerEventLabel(live_evts[size_t(g_selected_event)]))
+                        : std::string(kEvents[g_selected_city][g_selected_event]);
                 if (int d = DrawSelectorRow("act_evt", inner, Tr("Event", "Evento"), evt_label.c_str(),
                                             g_focus_row == 2, u))
                     g_selected_event = (g_selected_event + d + evt_count) % evt_count;
@@ -853,9 +969,9 @@ void Pad(input::Pad& pad) {
                     if (g_focus_row == 0) g_selected_kind = (g_selected_kind + delta + 4) % 4;
                     if (g_focus_row == 1) g_selected_city = (g_selected_city + delta + 4) % 4;
                     if (g_focus_row == 2) {
-                        const auto live_evts = g_selected_kind == 0 ? CityCareerEvents(uint8_t(g_selected_city))
-                                                                    : std::vector<party::CareerEventSummary>{};
-                        const int evt_count = live_evts.empty() ? 3 : int(live_evts.size());
+                        const auto live_evts = g_selected_kind == 0 ? CityCareerEvents(room, uint8_t(g_selected_city))
+                                                                    : std::vector<PartyCareerOption>{};
+                        const int evt_count = g_selected_kind == 0 ? std::max(1, int(live_evts.size())) : 3;
                         g_selected_event = (g_selected_event + delta + evt_count) % evt_count;
                     }
                 }

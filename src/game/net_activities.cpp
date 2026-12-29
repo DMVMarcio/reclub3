@@ -48,6 +48,12 @@ constexpr uint32_t kFnCareerTotalDone = 0x27DC20;  // thiscall(int series=-1) on
 constexpr uint32_t kFnCareerStartEvt = 0x277990;   // thiscall(uint16 event_id) on mcCareerMgr, ret 4
 constexpr uint32_t kFnCareerPrepRace = 0x277AE0;   // thiscall(uint16 event_id) on mcCareerMgr, ret 4
 constexpr uint32_t kFnCareerReportRes = 0x277EE0;  // thiscall(int result) on mcCareerMgr, ret 4
+constexpr uint32_t kFnFindRaceEvt = 0x27EFF0;      // thiscall(uint16 event_id) on mcCareerData -> idx or -1, ret 4
+constexpr uint32_t kFnGetRaceEvt = 0x27F010;       // thiscall(int idx) on mcCareerData -> entry*, ret 4
+constexpr uint32_t kFnFindTournEvt = 0x27F0B0;     // thiscall(uint16 event_id) on mcCareerData -> idx or -1, ret 4
+constexpr uint32_t kFnTournCurRace = 0x283370;     // thiscall(int tourn_idx) on mcCareerData -> race_idx, ret 4
+constexpr uint32_t kFnSetupRaceCfg = 0x26B8E0;     // thiscall(int city, int race_idx) on GameConfig, ret 8
+constexpr uint32_t kFnSetAllAiVeh = 0x26B110;      // thiscall(int veh_id) on GameConfig, ret 4
 constexpr uint32_t kFnLookupText = 0xEA750;        // thiscall(const char* key) on 0x507E08, ret 4
 constexpr uint32_t kTextTable = 0x507E08;
 
@@ -277,6 +283,7 @@ void ScanLocalCareerProgress(X86Context& ctx, bool force) {
         found.push_back({
             .city = city,
             .event_id = eid,
+            .race_idx = race_idx,
             .locally_eligible = true,
             .is_tournament = is_tourn,
             .is_hookman = is_hook,
@@ -313,7 +320,14 @@ void ScanLocalCareerProgress(X86Context& ctx, bool force) {
             const uint32_t t = t_begin + i * 0x50;
             if (G<uint8_t>(t + 0x4C) != 2) continue;  // 2 = active/unlocked tournament
             const uint16_t eid = G<uint16_t>(t + 0x04);
-            const int16_t ridx = G<int16_t>(t + 0x06);
+            int16_t ridx = G<int16_t>(t + 0x06);
+            const uint32_t round_idx = ThisCall(ctx, kFnTournCurRace, career, {i});
+            if (round_idx != 0xFFFFFFFFu) {
+                if (const uint32_t rentry = ThisCall(ctx, kFnGetRaceEvt, career, {round_idx});
+                    city_parts::Filled(rentry)) {
+                    ridx = G<int16_t>(rentry + 0x06);
+                }
+            }
             const int8_t city = G<int8_t>(t + 0x08);
             const float fcash = G<float>(t + 0x28);
             const uint32_t prize = (std::isfinite(fcash) && fcash > 0.0f) ? uint32_t(fcash) : 0u;
@@ -323,12 +337,38 @@ void ScanLocalCareerProgress(X86Context& ctx, bool force) {
         }
     }
 
+    // Replicate up to kMaxSyncEventDetails event summaries over MCP4 (prioritizing current city first)
+    // so an advanced host/friend can directly view and launch a less-progressed teammate's unlocked events!
+    const uint8_t cur_city = CurrentCity();
+    auto append_detail = [&](const net_activities::EventInfo& ev) {
+        if (prog.detail_count >= party::kMaxSyncEventDetails) return;
+        for (uint16_t k = 0; k < prog.detail_count; ++k) {
+            if (prog.event_details[k].event_id == ev.event_id) return;
+        }
+        auto& d = prog.event_details[prog.detail_count++];
+        d.event_id = uint16_t(ev.event_id);
+        d.race_idx = ev.race_idx;
+        d.city = ev.city;
+        d.flags = uint8_t((ev.is_tournament ? 1u : 0u) | (ev.is_hookman ? 2u : 0u));
+        d.cash = ev.cash;
+        const size_t nlen = std::min(ev.name.size(), d.name.size() - 1);
+        std::memcpy(d.name.data(), ev.name.data(), nlen);
+        d.name[nlen] = '\0';
+    };
+    for (const auto& ev : found) {
+        if (ev.city == cur_city) append_detail(ev);
+    }
+    for (const auto& ev : found) {
+        if (ev.city != cur_city) append_detail(ev);
+    }
+
     {
         std::array<party::CareerEventSummary, party::kMaxSyncEvents> summaries{};
         const size_t n = std::min(found.size(), size_t(party::kMaxSyncEvents));
         for (size_t i = 0; i < n; ++i) {
             summaries[i].city = found[i].city;
             summaries[i].event_id = uint16_t(found[i].event_id);
+            summaries[i].race_idx = found[i].race_idx;
             summaries[i].is_tournament = found[i].is_tournament;
             summaries[i].is_hookman = found[i].is_hookman;
             summaries[i].cash = found[i].cash;
@@ -373,28 +413,43 @@ bool EventInProgress(const party::CareerProgress& cp, uint16_t event_id) {
     return false;
 }
 
-// Adaptive Co-op Career progression check:
-// Every active player in the party must have unlocked the target city AND either currently have the event active
-// or be further progressed in Career than the event's owner (helping a friend). If any player hasn't unlocked it,
-// returns false and identifies the blocking player slot.
+// Adaptive mutual Co-op Career progression check:
+// 1. Every connected party member must have synced their Career save (`cp.valid`) and unlocked `city`.
+// 2. For a specific `event_id`: at least one connected member must currently have `event_id` active, AND every
+//    other connected member must either ALSO have `event_id` active OR be strictly further progressed in Career
+//    (`completed_count > min_owner_completed`) so an advanced player can ALWAYS start & help a friend's unlocked
+//    races while nobody can ever drag a beginner into a locked late-game race.
 bool CheckPartyCareerEligibility(const party::Room& room, uint8_t city, uint16_t event_id, unsigned& blocking_slot) {
     blocking_slot = party::kNoSlot;
     if (city >= 4) return false;
     if (!party::Active()) return CityUnlockedLocallyCached(city);
 
-    const uint16_t local_done = room.career[room.local].valid ? room.career[room.local].completed_count : 0u;
+    bool any_owner = false;
+    uint16_t min_owner_done = 0xFFFFu;
     for (unsigned i = 0; i < party::kCapacity; ++i) {
         if (room.members[i].presence == party::Presence::Empty) continue;
         const auto& cp = room.career[i];
-        if (!cp.valid) continue;
+        if (!cp.valid) {
+            blocking_slot = i;
+            return false;
+        }
         if ((cp.unlocked_cities_mask & uint8_t(1u << city)) == 0) {
             blocking_slot = i;
             return false;
         }
-        if (event_id != 0 && !EventInProgress(cp, event_id)) {
-            // Allow an advanced friend (strictly more completed events) to help a less-progressed player,
-            // while strictly blocking anyone who has NOT yet progressed to this event!
-            if (cp.completed_count <= local_done && i != room.local) {
+        if (event_id != 0 && EventInProgress(cp, event_id)) {
+            any_owner = true;
+            if (cp.completed_count < min_owner_done) min_owner_done = cp.completed_count;
+        }
+    }
+
+    if (event_id != 0) {
+        if (!any_owner) return false;
+        for (unsigned i = 0; i < party::kCapacity; ++i) {
+            if (room.members[i].presence == party::Presence::Empty) continue;
+            const auto& cp = room.career[i];
+            if (EventInProgress(cp, event_id)) continue;
+            if (cp.completed_count <= min_owner_done) {
                 blocking_slot = i;
                 return false;
             }
@@ -403,21 +458,80 @@ bool CheckPartyCareerEligibility(const party::Room& room, uint8_t city, uint16_t
     return true;
 }
 
+int16_t LookupEventRaceIdx(const party::Room& room, uint16_t event_id) {
+    {
+        std::lock_guard lock(g_events_lock);
+        for (const auto& e : g_cached_events) {
+            if (e.event_id == event_id && e.race_idx >= 0) return e.race_idx;
+        }
+    }
+    for (unsigned i = 0; i < party::kCapacity; ++i) {
+        if (room.members[i].presence == party::Presence::Empty) continue;
+        const auto& cp = room.career[i];
+        const uint16_t n = std::min<uint16_t>(cp.detail_count, uint16_t(party::kMaxSyncEventDetails));
+        for (uint16_t k = 0; k < n; ++k) {
+            if (cp.event_details[k].event_id == event_id && cp.event_details[k].race_idx >= 0) {
+                return cp.event_details[k].race_idx;
+            }
+        }
+    }
+    return -1;
+}
+
 // Launch a real MC3 Career race/tournament/Hookman event on the local client while preserving System Link.
-bool ExecuteSyncedCareerLaunch(X86Context& ctx, uint8_t city, uint16_t event_id) {
+// Supports BOTH native CareerMgr launch (when the event is active in the local save) AND seamless helper launch
+// via GameConfig::SetupRace(city, race_idx) (when an advanced player joins/starts a less-progressed teammate's
+// early-game race that the helper already completed & retired from their own active Career list).
+bool ExecuteSyncedCareerLaunch(X86Context& ctx, uint8_t city, uint16_t event_id, int16_t race_idx_hint) {
     const uint32_t cfg = R32(kGameConfig);
     const uint32_t next = R32(kGameConfigNext);
     const uint32_t mgr = R32(kCareerMgr);
+    const uint32_t career = mgr ? R32(mgr + 0x0C) : 0;
     const uint32_t stage_mgr = R32(kStageMgr);
-    if (!cfg || !next || !mgr || !stage_mgr || event_id == 0) return false;
+    if (!cfg || !next || !mgr || !career || !stage_mgr || event_id == 0) return false;
 
     const NetConfigKeep keep = CaptureNetFields(cfg);
     g_in_synced_career_launch = true;
 
-    // Configure CareerMgr + kGameConfigNext with the exact native Career race/tournament/Hookman.
-    ThisCall(ctx, kFnCareerStartEvt, mgr, {uint32_t(event_id)});
-    ThisCall(ctx, kFnCareerPrepRace, mgr, {uint32_t(event_id)});
-    W32(mgr + 0x24, 4);  // active CareerMgr state = InRace
+    // Resolve event_id safely against local mcCareerData (tournament or race) before calling PrepRace (0x277AE0),
+    // which assumes a valid index in [career + 0xA5C .. 0xA60].
+    uint16_t resolved_eid = 0;
+    uint32_t r_idx = ThisCall(ctx, kFnFindTournEvt, career, {uint32_t(event_id)});
+    if (r_idx != 0xFFFFFFFFu) {
+        r_idx = ThisCall(ctx, kFnTournCurRace, career, {r_idx});
+    } else {
+        r_idx = ThisCall(ctx, kFnFindRaceEvt, career, {uint32_t(event_id)});
+    }
+    if (r_idx != 0xFFFFFFFFu) {
+        if (const uint32_t entry = ThisCall(ctx, kFnGetRaceEvt, career, {r_idx}); city_parts::Filled(entry)) {
+            resolved_eid = G<uint16_t>(entry + 0x04);
+        }
+    }
+
+    const party::Room room = party::Snapshot();
+    const int16_t eff_race_idx = race_idx_hint >= 0 ? race_idx_hint : LookupEventRaceIdx(room, event_id);
+
+    if (resolved_eid != 0) {
+        // Native Career race/tournament/Hookman setup (full CareerMgr progression & reward tracking).
+        ThisCall(ctx, kFnCareerStartEvt, mgr, {uint32_t(resolved_eid)});
+        ThisCall(ctx, kFnCareerPrepRace, mgr, {uint32_t(resolved_eid)});
+        W32(mgr + 0x24, 4);  // active CareerMgr state = InRace
+    } else if (eff_race_idx >= 0 && city < 4) {
+        // Helper path: local player already beat & retired this early-game event, so configure the exact same
+        // track, city, and AI opponents directly via GameConfig::SetupRace(city, race_idx) without crashing!
+        ThisCall(ctx, kFnSetupRaceCfg, next, {uint32_t(city), uint32_t(eff_race_idx)});
+        W32(next + 0x0C, 4u);  // default traffic
+        W32(next + 0x10, 4u);  // default peds
+        if (R32(next + 0x40) == 0) W32(next + 0x40, 3u);
+        ThisCall(ctx, kFnSetAllAiVeh, next, {0});
+        LOGI("net_activities: helper fallback setup via GameConfig::SetupRace(city=%u, race_idx=%d, event=%u)",
+             unsigned(city), int(eff_race_idx), unsigned(event_id));
+    } else {
+        g_in_synced_career_launch = false;
+        LOGW("net_activities: cannot launch event %u (not in local active list and race_idx unknown)",
+             unsigned(event_id));
+        return false;
+    }
 
     // Restore System Link network fields onto kGameConfigNext so all human players stay connected!
     RestoreNetFields(next, keep);
@@ -427,7 +541,6 @@ bool ExecuteSyncedCareerLaunch(X86Context& ctx, uint8_t city, uint16_t event_id)
     net_menu::SetPendingCareerRace(event_id, city, uint8_t(ai_opp));
 
     // Host immediately broadcasts RaceSettings (including AI vehicle block) and arms the Start Barrier.
-    const party::Room room = party::Snapshot();
     if (room.state == party::State::Hosting) {
         party::RaceSettings rs = party::GetRaceSettings();
         rs.launch_seq += 1;
@@ -444,8 +557,8 @@ bool ExecuteSyncedCareerLaunch(X86Context& ctx, uint8_t city, uint16_t event_id)
         party::BeginRaceBarrier(rs.launch_seq);
     }
 
-    LOGI("net_activities: launching synced Co-op Career event %u (city=%u, mode=%u, ai=%u)", unsigned(event_id),
-         unsigned(city), R32(next + 0x18), ai_opp);
+    LOGI("net_activities: launching synced Co-op Career event %u (resolved=%u, city=%u, race_idx=%d, mode=%u, ai=%u)",
+         unsigned(event_id), unsigned(resolved_eid), unsigned(city), int(eff_race_idx), R32(next + 0x18), ai_opp);
 
     // Reload directly into the Career race via StageMgr (8 = unload current city, 6 = load kGameConfigNext).
     const uint32_t vtbl = R32(stage_mgr);
@@ -453,6 +566,69 @@ bool ExecuteSyncedCareerLaunch(X86Context& ctx, uint8_t city, uint16_t event_id)
     ThisCall(ctx, R32(vtbl + 4), stage_mgr, {kStageLoadCity});
     g_in_synced_career_launch = false;
     return true;
+}
+
+// Unified gate for EVERY in-world Co-op Career trigger (street beacons, tournaments, clubs, and roaming Hookmen).
+void HandleInWorldCareerTrigger(X86Context& ctx, uint16_t event_id) {
+    const uint8_t city = CurrentCity();
+    if (!event_id || city >= 4) return;
+
+    const party::Room room = party::Snapshot();
+    unsigned blocking_slot = party::kNoSlot;
+    const bool pt = language::Translated();
+    const uint64_t now = NowMs();
+    if (!CheckPartyCareerEligibility(room, city, event_id, blocking_slot)) {
+        if (now - g_last_beacon_propose_ms > 2500) {
+            g_last_beacon_propose_ms = now;
+            char msg[128];
+            if (blocking_slot < party::kCapacity) {
+                std::snprintf(msg, sizeof(msg),
+                              pt ? "Player %u ainda nao desbloqueou esta corrida!\n"
+                                   "Abra F10 -> Party para iniciar as corridas dele."
+                                 : "Player %u has not unlocked this race yet!\n"
+                                   "Open F10 -> Party to launch their unlocked races.",
+                              blocking_slot + 1);
+            } else {
+                std::snprintf(msg, sizeof(msg), "%s",
+                              pt ? "Corrida bloqueada no save de um jogador da party."
+                                 : "Race is locked in a party member's save.");
+            }
+            party::PostNotice(pt ? "CORRIDA BLOQUEADA" : "RACE LOCKED", msg, false);
+            LOGI("net_activities: blocked locked Career event %u (blocking_slot=%u)", unsigned(event_id),
+                 blocking_slot);
+        }
+        return;
+    }
+
+    unsigned active_members = 0;
+    for (auto p : room.players) {
+        if (p != party::Presence::Empty) ++active_members;
+    }
+
+    int16_t race_idx = LookupEventRaceIdx(room, event_id);
+    std::string label = RaceDisplayName(ctx, city, race_idx, event_id, false, false);
+    {
+        std::lock_guard lock(g_events_lock);
+        for (const auto& e : g_cached_events) {
+            if (e.event_id == event_id) {
+                label = e.name;
+                if (e.race_idx >= 0) race_idx = e.race_idx;
+                break;
+            }
+        }
+    }
+
+    if (!party::Active() || active_members <= 1) {
+        ExecuteSyncedCareerLaunch(ctx, city, event_id, race_idx);
+        return;
+    }
+
+    if (!room.proposal.active && now - g_last_beacon_propose_ms > 2000) {
+        g_last_beacon_propose_ms = now;
+        party::ProposeActivity(party::ActivityKind::CareerRace, city, event_id, label, race_idx);
+        LOGI("net_activities: proposed in-world Co-op Career event %u (%s, race_idx=%d)", unsigned(event_id),
+             label.c_str(), int(race_idx));
+    }
 }
 
 uint8_t PopCount8(uint8_t m) {
@@ -798,9 +974,7 @@ X86_FUNC(sub_001C22D0) {
     __imp__sub_001C22D0(ctx, base);
 }
 
-// CareerCruiseMode::StartEvent (0x1D8A10, thiscall(int slot_idx), ret 4): triggered when a player drives into a
-// street race beacon, tournament beacon, or flashes headlights at a roaming Hookman rival.
-// In Co-op Career multiplayer, validate adaptive per-save eligibility for EVERY party member and synchronize launch!
+// CareerCruiseMode::StartEvent (0x1D8A10, thiscall(int slot_idx), ret 4): GPS / beacon slot starter.
 X86_EXTERN_FUNC(__imp__sub_001D8A10);
 X86_FUNC(sub_001D8A10) {
     if (!IsNetworkGame() || !net_menu::IsCareerSession() || g_in_synced_career_launch) {
@@ -810,61 +984,62 @@ X86_FUNC(sub_001D8A10) {
     const uint32_t self = ctx.ecx;
     const uint32_t slot_idx = R32(ctx.esp + 4);
     const uint16_t event_id = self ? G<uint16_t>(self + slot_idx * 12 + 0x12E0) : 0;
-    const uint8_t city = CurrentCity();
-    if (!event_id || city >= 4) {
-        Return(ctx, 0, 1);
-        return;
-    }
-
-    const party::Room room = party::Snapshot();
-    unsigned blocking_slot = party::kNoSlot;
-    const bool pt = language::Translated();
-    if (!CheckPartyCareerEligibility(room, city, event_id, blocking_slot)) {
-        char msg[128];
-        if (blocking_slot < party::kCapacity) {
-            std::snprintf(msg, sizeof(msg),
-                          pt ? "Player %u ainda nao desbloqueou esta corrida! Joguem as corridas dele primeiro."
-                             : "Player %u has not unlocked this race yet! Play their unlocked races first.",
-                          blocking_slot + 1);
-        } else {
-            std::snprintf(
-                msg, sizeof(msg), "%s",
-                pt ? "Corrida bloqueada no save de um jogador da party." : "Race is locked in a party member's save.");
-        }
-        party::PostNotice(pt ? "CORRIDA BLOQUEADA" : "RACE LOCKED", msg, false);
-        Return(ctx, 0, 1);
-        return;
-    }
-
-    unsigned active_members = 0;
-    for (auto p : room.players) {
-        if (p != party::Presence::Empty) ++active_members;
-    }
-
-    std::string label = RaceDisplayName(ctx, city, -1, event_id, false, false);
-    {
-        std::lock_guard lock(g_events_lock);
-        for (const auto& e : g_cached_events) {
-            if (e.event_id == event_id) {
-                label = e.name;
-                break;
-            }
-        }
-    }
-
-    if (!party::Active() || active_members <= 1) {
-        ExecuteSyncedCareerLaunch(ctx, city, event_id);
-        Return(ctx, 0, 1);
-        return;
-    }
-
-    const uint64_t now = NowMs();
-    if (!room.proposal.active && now - g_last_beacon_propose_ms > 2000) {
-        g_last_beacon_propose_ms = now;
-        party::ProposeActivity(party::ActivityKind::CareerRace, city, event_id, label);
-        LOGI("net_activities: proposed in-world Co-op Career event %u (%s)", unsigned(event_id), label.c_str());
-    }
+    HandleInWorldCareerTrigger(ctx, event_id);
     Return(ctx, 0, 1);
+}
+
+// CareerCruiseMode::StartStreetRace (0x1D65C0, thiscall(uint16 event_id), ret 4): called at 0x1D94D0 when a player
+// drives into a street race beacon or triggers an in-world race directly!
+X86_EXTERN_FUNC(__imp__sub_001D65C0);
+X86_FUNC(sub_001D65C0) {
+    if (!IsNetworkGame() || !net_menu::IsCareerSession() || g_in_synced_career_launch) {
+        __imp__sub_001D65C0(ctx, base);
+        return;
+    }
+    const uint16_t event_id = uint16_t(R32(ctx.esp + 4) & 0xFFFFu);
+    HandleInWorldCareerTrigger(ctx, event_id);
+    Return(ctx, 0, 1);
+}
+
+// CareerCruiseMode::StartTournamentOrClub (0x1D6680, thiscall(uint16 event_id, uint8 flag), ret 8): called at
+// 0x1D92DE when a player triggers a Tournament or Club beacon in-world!
+X86_EXTERN_FUNC(__imp__sub_001D6680);
+X86_FUNC(sub_001D6680) {
+    if (!IsNetworkGame() || !net_menu::IsCareerSession() || g_in_synced_career_launch) {
+        __imp__sub_001D6680(ctx, base);
+        return;
+    }
+    const uint16_t event_id = uint16_t(R32(ctx.esp + 4) & 0xFFFFu);
+    HandleInWorldCareerTrigger(ctx, event_id);
+    Return(ctx, 0, 2);
+}
+
+// CareerCruiseMode::CheckHookmanTrigger (0x1D1550, thiscall(a0, a1, a2, a3), ret 0x10): called ONLY at 0x1D9124
+// right before 0x1D917A launches a roaming Hookman rival challenge (with ebx pointing to the 0x4C event struct).
+X86_EXTERN_FUNC(__imp__sub_001D1550);
+X86_FUNC(sub_001D1550) {
+    const uint32_t event_struct = ctx.ebx;
+    __imp__sub_001D1550(ctx, base);
+    if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch && (ctx.eax & 0xFF) != 0) {
+        const uint16_t event_id = city_parts::Filled(event_struct) ? G<uint16_t>(event_struct + 0x04) : 0;
+        if (event_id != 0) HandleInWorldCareerTrigger(ctx, event_id);
+        ctx.eax &= ~0xFFu;  // suppress solo retail fade/launch at 0x1D915C..0x1D9188
+    }
+}
+
+// CareerMgr::StartEvent (0x277990, thiscall(uint16 event_id), ret 4): final safety barrier guaranteeing NO
+// un-synced Career race can ever arm [CareerMgr + 0x2C] = 4 and launch solo in Co-op Career multiplayer.
+X86_EXTERN_FUNC(__imp__sub_00277990);
+X86_FUNC(sub_00277990) {
+    if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch) {
+        const uint16_t event_id = uint16_t(R32(ctx.esp + 4) & 0xFFFFu);
+        LOGW("net_activities: intercepted un-synced CareerMgr::StartEvent(%u) -> routing through Co-op gate",
+             unsigned(event_id));
+        HandleInWorldCareerTrigger(ctx, event_id);
+        Return(ctx, 0, 1);
+        return;
+    }
+    __imp__sub_00277990(ctx, base);
 }
 
 // CareerDifficulty::ApplyOnCityLoad (0x1E42D0, thiscall(), ret 0): single-player Career rubber-band tuner
@@ -1034,7 +1209,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         if (cmd.kind == party::CareerCmdKind::LaunchEvent && cmd.event_id != 0 && stage == kCityStage) {
             unsigned blocking = party::kNoSlot;
             if (CheckPartyCareerEligibility(room, cmd.city, cmd.event_id, blocking)) {
-                ExecuteSyncedCareerLaunch(ctx, cmd.city, cmd.event_id);
+                ExecuteSyncedCareerLaunch(ctx, cmd.city, cmd.event_id, cmd.race_idx);
                 return;
             }
         } else if (cmd.kind == party::CareerCmdKind::ChangeCity && cmd.city < 4 && cmd.city != CurrentCity() &&

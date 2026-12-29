@@ -15,14 +15,19 @@ Living changelog maintained continuously across chats and AI agents.
 _Target version: `v1.0.2`_
 
 ### Added
-- **Synchronized multiplayer race start barrier** (`MCP3` TCP_NODELAY + RTT compensation): every player pauses automatically while anyone is loading or fading in, then unfreezes together into the full **race intro cutscene**, **3-2-1 countdown**, and **GO!**
-- **Complete Co-op Career mode**: selecting Career in System Link now instantiates genuine `CareerCruiseMode` with street race beacons, tournaments, roaming Hookmen rivals, native 3D player nameplates above remote cars, full guest HUD and Large Map (`Back` / `NAV SYSTEM`), adaptive per-save progression checks, Career-only owned garage vehicle selection (with an automatic Class D starter loaner for brand-new 0-car saves so new friends can join immediately and buy their first car at the Garage), synchronized race/tournament launches, and native Team Victory rewards (real cash, cars, and unlocks credited per save).
+- **Synchronized multiplayer race start barrier** (`MCP4` TCP_NODELAY + RTT compensation): every player pauses automatically while anyone is loading or fading in, then unfreezes together into the full **race intro cutscene**, **3-2-1 countdown**, and **GO!**
+- **Complete Co-op Career mode**: selecting Career in System Link now instantiates genuine `CareerCruiseMode` with street race beacons, tournaments, roaming Hookmen rivals, native 3D player nameplates above remote cars, full guest HUD and Large Map (`Back` / `NAV SYSTEM`), strict mutual Co-op per-save eligibility (advanced players can browse and launch a less-progressed teammate's unlocked events from `F10 -> Party`, while locked late-game events are blocked with a toast), Career-only owned garage vehicle selection (with an automatic Class D starter loaner for brand-new 0-car saves and automatic native Career progression unlocking once the 1st car is purchased at the Garage), live Garage vehicle visual sync across peers (`VehicleUpdate`), synchronized race/tournament launches, and native Team Victory rewards (real cash, cars, and unlocks credited per save).
 - **Authoritative 1:1 synchronized multiplayer traffic (`MCT2`)**: host streams every visible traffic car across all 48+ `TrafficMgr` slots at 30 Hz over multi-chunk UDP (`MCT2`, <= 1026 bytes per chunk, zero truncation, exact render-list visibility check), while guests spawn exact matching vehicle models/colors natively with deterministic slot parity and drive them via host-clock alignment, adaptive jitter buffering, cubic Hermite splines, and quaternion Slerp across both Co-op Career/Cruise and multiplayer races.
 
 ### Changed
-- Upgraded the Party protocol to `MCP3` with `TCP_NODELAY`, immediate dirty-triggered flushes, live per-member RTT ping display in the Party overlay, and faster guest UDP heartbeats (`250 ms`).
+- Upgraded the Party protocol to `MCP4` with `TCP_NODELAY`, immediate dirty-triggered flushes, live per-member RTT ping display in the Party overlay, replicated per-player Garage vehicle configs (`VehicleUpdate`) and active Career event lists (`SyncCareerEvent`), and faster guest UDP heartbeats (`250 ms`).
 
 ### Fixed
+- Street garages in multiplayer no longer teleport players inside from the sidewalk (`dist < 9.5 m`); players must now physically drive inside the open garage bay to trigger MC3's native interior trigger (`sub_001E2F70`), and a remote player entering a garage can no longer pull other players in (`sub_001E2D60` local-player guard).
+- Exiting the Garage after buying, swapping, or customizing a car now broadcasts the updated `0x108`-byte vehicle config over `MCP4` and seamlessly reloads remote peers' open city (~1.8 s, keeping System Link connected and restoring street position) so everyone sees the new car visually in 3D.
+- Hooked all remaining in-world Co-op Career launch paths (`sub_001D65C0` street race beacons, `sub_001D6680` tournaments/clubs, `sub_001D1550` roaming Hookmen, and `sub_00277990` safety gate) and tightened `CheckPartyCareerEligibility` so a host can never launch a locked Career race solo while guests stay stuck watching in free roam.
+- Brand-new 0-car saves now evaluate native MC3 Career trigger scripts (`0x27C110` / `0x279210` / `0x279370`) on Garage exit and Co-op Career entry so initial San Diego rivals and races unlock immediately after purchasing the first car.
+- Fixed a host party-loop queue bug (`party.cpp`) where remote peer commands could echo back as a host command on the following poll tick.
 - AI rival bots in multiplayer races now spawn and race cleanly on both host and guests with deterministic vehicle configs, full HUD position totals (`POS X/N` including bots), and 40 Hz authoritative physics sync.
 - Non-Career multiplayer modes (Circuit, Ordered, Unordered, CTF, Paint, Tag) are now strictly isolated as Arcade and never award Career money or modify Career saves.
 - Guests in Co-op Career no longer crash (`sub_0001D190`), hang on a 45-second loading screen, disconnect from System Link/Party (`sub_001AD9D0` state barrier timeout), or spawn with a frozen car (`[sim + 0x15C]` hold lock) when exiting the Garage back into the shared city.
@@ -33,7 +38,7 @@ _Target version: `v1.0.2`_
 - Multiplayer "Return to Lobby" double-triggered `sub_0018C1B0` on the host (and showed the guest toast to the host), and could bounce guests entering the city on a stale `lobby_seq`.
 
 ### Notes
-- Host and guests must run the same build (`v1.0.2` or newer) because the Party control channel uses the `MCP3` protocol on TCP `31030` and `MCB1`/`MCT2`/`MCV1` on UDP `31031`.
+- Host and guests must run the same build (`v1.0.2` or newer) because the Party control channel uses the `MCP4` protocol on TCP `31030` and `MCB1`/`MCT2`/`MCV1` on UDP `31031`.
 
 ---
 

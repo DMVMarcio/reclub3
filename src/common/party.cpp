@@ -28,7 +28,7 @@ constexpr auto kUpdate = 150ms;
 constexpr auto kPingInterval = 1s;
 constexpr auto kTimeout = 15s;
 constexpr auto kBarrierSafetyTimeout = 25s;
-constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 3};
+constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 4};
 
 enum class MsgType : uint8_t {
     ClientState = 1,
@@ -47,6 +47,7 @@ enum class MsgType : uint8_t {
     CareerCmd = 14,
     Ping = 15,
     Pong = 16,
+    VehicleUpdate = 17,
 };
 
 #pragma pack(push, 1)
@@ -69,6 +70,7 @@ struct ClientStatePayload {
 struct ProposePayload {
     uint8_t kind;
     uint8_t city;
+    int16_t race_idx;
     uint32_t event_id;
     char event_name[48];
 };
@@ -103,7 +105,15 @@ struct CareerCmdPayload {
     uint8_t kind;
     uint8_t city;
     uint16_t event_id;
+    int16_t race_idx;
     char event_name[48];
+};
+
+struct VehicleUpdatePayload {
+    uint8_t game_slot;
+    uint8_t use_arcade;
+    int16_t sel_car;
+    uint8_t data[kVehicleConfigSize];
 };
 
 struct PingPayload {
@@ -119,6 +129,7 @@ struct RoomStatePayload {
     uint32_t lobby_seq;
     Member members[kCapacity];
     CareerProgress career[kCapacity];
+    VehicleSync vehicles[kCapacity];
     Proposal proposal;
     ActiveActivity activity;
     RaceSettings race_settings;
@@ -127,7 +138,7 @@ struct RoomStatePayload {
 };
 #pragma pack(pop)
 
-constexpr size_t kMaxPayload = sizeof(RoomStatePayload) + 256;
+constexpr size_t kMaxPayload = sizeof(RoomStatePayload) + 512;
 
 uint64_t SteadyMs() {
     using namespace std::chrono;
@@ -366,6 +377,7 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id, uint32_t& next_caree
     room.activity.id = ++next_activity_id;
     room.activity.kind = room.proposal.kind;
     room.activity.city = room.proposal.city;
+    room.activity.race_idx = room.proposal.race_idx;
     room.activity.event_id = room.proposal.event_id;
     room.activity.event_name = room.proposal.event_name;
     room.activity.return_to_city = false;
@@ -379,6 +391,7 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id, uint32_t& next_caree
         room.career_cmd.kind = CareerCmdKind::LaunchEvent;
         room.career_cmd.city = room.proposal.city;
         room.career_cmd.event_id = uint16_t(room.proposal.event_id);
+        room.career_cmd.race_idx = room.proposal.race_idx;
         room.career_cmd.proposer = room.proposal.proposer;
         room.career_cmd.event_name = room.proposal.event_name;
     } else if (room.proposal.kind == ActivityKind::ChangeCity) {
@@ -386,6 +399,7 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id, uint32_t& next_caree
         room.career_cmd.kind = CareerCmdKind::ChangeCity;
         room.career_cmd.city = room.proposal.city;
         room.career_cmd.event_id = 0;
+        room.career_cmd.race_idx = -1;
         room.career_cmd.proposer = room.proposal.proposer;
         room.career_cmd.event_name = room.proposal.event_name;
     }
@@ -433,6 +447,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             room.proposal.proposer = uint8_t(slot);
             room.proposal.kind = ActivityKind(p.kind);
             room.proposal.city = p.city;
+            room.proposal.race_idx = p.race_idx;
             room.proposal.event_id = p.event_id;
             std::memcpy(room.proposal.event_name.data(), p.event_name, sizeof(p.event_name));
             room.proposal.event_name.back() = '\0';
@@ -532,6 +547,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             room.career_cmd.kind = CareerCmdKind(c.kind);
             room.career_cmd.city = c.city;
             room.career_cmd.event_id = c.event_id;
+            room.career_cmd.race_idx = c.race_idx;
             room.career_cmd.proposer = uint8_t(slot);
             std::memcpy(room.career_cmd.event_name.data(), c.event_name, sizeof(c.event_name));
             room.career_cmd.event_name.back() = '\0';
@@ -540,11 +556,27 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
                 room.activity.id = ++next_activity_id;
                 room.activity.kind = ActivityKind::CareerRace;
                 room.activity.city = c.city;
+                room.activity.race_idx = c.race_idx;
                 room.activity.event_id = c.event_id;
                 room.activity.event_name = room.career_cmd.event_name;
             }
-            LOGI("party: career cmd seq=%u kind=%u city=%u event=%u from P%u", room.career_cmd.seq, unsigned(c.kind),
-                 unsigned(c.city), unsigned(c.event_id), slot + 1);
+            LOGI("party: career cmd seq=%u kind=%u city=%u event=%u race_idx=%d from P%u", room.career_cmd.seq,
+                 unsigned(c.kind), unsigned(c.city), unsigned(c.event_id), int(c.race_idx), slot + 1);
+            return true;
+        }
+        case MsgType::VehicleUpdate: {
+            if (msg.payload.size() != sizeof(VehicleUpdatePayload)) return false;
+            VehicleUpdatePayload vu{};
+            std::memcpy(&vu, msg.payload.data(), sizeof(vu));
+            auto& vs = room.vehicles[slot];
+            vs.seq += 1;
+            vs.valid = 1;
+            vs.game_slot = vu.game_slot;
+            vs.use_arcade = vu.use_arcade;
+            vs.sel_car = vu.sel_car;
+            std::memcpy(vs.data.data(), vu.data, kVehicleConfigSize);
+            LOGI("party: player %u updated vehicle (seq=%u, game_slot=%u, arcade=%u, sel=%d)", slot + 1, vs.seq,
+                 unsigned(vs.game_slot), unsigned(vs.use_arcade), int(vs.sel_car));
             return true;
         }
         case MsgType::ActivityDone: {
@@ -595,6 +627,8 @@ void ApplyClientState(Member& m, CareerProgress& cp, const ClientStatePayload& p
     m.name.back() = '\0';
     cp = p.career;
     if (cp.active_count > kMaxSyncEvents) cp.active_count = uint16_t(kMaxSyncEvents);
+    if (cp.detail_count > kMaxSyncEventDetails) cp.detail_count = uint16_t(kMaxSyncEventDetails);
+    for (uint16_t i = 0; i < cp.detail_count; ++i) cp.event_details[i].name.back() = '\0';
 }
 
 State Serve(std::stop_token stop, const sockaddr_in& addr) {
@@ -666,6 +700,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 peer = {};
                 room.members[i] = {};
                 room.career[i] = {};
+                room.vehicles[i] = {};
                 room.players[i] = Presence::Empty;
                 room.membership_rev++;
                 CancelPendingProposal(room, "member left");
@@ -712,6 +747,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                     }
                 }
             }
+            incoming.clear();
         }
 
         // Re-evaluate active start barrier (handles peer disconnect or safety timeout cleanly).
@@ -745,6 +781,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 payload.lobby_seq = room.lobby_seq;
                 std::memcpy(payload.members, room.members.data(), sizeof(payload.members));
                 std::memcpy(payload.career, room.career.data(), sizeof(payload.career));
+                std::memcpy(payload.vehicles, room.vehicles.data(), sizeof(payload.vehicles));
                 payload.proposal = room.proposal;
                 payload.activity = room.activity;
                 payload.race_settings = room.race_settings;
@@ -757,6 +794,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 peer = {};
                 room.members[i] = {};
                 room.career[i] = {};
+                room.vehicles[i] = {};
                 room.players[i] = Presence::Empty;
                 room.membership_rev++;
                 CancelPendingProposal(room, "send failed");
@@ -850,6 +888,7 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
             room.lobby_seq = rp.lobby_seq;
             std::memcpy(room.members.data(), rp.members, sizeof(rp.members));
             std::memcpy(room.career.data(), rp.career, sizeof(rp.career));
+            std::memcpy(room.vehicles.data(), rp.vehicles, sizeof(rp.vehicles));
             room.members[0].ipv4 = addr.sin_addr.s_addr;
             for (unsigned i = 0; i < kCapacity; ++i) room.players[i] = room.members[i].presence;
             room.proposal = rp.proposal;
@@ -969,6 +1008,16 @@ void UpdateLocalCareerProgress(const CareerProgress& progress) {
     }
 }
 
+void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car, const uint8_t* vehicle_data) {
+    if (!vehicle_data) return;
+    VehicleUpdatePayload vu{};
+    vu.game_slot = game_slot;
+    vu.use_arcade = use_arcade;
+    vu.sel_car = sel_car;
+    std::memcpy(vu.data, vehicle_data, kVehicleConfigSize);
+    QueueCommand(MsgType::VehicleUpdate, &vu, sizeof(vu));
+}
+
 void SetLocalCareerEvents(const std::array<CareerEventSummary, kMaxSyncEvents>& events, size_t count) {
     std::lock_guard lock(g_lock);
     g_local_career_event_count = std::min(count, size_t(kMaxSyncEvents));
@@ -985,10 +1034,12 @@ void NotifyEnteringGarage() { QueueCommand(MsgType::YieldAuthority, nullptr, 0);
 
 void NotifyExitingGarage() {}
 
-void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name) {
+void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name,
+                     int16_t race_idx) {
     ProposePayload p{};
     p.kind = uint8_t(kind);
     p.city = city;
+    p.race_idx = race_idx;
     p.event_id = event_id;
     CopyText(p.event_name, sizeof(p.event_name), event_name);
     QueueCommand(MsgType::Propose, &p, sizeof(p));
@@ -1026,11 +1077,13 @@ RaceSettings GetRaceSettings() {
     return g_host_race_settings;
 }
 
-void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t event_id, std::string_view event_name) {
+void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t event_id, std::string_view event_name,
+                        int16_t race_idx) {
     CareerCmdPayload p{};
     p.kind = uint8_t(kind);
     p.city = city;
     p.event_id = event_id;
+    p.race_idx = race_idx;
     CopyText(p.event_name, sizeof(p.event_name), event_name);
     QueueCommand(MsgType::CareerCmd, &p, sizeof(p));
 }

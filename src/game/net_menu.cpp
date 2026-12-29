@@ -4,6 +4,7 @@
 #include "game/net_menu.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <mutex>
@@ -273,6 +274,64 @@ void EnsureAiRoadGraph(X86Context& ctx) {
             LOGI("net_menu: loaded AI road graph (0x%08X)", graph);
         }
     }
+}
+
+void RefreshCareerProgression(X86Context& ctx, uint32_t city) {
+    const uint32_t mgr = R32(kCareerMgr);
+    if (!mgr || city >= 4) return;
+    const uint32_t career = R32(mgr + 0x0C);
+    const uint32_t next = R32(kGameConfigNext);
+    const uint32_t saved_rules = R32(kGameRules);
+    std::array<uint8_t, 0x3E0> saved_next{};
+    if (next) std::memcpy(saved_next.data(), HostPtr(next), saved_next.size());
+
+    auto count_active_races = [&]() -> uint32_t {
+        if (!career) return 0;
+        const uint32_t b = R32(career + 0xA5C);
+        const uint32_t e = R32(career + 0xA60);
+        return (b && e > b) ? (e - b) / 0x4C : 0u;
+    };
+    const uint32_t before = count_active_races();
+
+    W32(kGameRules, 2);
+    // Native Single-Player Career initialization sequence (verified at 0x1848B2..0x1848C6 & 0x278270):
+    // Reset -> EnterCity -> evaluate Career trigger/unlock engine (0x27C110 + 0x279210 + 0x279370) so newly
+    // unlocked San Diego races, tournaments, and Hookmen populate immediately once the player owns a car.
+    ThisCall(ctx, 0x277BF0, mgr, {});
+    ThisCall(ctx, 0x277350, mgr, {city});
+    if (G<uint8_t>(kCareerGarageCount) > 0 && career) {
+        const uint32_t trig = R32(career + 0x10);
+        if (trig) {
+            for (int iter = 0; iter < 6; ++iter) {
+                ThisCall(ctx, 0x27C110, trig, {});
+                ThisCall(ctx, 0x279210, trig, {});
+                const uint32_t st_before = ThisCall(ctx, 0x2783D0, trig, {}) & 0xFF;
+                ThisCall(ctx, 0x279370, trig, {});
+                const uint32_t st_after = ThisCall(ctx, 0x2783D0, trig, {}) & 0xFF;
+                const uint32_t next_state = R32(mgr + 0x2C);
+                // If an intro cutscene (state 5) or forced SP tutorial (state 4) was queued on a brand-new 1-car
+                // save, notify the active script that it completed so open-world San Diego rivals unlock cleanly!
+                if (next_state == 5 || (next_state == 4 && count_active_races() == 0)) {
+                    W32(mgr + 0x2C, 3);
+                    ThisCall(ctx, 0x2793C0, trig, {0});
+                    continue;
+                }
+                if (st_before == st_after) break;
+            }
+        }
+    }
+
+    const uint32_t after = count_active_races();
+    if (next) std::memcpy(HostPtr(next), saved_next.data(), saved_next.size());
+    W32(mgr + 0x24, 3);  // active state = CareerCruise
+    W32(mgr + 0x2C, 3);  // next state = CareerCruise (never hijack System Link with SP-only stage jumps)
+    if (after > before) {
+        G<uint8_t>(mgr + 0x20) = 1;  // mark Career save dirty
+        G<uint8_t>(0x557648) = 1;
+    }
+    W32(kGameRules, saved_rules);
+    LOGI("net_menu: RefreshCareerProgression(city=%u, cars=%u) -> active_races %u -> %u", city,
+         unsigned(G<uint8_t>(kCareerGarageCount)), before, after);
 }
 
 bool IsCareerSession() { return g_session_is_career; }
@@ -571,20 +630,9 @@ X86_FUNC(sub_001C11E0) {
             g_session_is_career = true;
             g_active_career_event_id = 0;
 
-            const uint32_t mgr = R32(kCareerMgr);
             const uint32_t city = R32(cfg);
-            if (mgr && city < 4) {
-                // Full Single-Player Career initialization sequence (verified at 0x1848B2..0x1848C6):
-                // Reset CareerMgr state (0x277BF0) then attach current city (0x277350) so guests who joined
-                // directly from Main Menu -> Networking have all local Career missions, tournaments, and Hookmen
-                // populated cleanly on their map and streets without clobbering kGameConfigNext network fields.
-                const uint32_t next = R32(kGameConfigNext);
-                std::array<uint8_t, 0x3E0> saved_next{};
-                if (next) std::memcpy(saved_next.data(), HostPtr(next), saved_next.size());
-                ThisCall(ctx, 0x277BF0, mgr, {});
-                ThisCall(ctx, 0x277350, mgr, {city});
-                if (next) std::memcpy(HostPtr(next), saved_next.data(), saved_next.size());
-                W32(mgr + 0x24, 3);  // active state = CareerCruise
+            if (city < 4) {
+                net_menu::RefreshCareerProgression(ctx, city);
             }
             LOGI("net_menu: constructing native CareerCruiseMode (mode=1, rules=2, city=%u) for Co-op Career", city);
         } else if (g_pending_career_event_id != 0) {
