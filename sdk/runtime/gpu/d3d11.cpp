@@ -2572,19 +2572,24 @@ bool D3D11Backend::ReadPicture(uint32_t data, kernel::HostPicture& out) {
 }
 
 // the CPU reads a surface the GPU drew: bring the pixels back
-void D3D11Backend::Sync(uint32_t data, uint32_t) {
+void D3D11Backend::Sync(uint32_t data, uint32_t size) {
     auto it = targets_.find(TargetMapKey(data, false));
     if (it == targets_.end() || !it->second.drawn || TargetStale(data)) return;
+    Target& t = it->second;
+    // color targets are 32 bit linear in guest memory, the pitch rounds to 64 bytes; skip stale
+    // targets whose guest address has been reused by a smaller or compressed texture
+    uint32_t pitch = GuestPitch(t.gw);
+    if (size && size_t(size) < size_t(t.gh) * pitch) {
+        t.drawn = false;
+        return;
+    }
     PerfScope perf_sync{g_perf.sync};
     g_perf.syncs++;
-    Target& t = it->second;
     // src.down, when there is one, stays alive until ReadBack is done
     CopySource src = PrepareCopySource(t, {});
     if (!src.res) return;
     std::vector<uint8_t> px;
     if (!ReadBack(src.res, t.gw, t.gh, px)) return;
-    // color targets are 32 bit linear in guest memory, the pitch rounds to 64 bytes
-    uint32_t pitch = GuestPitch(t.gw);
     uint8_t* guest = static_cast<uint8_t*>(kernel::HostPtr(data));
     for (uint32_t y = 0; y < t.gh; y++) std::memcpy(guest + size_t(y) * pitch, &px[size_t(y) * t.gw * 4], t.gw * 4);
     t.read = std::move(px);

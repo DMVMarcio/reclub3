@@ -818,6 +818,20 @@ void DrawOverlay() {
                                    true, g_focus_row == 3, u))
                 ProposeCurrent();
 
+            if (room.state == party::State::Hosting && room.race_settings.is_career != 0 &&
+                room.race_settings.mode > 1) {
+                ImGui::Dummy(ImVec2(0, 6.0f * u));
+                if (DrawLauncherButton(
+                        "ret_career_cruise", ImVec2(inner, 36.0f * u),
+                        Tr("RETURN TO CAREER CRUISE (ALL PLAYERS)", "VOLTAR A CARREIRA LIVRE (TODOS JOGADORES)"), false,
+                        g_focus_row == 6, u)) {
+                    const uint8_t cur_city =
+                        room.members[room.local].city < 4 ? room.members[room.local].city : room.race_settings.city;
+                    party::IssueCareerCommand(party::CareerCmdKind::ReturnToCity, cur_city, 0, "Career Cruise", -1);
+                    g_open = false;
+                }
+            }
+
             ImGui::Dummy(ImVec2(0, 10.0f * u));
             party::Options opts = party::GetOptions();
             bool changed = false;
@@ -960,7 +974,9 @@ void Pad(input::Pad& pad) {
             }
         } else {
             const bool active = room.state == party::State::Hosting || room.state == party::State::Joined;
-            const int max_row = active ? 5 : 3;
+            const bool in_career_race = active && room.state == party::State::Hosting &&
+                                        room.race_settings.is_career != 0 && room.race_settings.mode > 1;
+            const int max_row = active ? (in_career_race ? 6 : 5) : 3;
             if (up && !g_prev_up) g_focus_row = (g_focus_row + max_row) % (max_row + 1);
             if (down && !g_prev_down) g_focus_row = (g_focus_row + 1) % (max_row + 1);
 
@@ -986,6 +1002,11 @@ void Pad(input::Pad& pad) {
                         if (g_focus_row == 4) opts.street_garage = !opts.street_garage;
                         if (g_focus_row == 5) opts.shared_npcs = !opts.shared_npcs;
                         party::SetOptions(opts);
+                    } else if (g_focus_row == 6 && in_career_race) {
+                        const uint8_t cur_city =
+                            room.members[room.local].city < 4 ? room.members[room.local].city : room.race_settings.city;
+                        party::IssueCareerCommand(party::CareerCmdKind::ReturnToCity, cur_city, 0, "Career Cruise", -1);
+                        g_open = false;
                     }
                 }
             } else if (a && !g_prev_a) {

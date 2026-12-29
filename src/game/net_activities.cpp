@@ -36,8 +36,15 @@ constexpr uint32_t kCityDb = 0x557EE4;          // city database array (stride 0
 constexpr uint32_t kRaceState = 0x557EEC;       // +4 state (2=Intro, 3=Pre, 4=Countdown, 5=Racing), +8 timer, +0x40 ms
 constexpr uint32_t kCareerMgr = 0x557F0C;       // +0xC mcCareerData, +0x20 dirty, +0x24 state, +0x2C nextState
 constexpr uint32_t kPlayerRoot = 0x558814;      // +8 player[0..7]
+constexpr uint32_t kNetManager = 0x557EFC;      // +0x10 local_id, +0x18 host_id
 constexpr uint32_t kCareerCashOffset = 0xACC;   // int32_t cash inside [[0x557F0C] + 0xC]
 constexpr uint32_t kAiVehBlockOff = 0x274;      // 8 * 0x2C bytes of AI opponent vehicle specs
+
+// Menu list helpers for Post-Race "Return to Career Cruise" row.
+constexpr uint32_t kMenuListOff = 0xFC;
+constexpr uint32_t kAddRow = 0x348BE0;      // thiscall(row, 0, kind, action[4]) on list
+constexpr uint32_t kSetRowText = 0x348D70;  // thiscall(row, column, wide text) on list
+constexpr uint32_t kStepMethod = 0x18DB10;  // custom row dispatcher in options_menu.cpp
 
 // Verified guest Career & RaceState functions.
 constexpr uint32_t kFnGetTimeMs = 0x20E150;        // cdecl(), returns wall-clock ms used by RaceState 0x1C3610
@@ -422,8 +429,29 @@ bool EventInProgress(const party::CareerProgress& cp, uint16_t event_id) {
 bool CheckPartyCareerEligibility(const party::Room& room, uint8_t city, uint16_t event_id, unsigned& blocking_slot) {
     blocking_slot = party::kNoSlot;
     if (city >= 4) return false;
-    if (!party::Active()) return CityUnlockedLocallyCached(city);
 
+    // Count how many live human players exist in the System Link session so we NEVER allow a solo launch
+    // while a remote player is connected in System Link but hasn't finished syncing their PC Party save yet.
+    unsigned net_players = 0;
+    if (IsNetworkGame()) {
+        if (const uint32_t root = R32(kPlayerRoot)) {
+            const uint32_t count = std::min<uint32_t>(R32(root + 0x28), kMaxPlayers);
+            for (uint32_t i = 0; i < count; ++i) {
+                if (city_parts::Filled(R32(root + 8 + i * 4))) ++net_players;
+            }
+        }
+        if (const uint32_t cfg = R32(kGameConfig)) {
+            const uint32_t cfg_max = std::min<uint32_t>(R32(cfg + 0x4C), kMaxPlayers);
+            if (cfg_max > net_players) net_players = cfg_max;
+        }
+    }
+
+    if (!party::Active()) {
+        if (net_players >= 2) return false;
+        return CityUnlockedLocallyCached(city);
+    }
+
+    unsigned synced_members = 0;
     bool any_owner = false;
     uint16_t min_owner_done = 0xFFFFu;
     for (unsigned i = 0; i < party::kCapacity; ++i) {
@@ -433,6 +461,7 @@ bool CheckPartyCareerEligibility(const party::Room& room, uint8_t city, uint16_t
             blocking_slot = i;
             return false;
         }
+        ++synced_members;
         if ((cp.unlocked_cities_mask & uint8_t(1u << city)) == 0) {
             blocking_slot = i;
             return false;
@@ -442,6 +471,9 @@ bool CheckPartyCareerEligibility(const party::Room& room, uint8_t city, uint16_t
             if (cp.completed_count < min_owner_done) min_owner_done = cp.completed_count;
         }
     }
+
+    // If another player is present in the System Link room but hasn't joined/synced PC Party yet, block launch.
+    if (net_players >= 2 && synced_members < 2) return false;
 
     if (event_id != 0) {
         if (!any_owner) return false;
@@ -561,6 +593,65 @@ bool ExecuteSyncedCareerLaunch(X86Context& ctx, uint8_t city, uint16_t event_id,
          unsigned(event_id), unsigned(resolved_eid), unsigned(city), int(eff_race_idx), R32(next + 0x18), ai_opp);
 
     // Reload directly into the Career race via StageMgr (8 = unload current city, 6 = load kGameConfigNext).
+    const uint32_t vtbl = R32(stage_mgr);
+    ThisCall(ctx, R32(vtbl + 4), stage_mgr, {kStageUnload});
+    ThisCall(ctx, R32(vtbl + 4), stage_mgr, {kStageLoadCity});
+    g_in_synced_career_launch = false;
+    return true;
+}
+
+// Reload directly from a Co-op Career race back into shared Co-op Career Free Roam (mode = 1, rules = 2)
+// while preserving the live System Link session (no Lobby roundtrip required!).
+bool ExecuteReturnToCareerCruise(X86Context& ctx, uint8_t city) {
+    const uint32_t cfg = R32(kGameConfig);
+    const uint32_t next = R32(kGameConfigNext);
+    const uint32_t stage_mgr = R32(kStageMgr);
+    const uint32_t mgr = R32(kCareerMgr);
+    if (!cfg || !next || !stage_mgr) return false;
+
+    const uint8_t target_city = city < 4 ? city : (CurrentCity() < 4 ? CurrentCity() : 0u);
+    const NetConfigKeep keep = CaptureNetFields(cfg);
+    g_in_synced_career_launch = true;
+
+    net_menu::ClearPendingCareerRace();
+    W32(kGameRules, 2);
+
+    // Use MC3's native CareerMgr::PrepCruise(city) (0x277350) so kGameConfigNext cleanly resets all race fields,
+    // race_name, Hookman AI specs, weather, and traffic instead of leaving stale race pointers from PrepRace!
+    if (mgr) {
+        ThisCall(ctx, 0x277350, mgr, {uint32_t(target_city)});
+        W32(mgr + 0x24, 3);  // CareerCruise
+        W32(mgr + 0x2C, 3);  // CareerCruise
+    } else {
+        W32(next, target_city);
+        W32(next + 0x18, 1u);
+    }
+
+    W32(next, target_city);
+    W32(next + 0x0C, 4u);  // default traffic
+    W32(next + 0x10, 4u);  // default peds
+    W32(next + 0x18, 1u);  // CareerCruiseMode
+    RestoreNetFields(next, keep);
+    W32(kGameRules, 2);
+
+    const party::Room room = party::Snapshot();
+    if (room.state == party::State::Hosting) {
+        party::RaceSettings rs = party::GetRaceSettings();
+        rs.launch_seq += 1;
+        rs.is_career = 1;
+        rs.mode = 1;
+        rs.city = target_city;
+        rs.opponents = 0;
+        rs.has_ai_block = 0;
+        rs.career_event_id = 0;
+        rs.race_name.fill('\0');
+        party::SetRaceSettings(rs);
+        party::ClearRaceBarrier();
+    }
+
+    g_last_return_flag = true;
+    LOGI("net_activities: returning to Co-op Career Free Roam (city=%u)", unsigned(target_city));
+
     const uint32_t vtbl = R32(stage_mgr);
     ThisCall(ctx, R32(vtbl + 4), stage_mgr, {kStageUnload});
     ThisCall(ctx, R32(vtbl + 4), stage_mgr, {kStageLoadCity});
@@ -762,7 +853,8 @@ void UpdateStartBarrier(X86Context& ctx, uint32_t stage) {
                 G<float>(rs + 0x08) = 0.0f;
             }
         }
-        if (room.state == party::State::Hosting) party::ClearRaceBarrier();
+        // Keep room.barrier.released latched until the next race/return-to-city/lobby clears it so guests
+        // experiencing a slow frame never have BarrierGo wiped before their main thread reads it!
         LOGI("net_activities: start barrier RELEASED (epoch=%u, ready=%u/%u, waited=%llu ms) -> Intro Cutscene!",
              g_barrier_epoch, unsigned(ready), unsigned(total), static_cast<unsigned long long>(elapsed));
         return;
@@ -1027,8 +1119,8 @@ X86_FUNC(sub_001D1550) {
     }
 }
 
-// CareerMgr::StartEvent (0x277990, thiscall(uint16 event_id), ret 4): final safety barrier guaranteeing NO
-// un-synced Career race can ever arm [CareerMgr + 0x2C] = 4 and launch solo in Co-op Career multiplayer.
+// CareerMgr::StartEvent (0x277990, thiscall(uint16 event_id), ret 4): safety barrier guaranteeing NO
+// un-synced Career race can arm [CareerMgr + 0x2C] = 4 and launch solo in Co-op Career multiplayer.
 X86_EXTERN_FUNC(__imp__sub_00277990);
 X86_FUNC(sub_00277990) {
     if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch) {
@@ -1040,6 +1132,131 @@ X86_FUNC(sub_00277990) {
         return;
     }
     __imp__sub_00277990(ctx, base);
+}
+
+// CareerMgr::PrepRace (0x277AE0, thiscall(uint16 event_id), ret 4): called directly by Large Map / Race Select
+// (0x268760) and Series/Tournament menu (0x264C60) without calling StartEvent (0x277990)! Route through our Co-op
+// eligibility gate so the Host can NEVER start a locked race solo via Map or Pause Menu.
+X86_EXTERN_FUNC(__imp__sub_00277AE0);
+X86_FUNC(sub_00277AE0) {
+    if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch) {
+        const uint16_t event_id = uint16_t(R32(ctx.esp + 4) & 0xFFFFu);
+        if (ctx.ecx) W32(ctx.ecx + 0x2C, 3);  // keep CareerMgr in CareerCruise so Transition won't launch solo
+        LOGW("net_activities: intercepted un-synced CareerMgr::PrepRace(%u) -> routing through Co-op gate",
+             unsigned(event_id));
+        HandleInWorldCareerTrigger(ctx, event_id);
+        Return(ctx, 0, 1);
+        return;
+    }
+    __imp__sub_00277AE0(ctx, base);
+}
+
+// CareerMgr::Transition (0x2779D0, thiscall(uint8 skip_stage), ret 4): final hard gate ensuring NO single-player
+// Career state transition (4=Race, 5=Cutscene, 2=CityChange) can ever reload ONE player solo in Co-op Career.
+X86_EXTERN_FUNC(__imp__sub_002779D0);
+X86_FUNC(sub_002779D0) {
+    if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch && ctx.ecx) {
+        const uint8_t skip_stage = uint8_t(R32(ctx.esp + 4) & 0xFFu);
+        const uint32_t next_state = R32(ctx.ecx + 0x2C);
+        if (!skip_stage && (next_state == 4 || next_state == 5 || next_state == 2)) {
+            LOGW("net_activities: blocked un-synced CareerMgr::Transition(next_state=%u) in Co-op Career", next_state);
+            W32(ctx.ecx + 0x2C, 0);
+            Return(ctx, 0, 1);
+            return;
+        }
+    }
+    __imp__sub_002779D0(ctx, base);
+}
+
+// CareerCruiseMode::StartHookmanFollow (0x1D8740, thiscall(int slot), ret 4) and StartHookmanFollow2 (0x1D88A0):
+// Flashing headlights at a roaming Hookman triggers these directly in CareerCruiseMode::Update (0x1D952A/0x1D9683).
+// Route through our Co-op eligibility gate so nobody can start a solo Hookman challenge that a peer hasn't unlocked.
+X86_EXTERN_FUNC(__imp__sub_001D8740);
+X86_FUNC(sub_001D8740) {
+    if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch) {
+        const uint32_t self = ctx.ecx;
+        const uint32_t slot_idx = R32(ctx.esp + 4);
+        const uint16_t event_id = self ? G<uint16_t>(self + slot_idx * 12 + 0x12E0) : 0;
+        if (event_id != 0) HandleInWorldCareerTrigger(ctx, event_id);
+        Return(ctx, 0, 1);
+        return;
+    }
+    __imp__sub_001D8740(ctx, base);
+}
+
+X86_EXTERN_FUNC(__imp__sub_001D88A0);
+X86_FUNC(sub_001D88A0) {
+    if (IsNetworkGame() && net_menu::IsCareerSession() && !g_in_synced_career_launch) {
+        const uint32_t self = ctx.ecx;
+        const uint32_t slot_idx = R32(ctx.esp + 4);
+        const uint16_t event_id = self ? G<uint16_t>(self + slot_idx * 12 + 0x12E0) : 0;
+        if (event_id != 0) HandleInWorldCareerTrigger(ctx, event_id);
+        Return(ctx, 0, 1);
+        return;
+    }
+    __imp__sub_001D88A0(ctx, base);
+}
+
+// MenuPostRace::ContinueToCruise (0x16B7F0, thiscall(), ret 0): route through synced ReturnToCareerCruise in Co-op.
+X86_EXTERN_FUNC(__imp__sub_0016B7F0);
+X86_FUNC(sub_0016B7F0) {
+    if (IsNetworkGame() && net_menu::IsCareerSession()) {
+        net_activities::RequestReturnToCareerCruise(ctx);
+        Return(ctx, 0, 0);
+        return;
+    }
+    __imp__sub_0016B7F0(ctx, base);
+}
+
+void AppendReturnToCareerCruiseRow(X86Context& ctx, const char* menu_name) {
+    if (!IsNetworkGame() || !net_menu::IsCareerSession() || IsOpenCityMode()) return;
+    const uint32_t nm = R32(kNetManager);
+    const uint32_t local_id = nm ? R32(nm + 0x10) : 0xFFFFFFFFu;
+    const uint32_t host_id = nm ? R32(nm + 0x18) : 0xFFFFFFFFu;
+    if (!nm || local_id == 0xFFFFFFFFu || local_id != host_id) return;
+
+    const uint32_t all = menus::All();
+    const uint32_t list = all ? R32(all + kMenuListOff) : 0;
+    if (!list) return;
+
+    const uint32_t tab = R32(list + 0x258);
+    const uint32_t next_row = (tab < 4) ? R32(list + tab * 4 + 0x238) : 0u;
+    if (next_row == 0 || next_row >= 20) return;
+    for (uint32_t r = 0; r < next_row; ++r) {
+        if (R32(list + 0xEC + r * 0x10) == net_menu::kReturnCareerCruiseRow) return;
+    }
+
+    const uint32_t added =
+        ThisCall(ctx, kAddRow, list, {next_row, 0, 0, net_menu::kReturnCareerCruiseRow, kStepMethod, 0, 2});
+    const std::u16string label = language::Translated() ? u"Voltar a Carreira Livre" : u"Return to Career Cruise";
+    const uint32_t saved_esp = ctx.esp;
+    ctx.esp -= uint32_t((label.size() + 1) * sizeof(char16_t) + 3) & ~3u;
+    std::copy_n(label.c_str(), label.size() + 1, static_cast<char16_t*>(HostPtr(ctx.esp)));
+    ThisCall(ctx, kSetRowText, list, {added, 2, ctx.esp});
+    ctx.esp = saved_esp;
+    LOGI("net_activities: added %s 'Return to Career Cruise' button at row %u", menu_name, added);
+}
+
+// MenuPause::OnEnter (0x16BAD0, vtable entry — called via x86_icall): calls FillList (0x16ADD0) in the same
+// translation unit, so hooking OnEnter guarantees our native "Voltar a Carreira Livre" row is appended in Pause!
+X86_EXTERN_FUNC(__imp__sub_0016BAD0);
+X86_FUNC(sub_0016BAD0) {
+    __imp__sub_0016BAD0(ctx, base);
+    AppendReturnToCareerCruiseRow(ctx, "Pause");
+}
+
+// MenuPostRace::OnEnter (0x16CA50, vtable entry) and MenuPostRace::FillList (0x16BFA0, cross-TU caller at 0x1549CC):
+// append our native "Voltar a Carreira Livre" / "Return to Career Cruise" row in the Post-Race menu for the Host.
+X86_EXTERN_FUNC(__imp__sub_0016CA50);
+X86_FUNC(sub_0016CA50) {
+    __imp__sub_0016CA50(ctx, base);
+    AppendReturnToCareerCruiseRow(ctx, "Post-Race");
+}
+
+X86_EXTERN_FUNC(__imp__sub_0016BFA0);
+X86_FUNC(sub_0016BFA0) {
+    __imp__sub_0016BFA0(ctx, base);
+    AppendReturnToCareerCruiseRow(ctx, "Post-Race");
 }
 
 // CareerDifficulty::ApplyOnCityLoad (0x1E42D0, thiscall(), ret 0): single-player Career rubber-band tuner
@@ -1152,6 +1369,16 @@ ReturnState SavedReturn() { return g_return; }
 
 bool WaitingForPlayers() { return g_waiting_for_players.load(std::memory_order_relaxed); }
 
+void RequestReturnToCareerCruise(X86Context& ctx) {
+    const uint8_t city = CurrentCity() < 4 ? CurrentCity() : 0u;
+    if (party::Active()) {
+        party::IssueCareerCommand(party::CareerCmdKind::ReturnToCity, city, 0, "Career Cruise", -1);
+        LOGI("net_activities: requested synced ReturnToCareerCruise for party (city=%u)", unsigned(city));
+    } else {
+        ExecuteReturnToCareerCruise(ctx, city);
+    }
+}
+
 void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     ScanLocalCareerProgress(ctx, false);
     UpdateStartBarrier(ctx, stage);
@@ -1212,6 +1439,14 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
                 ExecuteSyncedCareerLaunch(ctx, cmd.city, cmd.event_id, cmd.race_idx);
                 return;
             }
+        } else if (cmd.kind == party::CareerCmdKind::ReturnToCity && stage == kCityStage) {
+            const bool pt = language::Translated();
+            party::PostNotice(
+                pt ? "VOLTANDO A CARREIRA LIVRE" : "RETURNING TO CAREER CRUISE",
+                pt ? "Retornando com a party para o modo livre da cidade." : "Returning the party to Career Free Roam.",
+                true);
+            ExecuteReturnToCareerCruise(ctx, cmd.city);
+            return;
         } else if (cmd.kind == party::CareerCmdKind::ChangeCity && cmd.city < 4 && cmd.city != CurrentCity() &&
                    stage == kCityStage) {
             if ((room.shared_cities_mask & uint8_t(1u << cmd.city)) != 0) {

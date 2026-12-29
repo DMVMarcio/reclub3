@@ -34,5 +34,6 @@ bool HasAppliedReward(uint32_t activity_id);
 bool TryApplyRewardOnce(uint32_t activity_id, uint8_t city, uint32_t event_id);
 ReturnState SavedReturn();
 bool WaitingForPlayers();
+void RequestReturnToCareerCruise(X86Context& ctx);
 
 }  // namespace net_activities

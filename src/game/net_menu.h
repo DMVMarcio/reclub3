@@ -8,6 +8,7 @@
 namespace net_menu {
 
 constexpr uint32_t kConnectByIpRow = 0x4D43FF01;
+constexpr uint32_t kReturnCareerCruiseRow = 0x4D43FF02;
 
 // Opens the game's native on-screen keyboard pre-filled with join_ip.
 void OpenConnectByIp(X86Context& ctx);

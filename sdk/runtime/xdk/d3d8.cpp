@@ -589,7 +589,13 @@ HLE_STDCALL(D3D_BlockOnResource, 1) {
                 }
                 LOGI("d3d: BlockOnResource on surface %08X, stack %08X %08X %08X %08X", data, code[0], code[1], code[2], code[3]);
             }
-            g_backend->Sync(data, 0);
+            gpu::TextureDesc d{};
+            uint32_t sync_size = 0;
+            if (gpu::Describe(res, d)) {
+                uint32_t sz = gpu::Format(d.format).compressed ? 1u : gpu::TotalSize(d);
+                sync_size = sz ? sz : 1u;
+            }
+            g_backend->Sync(data, sync_size);
         } else {
             g_backend->WaitResource(res);
         }

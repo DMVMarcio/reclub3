@@ -897,13 +897,19 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
             room.barrier = rp.barrier;
             room.career_cmd = rp.career_cmd;
 
-            // Preserve guest-local monotonic go_at_local_ms (host's steady_clock epoch differs from guest's!).
+            // Preserve guest-local monotonic go_at_local_ms (host's steady_clock epoch differs from guest's!)
+            // and never let an older/cleared RoomState wipe a BarrierGo that the guest hasn't consumed yet.
             if (room.barrier.released) {
                 if (prev_go_epoch == room.barrier.epoch && prev_go_at != 0) {
                     room.barrier.go_at_local_ms = prev_go_at;
                 } else {
                     room.barrier.go_at_local_ms = SteadyMs();  // fallback if BarrierGo was superseded by RoomState
                 }
+            } else if (prev_go_epoch != 0 && room.barrier.epoch <= prev_go_epoch) {
+                room.barrier.epoch = prev_go_epoch;
+                room.barrier.active = 1;
+                room.barrier.released = 1;
+                room.barrier.go_at_local_ms = prev_go_at;
             } else {
                 room.barrier.go_at_local_ms = 0;
             }

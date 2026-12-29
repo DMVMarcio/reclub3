@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "app/app.h"
 #include "common/language.h"
@@ -61,11 +62,22 @@ bool g_returning_from_garage = false;
 uint32_t g_opened_door = 0;
 uint32_t g_approach_door = 0;
 std::array<float, 3> g_approach_pos{};
+std::array<float, 3> g_prev_car_pos{};
+bool g_has_prev_pos = false;
 uint32_t g_restore_cooldown = 0;
 uint32_t g_auto_party_peer = 0;
 bool g_auto_party_hosted = false;
 std::array<uint32_t, party::kCapacity> g_seen_vehicle_seq{};
 bool g_vehicle_seq_synced = false;
+
+struct GarageBay {
+    uint32_t door_prop = 0;
+    uint32_t trig_va = 0;
+    uint32_t city = 0;
+    std::array<float, 3> a{};
+    std::array<float, 3> b{};
+};
+std::vector<GarageBay> g_garage_bays;
 
 // Snapshot of the active multiplayer session taken before 0x268F10 wipes kGameConfigNext/kGameConfig on garage entry.
 struct SavedMpSession {
@@ -181,7 +193,7 @@ bool ReadLocalCarPos(std::array<float, 3>& out) {
 
 bool NearestGarageDoor(const std::array<float, 3>& car_pos, uint32_t& door_prop, std::array<float, 3>& door_pos,
                        float& dist_out) {
-    constexpr float kMaxDistSq = 35.0f * 35.0f;
+    constexpr float kMaxDistSq = 40.0f * 40.0f;
     bool found = false;
     float best = kMaxDistSq;
     city_parts::ForEachProp([&](uint32_t prop) {
@@ -222,6 +234,70 @@ void SaveReturnOutside(const std::array<float, 3>& car_pos, const std::array<flo
     g_return = {true, CurrentCity(), {door_pos[0] + dx, car_pos[1] + 0.25f, door_pos[2] + dz}};
 }
 
+float Cross2D(float ax, float az, float bx, float bz) { return ax * bz - az * bx; }
+
+bool SegmentsIntersect2D(float p0x, float p0z, float p1x, float p1z, float a0x, float a0z, float a1x, float a1z) {
+    const float r_x = p1x - p0x, r_z = p1z - p0z;
+    const float s_x = a1x - a0x, s_z = a1z - a0z;
+    const float denom = Cross2D(r_x, r_z, s_x, s_z);
+    if (std::fabs(denom) < 1e-5f) return false;
+    const float qp_x = a0x - p0x, qp_z = a0z - p0z;
+    const float t = Cross2D(qp_x, qp_z, s_x, s_z) / denom;
+    const float u = Cross2D(qp_x, qp_z, r_x, r_z) / denom;
+    return t >= 0.0f && t <= 1.0f && u >= -0.15f && u <= 1.15f;
+}
+
+bool DoorwayLineForProp(X86Context& ctx, uint32_t door_prop, const std::array<float, 3>& door_pos,
+                        std::array<float, 3>& a_out, std::array<float, 3>& b_out) {
+    for (const auto& bay : g_garage_bays) {
+        if (bay.door_prop == door_prop) {
+            a_out = bay.a;
+            b_out = bay.b;
+            return true;
+        }
+    }
+    if (!city_parts::Filled(door_prop)) return false;
+    const uint32_t vt = R32(door_prop);
+    const uint32_t get_mtx = city_parts::Filled(vt) ? R32(vt + 0x1C) : 0;
+    if (!get_mtx) return false;
+    const uint32_t mtx = ThisCall(ctx, get_mtx, door_prop, {});
+    if (!city_parts::Filled(mtx)) return false;
+    float rx = G<float>(mtx);
+    float ry = G<float>(mtx + 4);
+    float rz = G<float>(mtx + 8);
+    const float rlen = std::sqrt(rx * rx + rz * rz);
+    if (rlen < 1e-3f) return false;
+    rx /= rlen;
+    rz /= rlen;
+    constexpr float kHalfWidth = 3.8f;
+    a_out = {door_pos[0] - rx * kHalfWidth, door_pos[1] - ry * kHalfWidth, door_pos[2] - rz * kHalfWidth};
+    b_out = {door_pos[0] + rx * kHalfWidth, door_pos[1] + ry * kHalfWidth, door_pos[2] + rz * kHalfWidth};
+    return true;
+}
+
+void EnterGarageFromBay(X86Context& ctx, uint32_t door_prop, const std::array<float, 3>& door_pos,
+                        const std::array<float, 3>& car_pos, const char* reason) {
+    const std::array<float, 3>& outside_ref = (g_approach_door == door_prop) ? g_approach_pos : car_pos;
+    SaveReturnOutside(outside_ref, door_pos);
+    g_approach_door = 0;
+    g_restore_cooldown = 180;
+    party::NotifyEnteringGarage();
+    LOGI("net_garage: local player entering garage via %s (city %u)", reason, unsigned(g_return.city));
+    const uint32_t saved_rules = R32(kGameRules);
+    W32(kGameRules, 1);
+    if (const uint32_t all = menus::All()) {
+        if (const uint32_t pause_mgr = R32(all + 0x58)) {
+            ThisCall(ctx, 0x18C5C0, pause_mgr, {});
+        } else if (const uint32_t stage_mgr = R32(kStageMgr)) {
+            ThisCall(ctx, R32(R32(stage_mgr) + 4), stage_mgr, {kStageGarageReq});
+        }
+    } else if (const uint32_t stage_mgr = R32(kStageMgr)) {
+        ThisCall(ctx, R32(R32(stage_mgr) + 4), stage_mgr, {kStageGarageReq});
+    }
+    CallGuest(ctx, kSaveReturnMode, {1});
+    W32(kGameRules, saved_rules);
+}
+
 }  // namespace
 
 // Hook at 0x1CD838 (on_true = 0x1CD860): bypass the single-player gate so garage door openers (0x1E3140) and
@@ -242,13 +318,36 @@ bool AllowMultiplayerGarageDoors(X86Context&, uint8_t*) {
 // triggers are instantiated in San Diego, Atlanta, Detroit, and Tokyo even on brand-new guest saves.
 X86_EXTERN_FUNC(__imp__sub_00289CE0);
 X86_FUNC(sub_00289CE0) {
-    if (net_menu::IsLoadingNetworkSession() && IsOpenCityMode() && party::GetOptions().street_garage) {
+    if ((IsNetworkGame() || net_menu::IsLoadingNetworkSession()) && IsOpenCityMode() &&
+        party::GetOptions().street_garage) {
         if (R32(ctx.esp + 4) == CurrentCity()) {
             Return(ctx, 1, 1);
             return;
         }
     }
     __imp__sub_00289CE0(ctx, base);
+}
+
+// GarageEntry constructor (0x1E2DA0, thiscall(prop, city), ret 8):
+// Record every instantiated street garage doorway line segment and ensure bidirectional crossing is enabled.
+X86_EXTERN_FUNC(__imp__sub_001E2DA0);
+X86_FUNC(sub_001E2DA0) {
+    const uint32_t prop = R32(ctx.esp + 4);
+    const uint32_t city = R32(ctx.esp + 8);
+    __imp__sub_001E2DA0(ctx, base);
+    const uint32_t trig = ctx.eax;
+    if (trig && (IsNetworkGame() || net_menu::IsLoadingNetworkSession())) {
+        G<uint8_t>(trig + 0x50) = 0;  // 0 = bidirectional in sub_0008FEC0 (sub_001E2DA0 leaves +0x50 uninitialized)
+        GarageBay bay{};
+        bay.door_prop = prop;
+        bay.trig_va = trig;
+        bay.city = city;
+        bay.a = {G<float>(trig + 0x38), G<float>(trig + 0x3C), G<float>(trig + 0x40)};
+        bay.b = {G<float>(trig + 0x44), G<float>(trig + 0x48), G<float>(trig + 0x4C)};
+        g_garage_bays.push_back(bay);
+        LOGI("net_garage: registered GarageEntry trigger 0x%08X (prop=0x%08X, city=%u, A=(%.1f,%.1f) B=(%.1f,%.1f))",
+             trig, prop, city, bay.a[0], bay.a[2], bay.b[0], bay.b[2]);
+    }
 }
 
 // Line-crossing trigger test (0x364FB0, thiscall(player), ret 4; vtable 0x46B8A0 +0x10 for GarageEntry):
@@ -520,6 +619,8 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
 
     if (!IsNetworkGame() || stage != kCityStage) {
         g_opened_door = 0;
+        g_has_prev_pos = false;
+        if (stage != kCityStage && !net_menu::IsLoadingNetworkSession()) g_garage_bays.clear();
         return;
     }
 
@@ -530,6 +631,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
             G<float>(va + 4) = g_return.pos[1];
             G<float>(va + 8) = g_return.pos[2];
             g_restore_cooldown = 180;
+            g_has_prev_pos = false;
             LOGI("net_garage: restored car outside garage at (%.1f, %.1f, %.1f)", g_return.pos[0], g_return.pos[1],
                  g_return.pos[2]);
             g_return.valid = false;
@@ -537,24 +639,65 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         }
     }
 
-    // Street garage door proximity opener in multiplayer Cruise only (blocked during races).
-    // Physical bay entry is handled strictly by MC3's native interior trigger (sub_001E2DA0 -> sub_001E2F70)
-    // once the player actually drives inside the garage bay (never teleporting prematurely from the street).
+    // Street garage door proximity opener & physical doorway threshold crossing in multiplayer Cruise / Co-op Career.
+    // Never teleports prematurely from the street outside: the player MUST physically drive across the open
+    // garage doorway threshold plane into the interior bay.
     if (!screen && has_pos && IsOpenCityMode() && party::GetOptions().street_garage && g_restore_cooldown == 0) {
         uint32_t door_prop = 0;
         std::array<float, 3> door_pos{};
         float dist = 999.0f;
         if (NearestGarageDoor(pos, door_prop, door_pos, dist)) {
-            if (dist >= 6.0f && dist < 24.0f) {
+            if (dist >= 5.0f && dist < 34.0f) {
                 g_approach_door = door_prop;
                 g_approach_pos = pos;
             }
-            if (dist < 22.0f && g_opened_door != door_prop) {
+            if (dist < 30.0f && g_opened_door != door_prop) {
                 g_opened_door = door_prop;
                 ThisCall(ctx, kAnimPropPlay, door_prop, {4, 0});
                 LOGI("net_garage: opened street garage door (dist %.1f m)", dist);
             }
+            if (g_opened_door == door_prop && dist < 16.0f && std::fabs(pos[1] - door_pos[1]) < 8.0f) {
+                std::array<float, 3> line_a{}, line_b{};
+                if (DoorwayLineForProp(ctx, door_prop, door_pos, line_a, line_b)) {
+                    bool entered_bay = false;
+                    const char* reason = "doorway crossing";
+                    if (g_has_prev_pos && SegmentsIntersect2D(g_prev_car_pos[0], g_prev_car_pos[2], pos[0], pos[2],
+                                                              line_a[0], line_a[2], line_b[0], line_b[2])) {
+                        entered_bay = true;
+                    } else if (g_approach_door == door_prop) {
+                        // Also check if car is physically on the opposite side of the doorway line from the street
+                        // approach point, inside the lateral door frame, and at least 1.0m into the interior bay.
+                        const float dx = line_b[0] - line_a[0];
+                        const float dz = line_b[2] - line_a[2];
+                        const float seg_len = std::sqrt(dx * dx + dz * dz);
+                        if (seg_len > 0.5f) {
+                            const float ap_side =
+                                Cross2D(dx, dz, g_approach_pos[0] - line_a[0], g_approach_pos[2] - line_a[2]);
+                            const float cur_side = Cross2D(dx, dz, pos[0] - line_a[0], pos[2] - line_a[2]);
+                            const float proj_t =
+                                ((pos[0] - line_a[0]) * dx + (pos[2] - line_a[2]) * dz) / (seg_len * seg_len);
+                            const float perp_dist = std::fabs(cur_side) / seg_len;
+                            if ((ap_side > 0.0f && cur_side < 0.0f || ap_side < 0.0f && cur_side > 0.0f) &&
+                                proj_t >= -0.15f && proj_t <= 1.15f && perp_dist >= 0.6f && perp_dist <= 11.0f) {
+                                entered_bay = true;
+                                reason = "bay interior plane";
+                            }
+                        }
+                    }
+                    if (entered_bay) {
+                        EnterGarageFromBay(ctx, door_prop, door_pos, pos, reason);
+                        g_has_prev_pos = false;
+                        return;
+                    }
+                }
+            }
         }
+    }
+    if (has_pos) {
+        g_prev_car_pos = pos;
+        g_has_prev_pos = true;
+    } else {
+        g_has_prev_pos = false;
     }
 
     // Apply remote peers' updated Garage vehicle configs (0x108 bytes) so newly bought/customized cars appear

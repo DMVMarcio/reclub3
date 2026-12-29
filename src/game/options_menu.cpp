@@ -9,6 +9,7 @@
 #include "common/party.h"
 #include "game/controls_menu.h"
 #include "game/menus.h"
+#include "game/net_activities.h"
 #include "game/net_menu.h"
 #include "menu/options_rows.h"
 
@@ -204,6 +205,10 @@ X86_EXTERN_FUNC(__imp__sub_0018DB10);
 X86_FUNC(sub_0018DB10) {
     if (ctx.ecx == net_menu::kConnectByIpRow) {
         net_menu::OpenConnectByIp(ctx);
+        return Return(ctx, 0, 1);
+    }
+    if (ctx.ecx == net_menu::kReturnCareerCruiseRow) {
+        net_activities::RequestReturnToCareerCruise(ctx);
         return Return(ctx, 0, 1);
     }
     if ((ctx.ecx & 0xFFFF0000) != kOurRow) return __imp__sub_0018DB10(ctx, base);

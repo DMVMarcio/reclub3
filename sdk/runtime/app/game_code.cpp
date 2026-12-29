@@ -889,22 +889,31 @@ std::string WideToUtf8(const std::wstring& w) {
 
 bool DllNeedsBuildQuick() {
     std::error_code ec;
-    fs::path exe_path = ExeDir() / (std::wstring(kGame.name) + L".exe");
-    fs::path dll_path = ExeDir() / (std::wstring(kGame.name) + L".dll");
-    fs::file_time_type dll_time = fs::last_write_time(dll_path, ec);
-    if (ec) return true;
-    fs::file_time_type exe_time = fs::last_write_time(exe_path, ec);
-    if (ec) return false;
-    std::ifstream stamp_file(ExeDir() / (std::wstring(kGame.name) + L"_built.txt"));
-    if (!stamp_file) return dll_time <= exe_time;
-    std::string line;
-    if (!std::getline(stamp_file, line)) return true;
-    WIN32_FILE_ATTRIBUTE_DATA exe{};
-    if (!GetFileAttributesExW(exe_path.c_str(), GetFileExInfoStandard, &exe)) return false;
-    uint64_t size = (uint64_t(exe.nFileSizeHigh) << 32) | exe.nFileSizeLow;
-    uint64_t time = (uint64_t(exe.ftLastWriteTime.dwHighDateTime) << 32) | exe.ftLastWriteTime.dwLowDateTime;
-    std::string prefix = std::to_string(size) + " " + std::to_string(time) + " ";
-    return line.compare(0, prefix.size(), prefix) != 0;
+    for (const auto& [xbe, exe_cstr] : kGame.images) {
+        std::string name(exe_cstr);
+        std::wstring exe(name.begin(), name.end());
+        fs::path exe_path = ExeDir() / (exe + L".exe");
+        fs::path dll_path = ExeDir() / (exe + L".dll");
+        fs::file_time_type dll_time = fs::last_write_time(dll_path, ec);
+        if (ec) return true;
+        fs::file_time_type exe_time = fs::last_write_time(exe_path, ec);
+        if (ec) continue;
+        std::ifstream stamp_file(ExeDir() / (exe + L"_built.txt"));
+        if (!stamp_file) {
+            if (dll_time <= exe_time) return true;
+            continue;
+        }
+        std::string line;
+        if (!std::getline(stamp_file, line)) return true;
+        WIN32_FILE_ATTRIBUTE_DATA exe_attr{};
+        if (!GetFileAttributesExW(exe_path.c_str(), GetFileExInfoStandard, &exe_attr)) continue;
+        uint64_t size = (uint64_t(exe_attr.nFileSizeHigh) << 32) | exe_attr.nFileSizeLow;
+        uint64_t time =
+            (uint64_t(exe_attr.ftLastWriteTime.dwHighDateTime) << 32) | exe_attr.ftLastWriteTime.dwLowDateTime;
+        std::string prefix = std::to_string(size) + " " + std::to_string(time) + " ";
+        if (line.compare(0, prefix.size(), prefix) != 0) return true;
+    }
+    return false;
 }
 
 }  // namespace

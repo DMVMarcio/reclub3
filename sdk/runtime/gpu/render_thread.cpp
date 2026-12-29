@@ -245,7 +245,7 @@ public:
         }
     }
 
-    void Sync(uint32_t data, uint32_t) override { ReadBack(data, false); }
+    void Sync(uint32_t data, uint32_t size) override { ReadBack(data, size, false); }
 
     bool ReadPicture(uint32_t data, kernel::HostPicture& out) override {
         Wait(Submit(), WaitFor::Flush, nullptr);  // inner_ is this thread's while the render thread is idle
@@ -258,7 +258,7 @@ public:
             if (diag::Perf()) LOG_FIRST(16, "render thread: no finished copy of %08X for a NOOVERWRITE lock, reading it back now", data);
             // guest memory is current for a surface the GPU never drew
             if (read_.count(data)) written_.insert(data);
-            ReadBack(data, true);
+            ReadBack(data, 0, true);
         }
         Cmd c{Op::RecordLate};
         c.a = data;
@@ -398,7 +398,7 @@ private:
         return uint32_t(at);
     }
 
-    void ReadBack(uint32_t data, bool late) {
+    void ReadBack(uint32_t data, uint32_t size, bool late) {
         // only surfaces the GPU wrote since the last read-back hold anything newer than guest memory
         if (!written_.erase(data)) return;
         read_.insert(data);
@@ -408,6 +408,7 @@ private:
             LOGI("render thread: read-back of %08X for %s", data, late ? "a NOOVERWRITE lock without a finished copy" : "a lock / BlockOnResource");
         Cmd c{Op::Sync};
         c.a = data;
+        c.b = size;
         cur_->cmds.push_back(c);
         Wait(Submit(), WaitFor::ReadBack, "read-back");
     }
@@ -604,7 +605,7 @@ private:
                 inner_->Present(c.s1);
                 if (c.a) g_capture = false;  // a renderer already capturing leaves it
                 break;
-            case Op::Sync: inner_->Sync(c.a, 0); break;
+            case Op::Sync: inner_->Sync(c.a, c.b); break;
             case Op::RecordLate: inner_->RecordLate(c.a); break;
             case Op::Flush: inner_->Flush(); break;
             case Op::Gamma: inner_->SetGamma(data); break;
