@@ -22,6 +22,7 @@ _Target version: `v1.0.2`_
 
 ### Fixed
 - Infinite black screen when returning to the menu from Career free roam (`FATAL: Heap overrun` while reloading `mcstrings_x.strtbl` into the retail 47 MB main heap; expanded to 64 MB within the 128 MB PC RAM pool).
+- Multiplayer "Return to Lobby" double-triggered `sub_0018C1B0` on the host (and showed the guest toast to the host), and could bounce guests entering the city on a stale `lobby_seq`.
 
 ### Notes
 - _(none yet)_

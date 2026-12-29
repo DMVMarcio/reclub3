@@ -52,6 +52,9 @@ constexpr CatalogEntry kCatalog[] = {
 
 uint32_t g_last_activity_id = 0;
 uint32_t g_last_lobby_seq = 0;
+bool g_lobby_seq_synced = false;
+bool g_local_lobby_return_pending = false;
+uint64_t g_local_lobby_return_ms = 0;
 bool g_last_return_flag = false;
 bool g_remote_lobby_return = false;
 net_activities::ReturnState g_return{};
@@ -189,7 +192,10 @@ bool AllowMultiplayerCareerMarkers(X86Context&, uint8_t*) {
 // broadcast ReturnToLobby over the Party control channel so every guest returns to the lobby together.
 X86_EXTERN_FUNC(__imp__sub_0018C1B0);
 X86_FUNC(sub_0018C1B0) {
-    if (!g_remote_lobby_return && IsNetworkGame() && party::Active()) {
+    if (!g_remote_lobby_return && IsNetworkGame() && party::Active() &&
+        party::Snapshot().state == party::State::Hosting) {
+        g_local_lobby_return_pending = true;
+        g_local_lobby_return_ms = NowMs();
         LOGI("net_activities: local ReturnToLobby triggered -> bringing all party peers to lobby");
         party::ReturnToLobby();
     }
@@ -248,6 +254,9 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     if (!party::Active()) {
         g_last_activity_id = 0;
         g_last_lobby_seq = 0;
+        g_lobby_seq_synced = false;
+        g_local_lobby_return_pending = false;
+        g_local_lobby_return_ms = 0;
         g_last_return_flag = false;
         g_return = {};
         return;
@@ -256,11 +265,17 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     const party::Room room = party::Snapshot();
     const auto& act = room.activity;
 
-    // Synchronized "Return to Lobby": when the host selects "Ir para a sala" / "Voltar à sala", pull every guest back.
-    if (room.lobby_seq != g_last_lobby_seq) {
-        const bool had_seq = g_last_lobby_seq != 0 || stage == kCityStage;
+    // Synchronized "Return to Lobby": baseline lobby_seq on first active tick so late-joining/reconnecting guests
+    // never bounce immediately on a stale sequence, and ignore the host's own echoed increment to avoid calling
+    // sub_0018C1B0 twice.
+    if (!g_lobby_seq_synced) {
+        g_lobby_seq_synced = true;
         g_last_lobby_seq = room.lobby_seq;
-        if (had_seq && IsNetworkGame() && stage == kCityStage) {
+    } else if (room.lobby_seq != g_last_lobby_seq) {
+        g_last_lobby_seq = room.lobby_seq;
+        const bool local_echo = g_local_lobby_return_pending && (NowMs() - g_local_lobby_return_ms < 5000);
+        g_local_lobby_return_pending = false;
+        if (!local_echo && IsNetworkGame() && stage == kCityStage) {
             if (const uint32_t all = menus::All()) {
                 if (const uint32_t pause_mgr = R32(all + 0x28)) {
                     const bool pt = language::Translated();
@@ -275,6 +290,9 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
                 }
             }
         }
+    }
+    if (g_local_lobby_return_pending && (stage != kCityStage || NowMs() - g_local_lobby_return_ms >= 5000)) {
+        g_local_lobby_return_pending = false;
     }
 
     // A new party activity was unanimously committed: capture each player's local return point and execute transition.
