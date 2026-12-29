@@ -53,6 +53,7 @@ constexpr uint32_t kPropVtableMatrixB = 0x464E48;
 
 net_garage::ReturnPoint g_return{};
 bool g_was_in_garage = false;
+bool g_returning_from_garage = false;
 uint32_t g_opened_door = 0;
 uint32_t g_restore_cooldown = 0;
 uint32_t g_auto_party_peer = 0;
@@ -294,6 +295,7 @@ static void HandleGarageExit(X86Context& ctx, uint8_t* base, void (*imp)(X86Cont
     }
     // Force return mode 1 during __imp__ so Exit Garage always requests Stage 6 (City) directly instead of FrontEnd;
     // RestoreMpSessionToNext then restores g_mp_saved.rules (1 for Arcade Cruise, 2 for Co-op Career).
+    g_returning_from_garage = true;
     G<uint8_t>(kReturnModeByte) = 1;
     imp(ctx, base);
     RestoreMpSessionToNext(chosen.data(), has_chosen, chosen_career_sel);
@@ -304,6 +306,22 @@ X86_FUNC(sub_00142E20) { HandleGarageExit(ctx, base, __imp__sub_00142E20); }
 
 X86_EXTERN_FUNC(__imp__sub_00143160);
 X86_FUNC(sub_00143160) { HandleGarageExit(ctx, base, __imp__sub_00143160); }
+
+// netManager::SyncStateBarrier (0x1AD9D0, thiscall(uint32_t target_state, uint32_t wait_flag), ret 8):
+// Called at 0x211F6 (state 5) and 0x21265 (state 7) when reloading the city. When ONE player returns locally
+// from the Street Garage while the rest of the room is already driving in state 7, retail loops for 45 seconds
+// (0xAFC8 ms) waiting for the host to re-enter state 5 and then calls DisconnectSession(0x0B), kicking the
+// player solo into a frozen car! Skip this blocking network barrier during local garage return.
+X86_EXTERN_FUNC(__imp__sub_001AD9D0);
+X86_FUNC(sub_001AD9D0) {
+    if (g_returning_from_garage) {
+        const uint32_t target_state = R32(ctx.esp + 4);
+        LOGI("net_garage: skipped blocking System Link state barrier (%u) during local garage return", target_state);
+        Return(ctx, 0, 2);
+        return;
+    }
+    __imp__sub_001AD9D0(ctx, base);
+}
 
 // Garage entry trigger callback, thiscall(arg0, arg1), ret 8 (vtable 0x46B8A0 +0x20).
 X86_EXTERN_FUNC(__imp__sub_001E2F70);
@@ -383,7 +401,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         party::NotifyExitingGarage();
     }
 
-    // Restore the saved multiplayer kGameRules (e.g. 1) once back in the city stage (never force it in FrontEnd).
+    // Restore the saved multiplayer kGameRules (e.g. 1 or 2) once back in the city stage (never force it in FrontEnd).
     if (g_mp_saved.restore_rules && stage != menus::kGarage && stage != 4) {
         if (stage == kCityStage) {
             if (R32(kGameRules) != g_mp_saved.rules) {
@@ -395,6 +413,25 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         } else {
             g_mp_saved.restore_rules = false;
             g_mp_saved.valid = false;
+        }
+    }
+
+    if (g_returning_from_garage && (stage == kCityStage || stage == menus::kFrontEnd)) {
+        if (stage == kCityStage) {
+            // Ensure local car sim is never left hold-locked ([sim + 0x15C] & 1) after a local garage reload.
+            const uint32_t root = R32(kPlayerRoot);
+            const uint32_t cfg = R32(kGameConfig);
+            const uint32_t local = (cfg && G<uint8_t>(cfg + 0x108)) ? std::min<uint32_t>(R32(cfg + 0x3D8), 7u) : 0u;
+            const uint32_t lp = root ? R32(root + 8 + local * 4) : 0;
+            const uint32_t car = city_parts::Filled(lp) ? R32(lp + 0x14) : 0;
+            const uint32_t sim = city_parts::Filled(car) ? R32(car + 0x08) : 0;
+            if (city_parts::Filled(sim) && (R32(sim + 0x15C) & 1u) != 0) {
+                ThisCall(ctx, 0x120EE0, sim, {0});
+                LOGI("net_garage: cleared sim hold lock for local slot %u after garage return", local);
+            }
+            if (LocalCarPosVa() != 0) g_returning_from_garage = false;
+        } else {
+            g_returning_from_garage = false;
         }
     }
 

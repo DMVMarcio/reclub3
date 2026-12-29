@@ -26,7 +26,7 @@ using namespace std::chrono_literals;
 constexpr auto kPoll = 10ms;
 constexpr auto kUpdate = 150ms;
 constexpr auto kPingInterval = 1s;
-constexpr auto kTimeout = 6s;
+constexpr auto kTimeout = 15s;
 constexpr auto kBarrierSafetyTimeout = 25s;
 constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 3};
 

@@ -216,11 +216,16 @@ void DrawMosaicBar(ImDrawList* dl, ImVec2 p, float w, float h, const char* title
         }
     }
     dl->AddLine(ImVec2(p.x, p.y + h), ImVec2(p.x + w, p.y + h), kAmber, 2.0f * u);
-    const float tsize = 24.0f * u;
+    const float hsize = 13.5f * u;
+    const float hw = (right_hint && *right_hint) ? BodyFont()->CalcTextSizeA(hsize, 1e9f, 0, right_hint).x : 0.0f;
+    float tsize = 24.0f * u;
+    const float max_tw = std::max(60.0f * u, w - hw - (hw > 0.0f ? 48.0f : 32.0f) * u);
+    const float raw_tw = HeadingFont()->CalcTextSizeA(tsize, 1e9f, 0, title).x;
+    if (raw_tw > max_tw && raw_tw > 1.0f) {
+        tsize = std::max(14.0f * u, tsize * (max_tw / raw_tw));
+    }
     dl->AddText(HeadingFont(), tsize, ImVec2(p.x + 18.0f * u, p.y + (h - tsize) * 0.5f), kText, title);
     if (right_hint && *right_hint) {
-        const float hsize = 13.5f * u;
-        const float hw = BodyFont()->CalcTextSizeA(hsize, 1e9f, 0, right_hint).x;
         dl->AddText(BodyFont(), hsize, ImVec2(p.x + w - hw - 16.0f * u, p.y + (h - hsize) * 0.5f), kDim, right_hint);
     }
 }
@@ -459,12 +464,17 @@ void DrawNoticeToast(float u) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 p = ImGui::GetWindowPos();
         const float hh = 34.0f * u;
+        const float pad = 16.0f * u;
         DrawMosaicBar(dl, p, w, hh, title.data(), "CO-OP", u);
-        ImGui::SetCursorPos(ImVec2(16.0f * u, hh + 12.0f * u));
+        ImGui::SetCursorPos(ImVec2(pad, hh + 12.0f * u));
         ImGui::PushFont(StrongFont());
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(positive ? kGreen : kText), "%s", detail.data());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(positive ? kGreen : kText));
+        ImGui::PushTextWrapPos(w - pad);
+        ImGui::TextUnformatted(detail.data());
+        ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
         ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0, 10.0f * u));
+        ImGui::Dummy(ImVec2(w - pad * 2.0f, 10.0f * u));
     }
     ImGui::End();
     ImGui::PopStyleColor(2);
@@ -505,10 +515,12 @@ void DrawWaitBanner(float u) {
         ImGui::SetCursorPos(ImVec2(pad, hh + 9.0f * u));
         ImGui::PushFont(BodyFont());
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(w.launching ? kGreen : kDim));
+        ImGui::PushTextWrapPos(width - pad);
         ImGui::TextUnformatted(w.launching ? Tr("Starting synchronized intro & 3-2-1 countdown...",
                                                 "Iniciando cutscene e contagem sincronizada...")
                                            : Tr("Race paused until everyone finishes loading...",
                                                 "Corrida pausada ate todos terminarem o loading..."));
+        ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(width - pad * 2.0f, 10.0f * u));

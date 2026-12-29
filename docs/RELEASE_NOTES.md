@@ -25,7 +25,8 @@ _Target version: `v1.0.2`_
 ### Fixed
 - AI rival bots in multiplayer races now spawn and race cleanly on both host and guests with deterministic vehicle configs, full HUD position totals (`POS X/N` including bots), and 40 Hz authoritative physics sync.
 - Non-Career multiplayer modes (Circuit, Ordered, Unordered, CTF, Paint, Tag) are now strictly isolated as Arcade and never award Career money or modify Career saves.
-- Guests in Co-op Career no longer crash when exiting the Garage back to the city (`sub_0001D190` / `MusicPlayer::Update` reading `GetPlayer(0)->+0x58` when `PlayerRoot` is empty during loading with `kGameRules == 2`).
+- Guests in Co-op Career no longer crash (`sub_0001D190`), hang on a 45-second loading screen, disconnect from System Link/Party (`sub_001AD9D0` state barrier timeout), or spawn with a frozen car (`[sim + 0x15C]` hold lock) when exiting the Garage back into the shared city.
+- Toast notification banners (`party_panel.cpp`) now word-wrap long messages and dynamically scale long titles so text never overflows outside the box.
 - Guests in Co-op Career no longer crash in `MapUI::Update` (`0xB2D80` / `0x2CAAD0` reading remote player 0's NULL input device), now see their own Career missions/tournaments/street beacons on both the minimap and Large Map (`Back`), and see native 3D player nameplates above every player's car.
 - Guests in Co-op Career no longer spawn with a hidden HUD or fail to open the Large Map (`Back`) when `local_slot != 0`, and no longer crash in single-player Career AI difficulty tuning (`0x1E42D0`).
 - Infinite black screen when returning to the menu from Career free roam (`FATAL: Heap overrun` while reloading `mcstrings_x.strtbl` into the retail 47 MB main heap; expanded to 64 MB within the 128 MB PC RAM pool).

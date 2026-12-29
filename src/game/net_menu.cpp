@@ -470,11 +470,11 @@ X86_FUNC(sub_00155280) {
             if (!s_loaner_hint_shown) {
                 s_loaner_hint_shown = true;
                 const bool pt = language::Translated();
-                party::PostNotice(pt ? "CARRO INICIAL (CLASSE D)" : "STARTER LOANER (CLASS D)",
-                                  pt ? "Save novo (0 carros): usando carro inicial Classe D! Visite a Garagem para "
-                                       "comprar seu 1o carro."
-                                     : "New Career save (0 cars): using Class D starter loaner! Visit the Garage to "
-                                       "buy your first car.",
+                party::PostNotice(pt ? "CARRO INICIAL" : "STARTER LOANER",
+                                  pt ? "Save novo (0 carros): carro Classe D liberado.\n"
+                                       "Visite a Garagem para comprar seu 1o carro."
+                                     : "New Career save (0 cars): Class D loaner active.\n"
+                                       "Visit the Garage to buy your first car.",
                                   true);
             }
         }
