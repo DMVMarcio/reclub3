@@ -705,7 +705,7 @@ X86_FUNC(sub_001C13E0) {
     const uint32_t mode = cfg ? R32(cfg + 0x18) : 0;
     const bool is_net = cfg && G<uint8_t>(cfg + 0x108) != 0;
     const bool net_open_city = is_net && (mode == 0 || mode == 1);
-    const bool net_race = is_net && !net_open_city && mode != 0xA && mode != 0xF;
+    const bool net_race = is_net && !net_open_city;
 
     if (net_open_city || net_race) {
         party::RaceSettings rs = party::GetRaceSettings();
