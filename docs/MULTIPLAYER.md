@@ -16,6 +16,7 @@ ReClub 3: the room refuses another one and says so.
 | --- | --- |
 | Which races can start | Open in the save of one of the players, and open or already won in everybody else's |
 | Rivals | The same ones a player alone would meet, driven by the host's game |
+| Rivals in the city | Flashing the lights at one asks the room, as any other race |
 | Start | The race waits for the slowest computer, 26 s at most |
 | Prize | Once anyone of the room comes first, every save that has the race open gets its first prize and what it unlocks |
 | End | The host's pause menu, or **End the race** in the panel, takes everybody back to where they were in the city |
@@ -59,7 +60,8 @@ use the same save.
 | Cars many times a second, and their smoothing | `src/common/party_npcs.cpp` (UDP), `src/common/net_motion.cpp` |
 | The game's own session, and the room following it | `src/game/net_session.cpp`, `net_room.cpp` |
 | Career's city, races and prizes | `src/game/net_career.cpp`, `net_activities.cpp` |
-| Rivals, traffic, waiting for all | `src/game/net_cars.cpp`, `net_npcs.cpp`, `net_start.cpp` |
+| Rivals: their cars, and those who are challenged in the city | `src/game/net_rivals.cpp` |
+| Movement of rivals and traffic, waiting for all | `src/game/net_cars.cpp`, `net_npcs.cpp`, `net_start.cpp` |
 | Garages, coming back alone, new cars | `src/game/net_garage.cpp`, `net_reload.cpp`, `net_new_cars.cpp` |
 | Game menus, maps | `src/game/net_menu.cpp`, `net_map.cpp`, `net_first_player.cpp` |
 | Panel and notices | `src/menu/panel/` |

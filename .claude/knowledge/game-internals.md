@@ -61,6 +61,9 @@ The title inlines render state writes, so state must be read from guest memory a
 | `0x2B3BD0` | Archives' device, `+0x24`: cdecl(name, place, archive), al = found. `0x2B3B80` is its open |
 | `0x130E60` | Open for streaming: asks `+0x24`, then falls back to `0x1A2280` |
 
+### Volumes
+The settings of the save in use are at `0x53F308`; its four volumes, floats, at `0x53F5DC`: effects, voices, music, the player's car (0.8, 1, 1 and 0.6 in a new save). `0x26C1F0(which, volume)` thiscall sets one, `0x60040` applies all four to the mixer `[0x5364B4]` (`+4`: it runs).
+
 ### Music
 - **The console's soundtracks** (discs the owner copied to it) are supported by the game itself, each as a choice of Options > Audio > Music. `0x1D3C0`, once at start, lists them with `0x325046` XFindFirstSoundtrack, `0x325027` XFindNextSoundtrack and `0x324EAF` XFindClose (shared with saves: a block marked `0x4E49434B` is only freed). Names go to the array at `0x4CB6B8`, playlists to `0x4CB6B0`; `0x4CB6A8` is the mode (0 the game's kinds, 1 soundtracks, 2 downloaded songs), `0x4AD81C` the choice in it.
 - `0x3250FD` XGetSoundtrackSongInfo(soundtrack, index, id*, ms*, name, chars), `0x325325` XOpenSoundtrackSong(id, async). XACT plays the name `Direct:<soundtrack>:<index>`, and opens each song twice.
@@ -146,9 +149,13 @@ The title inlines render state writes, so state must be read from guest memory a
 | `src/game/net_room.cpp`, `net_activities.cpp` | The room follows the session; what it agreed on is carried out. `0x1D1810` (a race is over, thiscall(place)) reports it, and runs with rules 2 for a career race that was won, as `0x277EE0` counts nothing otherwise |
 | `src/game/net_career.cpp` | Career city and races in a network game: hooks `0x1CD7EC`, `0x1CD816`, `0x1D19A9`; launchers `0x1D65C0`, `0x1D6680`, `0x1D8A10`, `0x1D1550`, `0x277990`; money `0x1CFC50`. A race is prepared (`0x277990`, `0x277AE0`) with the config's most players at 1: at 8 no place is left for rivals and the event gets none |
 | `src/game/net_npcs.cpp`, `net_cars.cpp` | Shared traffic: `0x6CC90` (manager's frame), `0x6C9B0` (new cars), `0x6CBC0` only work for the session's host, so its place is lent to whoever drives the city; the others put the same cars with `0x6AE40` and `0x79AB0`, `0x80D10` is each car's step. Rivals: `0x1E43C0`, `0x1E4840` |
+| `src/game/net_rivals.cpp`, `net_first_player.h` | Rivals of a room: their cars drawn as the arcade does (`0x28DEB0`), and those of the career who take a challenge on the road: `0x1E5570` (who drives about) and the class `0x470348` (who stands in the city, races in a row for points). Both ask the room first |
 | `src/game/net_start.cpp` | Everybody starts at once: `0x1C3610`, `0x1C22D0`, `0x1C2060` wait; hooks `0x1C2350` (intro kept), `0xD8980` (rivals count in the place) and `0x25F04` (no "host is restarting") |
 | `src/game/net_garage.cpp`, `net_reload.cpp`, `net_new_cars.cpp` | Street garages: hook `0x1CD838`; `0x1CC820` would turn the city's triggers off in a network game; `0x1E2DA0`, `0x364FB0`, `0x1E2F70` the way in, `0x1E2D60` the door; `0x1AD9D0`, the wait for the others, is left out when one player loads alone |
 | `src/game/net_first_player.cpp`, `net_map.cpp`, `net_menu.cpp` | Places that take player 0 for the one here (`0xB2D80`, `0x154550`, `0x1545C0`, `0x1D190`, `0x1D9330`, `0x2CAAD0`); the players' colour on the maps (`0xBE140`); the lobby's menus |
+| `src/game/garage_stance.cpp`, `garage_limits.cpp`, `garage_flash.cpp` | The garage's wheels menu: camber and spacing (`0x14C830`, `0x14CBF0`, `0x14B9C0`, `0x64D00`), and every size the game knows: `0x270C10` (lists), `0x270BE0` (height in metres), `0x145DC0` (a size fits the car), see "The garage's lists" |
+| `src/game/frame_time.cpp` | The profiler's parts of a frame: hook at `0x92A60` (each part of the city), and scopes around `0x9B360`, `0x1F510`, `0x1EDB0`, `0x1F400`, `0x2224A0`, `0x34340` |
+| `src/game/volumes.cpp` | The game's four volumes, set through `0x26C1F0` and `0x60040`, see 3 |
 | `config/game.toml` | `BinkWait` / `BinkNextFrame` named by hand; `[[hook]]` at `0x4085D7` → `ReadSampleTime`, `0x1CD838` → `AllowMultiplayerGarageDoors`, `0x29C99` → `AllowMultiplayerPedestrians`, `0x1CD7EC` / `0x1CD816` / `0x1D19A9` → Co-op Career world/markers/beacons |
 
 `0x1E2D40` is a bare `ret` shared by every empty function of the game, so its override must check that the argument is a format string.
@@ -360,3 +367,20 @@ Object matrices, vehicle data in memory, the game's file layer, network session 
 - The car: controls `+0x4` (port, 16 bits, at `+0xA`; throttle `+0xC`, reverse `+0x10`), body `+0x8` (metres a second at `+0xB0`), itself for a search `+0x1C`.
 - Search for a wall: `[[0x5580F0]] + 0x58`, thiscall(ends, hit, but, what, -1, too); the hit is 0x2C bytes, 0 before, its place at `+0x4` and which way it faces at `+0x10`. `what` 0x100 finds the ground and the walls of buildings (`src/game/city_rays.cpp`)
 - The right stick is free in the game's first layout. In the pause menu the game has a turning camera of its own.
+
+### Career steps, rivals and cars of a race
+- Career manager `[0x557F0C]`: `+0x24` state, `+0x2C` the next one: 2 to another city, 3 free roam, 4 race, 5 movie, 6 go on with the steps, 7 garage. `0x278270` takes the next step between two stages; a network game never comes by there, so `net_career.cpp` does (`CatchUp`).
+- The steps, `[[0x557F0C] + 0xC] + 0x10`: list `+0x78` to `+0x7C`, 12 bytes each (id, pointer, object at `+8`), the active one `+0x94`. `0x27C110` looks for new ones, `0x279210` begins one, `0x279370` goes on, `0x2783D0` idle, `0x2793C0(result)`, `0x2794A0` a movie is over. `0x279310` updates all of them each frame, `0x279340` draws them. Classes: race `0x470870`, movie `0x4704F8`, garage `0x4704A0`, a rival who stands in the city `0x470348`.
+- Such a rival: `+0x10` items and `+0x14` their list (races and movies in turn), `+0x44` rivals, `+0x48` the standings, `+0x4C` points for each place, `+0xDC` the item he is at, `+0xE0` begun. `0x264380` a race finished, `0x264400` failed, `0x264460` counts the standings.
+- Lists of the save: races at `+0xA58` (0x4C bytes each), tournaments and hidden ones at `+0xA68` (0x50 each). `0x283370(index)` takes a tournament off its list and puts its next race with the others: only for one that is about to start (`0x1D62D0` puts it back). `0x2808A0(event)` finds an event in either.
+- Cars of the rivals: config `+0x274`, 8 of 0x2C bytes, `+0` the car's id, -1 for any. `0x26B110(id)` sets all of them, `0x28DEB0(config, rivals, fixed)` on `[[[0x557F0C] + 0x10] + 0x18]` draws them.
+- Twelve functions take player 0 by a constant: `0x34340`, `0x6AFC0`, `0xB2D80`, `0x1D6430`, `0x1D7750`, `0x1D8260`, `0x1D8740`, `0x1D88A0`, `0x1D9330`, `0x264140`, `0x266660`, `0x364E40`. A player of another computer has no HUD (`+0x58`). `net_session::FirstPlayer` lends the place; the first, the second and the last only read where the car is.
+
+### Traffic's free cars and the heap
+- A model's free cars are a list at model `+0x5C`: array, u16 count `+4`, u16 room `+6`. `0x7E300` adds a car without looking at the room, `0x7DFB0` takes one, `0x79AB0` always adds. A car keeps its model at `+0x138` while free, so removing it twice writes past the array and breaks the heap: the game only removes one with a lane (`+0xFC`), parked (`+0xC4` = 1) or with a chassis (`+0xEC`).
+- Heap `[0x52B488]`: `+8` base, `+0x10` used, blocks with a header of 0x10 bytes; `0x1B4740` allocates, `0x1B49E0` frees.
+
+### The garage's lists
+- The wheels menus are lists of the Flash movie: names and a status each ("1" for sale, "3" owned, "4" installed, "5" locked, "6" not for this car), filled by `0x1519D0`. Types: 0x18 rim size, 0x19 tire profile, 0x1A tire width, 0x1F ride height, which also needs a suspension (`0x2707F0(2, 0)`).
+- Part names are in `[0x557F04]`: rims `+0xE8`, profiles `+0xF0`, widths `+0xF8`, heights `+0x100`; a name becomes a place in its list with `0x273EE0(type, name)`, which car data keeps (`+0x16` heights, `+0x18` widths, `+0x1A` rims, `+0x1C` profiles, front and rear). So new entries go last: saves keep places, not names.
+- An icon is a clip sent to a frame by the entry's place (`0x64D00(frame)`): 0 to 4 have a drawing, 5 only wipes the one before.

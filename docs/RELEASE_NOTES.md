@@ -15,14 +15,19 @@ Living changelog maintained continuously across chats and AI agents.
 **Highlights**
 - Trees and bushes made anew, with round crowns and sharp leaves.
 - Mods now really replace the game's files, and car parts from the PS2 version fit.
-- Multiplayer: career races have rivals and prizes again, street garages open, players show in purple on the maps.
+- Multiplayer: the career moves on together from a new save, rivals drive varied cars without jumping about, street garages open.
 - Lights flicker much less with ray tracing, and a crash on the way to the garage is gone.
 - New HDR settings: peak brightness, white level and highlights.
-- F10 panel with every option, in six languages.
+- F10 panel with every option, in six languages, now with the game's volumes.
+- F9 measures what each part of a frame really costs. It found heavy trees, now several times lighter.
 
 **Everybody in a multiplayer room needs this version.**
 
 ### Added
+- **Volume sliders** in the launcher and in F10 > Sound: everything, effects, voices, music and the player's car.
+- **Close the Game**, at the end of the game's Options and in the F10 panel. It asks first.
+- **Garage Limits** (on by default): every car can take all rim sizes, tire widths, tire profiles and ride heights the game has, and go down to 12 inches lower. Off, the garage offers what the original does.
+- The **special move** (Zone, Agro, Roar) in the controls screen, for controller and keyboard.
 - **Players in purple** on the small map and on the city's map in multiplayer, so that they are not mistaken for rivals (Multiplayer > Players in Purple).
 - The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
 - **HDR adjustments**: the screen's peak brightness, the white level and how strong the highlights are (Graphics > Screen, with HDR on).
@@ -31,11 +36,20 @@ Living changelog maintained continuously across chats and AI agents.
 ### Changed
 - **Trees**: made anew. In place of a few crossed flat pictures, trees and bushes of all four cities have round crowns with boughs and leaves that stay sharp from up close, lit as round shapes by the sun, the moon, lamps and headlights. Palms, hedges and bare winter trees keep the game's own shapes.
 - The room, the career together and the traffic were largely rewritten. The panel tells why a race cannot be started yet.
-- The **F9 profiler** no longer shows invented costs: it lists the options in use that weigh most, by the same impact the launcher tells.
+- The **F9 profiler** now measures instead of guessing: how many milliseconds a frame each part takes in the game, in its drawing and on the graphics card, and how many puffs of smoke, lights, cars and objects there are, now and at most. The log keeps the figures while it is open.
+- **Trees** near the camera took 4 to 7 ms of the processor in each frame. They take about 1 ms or less with the same look.
 - The update window, the first build of the game, the wheels' camber and spacing and the profiler are in all **six languages**.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- **Crash in multiplayer** when the traffic of the city changed hands, as on the way back from a race.
+- **Career together from a new save**: after the first car was bought, the first rivals and races did not show for the guest.
+- All rivals of a multiplayer race drove the **same car**. Everybody now sees the same varied ones.
+- **Rivals, players and traffic jumped** now and then on the other computers. They glide over lost and late packets.
+- A **rival in the city** could be challenged though another player had not got that far. The room now decides, as for any other race, and series against one rival count for everybody.
+- **Neon under the car** no longer colours the tyres' smoke, which flashed with the pulse.
+- **Camber and spacing** of the wheels were undone when confirmed or on leaving the garage. The Spacing entry has its icon.
+- The launcher **crashed when a controller's button was changed** in it.
 - **Crash on the way from the city to the garage** with ray tracing on.
 - **Mods now really replace the game's files.** Until now they were listed, but the game went on reading its own.
 - **Car parts from the PlayStation 2 version** came out twice as large and with torn surfaces. They now match the Xbox's.

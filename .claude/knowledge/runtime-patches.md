@@ -49,6 +49,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `app/main.cpp`, `app/game_code.cpp` | Functions for the monitor's scale are looked up at run time | Windows 10 before 1703 has none of them |
 | `cpu/dispatch.cpp` | More functions of the C runtime are exported to the game's DLL | Builds for x86-64 without SSE4.1 call them for rounding |
 | `gpu/d3d12.cpp`, `gpu/d3d11.cpp`, `gpu/vulkan.cpp` (`Sync`), `xdk/d3d8.cpp` | A target is written back to guest memory only as far as the texture there now goes | The address may have gone to a smaller texture, and the heap was overrun as a city loaded again |
+| `core/cost.h`, `gpu/gpu_clock.h` (new), `gpu/render_hooks.h` (`RenderContext::Mark`), the three backends, `gpu/vulkan_api.h`, `gpu/render_thread.cpp`, `app/main.cpp` | Time of a frame's parts on the title's thread, the renderer's and the GPU (time stamps); the parts are numbers whose names the title knows. Nothing is measured until `cost::g_on`. Direct3D 12 needs a barrier before each stamp, or a pass gets the time of the one before | The profiler of F9 |
 | `app/app.h` (`Settings::save_pack`), `app/main.cpp` | The folder that stands for the console's hard disk may be a pack's | The launcher's saves |
 
 Keep this table complete: every change under `sdk/` adds or updates a row here.

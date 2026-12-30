@@ -89,7 +89,7 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 | --- | --- |
 | **F10** / **LB + RB** in a menu | Open ReClub 3 in-game panel (options, multiplayer, tools) |
 | **F11** / **Alt + Enter** | Toggle fullscreen / windowed |
-| **F9** | Cycle performance overlay (FPS → detailed → profiler → off) |
+| **F9** | Cycle performance overlay (FPS → detailed → profiler, with the measured cost of each part → off) |
 | **F8** | Instant console-original comparison toggle |
 | **F7** | Toggle **Photo Free Cam** (WASD move, E/Space up, Q/Ctrl down, Mouse/Arrows/R-Stick look, Shift fast, Alt slow) |
 | **H** | Hide / show 100% of in-game HUD while in Photo Free Cam |

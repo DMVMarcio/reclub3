@@ -14,6 +14,15 @@ first, which on 2026-12-25 was San Diego.
   stalling on data left over from the front end. See [Multiplayer](MULTIPLAYER.md) for the test steps.
 - System Link direct discovery and gameplay with explicit local IPv4 bindings on two loopback addresses. Both UDP ports also
   bound to a local Radmin adapter. The Radmin test used one PC.
+- Multiplayer, two copies on one computer, each with a save of its own: a career from a new save, where the first races open for both
+  after the first car; ten races in a row and the way back to the city, both ending with code 0; the start of a career race with the
+  same varied rivals on both sides.
+- F9's profiler on the three renderers, driving in San Diego, and under the F10 panel. Its card's figures on Direct3D 12 with all
+  ray tracing and DLSS.
+- The garage's limits, on and off: 25-inch rims and 12 inches lower bought, kept, and driven in the city; camber and spacing kept
+  after confirming; the Spacing icon.
+- The Sound pages of the launcher and of F10, a controller's button changed in the launcher, the special move's box in the controls
+  screen, and Close the Game from the game's Options and from F10.
 - Multiplayer, two copies on one computer with the same save, reviewed on 2026-12-30 (D3D11, both exit with code 0):
   - the same 48 traffic cars in both copies, in the city and in a race, whichever of the two drives them;
   - a street garage in San Diego: the door opens, driving in loads the garage, and leaving it puts the car in front of the
@@ -371,6 +380,11 @@ profile loads with three copies of the game running at once.
 - How gradual steering feels; its speeds were chosen by calculation.
 - Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
+- Multiplayer between two real computers since the rivals' and traffic's movement was made smoother, and the crash of the traffic's
+  list on two of them. Being led to the start by a rival of the city, with one who is not open for another player.
+- The game's volumes by ear; the special move given to another button on a real controller; the Spacing icon on cars other than the
+  Mitsubishi Eclipse; a car on the largest wheels and at its lowest over a long drive.
+- The profiler's figures on graphics cards other than an RTX 5070.
 - Multiplayer between two real computers (LAN, direct IP, virtual LAN), with more than two players, and with different saves.
   A race driven to its end, its results screen, tournaments, a new car shown to the others, the garage from the pause menu in a
   network game, players with different versions, and cities other than San Diego.
