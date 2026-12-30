@@ -60,7 +60,8 @@ constexpr uint32_t kViewFloats = sizeof(Camera) / sizeof(float);
 const tree_shape::Shape* g_drawn = nullptr;  // by the draw under way
 float g_share = 1, g_size = 1;
 std::vector<uint32_t> g_indices;
-std::vector<std::pair<float, uint32_t>> g_order;
+std::vector<float> g_depths;
+std::vector<uint16_t> g_bins;
 
 float Length(const Vec3& v) { return std::sqrt(Dot(v, v)); }
 
@@ -110,20 +111,53 @@ const tree_shape::Shape* Find(const gpu::Assembled& geometry, const plants::Spec
     return kept.made.valid() ? nullptr : &kept.shape;
 }
 
+// Tells put the place of each of the first sprays from the farthest on. By steps of depth, a thousand over the tree:
+// sorting them outright took longer than all the rest of the city's drawing
+void BackToFront(const gpu::State& state, const std::vector<Vec3>& sprays, size_t count, const auto& put) {
+    constexpr size_t kSteps = 1024;
+    const auto& row = state.vsc[kProjectionRows + 3];
+    const float x = row[0], y = row[1], z = row[2];
+    g_depths.resize(count);
+    g_bins.resize(count);
+    float least = 1e9f, most = -1e9f;
+    for (size_t i = 0; i < count; i++) {
+        const float depth = x * sprays[i][0] + y * sprays[i][1] + z * sprays[i][2];
+        g_depths[i] = depth;
+        least = std::min(least, depth);
+        most = std::max(most, depth);
+    }
+    const float steps = float(kSteps - 1) / std::max(most - least, 1e-3f);
+    uint32_t starts[kSteps + 1] = {};
+    for (size_t i = 0; i < count; i++) {
+        g_bins[i] = uint16_t((most - g_depths[i]) * steps);
+        starts[g_bins[i] + 1]++;
+    }
+    for (size_t i = 0; i < kSteps; i++) starts[i + 1] += starts[i];
+    for (size_t i = 0; i < count; i++) put(starts[g_bins[i]]++, i);
+}
+
 void Dress(const gpu::State& state, const tree_shape::Shape& shape, float nearest, gpu::Assembled& a) {
     const size_t all = shape.sprays.size(), first = shape.vertices.size() - 4 * all;
     g_share = std::max(std::pow(std::min(1.0f, kWhole / nearest), 1.1f), kFewest);
     g_share = std::min(g_share, kMost / float(all));
     g_size = std::min(1 / std::sqrt(g_share), kLargest);
     const size_t count = std::min(all, size_t(std::ceil(float(all) * g_share)));
-    g_order.clear();
-    for (size_t i = 0; i < count; i++)
-        g_order.emplace_back(nearest < kSorted ? Seen(state, shape.sprays[i])[2] : 0.0f, uint32_t(first + 4 * i));
-    if (nearest < kSorted) std::ranges::sort(g_order);
-
-    g_indices = shape.bark;
-    for (const auto& [_, v] : g_order)
-        for (uint32_t corner : {0, 1, 2, 0, 2, 3}) g_indices.push_back(v + corner);
+    g_indices.resize(shape.bark.size() + 6 * count);
+    std::ranges::copy(shape.bark, g_indices.begin());
+    uint32_t* const sprays = g_indices.data() + shape.bark.size();
+    const auto put = [&](size_t place, size_t spray) {
+        const uint32_t v = uint32_t(first + 4 * spray);
+        uint32_t* const at = sprays + 6 * place;
+        at[0] = at[3] = v;
+        at[1] = v + 1;
+        at[2] = at[4] = v + 2;
+        at[5] = v + 3;
+    };
+    if (nearest < kSorted) {
+        BackToFront(state, shape.sprays, count, put);
+    } else {
+        for (size_t i = 0; i < count; i++) put(i, i);
+    }
 
     a.vertices.clear();
     a.regs = kGameRegisters | 1u << kFrom;
