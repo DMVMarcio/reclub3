@@ -125,6 +125,14 @@ void Look(const Vec3& from) {
     });
 }
 
+// Whether it is still what was seen: the game may have let go of it since the last look, as on the way to the garage,
+// and given its memory to something else
+bool Still(const Block& b) {
+    if (city_blocks::Is(b.at)) return city_blocks::Loaded(b.at) && Read(b.at).place == b.place;
+    const uint32_t kind = R32(b.at);
+    return (kind == kSolidProp || kind == kLampPost) && city_parts::Read(b.at + kPropPlace) == b.place;
+}
+
 // drawn as it is from close by, whatever it was last drawn as
 void Draw(X86Context& ctx, const Block& b) {
     const uint8_t detail = std::exchange(G<uint8_t>(b.at + city_blocks::kDetail), uint8_t(0));
@@ -168,7 +176,7 @@ void Teach(X86Context& ctx, const scene::Camera& camera) {
         const Block b = g_wanted.back();
         g_wanted.pop_back();
         auto it = g_known.find(b.at);
-        if (it == g_known.end()) continue;
+        if (it == g_known.end() || !Still(b)) continue;
         it->second.asked = g_frame;
         it->second.tries++;
         Post(Order::kLearn, b);
