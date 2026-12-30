@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "core/cost.h"
 #include "core/diag.h"
 #include "core/log.h"
 #include "gpu/backend.h"
@@ -234,7 +235,11 @@ public:
         // the title records one frame while the one before it draws, on the GPU too: a GPU bound frame rate then paces
         // the game like a frame rate cap, and the frame times the game measures match the frames shown
         Wait(last_present_, WaitFor::Frame, nullptr);
-        if (presents_) inner_->WaitGpuFrame(presents_ - 1);
+        {
+            cost::Scope waits(cost::kTitle, cost::kWaits);
+            if (presents_) inner_->WaitGpuFrame(presents_ - 1);
+        }
+        cost::EndFrame(cost::kTitle);
         presents_++;
         last_present_ = id;
         if (!live_) return;
@@ -538,6 +543,7 @@ private:
         if (id >= cur_->id) id = Submit();
         auto t = Clock::now();
         {
+            cost::Scope waits(cost::kTitle, cost::kWaits);
             std::unique_lock lock(m_);
             done_cv_.wait(lock, [&] { return done_.load() >= id; });
         }
@@ -558,6 +564,7 @@ private:
         for (;;) {
             Batch* b;
             {
+                cost::Scope waits(cost::kRenderer, cost::kWaits);
                 std::unique_lock lock(m_);
                 cv_.wait(lock, [&] { return stop_ || !queue_.empty(); });
                 if (queue_.empty()) break;
@@ -602,8 +609,12 @@ private:
             case Op::Copy: inner_->Copy(c.s1, c.s2, c.a, c.b, c.c, c.f, c.g); break;
             case Op::Present:
                 if (c.a) g_capture = true;
-                inner_->Present(c.s1);
+                {
+                    cost::Scope shown(cost::kRenderer, cost::kShown);
+                    inner_->Present(c.s1);
+                }
                 if (c.a) g_capture = false;  // a renderer already capturing leaves it
+                cost::EndFrame(cost::kRenderer);
                 break;
             case Op::Sync: inner_->Sync(c.a, c.b); break;
             case Op::RecordLate: inner_->RecordLate(c.a); break;

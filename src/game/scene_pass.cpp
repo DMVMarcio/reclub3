@@ -19,6 +19,7 @@
 #include "common/picture_look.h"
 #include "common/upscaling.h"
 #include "game/depth_blur.h"
+#include "game/frame_time.h"
 #include "game/lens_drops.h"
 #include "game/motion.h"
 #include "game/motion_blur.h"
@@ -241,37 +242,49 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
         const auto* bodies = reinterpret_cast<const motion::Body*>(values + kHead);
         const bool sent = count == kBefore + motion::Floats(movement);
         const bool seen = far_near && same && sent;
+        using frame_time::Pass;
         // the lens before the film: what is out of focus is still brighter than white
-        if (gpu::Picture* soft = closing.focus.strength > 0 && seen
-                                     ? depth_blur::Draw(context, *picture, *far_near, fitted, closing.focus)
-                                     : nullptr)
-            picture = soft;
+        if (closing.focus.strength > 0 && seen) {
+            Pass pass(context, frame_parts::kReplayFocus);
+            if (gpu::Picture* soft = depth_blur::Draw(context, *picture, *far_near, fitted, closing.focus))
+                picture = soft;
+        }
         // before it is enlarged: what does that expects colours that end at white
-        if (gpu::Picture* finished =
-                picture_look::Wanted() ? picture_look::Finish(context, *picture, &part.left) : nullptr)
-            picture = finished;
+        if (picture_look::Wanted()) {
+            Pass pass(context, frame_parts::kLook);
+            if (gpu::Picture* finished = picture_look::Finish(context, *picture, &part.left)) picture = finished;
+        }
         const bool blurs = movement.frames > 0;
         gpu::Picture* mirrored = wet_road::Mirrored();
-        const bool moved =
-            (g_open.gathers || blurs) && seen &&
-            view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
-            motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, mirrored, *g_motion);
-        const bool gathered =
-            g_open.gathers && moved && Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement);
-        if (g_method == upscaling::kOff && smaller->w == whole->w && smaller->h == whole->h) {
-            context.RunPass({.hlsl = kHlsl,
-                             .ps = "copy",
-                             .in = {picture},
-                             .rect = {place.left, place.top, place.right, place.bottom}},
-                            *whole);
-        } else if (!gathered) {
-            fsr1::Draw(context, *picture, part, *whole, place);
+        bool moved = false;
+        if ((g_open.gathers || blurs) && seen) {
+            Pass pass(context, blurs ? frame_parts::kMotionBlur : frame_parts::kUpscaling);
+            moved = view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
+                    motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, mirrored, *g_motion);
+        }
+        {
+            Pass pass(context, g_method == upscaling::kOff ? frame_parts::kLook : frame_parts::kUpscaling);
+            const bool gathered = g_open.gathers && moved &&
+                                  Gather(context, *smaller, *picture, *far_near, fitted, *whole, place, movement);
+            if (g_method == upscaling::kOff && smaller->w == whole->w && smaller->h == whole->h) {
+                context.RunPass({.hlsl = kHlsl,
+                                 .ps = "copy",
+                                 .in = {picture},
+                                 .rect = {place.left, place.top, place.right, place.bottom}},
+                                *whole);
+            } else if (!gathered) {
+                fsr1::Draw(context, *picture, part, *whole, place);
+            }
         }
         if (blurs && moved) {
+            Pass pass(context, frame_parts::kMotionBlur);
             const auto* wheels = reinterpret_cast<const motion::Wheel*>(bodies + size_t(movement.bodies));
             motion_blur::Draw(context, *whole, &place.left, *far_near, *g_motion, fitted, movement, wheels);
         }
-        lens_drops::Draw(context, *whole, &place.left, closing.water);
+        {
+            Pass pass(context, frame_parts::kLensDrops);
+            lens_drops::Draw(context, *whole, &place.left, closing.water);
+        }
         // the smoke that marks a tournament is drawn with the display, behind the buildings all the same
         gpu::TargetBase* behind = context.FindTarget(state.zs, true);
         if (far_near && same && behind && behind != depth) context.PutDepth(*far_near, *behind);

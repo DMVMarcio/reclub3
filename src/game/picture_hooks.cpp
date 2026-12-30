@@ -1,7 +1,9 @@
 #include "game/picture_hooks.h"
 
 #include <memory>
+#include <utility>
 
+#include "common/ray_tracing.h"
 #include "game/ambient_occlusion.h"
 #include "game/bounced_light.h"
 #include "game/car_paint.h"
@@ -12,6 +14,7 @@
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
 #include "game/foliage.h"
+#include "game/frame_time.h"
 #include "game/grass.h"
 #include "game/light_beams.h"
 #include "game/lightning.h"
@@ -73,6 +76,62 @@ public:
     }
 };
 
+// the part of the frame that a pass of ours is; those of the picture's end tell theirs apart themselves
+frame_parts::Part PartOf(uint32_t id) {
+    using namespace frame_parts;
+    switch (id) {
+        case scene::kAmbientOcclusion:
+            return kAmbientOcclusion;
+        case scene::kMaterials:
+            return kSurfaces;
+        case scene::kCarShadows:
+            return kCarShadows;
+        case scene::kWetRoad:
+        case scene::kReflections:
+            return kWetRoad;
+        case scene::kCityDrawn:
+        case scene::kLights:
+            return kLights;
+        case scene::kFog:
+            return kFog;
+        case scene::kBouncedLight:
+            return kBouncedLight;
+        case scene::kLightBeams:
+            return kLightBeams;
+        case scene::kPuffs:
+            return kSmoke;
+        case scene::kRain:
+            return kRain;
+        case scene::kClouds:
+            return kClouds;
+        case scene::kSkyLight:
+            return kSkyLight;
+        case scene::kSunRays:
+            return kSunRays;
+        case scene::kLowMist:
+            return kLowMist;
+        case scene::kNightSky:
+            return kNightSky;
+        case scene::kSunMoon:
+            return kSunMoon;
+        case scene::kFlash:
+            return kLightning;
+        case scene::kGrass:
+            return kGrass;
+        case scene::kLitter:
+            return kLitter;
+        case scene::kPaintMap:
+            return kCarPicture;
+        case scene::kRaysBegin:
+        case scene::kRayBlock:
+            return kRayScene;
+        case scene::kRaysEnd:
+            return kRayCars;
+        default:
+            return kRest;
+    }
+}
+
 class Hooks final : public gpu::RenderHooks {
 public:
     const gpu::ShaderHooks* Shaders() const override {
@@ -115,17 +174,25 @@ public:
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
     }
     bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
+        draws_++;
         if (city_shape::Take(state, geometry)) return false;
-        ray_scene::Draw(state, geometry);
-        foliage::Draw(state, geometry);
+        if (ray_tracing::Any()) {
+            cost::Scope rays(cost::kRenderer, frame_parts::kRayScene);
+            ray_scene::Draw(state, geometry);
+        }
+        if (foliage::Watched()) {
+            cost::Scope trees(cost::kRenderer, frame_parts::kTrees);
+            foliage::Draw(state, geometry);
+        }
         return true;
     }
     void Drawn(gpu::RenderContext& context, const gpu::State& state, const gpu::PixelKey&) override {
         ray_scene::Drawn(context, state);
     }
-    bool Bound(gpu::RenderContext&, const gpu::State&, gpu::TargetBase*, gpu::TargetBase*,
+    bool Bound(gpu::RenderContext& context, const gpu::State&, gpu::TargetBase*, gpu::TargetBase*,
                bool pretransformed) override {
         flat_ = pretransformed;
+        frame_time::BeforeDraw(context, foliage::Variant() != 0);
         return false;
     }
     void Viewport(const gpu::State& state, const gpu::TargetBase& target, float view[4], tagRECT& scissor) override {
@@ -139,7 +206,11 @@ public:
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
+        frame_time::Pass pass(context, PartOf(id));
         switch (id) {
+            case scene::kPart:
+                frame_time::Turned(context, values, count);
+                break;
             case scene::kAmbientOcclusion:
                 ambient_occlusion::Draw(context, state, values, count);
                 break;
@@ -240,6 +311,7 @@ public:
         }
     }
     gpu::Picture* Frame(gpu::RenderContext&, gpu::TargetBase&) override {
+        frame_parts::g_counts[frame_parts::kDraws] = std::exchange(draws_, 0);
         fill_window::EndFrame();
         foliage::EndView();
         materials::Forget();
@@ -269,7 +341,8 @@ public:
     }
 
 private:
-    bool flat_ = false;  // the draw's vertices are in the picture's pixels, not in the world
+    uint32_t draws_ = 0;  // of the game, in this frame
+    bool flat_ = false;   // the draw's vertices are in the picture's pixels, not in the world
 };
 
 }  // namespace

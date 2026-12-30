@@ -478,6 +478,11 @@ call = "SubtitlesByDefault"
 at = 0x92970
 call = "BeforeCityPhase"
 
+# each part of the city in each of its phases, before it is drawn (src/game/frame_time.cpp)
+[[hook]]  # by hand: the profiler counts them apart
+at = 0x92A60
+call = "BeforeCityPart"
+
 # a movie being played, before it looks at the buttons that end it (src/game/debug.cpp)
 [[hook]]
 at = 0x15ACFD

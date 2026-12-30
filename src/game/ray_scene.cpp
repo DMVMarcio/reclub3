@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common/ray_tracing.h"
+#include "game/frame_time.h"
 #include "game/picture_holes.h"
 #include "game/ray_blocks.h"
 #include "game/ray_mesh.h"
@@ -344,9 +345,11 @@ bool Run(gpu::RenderContext& context, const Pass& pass) {
     rays::Native native = Native(context);
     if (!g_camera || !native) return false;
     if (g_changed) {
+        frame_time::Pass building(context, frame_parts::kRayScene);
         static std::vector<rays::Instance> instances;
         instances.clear();
         Collect(instances);
+        frame_parts::g_counts[frame_parts::kRayThings] = uint32_t(instances.size());
         bool built = g_world.Build(native.list.Get(), instances, g_addresses);
         g_changed = !built;
         if (!built) {

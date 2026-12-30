@@ -20,6 +20,7 @@
 #include <backends/imgui_impl_win32.h>
 
 #include "app/app.h"
+#include "core/cost.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "gpu/backend.h"
@@ -323,6 +324,7 @@ void Pace(uint32_t blanks) {
     auto period = std::chrono::nanoseconds(ns);
     next += period;
     if (next < now - period) next = now;
+    cost::Scope waits(cost::kTitle, cost::kWaits);
     while (clock::now() + std::chrono::milliseconds(2) < next) Sleep(1);
     while (clock::now() < next) std::this_thread::yield();
     MeasureFrame(now, clock::now());

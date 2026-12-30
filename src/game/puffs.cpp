@@ -15,6 +15,7 @@
 
 #include "common/effects.h"
 #include "game/air.h"
+#include "game/frame_time.h"
 #include "game/light_hlsl.h"
 #include "game/steam.h"
 #include "game/tyre_smoke.h"
@@ -384,6 +385,7 @@ void Send() {
     g_now.open = false;
     std::vector<Puff>& all = g_now.puffs;
     Follow(g_now.camera, all);
+    frame_parts::g_counts[frame_parts::kPuffs] = uint32_t(all.size());
     if (all.empty()) return;
     std::ranges::sort(all, {}, [](const Puff& p) { return p.place[2]; });  // the farthest first
     std::vector<float> values(kAirFloats + all.size() * kFloats);

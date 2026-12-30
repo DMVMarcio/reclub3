@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -29,6 +30,7 @@
 #include "core/log.h"
 #include "gpu/backend_common.h"
 #include "gpu/capture.h"
+#include "gpu/gpu_clock.h"
 #include "gpu/render_hooks.h"
 #include "gpu/shader_builds.h"
 #include "gpu/spirv.h"
@@ -557,6 +559,52 @@ Use UseOf(VkImageLayout l, bool depth) {
     }
 }
 
+// the GPU's time, by timestamp queries
+class VulkanClock final : public GpuClock {
+public:
+    using List = std::function<VkCommandBuffer()>;
+    // upload runs before cmd: the queries are made ready in it, outside any render pass. tick: nanoseconds, 0 without
+    void Start(VkDevice dev, float tick, List cmd, List upload) {
+        dev_ = dev;
+        tick_ = tick;
+        cmd_ = std::move(cmd);
+        upload_ = std::move(upload);
+    }
+    void Stop() {
+        if (pool_) vkDestroyQueryPool(dev_, pool_, nullptr);
+        pool_ = VK_NULL_HANDLE;
+    }
+
+protected:
+    bool Open(uint32_t slot) override {
+        if (tick_ <= 0) return false;
+        VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        qi.queryCount = kStamps;
+        if (!pool_ && vkCreateQueryPool(dev_, &qi, nullptr, &pool_) != VK_SUCCESS) {
+            tick_ = 0;
+            return false;
+        }
+        vkCmdResetQueryPool(upload_(), pool_, slot * kMarks, kMarks);
+        return true;
+    }
+    void Stamp(uint32_t index) override {
+        vkCmdWriteTimestamp2(cmd_(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, pool_, index);
+    }
+    void Close(uint32_t, uint32_t) override {}
+    double Ticks(uint32_t slot, uint32_t count, uint64_t* out) override {
+        VkResult got = vkGetQueryPoolResults(dev_, pool_, slot * kMarks, count, count * sizeof(uint64_t), out,
+                                             sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+        return got == VK_SUCCESS ? tick_ : 0;
+    }
+
+private:
+    VkDevice dev_ = VK_NULL_HANDLE;
+    float tick_ = 0;
+    List cmd_, upload_;
+    VkQueryPool pool_ = VK_NULL_HANDLE;
+};
+
 class VulkanBackend final : public Backend, public RenderContext {
 public:
     ~VulkanBackend() override;
@@ -595,6 +643,7 @@ public:
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
     bool PutDepth(Picture& from, TargetBase& to) override;
+    void Mark(uint8_t part) override { clock_.Mark(part); }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -922,6 +971,7 @@ private:
         uint32_t va;
         std::vector<Query> queries;
     };
+    VulkanClock clock_;
     VkQueryPool query_pool_ = VK_NULL_HANDLE;
     std::vector<uint64_t> query_value_ = std::vector<uint64_t>(kQueries);  // the submit that last ran each
     uint32_t query_next_ = 0;
@@ -1029,6 +1079,7 @@ VulkanBackend::~VulkanBackend() {
         }
         vkDestroySemaphore(device_, timeline_, nullptr);
         vkDestroyQueryPool(device_, query_pool_, nullptr);
+        clock_.Stop();
         SavePipelineCache();
         vkDestroyPipelineCache(device_, pipeline_cache_, nullptr);
         TakeBuiltPipelines();
@@ -1318,6 +1369,9 @@ bool VulkanBackend::CreateFrames() {
 
 // without one visibility tests stay pending, as they do on a renderer that has none
 void VulkanBackend::CreateQueries() {
+    clock_.Start(
+        device_, props_.limits.timestampComputeAndGraphics ? props_.limits.timestampPeriod : 0, [this] { return Cmd(); },
+        [this] { return CurrentFrame().upload; });
     VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qi.queryType = VK_QUERY_TYPE_OCCLUSION;
     qi.queryCount = kQueries;
@@ -3639,11 +3693,14 @@ void VulkanBackend::Present(const Surface& front) {
     bool show = !hold && !minimized_ && swapchain_ && Acquire(f.acquired, index);
     g_perf.swap += PerfMs(perf_swap);
     if (show) shown_t_ = now;
+    clock_.Mark(cost::kShown);
     if (show) DrawFrame(shown ? shown->img : nullptr, index);
+    clock_.EndFrame();
     Presenting p{f.acquired, show ? rendered_[index] : VK_NULL_HANDLE};
     Submit(false, show ? &p : nullptr);
     present_value_[presents_ % (kFrames + 1)].store(value_);
     if (show) {
+        cost::Scope waits(cost::kRenderer, cost::kWaits);
         perf_swap = PerfClock::now();
         PresentImage(index);
         g_perf.swap += PerfMs(perf_swap);
@@ -3659,6 +3716,7 @@ void VulkanBackend::Present(const Surface& front) {
     CountFps();
     if (diag::Perf()) LogPerf();
     ApplySettings();
+    clock_.BeginFrame();
     if (cache_unsaved_ && std::chrono::steady_clock::now() - cache_t_.load() > kCacheIdle) SavePipelineCache();
 }
 

@@ -5,6 +5,7 @@
 
 #include <bit>
 
+#include "game/frame_time.h"
 #include "game/motion_blur.h"
 #include "game/picture_look.h"
 #include "game/scene_pass.h"
@@ -15,10 +16,11 @@ using namespace kernel;
 namespace {
 
 // an effect drawn by a thiscall that takes nothing the frame needs back
-#define LEAVE_OUT_WHEN_OFF(address, setting, arguments)          \
+#define LEAVE_OUT_WHEN_OFF(address, setting, arguments, part)    \
     X86_EXTERN_FUNC(__imp__sub_##address);                       \
     X86_FUNC(sub_##address) {                                    \
         if (!effects::setting) return Return(ctx, 0, arguments); \
+        frame_time::During during(ctx, frame_parts::part);       \
         __imp__sub_##address(ctx, base);                         \
     }
 
@@ -49,16 +51,16 @@ bool IsCity(uint32_t part) {
 
 }  // namespace
 
-LEAVE_OUT_WHEN_OFF(00032220, g_light_trails, 0)
-LEAVE_OUT_WHEN_OFF(000992C0, g_sun_glare, 6)
-LEAVE_OUT_WHEN_OFF(003316F0, g_road_reflections, 0)
-LEAVE_OUT_WHEN_OFF(00332460, g_car_reflections, 0)
-LEAVE_OUT_WHEN_OFF(00332810, g_car_reflections, 10)
-LEAVE_OUT_WHEN_OFF(00032A40, g_haze, 0)
-LEAVE_OUT_WHEN_OFF(000337D0, g_particles, 0)
-LEAVE_OUT_WHEN_OFF(000382A0, g_particles, 0)
-LEAVE_OUT_WHEN_OFF(00337820, g_rain, 0)
-LEAVE_OUT_WHEN_OFF(00335430, g_rain, 0)
+LEAVE_OUT_WHEN_OFF(00032220, g_light_trails, 0, kEffects)
+LEAVE_OUT_WHEN_OFF(000992C0, g_sun_glare, 6, kEffects)
+LEAVE_OUT_WHEN_OFF(003316F0, g_road_reflections, 0, kRoadPicture)
+LEAVE_OUT_WHEN_OFF(00332460, g_car_reflections, 0, kCarPicture)
+LEAVE_OUT_WHEN_OFF(00332810, g_car_reflections, 10, kCarPicture)
+LEAVE_OUT_WHEN_OFF(00032A40, g_haze, 0, kEffects)
+LEAVE_OUT_WHEN_OFF(000337D0, g_particles, 0, kParticles)
+LEAVE_OUT_WHEN_OFF(000382A0, g_particles, 0, kParticles)
+LEAVE_OUT_WHEN_OFF(00337820, g_rain, 0, kEffects)
+LEAVE_OUT_WHEN_OFF(00335430, g_rain, 0, kEffects)
 
 // the blur at the edges of the picture, thiscall(1): with motion_blur.cpp it would be there twice
 X86_EXTERN_FUNC(__imp__sub_000463D0);

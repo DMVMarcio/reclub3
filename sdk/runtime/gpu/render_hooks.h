@@ -123,6 +123,8 @@ public:
     virtual void NativeDone() {}
     // from Drawn: the ID3D12Resource of the texture a stage read, for pixel shaders to read; null for none, or a target
     virtual void* NativeTexture(int /*stage*/) { return nullptr; }
+    // what is drawn from here on counts as this part of the frame's time on the GPU (core/cost.h)
+    virtual void Mark(uint8_t /*part*/) {}
     virtual void Capture(TargetBase& t, const char* tag, float mul) = 0;  // F3: saves t as NNNN_tag_data
     virtual float Scale() const = 0;                                      // render scale
     virtual void GuestSize(uint32_t& w, uint32_t& h) const = 0;           // the title's back buffer

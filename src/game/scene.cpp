@@ -14,6 +14,7 @@
 #include "game/clouds.h"
 #include "game/distance_fog.h"
 #include "game/foliage.h"
+#include "game/frame_time.h"
 #include "game/grass.h"
 #include "game/light_beams.h"
 #include "game/light_sources.h"
@@ -38,6 +39,7 @@
 #include "xdk/hle.h"
 
 using namespace kernel;
+using namespace frame_parts;
 
 namespace {
 
@@ -84,6 +86,12 @@ scene::Camera CameraToCome() {
     return ReadCamera(views + kFirstView + view * kViewSize, 12);
 }
 
+// for the profiler: what the game's thread works out for a pass of ours
+void As(frame_parts::Part part, const auto& work) {
+    cost::Scope scope(cost::kTitle, part);
+    work();
+}
+
 // the game writes some of its drawing as commands of the graphics chip, which the runtime reads at the next call
 void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
@@ -109,9 +117,11 @@ void BeginScene(X86Context& ctx, uint8_t*) {
 // all of the view is drawn but the display that goes over it
 void EndScene(X86Context& ctx, uint8_t*) {
     car_paint::SendEnd();
-    if (!scene_pass::Wanted()) return;
-    SendDrawing(ctx);
-    scene_pass::SendEnd();
+    if (scene_pass::Wanted()) {
+        SendDrawing(ctx);
+        scene_pass::SendEnd();
+    }
+    frame_time::Turn(ctx, frame_parts::kDisplay);
 }
 
 // the picture that cars reflect is made, and is still the one drawn to
@@ -130,6 +140,7 @@ void AfterRoad(X86Context& ctx, uint8_t*) {
 
 // the city and its cars are drawn, and no glow, haze or glass of theirs is
 void AfterCity(X86Context& ctx, uint8_t*) {
+    frame_time::Turn(ctx, frame_parts::kEffects);
     const bool streets = litter_pass::Wanted() || steam::Wanted() || low_mist::Wanted() || grass::Wanted();
     bool in_air = puffs::Wanted() || rain::Wanted() || litter_pass::Wanted();
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || low_mist::Wanted() || in_air;
@@ -141,25 +152,27 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     scene::Camera camera = ReadCamera();
     std::vector<light_sources::Light> seen;
     if (pictured || car_paint::Wanted()) {
+        cost::Scope counting(cost::kTitle, frame_parts::kLights);
         std::vector<light_sources::Light> lights = light_sources::Take(ctx, camera);
+        frame_parts::g_counts[frame_parts::kLamps] = uint32_t(lights.size());
         if (pictured) seen = light_sources::Seen(camera, lights);
         car_paint::Keep(std::move(lights));
     }
-    if (sky_light::Any()) sky_light::Send(camera);
-    if (city_lights::Wanted()) city_lights::SendLights(camera, seen);
-    if (bounced_light::Wanted()) bounced_light::Send(camera);
-    if (streets) street_air::Step(camera.place);
-    if (grass::Wanted()) grass::Send(camera);
+    if (sky_light::Any()) As(kSkyLight, [&] { sky_light::Send(camera); });
+    if (city_lights::Wanted()) As(kLights, [&] { city_lights::SendLights(camera, seen); });
+    if (bounced_light::Wanted()) As(kBouncedLight, [&] { bounced_light::Send(camera); });
+    if (streets) As(kLowMist, [&] { street_air::Step(camera.place); });
+    if (grass::Wanted()) As(kGrass, [&] { grass::Send(camera); });
     if (lightning::Wanted()) lightning::Send(camera);
-    if (clouds::Wanted()) clouds::Send(camera);
-    if (sun_moon::Wanted()) sun_moon::Send(camera);
+    if (clouds::Wanted()) As(kClouds, [&] { clouds::Send(camera); });
+    if (sun_moon::Wanted()) As(kSunMoon, [&] { sun_moon::Send(camera); });
     if (distance_fog::Wanted()) distance_fog::Send(camera);
-    if (night_sky::Wanted()) night_sky::Send(ctx, camera);
-    if (low_mist::Wanted()) low_mist::Send(camera, seen);
-    if (steam::Wanted()) steam::Step(camera.place);
-    if (litter_pass::Wanted()) litter_pass::Send(camera, seen);
-    if (sun_rays::Wanted()) sun_rays::Send(camera);
-    if (light_beams::Wanted()) light_beams::Send(camera, seen);
+    if (night_sky::Wanted()) As(kNightSky, [&] { night_sky::Send(ctx, camera); });
+    if (low_mist::Wanted()) As(kLowMist, [&] { low_mist::Send(camera, seen); });
+    if (steam::Wanted()) As(kLowMist, [&] { steam::Step(camera.place); });
+    if (litter_pass::Wanted()) As(kLitter, [&] { litter_pass::Send(camera, seen); });
+    if (sun_rays::Wanted()) As(kSunRays, [&] { sun_rays::Send(camera); });
+    if (light_beams::Wanted()) As(kLightBeams, [&] { light_beams::Send(camera, seen); });
     if (puffs::Wanted()) puffs::Begin(camera, seen);
     if (rain::Wanted()) rain::Begin(camera, seen);
 }
@@ -176,8 +189,8 @@ void AfterLights(X86Context& ctx, uint8_t*) {
 void AfterParticles(X86Context& ctx, uint8_t*) {
     if (!puffs::Wanted() && !rain::Wanted()) return;
     SendDrawing(ctx);
-    puffs::Send();
-    rain::Send();
+    As(kSmoke, [] { puffs::Send(); });
+    As(kRain, [] { rain::Send(); });
 }
 
 // before each phase of the city, its bit in ebp
@@ -185,8 +198,8 @@ void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
-        city_shape::Gather(ctx);
-    if (ray_tracing::Any()) ray_blocks::Teach(ctx, ReadCamera());
+        As(kSkyLight, [&] { city_shape::Gather(ctx); });
+    if (ray_tracing::Any()) As(kRayScene, [&] { ray_blocks::Teach(ctx, ReadCamera()); });
     if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();

@@ -35,6 +35,7 @@
 #include "gpu/backend.h"
 #include "gpu/backend_common.h"
 #include "gpu/capture.h"
+#include "gpu/gpu_clock.h"
 #include "gpu/render_hooks.h"
 #include "gpu/shader_builds.h"
 #include "gpu/shaders.h"
@@ -255,6 +256,59 @@ struct DrawBinds {
     uint32_t samplers = UINT32_MAX;
 };
 
+// the GPU's time, by timestamp queries
+class D3D12Clock final : public GpuClock {
+public:
+    void Start(ID3D12Device* dev, ID3D12CommandQueue* queue, ID3D12GraphicsCommandList* list) {
+        dev_ = dev;
+        queue_ = queue;
+        list_ = list;
+    }
+
+protected:
+    bool Open(uint32_t) override {
+        if (at_) return true;
+        if (tried_) return false;
+        tried_ = true;
+        D3D12_QUERY_HEAP_DESC qd{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, kStamps, 0};
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_READBACK};
+        D3D12_RESOURCE_DESC bd = BufferDesc(uint64_t(kStamps) * sizeof(uint64_t));
+        void* p = nullptr;
+        if (FAILED(queue_->GetTimestampFrequency(&rate_)) || !rate_ ||
+            FAILED(dev_->CreateQueryHeap(&qd, IID_PPV_ARGS(&heap_))) ||
+            FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                 IID_PPV_ARGS(&back_))) ||
+            FAILED(back_->Map(0, nullptr, &p)))
+            return false;
+        at_ = static_cast<const uint64_t*>(p);
+        return true;
+    }
+    void Stamp(uint32_t index) override {
+        // a stamp by itself does not wait for the draws before it: their time went to the next pass
+        D3D12_RESOURCE_BARRIER done{D3D12_RESOURCE_BARRIER_TYPE_UAV};
+        list_->ResourceBarrier(1, &done);
+        list_->EndQuery(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, index);
+    }
+    void Close(uint32_t slot, uint32_t count) override {
+        const uint32_t from = slot * kMarks;
+        list_->ResolveQueryData(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, from, count, back_.Get(), from * sizeof(uint64_t));
+    }
+    double Ticks(uint32_t slot, uint32_t count, uint64_t* out) override {
+        std::memcpy(out, at_ + slot * kMarks, count * sizeof(uint64_t));
+        return 1e9 / double(rate_);
+    }
+
+private:
+    ID3D12Device* dev_ = nullptr;
+    ID3D12CommandQueue* queue_ = nullptr;
+    ID3D12GraphicsCommandList* list_ = nullptr;
+    ComPtr<ID3D12QueryHeap> heap_;
+    ComPtr<ID3D12Resource> back_;
+    const uint64_t* at_ = nullptr;
+    uint64_t rate_ = 0;
+    bool tried_ = false;
+};
+
 class D3D12Backend final : public Backend, public RenderContext {
 public:
     ~D3D12Backend() override;
@@ -297,6 +351,7 @@ public:
         const DrawTextures* t = last_draw_.textures;
         return t && !t->rt[stage] ? t->res[stage] : nullptr;
     }
+    void Mark(uint8_t part) override { clock_.Mark(part); }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -669,6 +724,7 @@ private:
         std::vector<Query> queries;
         uint64_t fence;
     };
+    D3D12Clock clock_;
     ComPtr<ID3D12QueryHeap> query_heap_;
     ComPtr<ID3D12Resource> query_rb_;
     const uint64_t* query_counts_ = nullptr;
@@ -841,6 +897,7 @@ void D3D12Backend::CreateFrames() {
     dev_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_));
     event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     dev_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, frames_[0].alloc.Get(), nullptr, IID_PPV_ARGS(&cl_));
+    clock_.Start(dev_.Get(), queue_.Get(), cl_.Get());
 }
 
 // gamma ramp as a 256 x 1 lookup
@@ -3144,7 +3201,9 @@ void D3D12Backend::Present(const Surface& front) {
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
     uint32_t bi = swap_->GetCurrentBackBufferIndex();
+    clock_.Mark(cost::kShown);
     DrawFrame(shown, bi);
+    clock_.EndFrame();
     Submit(false);
     present_fence_[presents_ % (kFrames + 1)].store(fence_value_);
     DeliverReports();
@@ -3155,6 +3214,7 @@ void D3D12Backend::Present(const Surface& front) {
     if (!hold) {
         bool vsync = app::Get().vsync;
         auto perf_swap = PerfClock::now();
+        cost::Scope waits(cost::kRenderer, cost::kWaits);
         swap_->Present(vsync ? 1 : 0, !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
         g_perf.swap += PerfMs(perf_swap);
         shown_t_ = now;
@@ -3169,6 +3229,7 @@ void D3D12Backend::Present(const Surface& front) {
     CountFps();
     if (diag::Perf()) LogPerf();
     ApplySettings();
+    clock_.BeginFrame();
 }
 
 // the slot is not reused before the caller's wait: the title runs at most one present ahead

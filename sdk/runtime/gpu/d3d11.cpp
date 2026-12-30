@@ -34,6 +34,7 @@
 #include "core/log.h"
 #include "gpu/backend_common.h"
 #include "gpu/capture.h"
+#include "gpu/gpu_clock.h"
 #include "gpu/render_hooks.h"
 #include "gpu/shader_builds.h"
 #include "gpu/pack_memory.h"
@@ -260,6 +261,47 @@ struct Readable {
     ID3D11ShaderResourceView* srv;
 };
 
+// the GPU's time, by timestamp queries
+class D3D11Clock final : public GpuClock {
+public:
+    void Start(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
+        dev_ = dev;
+        ctx_ = ctx;
+    }
+
+protected:
+    bool Open(uint32_t slot) override {
+        if (!Made(frames_[slot], D3D11_QUERY_TIMESTAMP_DISJOINT)) return false;
+        ctx_->Begin(frames_[slot].Get());
+        return true;
+    }
+    void Stamp(uint32_t index) override {
+        if (Made(stamps_[index], D3D11_QUERY_TIMESTAMP)) ctx_->End(stamps_[index].Get());
+    }
+    void Close(uint32_t slot, uint32_t) override { ctx_->End(frames_[slot].Get()); }
+    double Ticks(uint32_t slot, uint32_t count, uint64_t* out) override {
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT whole{};
+        constexpr UINT kAsIs = D3D11_ASYNC_GETDATA_DONOTFLUSH;
+        if (ctx_->GetData(frames_[slot].Get(), &whole, sizeof(whole), kAsIs) != S_OK || whole.Disjoint || !whole.Frequency)
+            return 0;
+        for (uint32_t i = 0; i < count; i++) {
+            ID3D11Query* q = stamps_[slot * kMarks + i].Get();
+            if (!q || ctx_->GetData(q, &out[i], sizeof(uint64_t), kAsIs) != S_OK) return 0;
+        }
+        return 1e9 / double(whole.Frequency);
+    }
+
+private:
+    bool Made(ComPtr<ID3D11Query>& q, D3D11_QUERY kind) {
+        D3D11_QUERY_DESC qd{kind, 0};
+        return q || SUCCEEDED(dev_->CreateQuery(&qd, &q));
+    }
+    ID3D11Device* dev_ = nullptr;
+    ID3D11DeviceContext* ctx_ = nullptr;
+    std::array<ComPtr<ID3D11Query>, kSlots> frames_;
+    std::array<ComPtr<ID3D11Query>, kStamps> stamps_;  // made on first use
+};
+
 class D3D11Backend final : public Backend, public RenderContext {
 public:
     ~D3D11Backend() override;
@@ -293,6 +335,7 @@ public:
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
     bool PutDepth(Picture& from, TargetBase& to) override;
+    void Mark(uint8_t part) override { clock_.Mark(part); }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
     void GuestSize(uint32_t& w, uint32_t& h) const override {
@@ -549,6 +592,7 @@ private:
     uint32_t query_next_ = 0;
     std::vector<Query> counted_;  // since the last ClearReport
     std::deque<Report> reports_;
+    D3D11Clock clock_;
     ComPtr<ID3D11Query> idle_;  // Flush waits for it
 
     RenderHooks* hooks_ = nullptr;
@@ -587,6 +631,7 @@ bool D3D11Backend::Init(uint32_t width, uint32_t height) {
     CreateBackBufferView();
     CreateBuffers();
     CreatePassStates();
+    clock_.Start(dev_.Get(), ctx_.Get());
     {
         // a renderer swapped in starts while the window thread runs ImGui
         std::lock_guard lock(app::UiLock());
@@ -2455,7 +2500,9 @@ void D3D11Backend::Present(const Surface& front) {
     if (t && (written || LatchCpuWrite(*t))) UploadTarget(*t, front);
     Pic* shown = ShownPicture(t);
     if (ramp_dirty_) UploadGammaRamp();
+    clock_.Mark(cost::kShown);
     DrawFrame(shown);
+    clock_.EndFrame();
     // a frame missing draws is not shown, the last whole one stays up
     auto now = std::chrono::steady_clock::now();
     bool hold = unfinished_ && now - shown_t_ < kHoldMax;
@@ -2463,6 +2510,7 @@ void D3D11Backend::Present(const Surface& front) {
     if (!hold) {
         bool vsync = app::Get().vsync;
         auto perf_swap = PerfClock::now();
+        cost::Scope waits(cost::kRenderer, cost::kWaits);
         swap_->Present(vsync ? 1 : 0, !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
         g_perf.swap += PerfMs(perf_swap);
         shown_t_ = now;
@@ -2479,6 +2527,7 @@ void D3D11Backend::Present(const Surface& front) {
     CountFps();
     if (diag::Perf()) LogPerf();
     ApplySettings();
+    clock_.BeginFrame();
 }
 
 void D3D11Backend::ApplySettings() {

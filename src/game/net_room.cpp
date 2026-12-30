@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "app/app.h"
+#include "common/frame_parts.h"
 #include "common/party.h"
 #include "core/log.h"
 #include "game/menus.h"
@@ -65,6 +66,7 @@ party::Presence Presence(uint32_t stage, uint32_t screen) {
 namespace net_room {
 
 void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
+    cost::Scope scope(cost::kTitle, frame_parts::kNetwork);
     FollowSession(screen);
     net_motion::Pose car;
     LocalCar(car);

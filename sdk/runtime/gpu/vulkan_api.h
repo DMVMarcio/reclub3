@@ -113,6 +113,7 @@ namespace gpu {
     X(vkGetQueryPoolResults)         \
     X(vkCmdResetQueryPool)           \
     X(vkCmdBeginQuery)               \
+    X(vkCmdWriteTimestamp2)          \
     X(vkCmdEndQuery)
 
 #define VK_DECLARE_FUNCTION(name) extern PFN_##name name;

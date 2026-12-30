@@ -14,7 +14,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <functional>
 #include <iterator>
 #include <span>
 #include <string>
@@ -26,9 +25,8 @@
 #include "common/usage.h"
 #include "common/utf8.h"
 #include "menu/fonts.h"
+#include "menu/frame_figures.h"
 #include "menu/menu_text.h"
-#include "menu/option_help.h"
-#include "menu/option_list.h"
 
 namespace overlay {
 
@@ -131,39 +129,19 @@ struct Verdict {
     ImU32 colour;
 };
 
-Verdict Judge(const usage::Reading& u) {
+// what holds the frame rate back: whatever is at work for nearly all of a frame
+Verdict Judge(const usage::Reading& u, const frame_figures::Figures& figures) {
     constexpr ImU32 kGreen = IM_COL32(107, 219, 120, 255);
+    constexpr float kNearlyAll = 0.88f;
+    const float card = figures.busy[cost::kCard];
+    const float processor = std::max(figures.busy[cost::kTitle], figures.busy[cost::kRenderer]);
     if (u.memory_all > 0 && u.memory >= u.memory_all * 0.92f) return {"VIDEO MEMORY FULL", "TO FREE MEMORY", kAlert};
-    if (u.graphics >= 92) return {"LIMIT GRAPHICS CARD", "TO EASE GRAPHICS CARD", kAmber};
-    if (u.processor >= 88) return {"LIMIT PROCESSOR", "TO EASE PROCESSOR", kAmber};
+    if (card >= processor && card > g_frames.Mean() * kNearlyAll)
+        return {"LIMIT GRAPHICS CARD", "TO EASE GRAPHICS CARD", kAmber};
+    if (processor > g_frames.Mean() * kNearlyAll) return {"LIMIT PROCESSOR", "TO EASE PROCESSOR", kAmber};
     if (g_frames.Slow() > g_frames.Mean() * 1.8f && g_frames.Slow() > 25)
         return {"UNEVEN FRAMES", "WHY UNEVEN FRAMES", kAmber};
     return {"NO LIMIT", "PANEL HINT", kGreen};
-}
-
-// The options in use that cost the graphics card the most, by what option_help tells of each: not measured here
-struct Heavy {
-    std::string name, value;
-    int cost;
-};
-std::vector<Heavy> HeavyOptions() {
-    using option_list::Page;
-    constexpr int kFromCost = 2;
-    constexpr size_t kMost = 8;
-    std::vector<Heavy> all;
-    for (Page page : {Page::Graphics, Page::Light, Page::Colour, Page::Surfaces, Page::Rays, Page::Effects,
-                      Page::Weather, Page::Lens}) {
-        for (const option_list::Option& option : option_list::List(page)) {
-            const int cost = option_help::About(option.label).cost;
-            if (cost < kFromCost || option.value == "OFF") continue;
-            // a percentage costs beyond the game's own 100
-            if (option.value.find('%') != option.value.npos && std::atoi(option.value.c_str()) <= 100) continue;
-            all.push_back({Word(option.label), option.OnOff() ? "" : Word(option.value), cost});
-        }
-    }
-    std::ranges::stable_sort(all, std::ranges::greater{}, &Heavy::cost);
-    if (all.size() > kMost) all.resize(kMost);
-    return all;
 }
 
 // the red bar with the rate; returns its height
@@ -189,48 +167,75 @@ void Graph(ImDrawList* list, ImVec2 from, ImVec2 to, float unit) {
     list->AddPolyline(line.data(), int(line.size()), kAmber, 0, 1.4f * unit);
 }
 
+// the measured parts of a frame in three columns, the slowest first, and what there is a number of
 void DrawProfiler(ImDrawList* list, ImVec2 at, float unit) {
-    const float size = 14.5f * unit, fine = 12.5f * unit, pad = 15 * unit, width = 370 * unit;
-    const float row = 22 * unit, graph = 40 * unit, card = 48 * unit;
+    const float size = 14 * unit, fine = 12.5f * unit, pad = 15 * unit, width = 430 * unit;
+    const float row = 19 * unit, graph = 36 * unit, card = 48 * unit, column = 66 * unit, gap = 9 * unit;
+    constexpr size_t kMostRows = 14;
     const usage::Reading u = usage::Get();
-    const Verdict verdict = Judge(u);
-    static std::vector<Heavy> heavy;
-    static double renewed = -1;
-    if (const double now = ImGui::GetTime(); renewed < 0 || now - renewed > 0.5) heavy = HeavyOptions(), renewed = now;
+    const frame_figures::Figures& figures = frame_figures::Now();
+    const Verdict verdict = Judge(u, figures);
+    const size_t rows = std::min(figures.rows.size(), kMostRows), counts = figures.counts.size();
 
     at.y += Head(list, at, width, unit);
-    const float listed = heavy.empty() ? 0 : float(heavy.size()) * row + 30 * unit;
-    const ImVec2 to{at.x + width, at.y + graph + card + 50 * unit + listed};
+    const float table = row * float(rows + 2) + gap, piled = counts ? row * float(counts + 1) + gap : 0;
+    const ImVec2 to{at.x + width, at.y + graph + card + 62 * unit + table + piled};
     list->AddRectFilled(at, to, kPanel);
     list->AddLine(at, {to.x, at.y}, kLine, 1);
-    Graph(list, {at.x + pad, at.y + 8 * unit}, {to.x - pad, at.y + 8 * unit + graph}, unit);
+    const float left = at.x + pad, right = to.x - pad;
+    Graph(list, {left, at.y + 8 * unit}, {right, at.y + 8 * unit + graph}, unit);
 
     float y = at.y + graph + 16 * unit;
-    list->AddRectFilled({at.x + pad, y}, {to.x - pad, y + card}, IM_COL32(255, 255, 255, 14), 5 * unit);
-    list->AddRectFilled({at.x + pad, y}, {at.x + pad + 4 * unit, y + card}, verdict.colour, 2 * unit);
-    list->AddText(g_strong, size, {at.x + pad + 12 * unit, y + 6 * unit}, verdict.colour, Word(verdict.title).c_str());
-    list->AddText(g_words, fine, {at.x + pad + 12 * unit, y + 26 * unit}, kDim, Word(verdict.hint).c_str());
+    list->AddRectFilled({left, y}, {right, y + card}, IM_COL32(255, 255, 255, 14), 5 * unit);
+    list->AddRectFilled({left, y}, {left + 4 * unit, y + card}, verdict.colour, 2 * unit);
+    list->AddText(g_strong, size, {left + 12 * unit, y + 6 * unit}, verdict.colour, Word(verdict.title).c_str());
+    list->AddText(g_words, fine, {left + 12 * unit, y + 26 * unit}, kDim, Word(verdict.hint).c_str());
     y += card + 8 * unit;
 
-    std::string figures = Format("%.1f ms  |  1%%: %s FPS", g_frames.Mean(), Rate(g_frames.Slow()).c_str());
-    if (u.graphics >= 0) figures += Format("  |  GPU %.0f%%", u.graphics);
-    if (u.processor >= 0) figures += Format("  |  CPU %.0f%%", u.processor);
-    list->AddText(g_words, fine, {at.x + pad, y}, kText, figures.c_str());
-    if (heavy.empty()) return;
+    std::string figure = Format("%.1f ms  |  1%%: %s FPS", g_frames.Mean(), Rate(g_frames.Slow()).c_str());
+    if (u.graphics >= 0) figure += Format("  |  GPU %.0f%%", u.graphics);
+    if (u.processor >= 0) figure += Format("  |  CPU %.0f%%", u.processor);
+    list->AddText(g_words, fine, {left, y}, kText, figure.c_str());
+    y += 22 * unit;
 
-    y += 24 * unit;
-    list->AddLine({at.x + pad, y}, {to.x - pad, y}, kLine, 1);
-    y += 8 * unit;
-    list->AddText(g_strong, fine, {at.x + pad, y}, kAmber, Word("HEAVIEST OPTIONS").c_str());
-    y += 20 * unit;
-    for (const Heavy& option : heavy) {
-        list->AddText(g_words, size, {at.x + pad, y}, kText, option.name.c_str());
-        if (!option.value.empty())
-            list->AddText(g_words, fine, {at.x + pad + Width(g_words, size, option.name) + 8 * unit, y + 1.5f * unit},
-                          kDim, option.value.c_str());
-        const std::string cost = option_help::CostName(option.cost);
-        list->AddText(g_strong, fine, {to.x - pad - Width(g_strong, fine, cost), y + 1.5f * unit},
-                      option.cost >= option_help::kCosts - 1 ? kAlert : kAmber, cost.c_str());
+    // ends at the right of the column, counted from the right
+    auto put = [&](ImFont* font, int back, ImU32 colour, const std::string& text) {
+        list->AddText(font, fine, {right - column * float(back) - Width(font, fine, text), y}, colour, text.c_str());
+    };
+    auto line = [&] {
+        list->AddLine({left, y}, {right, y}, kLine, 1);
+        y += gap - 3 * unit;
+    };
+    line();
+    list->AddText(g_strong, fine, {left, y}, kAmber, Word("MS A FRAME").c_str());
+    put(g_strong, 2, kAmber, Word("ON GAME"));
+    put(g_strong, 1, kAmber, Word("ON RENDERER"));
+    put(g_strong, 0, kAmber, "GPU");
+    y += row;
+    auto times = [&](const std::string& name, const float (&ms)[cost::kPlaces], ImFont* font) {
+        list->AddText(font, fine, {left, y}, kText, name.c_str());
+        for (int place = 0; place < cost::kPlaces; place++) {
+            const float part = ms[place] / std::max(g_frames.Mean(), 1.0f);  // of the frame
+            const ImU32 colour = ms[place] < 0.05f ? kLine : part > 0.25f ? kAlert : part > 0.08f ? kAmber : kText;
+            put(font, 2 - place, colour, Format("%.1f", ms[place]));
+        }
+        y += row;
+    };
+    times(Word("WHOLE FRAME"), figures.busy, g_strong);
+    for (size_t i = 0; i < rows; i++)
+        times(Word(frame_parts::kNames[figures.rows[i].part]), figures.rows[i].ms, g_words);
+    if (!counts) return;
+
+    y += 3 * unit;
+    line();
+    list->AddText(g_strong, fine, {left, y}, kAmber, Word("HOW MANY").c_str());
+    put(g_strong, 1, kAmber, Word("COUNT NOW"));
+    put(g_strong, 0, kAmber, Word("COUNT MOST"));
+    y += row;
+    for (const frame_figures::Counted& c : figures.counts) {
+        list->AddText(g_words, fine, {left, y}, kText, Word(frame_parts::kCountNames[c.what]).c_str());
+        put(g_words, 1, kText, std::to_string(c.now));
+        put(g_words, 0, kDim, std::to_string(c.most));
         y += row;
     }
 }
@@ -296,8 +301,9 @@ void Tell(const char* text) {
 void Draw() {
     g_frames.Add();
     Note();
+    frame_figures::Measure(g_level == kProfiler);
     if (g_level == kOff || g_level >= kLevels || !g_numbers || !g_frames.Mean()) return;
-    ImDrawList* list = ImGui::GetForegroundDrawList();
+    ImDrawList* list = ImGui::GetBackgroundDrawList();  // under the F10 panel
     const float unit = Unit(ImGui::GetIO().DisplaySize.y), size = 15 * unit;
     ImVec2 at{16 * unit, 16 * unit};
     if (g_level == kFps) {
