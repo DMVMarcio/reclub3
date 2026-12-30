@@ -72,6 +72,14 @@ void Draw(Group group, ImVec2 from, ImVec2 size) {
         from.y += S(kPillsHeight);
         size.y -= S(kPillsHeight);
     }
+    if (group == Group::System) {
+        constexpr Page kSystem[] = {Page::General, Page::Sound};
+        static int at = 0;
+        at = Pills(from, {option_help::PageName(kSystem[0]), option_help::PageName(kSystem[1])}, at);
+        page = kSystem[at];
+        from.y += S(kPillsHeight);
+        size.y -= S(kPillsHeight);
+    }
     ImVec2 side{from.x + S(kListWidth + 20), from.y}, side_size{size.x - S(kListWidth + 20), size.y};
     if (page == Page::Rays && !option_view::Any(page)) {
         ImDrawList* list = ImGui::GetWindowDrawList();

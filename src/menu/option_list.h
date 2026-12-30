@@ -20,9 +20,17 @@ enum class Page {
     Weather,
     Lens,
     Display,
+    Sound,  // not in the game's menu, which has Audio Options
     General,
     Multiplayer,
     Tools  // for tests, only in the panel of the game
+};
+
+// of an option that slides, in percent
+struct Slide {
+    int at = -1;  // none
+    int step = 5;
+    std::function<void(int percent, bool done)> set;  // while it is held, and once let go
 };
 
 struct Option {
@@ -32,6 +40,7 @@ struct Option {
     bool restart = false;           // changed since the game started, and waits for the next start
     bool several = false;           // OFF is one of more than two values
     bool action = false;            // nothing to set: something is done
+    Slide slide = {};
     bool OnOff() const { return !several && (value == "ON" || value == "OFF"); }
 };
 

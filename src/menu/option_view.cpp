@@ -29,6 +29,7 @@ struct Step {
     int way = 0;
     double when = -1;
 } g_step;
+bool g_slid = false;  // a knob was held in this frame
 
 // Read anew a few times a second, as some rows ask Windows for the monitors
 const std::vector<Option>& Options(Page page, Fit fit, bool changed = false) {
@@ -69,6 +70,27 @@ void CostLine(ImDrawList* list, ImVec2 at, int cost) {
     WriteLine(list, kStrong, {at.x + S(152), at.y + S(29)}, Paint(kColors[cost]), option_help::CostName(cost));
 }
 
+// The line of an option that slides. A press on it takes the knob there, and it follows until let go
+void Slide(ImDrawList* list, const Area& a, const Option& o, ImVec2 from, float width, float lit) {
+    static ImGuiID held = 0;
+    static int at = 0;
+    const float x = ImGui::GetIO().MousePos.x, reach = S(12);
+    const bool on = x >= from.x - reach && x <= from.x + width + reach;
+    if (a.held && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && on) held = a.id;
+    int shown = o.slide.at;
+    if (held == a.id) {
+        const float part = std::clamp((x - from.x) / width, 0.0f, 1.0f) * 100;
+        const int to = int(std::lround(part / float(o.slide.step))) * o.slide.step;
+        if (!a.held) held = 0;
+        if (to != at || !a.held) o.slide.set(to, !a.held);
+        shown = at = to;
+        g_slid = true;
+    }
+    Slider(list, from, width, Ease(a.id + 2, float(shown) / 100, 24), lit);
+    const std::string value = std::to_string(shown) + "%";
+    WriteLine(list, kStrong, {from.x + width + S(66) - Measure(kStrong, value).x, from.y}, Paint(kText), value);
+}
+
 }  // namespace
 
 bool Any(Page page, Fit fit) { return !Options(page, fit).empty(); }
@@ -86,6 +108,8 @@ int Row(const Option& o, ImVec2 from, float width) {
     float middle = right - S(kValue / 2);
     if (o.action) {
         Arrow(list, {right - S(4), y}, S(9), Paint(Mix(kFaint, kAmber, lit)));
+    } else if (o.slide.at >= 0) {
+        Slide(list, a, o, {right - S(kValue), y}, S(kValue - 66), lit);
     } else if (o.OnOff()) {
         Toggle(list, a.id, {right, y}, o.value == "ON", lit);
     } else {
@@ -101,6 +125,7 @@ int Row(const Option& o, ImVec2 from, float width) {
     Focus(list, a, S(8));
     if (a.Lit()) g_about = o.label;
     int way = o.action ? int(a.clicked) : Way(a, o.OnOff(), middle);
+    if (o.slide.at >= 0 && a.clicked && a.over) way = 0;  // the knob went there already
     if (way) g_step = {a.id, way, ImGui::GetTime()};
     return way;
 }
@@ -135,6 +160,10 @@ bool Rows(Page page, ImVec2 from, ImVec2 size, Fit fit) {
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopID();
+    if (std::exchange(g_slid, false)) {
+        Options(page, fit, true);
+        return true;
+    }
     if (!step) return false;
     Option chosen = options[stepped];  // a step makes the list anew
     chosen.step(step);

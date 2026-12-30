@@ -521,6 +521,19 @@
   "vetro e plastica.",
   "Dá verniz à pintura, com cor mais profunda e reflexos mais fortes nas bordas, e diferencia cromado, vidro e "
   "plástico."}},
+{"GARAGE LIMITS", -1,
+ {"The garage offers every car all rim, tire and ride height sizes, including larger, smaller and lower ones. Extreme "
+  "sizes may cut into the bodywork.",
+  "El garaje ofrece a todos los coches todas las medidas de llanta, neumático y altura, incluidas más grandes, más "
+  "pequeñas y más bajas. Las medidas extremas pueden atravesar la carrocería.",
+  "Le garage propose à toutes les voitures toutes les tailles de jante, de pneu et de hauteur, y compris plus grandes, "
+  "plus petites et plus basses. Les tailles extrêmes peuvent traverser la carrosserie.",
+  "Die Garage bietet jedem Auto alle Größen für Felgen, Reifen und Fahrzeughöhe, auch größere, kleinere und tiefere. "
+  "Extreme Größen können durch die Karosserie ragen.",
+  "Il garage offre a tutte le auto tutte le misure di cerchi, pneumatici e altezza, comprese quelle più grandi, più "
+  "piccole e più basse. Le misure estreme possono attraversare la carrozzeria.",
+  "A garagem oferece a todos os carros todos os tamanhos de aro, pneu e altura, inclusive maiores, menores e mais "
+  "baixos. Tamanhos extremos podem atravessar a lataria."}},
 {"BROKEN GLASS", 1,
  {"Broken windows get sharp cracks that catch the light, and a hole edged with shards. They break at the same moments "
   "as before.",
@@ -890,6 +903,41 @@
   "Richtet Ereignishinweise am Bildschirmrand aus.",
   "Allinea le notifiche degli eventi al bordo dello schermo.",
   "Alinha as notificações de eventos à borda da tela."}},
+{"VOLUME", -1,
+ {"Sets how loud the whole game is.",
+  "Define el volumen de todo el juego.",
+  "Règle le volume de l'ensemble du jeu.",
+  "Legt die Gesamtlautstärke des Spiels fest.",
+  "Imposta il volume dell'intero gioco.",
+  "Define o volume do jogo inteiro."}},
+{"MUSIC VOLUME", -1,
+ {"Sets the volume of the music, as in the game's Audio Options.",
+  "Define el volumen de la música, igual que en las opciones de audio del juego.",
+  "Règle le volume de la musique, comme dans les options audio du jeu.",
+  "Legt die Lautstärke der Musik fest, wie in den Audio-Optionen des Spiels.",
+  "Imposta il volume della musica, come nelle opzioni audio del gioco.",
+  "Define o volume da música, como nas opções de áudio do jogo."}},
+{"EFFECTS VOLUME", -1,
+ {"Sets the volume of traffic, crashes, rain and the other effects.",
+  "Define el volumen del tráfico, los choques, la lluvia y los demás efectos.",
+  "Règle le volume de la circulation, des chocs, de la pluie et des autres effets.",
+  "Legt die Lautstärke von Verkehr, Unfällen, Regen und den übrigen Effekten fest.",
+  "Imposta il volume di traffico, urti, pioggia e altri effetti.",
+  "Define o volume do trânsito, das batidas, da chuva e dos outros efeitos."}},
+{"CAR VOLUME", -1,
+ {"Sets the volume of your own car.",
+  "Define el volumen de tu propio coche.",
+  "Règle le volume de votre voiture.",
+  "Legt die Lautstärke deines eigenen Autos fest.",
+  "Imposta il volume della tua auto.",
+  "Define o volume do seu próprio carro."}},
+{"VOICE VOLUME", -1,
+ {"Sets the volume of the characters' voices.",
+  "Define el volumen de las voces de los personajes.",
+  "Règle le volume des voix des personnages.",
+  "Legt die Lautstärke der Stimmen der Figuren fest.",
+  "Imposta il volume delle voci dei personaggi.",
+  "Define o volume das vozes dos personagens."}},
 {"AUDIO MODE", -1,
  {"Sets the speaker configuration. Automatic uses the one set in Windows.",
   "Define la configuración de altavoces. Automático usa la de Windows.",
@@ -958,17 +1006,17 @@
   "as fotos das telas de carregamento."}},
 {"OVERLAY", -1,
  {"Displays performance information during the game. FPS shows only the frame rate; Detailed adds frame times, "
-  "resolution and hardware usage. Press F9 to switch.",
+  "resolution and hardware usage; Profiler measures how long each part of a frame takes. Press F9 to switch.",
   "Muestra información de rendimiento durante el juego. FPS muestra solo los fotogramas por segundo; Detallado "
-  "añade tiempos, resolución y uso del hardware. Pulsa F9 para cambiar.",
+  "añade tiempos, resolución y uso del hardware; Diagnóstico mide cuánto tarda cada parte de la imagen. Pulsa F9 para cambiar.",
   "Affiche les performances pendant le jeu. FPS n'indique que les images par seconde ; Détaillé ajoute les temps, "
-  "la résolution et l'utilisation du matériel. F9 pour changer.",
+  "la résolution et l'utilisation du matériel ; Diagnostic mesure la durée de chaque partie de l'image. F9 pour changer.",
   "Zeigt Leistungsdaten während des Spiels. FPS zeigt nur die Bildrate, Detailliert ergänzt Frametimes, Auflösung "
-  "und Hardwareauslastung. Umschalten mit F9.",
+  "und Hardwareauslastung; Diagnose misst, wie lange jeder Teil eines Bildes dauert. Umschalten mit F9.",
   "Mostra le prestazioni durante il gioco. FPS indica solo i fotogrammi al secondo; Dettagliato aggiunge tempi, "
-  "risoluzione e uso dell'hardware. Premi F9 per cambiare.",
+  "risoluzione e uso dell'hardware; Diagnostica misura quanto dura ogni parte dell'immagine. Premi F9 per cambiare.",
   "Exibe informações de desempenho durante o jogo. FPS mostra apenas os quadros por segundo; Detalhado inclui "
-  "tempos de quadro, resolução e uso do hardware. Pressione F9 para alternar."}},
+  "tempos de quadro, resolução e uso do hardware; Diagnóstico mede quanto demora cada parte do quadro. Pressione F9 para alternar."}},
 {"FREE CAMERA", -1,
  {"Allows the camera to be rotated around the vehicle with the right stick or the mouse. It returns to its default "
   "position while driving.",

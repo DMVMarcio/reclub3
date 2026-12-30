@@ -11,6 +11,7 @@
 #include "common/effects.h"
 #include "common/frame_rate.h"
 #include "common/free_camera.h"
+#include "common/garage_limits.h"
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
@@ -21,6 +22,7 @@
 #include "common/ray_tracing.h"
 #include "common/sandbox.h"
 #include "common/upscaling.h"
+#include "common/volume.h"
 #include "gpu/render_hooks.h"
 #include "input/keyboard.h"
 #include "input/pad_signs.h"
@@ -67,6 +69,22 @@ Option Percent(const char* label, uint32_t& percent, std::span<const uint32_t> c
                 percent = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
                 app::Save();
             }};
+}
+
+Option Volume(const char* label, int percent, int step, std::function<void(int)> give) {
+    auto set = [give](int to, bool done) {
+        give(to);
+        if (done) app::Save();
+    };
+    return {.label = label,
+            .value = std::to_string(percent) + "%",
+            .step = [=](int way) { set(std::clamp(percent + way * step, 0, 100), true); },
+            .slide = {percent, step, set}};
+}
+
+Option OwnVolume(const char* label, volume::Own own) {
+    return Volume(label, int(volume::Shown(own)), int(volume::kOwnStep),
+                  [own](int to) { volume::g_own[own] = uint32_t(to); });
 }
 
 // nits of the display, 0 for what Windows tells of it
@@ -321,6 +339,13 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("TIME AND POSITION", hud::g_race_info));
             out.push_back(Switch("NOTICE AT EDGE", hud::g_notice_at_edge));
             break;
+        case Page::Sound:
+            out.push_back(Volume("VOLUME", int(volume::g_whole), 5, [](int to) { volume::g_whole = uint32_t(to); }));
+            out.push_back(OwnVolume("MUSIC VOLUME", volume::kMusic));
+            out.push_back(OwnVolume("EFFECTS VOLUME", volume::kEffects));
+            out.push_back(OwnVolume("CAR VOLUME", volume::kCar));
+            out.push_back(OwnVolume("VOICE VOLUME", volume::kVoices));
+            break;
         case Page::General:
             AddPanelRows(out, {"AUDIO MODE", "PAUSE ON FOCUS LOSS"});
             out.push_back(Overlay());
@@ -330,6 +355,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("SHARP BUTTON ICONS", pad_signs::g_sharp));
             out.push_back(Switch("SHARP TEXT", fine_letters::g_on));
             out.push_back(Steering());
+            out.push_back(Switch("GARAGE LIMITS", garage_limits::g_beyond));
             out.push_back(Switch("KEYBOARD TYPING", typing::g_enabled));
             out.push_back(Language());
             out.push_back(Switch("LAUNCHER", launcher::g_show));

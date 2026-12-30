@@ -392,6 +392,8 @@ void DrawFrame() {
     }
 }
 
+bool g_open = false;
+
 bool Wanted() {
     if (script::LeftOut()) return false;
     if (script::Running()) return true;
@@ -400,6 +402,8 @@ bool Wanted() {
 }
 
 }  // namespace
+
+bool Open() { return g_open; }
 
 bool Run() {
     if (!Wanted()) return true;
@@ -416,6 +420,7 @@ bool Run() {
     music_install::CleanUp();
     scene::Start();
     menu_text::Use(language::g_setting);
+    g_open = true;
     bool shown = window::Open(DrawFrame, [] {
         SetScale(window::Scale());
         ImGui::GetIO().Fonts->Clear();
@@ -451,6 +456,7 @@ bool Run() {
     music_section::Stop();
     scene::Stop();
     window::Close();
+    g_open = false;
     LOGR("launcher: %s", start ? "game started" : "closed");
     return start;
 }

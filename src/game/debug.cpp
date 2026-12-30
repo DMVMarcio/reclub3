@@ -9,6 +9,7 @@
 #include "common/sandbox.h"
 #include "game/menus.h"
 #include "game/net_room.h"
+#include "game/volumes.h"
 #include "input/script.h"
 #include "xdk/hle.h"
 
@@ -81,4 +82,5 @@ void WatchStage(X86Context& ctx, uint8_t*) {
     if (stage == kCityStage) script::Reached(script::kCity);
     net_room::Tick(ctx, stage, screen);
     sandbox::Tick(ctx, stage);
+    volumes::Tick(ctx);
 }

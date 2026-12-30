@@ -61,6 +61,7 @@ bool Button(const char* id, ImVec2 from, ImVec2 size, const std::string& text, L
 bool TextField(const char* id, ImVec2 from, ImVec2 size, char* text, size_t room, ImGuiInputTextFlags flags = 0);
 void Toggle(ImDrawList* list, ImGuiID id, ImVec2 right_middle, bool on, float lit);
 void Progress(ImDrawList* list, ImVec2 from, ImVec2 size, float part);
+void Slider(ImDrawList* list, ImVec2 from, float width, float part, float lit);  // from: its left end's middle
 void Check(ImDrawList* list, ImVec2 middle, float size, ImU32 color);
 void Arrow(ImDrawList* list, ImVec2 middle, float size, ImU32 color);  // a negative size points left
 void Panel(ImDrawList* list, ImVec2 from, ImVec2 size);

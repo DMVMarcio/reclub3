@@ -178,7 +178,8 @@ std::vector<size_t> ControlsOf(const Box& box) {
     if (!IsStick(box)) return {controls::Index(box.id)};
     std::vector<size_t> all;
     for (const char* part : kStickParts) all.push_back(controls::Index(std::string(box.id) + part));
-    all.push_back(controls::Index(std::string(box.id) == "left_stick" ? "left_thumb" : "right_thumb"));
+    // the left one's click has a box of its own, for the car's special move
+    if (std::string_view(box.id) == "right_stick") all.push_back(controls::Index("right_thumb"));
     return all;
 }
 
@@ -190,7 +191,7 @@ std::u16string Does(const std::string& id) {
 
 std::vector<std::string> Bindings(Device device, const Box& box) {
     std::vector<size_t> all = ControlsOf(box);
-    if (all.size() > 1) all.pop_back();  // the click of the stick
+    if (all.size() > std::size(kStickParts)) all.pop_back();  // the click of the stick
     std::vector<std::string> names;
     bool itself = device == Device::Controller && all.size() > 1;
     for (size_t control : all) {

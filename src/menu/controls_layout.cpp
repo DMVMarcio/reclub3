@@ -14,7 +14,7 @@ using namespace gamepad_art;
 // What differs between the two places. The turns are ordered so that no line crosses another
 struct Plan {
     float left, right, side_width;               // the columns beside the controller
-    std::array<float, 4> left_rows, left_turns;  // middles of the boxes, and where their lines turn
+    std::array<float, 5> left_rows, left_turns;  // middles of the boxes, and where their lines turn
     std::array<float, 7> right_rows, right_turns;
     float bottom, bottom_width, bottom_step;
     float up_turn, side_turn, stick_turn;  // of the lines to the bottom row
@@ -51,6 +51,7 @@ std::vector<Box> Boxes(const Layout& layout, const Plan& plan) {
         side("white", false, 1, {on({kLeftBumper.x - 24, kLeftBumper.y})}),
         side("back", false, 2, {on({kView.x, kView.y - 9}), on({kView.x, kOverView})}),
         side("left_stick", false, 3, {on(kLeftStick, -stick)}),
+        side("left_thumb", false, 4, {on(kLeftStick, -stick * 0.7f, stick * 0.7f)}),
         side("right_trigger", true, 0, {on({kRightTrigger.x + 15, kRightTrigger.y})}),
         side("black", true, 1, {on({kRightBumper.x + 24, kRightBumper.y})}),
         side("start", true, 2, {on({kMenu.x, kMenu.y - 9}), on({kMenu.x, kOverMenu})}),
@@ -82,8 +83,8 @@ Layout MakeWindow() {
     l.boxes = Boxes(l, {.left = 34,
                         .right = 986,
                         .side_width = 260,
-                        .left_rows = {160, 238, 316, 394},
-                        .left_turns = {312, 326, 340, 354},
+                        .left_rows = {160, 228, 296, 364, 432},
+                        .left_turns = {312, 326, 340, 354, 368},
                         .right_rows = {160, 217, 274, 331, 388, 445, 502},
                         .right_turns = {974, 965, 956, 946, 936, 926, 914},
                         .bottom = 580,
@@ -111,8 +112,8 @@ Layout MakeWall() {
     l.boxes = Boxes(l, {.left = 24,
                         .right = 800,
                         .side_width = 260,
-                        .left_rows = {209, 315, 425, 535},
-                        .left_turns = {290, 293, 299, 306},
+                        .left_rows = {209, 297, 385, 473, 561},
+                        .left_turns = {290, 293, 299, 306, 313},
                         .right_rows = {209, 281, 353, 425, 497, 569, 641},
                         .right_turns = {792, 795, 790, 785, 780, 775, 770},
                         .bottom = 752,

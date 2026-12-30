@@ -247,6 +247,13 @@ void Progress(ImDrawList* list, ImVec2 from, ImVec2 size, float part) {
     list->PopClipRect();
 }
 
+void Slider(ImDrawList* list, ImVec2 from, float width, float part, float lit) {
+    const float r = S(3), x = from.x + width * std::clamp(part, 0.0f, 1.0f);
+    list->AddRectFilled({from.x, from.y - r}, {from.x + width, from.y + r}, Paint({1, 1, 1, 0.13f + 0.08f * lit}), r);
+    if (x > from.x) list->AddRectFilled({from.x, from.y - r}, {x, from.y + r}, Paint(kAmber), r);
+    list->AddCircleFilled({x, from.y}, S(8 + 1.5f * lit), Paint({0.95f, 0.95f, 0.94f, 1}), 24);
+}
+
 void Check(ImDrawList* list, ImVec2 middle, float size, ImU32 color) {
     ImVec2 points[] = {{middle.x - size * 0.5f, middle.y + size * 0.02f},
                        {middle.x - size * 0.12f, middle.y + size * 0.4f},

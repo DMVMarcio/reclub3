@@ -6,11 +6,13 @@
 #include <string>
 #include <vector>
 
+#include "common/close_game.h"
 #include "common/party.h"
 #include "game/controls_menu.h"
 #include "game/menus.h"
 #include "game/net_career.h"
 #include "game/net_menu.h"
+#include "menu/menu_text.h"
 #include "menu/options_rows.h"
 
 using namespace kernel;
@@ -113,6 +115,16 @@ void ShowButtons(X86Context& ctx) {
     if (movie) ThisCall(ctx, kSetFlashValue, movie, {kButtonsVariable, kOkAndBack});
 }
 
+// "Close Game" of the Options menu, picked twice
+constexpr uint32_t kCloseRow = 0x4D440000;  // stands for an object, as kOurRow
+uint32_t g_close_row = 0;                   // the list's
+bool g_close_asked = false;                 // what it says
+
+void SayClose(X86Context& ctx, bool asked) {
+    g_close_asked = asked;
+    SetText(ctx, g_close_row, menu_text::Translate(g_close_asked ? "PRESS AGAIN TO CLOSE" : "CLOSE GAME"));
+}
+
 bool g_under_controls = false;  // the controller screen is open on top of ours
 
 // The front end's menuvideo.ui was left unfinished: the camera looks past the wall and the later cities have none.
@@ -134,6 +146,8 @@ void AddVideoOptions(X86Context& ctx, uint8_t*) {
     options_rows::Open();
     SetText(ctx, AddRow(ctx, ctx.edi++, kButton, {stack, menus::kOpenScreen, kVideoScreenId, 2}),
             options_rows::Title());
+    g_close_row = AddRow(ctx, ctx.edi++, kButton, {kCloseRow, kStepMethod, kPicked, 2});
+    SayClose(ctx, false);
 }
 
 // Video Options fills its list, thiscall(): its own only had a way back to the pause menu
@@ -203,6 +217,11 @@ X86_FUNC(sub_00160310) {
 // a step of the steering sensitivity, thiscall(-1 or 1), or of one of our rows, which also come here when picked
 X86_EXTERN_FUNC(__imp__sub_0018DB10);
 X86_FUNC(sub_0018DB10) {
+    if (ctx.ecx == kCloseRow) {
+        if (g_close_asked) CloseGame();
+        SayClose(ctx, true);
+        return Return(ctx, 0, 1);
+    }
     if (ctx.ecx == net_menu::kConnectByIpRow) {
         net_menu::OpenConnectByIp(ctx);
         return Return(ctx, 0, 1);

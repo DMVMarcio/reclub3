@@ -32,6 +32,7 @@ constexpr Text kPages[] = {
     {"Weather", "Clima", "Météo", "Wetter", "Meteo", "Clima"},                                  // Weather
     {"Lens & camera", "Lente y cámara", "Objectif, caméra", "Linse & Kamera", "Obiettivo", "Lente e câmera"},  // Lens
     {"Race display", "Indicadores", "Affichage", "Anzeige", "Indicatori", "HUD da corrida"},         // Display
+    {"Sound", "Sonido", "Son", "Ton", "Audio", "Som"},                                               // Sound
     {"General", "General", "Général", "Allgemein", "Generale", "Geral"},                             // General
     {"Multiplayer", "Multijugador", "Multijoueur", "Mehrspieler", "Multigiocatore", "Multiplayer"},  // Multiplayer
     {"Tools", "Herramientas", "Outils", "Werkzeuge", "Strumenti", "Ferramentas"},                    // Tools

@@ -15,11 +15,14 @@
 #include <vector>
 
 #include "app/app.h"
+#include "common/close_game.h"
 #include "common/free_camera.h"
 #include "common/net_words.h"
 #include "common/ray_tracing.h"
 #include "common/sandbox.h"
+#include "common/utf8.h"
 #include "core/input.h"
+#include "menu/menu_text.h"
 #include "menu/option_help.h"
 #include "menu/option_view.h"
 #include "menu/panel/room_notices.h"
@@ -36,7 +39,7 @@ namespace {
 constexpr float kWide = 1180, kHigh = 700, kSide = 18, kGap = 16, kPagesWide = 196, kHelpWide = 330, kFoot = 40;
 constexpr Page kPages[] = {Page::Multiplayer, Page::Video,   Page::Graphics, Page::Light, Page::Colour,
                            Page::Surfaces,    Page::Effects, Page::Weather,  Page::Lens,  Page::Rays,
-                           Page::Display,     Page::General, Page::Tools};
+                           Page::Display,     Page::Sound,   Page::General,  Page::Tools};
 
 std::atomic<bool> g_open = false;
 std::atomic<bool> g_taking = false;  // stays until the key that closed it is let go, or the game would hear it too
@@ -46,6 +49,7 @@ struct State {
     size_t page = 0;
     float shown = 0;     // how far it has come in, 0 to 1
     bool focus = false;  // the keyboard goes to the page's first item
+    double leave = 0;    // until when a second press of its button closes the game
 } g;
 
 // the window of the game changes its size as the player likes
@@ -120,6 +124,18 @@ void Foot(ImDrawList* list, ImVec2 from) {
     hint("Esc  \xC2\xB7  B", net_words::KeysClose);
 }
 
+// Closes the game when pressed twice; right is its right edge and middle
+void LeaveButton(ImVec2 right) {
+    const double now = ImGui::GetTime();
+    const bool asked = now < g.leave;
+    const std::string text = utf8::From(menu_text::Translate(asked ? "PRESS AGAIN TO CLOSE" : "CLOSE GAME"));
+    const ImVec2 size{Measure(kStrong, text).x + S(32), S(28)};
+    if (!Button("##leave", {right.x - size.x, right.y - size.y / 2}, size, text, asked ? Look::Main : Look::Plain))
+        return;
+    if (asked) CloseGame();
+    g.leave = now + 4;
+}
+
 void Window(ImVec2 whole) {
     const float ease = 1 - (1 - g.shown) * (1 - g.shown);
     const ImVec2 size = S(kWide, kHigh), from{(whole.x - size.x) / 2, (whole.y - size.y) / 2 + S(16) * (1 - ease)};
@@ -152,6 +168,7 @@ void Window(ImVec2 whole) {
     Pages(list, {from.x + S(kSide), top});
     CloseButton(list, {from.x + size.x - S(28), from.y + S(kHeadingHeight / 2)});
     Foot(list, {at.x, from.y + size.y - S(kFoot / 2)});
+    LeaveButton({from.x + size.x - S(kSide), from.y + size.y - S(kFoot / 2)});
     ImGui::End();
     ImGui::PopStyleVar(2);
 }

@@ -5,6 +5,7 @@
 #include "common/effects.h"
 #include "common/frame_rate.h"
 #include "common/free_camera.h"
+#include "common/garage_limits.h"
 #include "common/full_screen.h"
 #include "common/hud.h"
 #include "common/language.h"
@@ -18,7 +19,7 @@
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
 #include "common/stance.h"
-#include "common/test_volume.h"
+#include "common/volume.h"
 #include "common/texture_packs.h"
 #include "common/upscaling.h"
 #include "core/input.h"
@@ -52,6 +53,10 @@ namespace {
 
 // each controller by its bindings; the keyboard joins the first one, and what is open on the screen then takes both
 void PadHook(int port, input::Pad& pad) {
+    if (launcher::Open()) {  // a control is being bound there, and what follows asks the game
+        if (port == 0) rebind::Poll(pad);
+        return;
+    }
     if (port == 0) {
         launcher::comparison::Step();
         keyboard::SetPlace(menu_keys::Where());
@@ -132,7 +137,7 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
 }
 
 void Init() {
-    test_volume::Init();
+    volume::Init();
     party::Launch();
     picture_hooks::Init();
     gpu::texturedumper::SetNames(pcsx2_names::Find);
@@ -219,6 +224,7 @@ const app::GameInfo app::kGame = {
                 {"effect_car_paint", &effects::g_car_paint, nullptr},
                 {"effect_car_shine", &effects::g_car_shine, nullptr},
                 {"effect_car_damage", &effects::g_car_damage, nullptr},
+                {"garage_limits", &garage_limits::g_beyond, nullptr},
                 {"effect_broken_glass", &effects::g_broken_glass, nullptr},
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
                 {"effect_light_beams", &effects::g_light_beams, nullptr},
@@ -256,6 +262,11 @@ const app::GameInfo app::kGame = {
                 {"people_many", nullptr, &draw_distance::g_people_many},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
+                {"volume", nullptr, &volume::g_whole},
+                {"volume_music", nullptr, &volume::g_own[volume::kMusic]},
+                {"volume_effects", nullptr, &volume::g_own[volume::kEffects]},
+                {"volume_car", nullptr, &volume::g_own[volume::kCar]},
+                {"volume_voices", nullptr, &volume::g_own[volume::kVoices]},
                 {"menu_mouse", &pointer::g_in_menus, nullptr},
                 {"menu_quick", &quick_menus::g_enabled, nullptr},
                 {"overlay", nullptr, &overlay::g_level},
