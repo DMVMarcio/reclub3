@@ -23,6 +23,7 @@ constexpr uint32_t kStageGarageReq = 0x12;
 
 bool g_env_inited = false;
 int32_t g_env_money = 0;
+bool g_env_garage = false;  // the first city leads straight on to the garage
 bool g_prev_unlock = false;
 
 void InitEnv() {
@@ -36,6 +37,7 @@ void InitEnv() {
         g_env_money = std::atoi(m);
         if (g_env_money > 0) LOGI("sandbox: MC3_MONEY=%d requested", g_env_money);
     }
+    g_env_garage = std::getenv("MC3_GARAGE") != nullptr;
 }
 
 }  // namespace
@@ -79,6 +81,10 @@ void Tick(X86Context& ctx, uint32_t stage) {
         }
     }
 
+    if (g_env_garage && stage == kCityStage) {
+        g_env_garage = false;
+        RequestGarage();
+    }
     if (g_pending_garage.exchange(false, std::memory_order_relaxed) && stage == kCityStage) {
         const uint32_t smgr = R32(kStageMgr);
         const uint32_t rules = R32(kGameRules);

@@ -18,7 +18,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - **Start from `tools/paths.ps1`** (`$mainmenu`, `$career`, `$arcade`, `$rain`, `$tokyo`, `$race`): the city about 15 s after the launch alone, up to 27 s with three copies at once. Then add steps from the city on: `city+3:x`
 - They are made of rules, `@41:start` or `@25:dpad_down,dpad_right,a`: what to press whenever the menu's screen of that number is in front. The log names each screen as it comes (`script: screen 28`). 41 title, 40 and 37 profiles, 20 main menu, 28 career and Tokyo, 25 to 27 arcade
 - A script with a rule, a `menu+` or a `city+` step leaves out the movies and the legal screen and **hurries** until the city is there: each frame is 1/30 s of the game, as fast as they come, and the script's clock goes by frames. Loading a profile takes real time, though, so paths below that count seconds in the menus need `MC3_HURRY=0`, or a `menu+` step to sign in replaced by the rules
-- The view: `MC3_CITY=1` has any city open, by its number (0 San Diego, 1 Atlanta, 2 Detroit, 3 Tokyo) whatever the save allows, `MC3_SKY="1 2"` sets hour and weather, `MC3_LOOK="yaw,pitch,up,back,side;..."` the camera, two seconds for each, from `MC3_LOOK_AT` seconds after the city is there (`src/game/test_views.h`). `MC3_HURT="1.6 2"` has the player's car dented and scratched all over from two seconds after the city is there; the game keeps half of each
+- The view: `MC3_CITY=1` has any city open, by its number (0 San Diego, 1 Atlanta, 2 Detroit, 3 Tokyo) whatever the save allows, `MC3_SKY="1 2"` sets hour and weather, `MC3_LOOK="yaw,pitch,up,back,side;..."` the camera, two seconds for each (with `@` at the end, `yaw,pitch,x,y,z@` is a place in the city, and `@speed` moves on from it), from `MC3_LOOK_AT` seconds after the city is there (`src/game/test_views.h`). `MC3_HURT="1.6 2"` has the player's car dented and scratched all over from two seconds after the city is there; the game keeps half of each
 - To the main menu, at about 36 s: `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a`
 - First career race, driving from 59 s: append `37:a 40:a 43:a 46:a 49:b 51:a 52:start 54:a 55:start 57:b 59:right_trigger:30`
 - Tokyo Challenge, in the city at about 62 s: append `38:dpad_down 41:a 45:a 49:a 53:a 57:a 61:a`
@@ -39,7 +39,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - The title screen left alone goes back to the legal screen after 30 s, by 52 s: `menu+900:a` (without the movies)
 - A new game, with the copy's `hdd` emptied (never the user's): the main menu at 41 s with `3:start 5:start 7:start 10:start 13:a 17:a 21:a 25:start 28:a 31:a 34:a 37:start`, the car shop at 56 s with `40:a 43:a 46:a 49:a`
 - Race editor, at about 52 s: append `38:dpad_down:0.1` to `41:dpad_down:0.1`, then `43:a 45:dpad_up:0.1 47:a`; its help with `60:back`. The title screen shows at 29 s, the HUD's blue box at 64 s of the career path without `55:start`, and the map with `65:back`
-- Garage, at about 46 s: `"$mainmenu menu+10.5:a menu+13.5:dpad_down:0.1 menu+14.5:dpad_down:0.1 menu+15.5:dpad_down:0.1 menu+16.5:dpad_down:0.1 menu+17.5:dpad_down:0.1 menu+19:a menu+21.5:dpad_up:0.1 menu+23.5:a"`. With four copies at once a step may be missed.
+- Garage: `MC3_GARAGE=1` with `$career` leads from the city straight to it, by 28 s. Customize Vehicle is `city+16:dpad_right:0.1 city+18:a`, the body shop `city+20:dpad_right:0.1 city+21:dpad_right:0.1 city+23:a`, its wheels `city+26:dpad_right:0.1 city+28:a`, where two to the left is camber (`dpad_left:0.1` at 32 and 34)
 
 - The menus by mouse: `menu+3:click_50_50` (the title), `menu+9:click_47_44` (the first profile), then the main menu from `menu+13`, Options at `click_42_59.7`; on San Diego's map (`city+5:back`, then from `city+6.5`) a race is at `click_62.9_73.9` and Yes at `click_60_77`; in the pause menu Options is at `click_68_42` and its PC Options at `click_69_60`. `point_x_y`, `back_x_y` and `wheel_n` are the others, in hundredths of the window
 
@@ -48,10 +48,11 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - One run: `tools/run.ps1`. Several at once: `tools/scenarios.ps1` (each in `out/test/<name>`, with a copy of the build and of the save; `-Settings @{ <name> = "language = 3" }` changes `settings.toml` in one of them, several lines as an array; 9 is Portuguese). Renderers: `tools/renderers.ps1`, whose bare settings may leave a path in another menu: look at its pictures, or give `scenarios.ps1` `renderer = "d3d11"` or `"vulkan"`.
 - System Link: use `-Instances @{ b0 = 1; m2 = 2 }` with `$cruiseHost` and `$cruiseGuest` from `tools/paths.ps1`.
   Check the lobby and subsequent load visually. The network loading transition prints `script: the city` before the road is drawn.
-  See [Multiplayer](../../../docs/MULTIPLAYER.md) for settings, logs and current coverage.
+  See [Multiplayer](../../../docs/MULTIPLAYER.md) for the whole command, settings, logs and current coverage.
 - Wide pictures need a window of that shape, on any monitor: `-Settings @{ <name> = "width = 1720", "height = 720" }` for 21:9, 1920 by 540 for 32:9.
 - In temporary traces use `LOGR`: `LOGI` and `LOGW` need `XBE_VERBOSE=1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background. On Vulkan some come out black with `vsync = false`, though the window is right: set it to true.
+- The first build as a player has it: a copy without `ReClub3.dll` and with `out/build/release/compiler` in it, `MC3_LAUNCHER="3:1030,674"`, done by 110 s. Delete the copy's `ReClub3_built.txt` afterwards.
 - The sound plays at 5% (`MC3_VOLUME`, set by `tools/run.ps1`): the user hears it. Keep it low; peaks scale with it.
 - Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.
 - A run that reached the wrong screen proves nothing about the target: check that the pictures show it.
