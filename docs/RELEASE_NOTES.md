@@ -54,7 +54,9 @@ Living changelog maintained continuously across chats and AI agents.
 - **Career together from a new save**: after the first car was bought, the first rivals and races did not show for the guest.
 - All rivals of a multiplayer race drove the **same car**. Everybody now sees the same varied ones.
 - **Rivals, players and traffic jumped** now and then on the other computers. They glide over lost and late packets.
-- A **rival in the city** could be challenged though another player had not got that far. The room now decides, as for any other race, and series against one rival count for everybody.
+- **Rivals in the city** were each player's own, so one saw Vanessa where another saw somebody else or nobody. Everybody now has the same ones, those whom any player of the room has met, also when they come out while driving about.
+- A challenged rival **leads the way or waits at the race** as in the original, and the room is only asked at the start. The race is his own, with him in it, and the room stays in the career for the rest of his series, also with Restart and Next Race.
+- **Capture the Flag** had no opponents in multiplayer.
 - **Neon under the car** no longer colours the tyres' smoke, which flashed with the pulse.
 - **Camber and spacing** of the wheels were undone when confirmed or on leaving the garage. The Spacing entry has its icon.
 - The launcher **crashed when a controller's button was changed** in it.

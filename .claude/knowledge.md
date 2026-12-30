@@ -14,7 +14,7 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 - **Flow**: `config/game.toml` + `assets/default.xbe` → `xbe_recomp` → `generated/game/*.cpp` → `MC3.dll`.
 - **Game facts**: title id `0x54540079`, XDK 5849, image base `0x10000`, renders 720x480, one simulation step per frame, 1/30 s on the console, the frame's real length here (`src/game/frame_rate.cpp`).
 - **Entrypoints**: `sdk/runtime/app/main.cpp` (host), `src/common/game_info.cpp` (what the runtime asks of the game), `src/game/*.cpp` (guest function overrides).
-- **PC party & multiplayer**: `src/common/party.cpp` is the room (TCP 31030, protocol `MCP6`: members, votes, start barrier, results); `src/common/party_npcs.cpp` sends cars (UDP 31031; pedestrians are not shared); `src/game/net_*.cpp` join it to the game, one topic each; `src/menu/panel/` is the F10 panel. Overview in [MULTIPLAYER.md](../docs/MULTIPLAYER.md).
+- **PC party & multiplayer**: `src/common/party.cpp` is the room (TCP 31030, protocol `MCP7`: members, votes, start barrier, results); `src/common/party_npcs.cpp` sends cars (UDP 31031; pedestrians are not shared); `src/game/net_*.cpp` join it to the game, one topic each; `src/menu/panel/` is the F10 panel. Overview in [MULTIPLAYER.md](../docs/MULTIPLAYER.md).
 
 ---
 

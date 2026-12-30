@@ -25,6 +25,17 @@ first, which on 2026-12-25 was San Diego.
   - rivals drawn for levels from 0 to 200: faster and varied cars as the level rises. In a career race and in an arcade one they
     are drawn for the average of the two players' cars, in the latter anew when the guest comes into the lobby;
   - traffic hit by either player is thrown for both; the host going back to the menus while the guest drives on for 15 s.
+- Multiplayer, two copies on one computer with different saves (D3D11, all with code 0), protocol `MCP7`:
+  - a rival whom only the host's save has met drives about on both sides, in the same place; a plain race of the guest's save shows
+    for the host;
+  - the guest flashes at him: "Meet Vanessa at the race!" on both, and the room is asked only as the guest reaches the start (put there
+    by a test). Accepted, it is his race, with him and four more, for both. The way back to the city, a second challenge, and
+    Restart Race all stay in the career;
+  - one who leads: he drives to his race with the guest behind, and the room is asked there. Left behind, he is free again on both sides;
+  - a no: he is free again, and the player who stands on the start is not asked for again;
+  - the list of rivals changes while both drive: a notice, and the city loads again with each car where it was;
+  - Capture the Flag and Paint with three rivals, the same on both sides. The game itself offers none in Tag;
+  - no lent race in the saves' files afterwards.
 - F9's profiler on the three renderers, driving in San Diego, and under the F10 panel. Its card's figures on Direct3D 12 with all
   ray tracing and DLSS.
 - The garage's limits, on and off: 25-inch rims and 12 inches lower bought, kept, and driven in the city; camber and spacing kept
@@ -390,7 +401,7 @@ profile loads with three copies of the game running at once.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - Multiplayer between two real computers since the rivals' and traffic's movement was made smoother, and the crash of the traffic's
   list on two of them. How hits on shared traffic feel there, and rivals of a career's series at the players' level.
-- The free camera with a car that has hydraulics: the side camera is refused, but no scripted run has used the hydraulics. Being led to the start by a rival of the city, with one who is not open for another player.
+- The free camera with a car that has hydraulics: the side camera is refused, but no scripted run has used the hydraulics. A series against one rival of the city from its first race to its last, and Next Race, in a room.
 - The game's volumes by ear; the special move given to another button on a real controller; the Spacing icon on cars other than the
   Mitsubishi Eclipse; a car on the largest wheels and at its lowest over a long drive.
 - The profiler's figures on graphics cards other than an RTX 5070.

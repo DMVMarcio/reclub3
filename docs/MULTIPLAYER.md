@@ -17,7 +17,8 @@ ReClub 3: the room refuses another one and says so.
 | Which races can start | Open in the save of one of the players, and open or already won in everybody else's |
 | Rivals | The same ones for everybody, driven by the host's game. If that one is silent for more than 10 s, or its player leaves the race, each game drives them itself |
 | Their cars | About as fast as those of the players: **Rivals Match** takes the average of all cars, the slowest one, or the host's as the original does |
-| Rivals in the city | Flashing the lights at one asks the room, as any other race |
+| Rivals in the city | The same for everybody: those whom any player has met, three at most. Flash your lights at one and he leads the way or waits at his race; the room is asked at the start. Losing him, or a no, sets him free again |
+| A race that a save does not have | It is lent by the one that has it while the room plays, and never saved. Those who help get no prize for it |
 | Start | The race waits for the slowest computer, 26 s at most |
 | Prize | Once anyone of the room comes first, every save that has the race open gets its first prize and what it unlocks |
 | End | The host's pause menu, or **End the race** in the panel, takes everybody back to where they were in the city |
@@ -57,12 +58,14 @@ use the same save.
 
 | Part | Files |
 | --- | --- |
-| Room: members, proposals, start barrier, results | `src/common/party.cpp` (TCP, protocol `MCP6`) |
+| Room: members, proposals, start barrier, results | `src/common/party.cpp` (TCP, protocol `MCP7`) |
 | Which races can be started | `src/common/party_career.cpp` |
 | Cars many times a second, and their smoothing | `src/common/party_npcs.cpp` (UDP), `src/common/net_motion.cpp` |
 | The game's own session, and the room following it | `src/game/net_session.cpp`, `net_room.cpp` |
 | Career's city, races and prizes | `src/game/net_career.cpp`, `net_activities.cpp` |
-| Rivals: their cars, and those who are challenged in the city | `src/game/net_rivals.cpp` |
+| Races and rivals that are open, and those lent by other saves | `src/game/net_events.cpp` |
+| A rival who is challenged in the city, and the way to his race | `src/game/net_leads.cpp` |
+| Rivals: their cars, and those who stand in the city | `src/game/net_rivals.cpp` |
 | Movement of rivals and traffic, waiting for all | `src/game/net_cars.cpp`, `net_npcs.cpp`, `net_start.cpp` |
 | Garages, coming back alone, new cars | `src/game/net_garage.cpp`, `net_reload.cpp`, `net_new_cars.cpp` |
 | Game menus, maps | `src/game/net_menu.cpp`, `net_map.cpp`, `net_first_player.cpp` |
