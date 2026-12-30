@@ -36,7 +36,8 @@ void Load() {
     const auto path = FilePath();
     if (!std::filesystem::exists(path, ec)) return;
     try {
-        toml::table root = toml::parse_file(path.string());
+        std::ifstream file(path);  // by the path itself, whose folder may have any name
+        toml::table root = toml::parse(file);
         for (const auto& [k, node] : root) {
             const auto* t = node.as_table();
             if (!t) continue;

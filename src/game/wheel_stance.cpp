@@ -16,7 +16,9 @@ using menus::ThisCall;
 
 namespace {
 
-constexpr uint32_t kGameConfig = 0x53F2E0;  // +0x108 isNetworkGame, +0x3D8 local player slot
+constexpr uint32_t kGameConfig = 0x53F2E0;  // +0x108 isNetworkGame, +0x3D8 local player slot, +0x120 each player's car
+constexpr uint32_t kCarStride = 0x2C;
+constexpr uint32_t kCarName = 0xE3;         // of a car's data: the model, "vp_eclipse_04"
 constexpr uint32_t kPlayerRoot = 0x558814;  // +8 player pointers, 0x2BD910 GetPlayer(i)
 constexpr uint32_t kOwner = 0x04;           // vehCar* pointer in CarDrawing::Update (0xFCF20)
 constexpr uint32_t kAxes = 0xA0;            // car right (+0xA0), up (+0xAC), rear (+0xB8), place (+0xC4)
@@ -53,6 +55,15 @@ bool IsLocalPlayerCar(X86Context& ctx, uint32_t owner) {
     return player_car != 0 && owner == player_car;
 }
 
+// In the city the garage may not have been visited yet to say which car this is
+void TellCar() {
+    const uint32_t config = R32(kGameConfig);
+    if (!config || menus::InGarage()) return;
+    const uint32_t slot = G<uint8_t>(config + 0x108) ? R32(config + 0x3D8) : 0;
+    const uint32_t car = slot < 8 ? R32(config + 0x120 + slot * kCarStride) : 0;
+    if (car) stance::SetCurrentVehicle(ReadCString(car + kCarName, 22));
+}
+
 struct SavedWheel {
     uint32_t ptr = 0;
     std::array<float, 12> mat{};
@@ -86,6 +97,7 @@ X86_FUNC(sub_000FCF20) {
         stance::SetCurrentIsCar(is_car);
 
         if (is_car) {
+            TellCar();
             const stance::Tuning st = stance::Current();
             if (st.Active()) {
                 for (uint32_t i = 0; i < 4; ++i) {

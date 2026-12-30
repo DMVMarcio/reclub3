@@ -4,7 +4,7 @@
 // Navigation (4-wheeled cars only; motorcycles are untouched):
 //   depth 1 (WheelUpgradesNames): appends two native slots after the car's own entries:
 //     - "Cambagem" / "Camber"  (reuses "Front-Rear Dimensions" icon & native transition into depth 2)
-//     - "Espacamento" / "Spacing" (reuses "Rear Dimensions" icon & native transition into depth 2)
+//     - "Espacamento" / "Spacing" (the movie has no icon at its place: FillEmptyIcon lends it one)
 //   depth 2 (WheelDimensionNames): temporarily swaps to 3 native axle slots (all routed via "Tire Width"
 //     so every car with Stock suspension and $0 can open them cleanly without lock warnings):
 //     - Dianteira e Traseira / Front & Rear
@@ -24,39 +24,35 @@
 #include "common/language.h"
 #include "common/stance.h"
 #include "core/log.h"
+#include "game/garage_flash.h"
+#include "game/garage_limits.h"
 #include "game/menus.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
 using menus::ThisCall;
+using namespace garage_flash;
 
 namespace {
 
-constexpr uint32_t kFlashFindVar = 0x00064060;   // thiscall(name_va) on swf -> var_ptr
-constexpr uint32_t kFlashValToInt = 0x00063C80;  // thiscall() on FlashVal -> int
-constexpr uint32_t kFlashSetInt = 0x00139520;    // thiscall(name_va, int_val) on flash_wrapper
-constexpr uint32_t kFlashSetStr = 0x001395E0;    // thiscall(name_va, str_va) on flash_wrapper
-constexpr uint32_t kFlashLenStr = 0x0044C498;    // static "length" in default.xbe
-constexpr uint32_t kFlashIdxTable = 0x0044C4C0;  // static ["0","1","2",...] table (4-byte stride)
-
+constexpr uint32_t kFlashSetInt = 0x00139520;         // thiscall(name_va, int_val) on flash_wrapper
 constexpr uint32_t kStaticFrontRearDim = 0x0045B69C;  // "Front-Rear Dimensions"
 constexpr uint32_t kStaticTireWidth = 0x0045B650;     // "Tire Width"
 constexpr uint32_t kStaticEmptyStr = 0x0045B6B8;      // ""
 constexpr uint32_t kStaticStatusOne = 0x0044C4C4;     // "1" (unlocked/selectable status in Flash)
 
-constexpr uint32_t kStaticNamesVar = 0x0045B09C;   // "Names" (cyan banner)
-constexpr uint32_t kStaticDescVar = 0x0045A1D4;    // "Description" (description box)
 constexpr uint32_t kStaticLevel2Var = 0x0045B030;  // "namesLevel2" (breadcrumb level 2)
 constexpr uint32_t kStaticLevel3Var = 0x0045B024;  // "namesLevel3" (breadcrumb level 3)
 constexpr uint32_t kStaticLevel4Var = 0x0045B018;  // "namesLevel4" (breadcrumb level 4)
 constexpr uint32_t kStaticSelected4 = 0x004599BC;  // "selected4" (depth 3 index, 1-based)
 
+// The wheels menu shows the icon of an entry by its place, one frame each of a clip that has five drawn
+constexpr uint32_t kBothAxlesIcon = 2;
+
 // Persistent guest string buffers inside the Garage object (sub_0014CBF0 / sub_00148A08).
-constexpr uint32_t kNamesBuf = 0x1D;    // 200 bytes
 constexpr uint32_t kLevel2Buf = 0x2F4;  // 60 bytes
 constexpr uint32_t kLevel3Buf = 0x330;  // 60 bytes
 constexpr uint32_t kLevel4Buf = 0x36C;  // 60 bytes
-constexpr uint32_t kDescBuf = 0xD1F;    // 250 bytes
 
 // Value steps for depth 3 carousels (kept well inside kFlashIdxTable range).
 constexpr int kCamberMinDeg = -15;
@@ -70,41 +66,10 @@ constexpr int kSpacingCount = kSpacingMaxCm - kSpacingMinCm + 1;  // 24 steps: -
 enum class Mode { None, Camber, Spacing };
 enum class Axle { Both, Front, Rear };
 
-struct FlashVal {
-    uint32_t value = 0;
-    uint32_t type = 7;  // undefined
-};
-
-struct ArrayBackup {
-    bool valid = false;
-    uint32_t swf = 0;
-    std::string name;
-    std::vector<FlashVal> items;
-};
-
-struct FlashGlobalsGuard {
-    uint32_t swf = 0;
-    explicit FlashGlobalsGuard(uint32_t s) : swf(s) {
-        W32(0x5014D0, swf + 0x10);
-        W32(0x5014D8, swf + 0x1C);
-        W32(0x5014D4, swf + 0x28);
-        W32(0x501410, swf + 0x34);
-        W32(0x501420, R32(swf + 0x40));
-        W32(0x50142C, R32(swf + 0x44));
-    }
-    ~FlashGlobalsGuard() {
-        W32(0x5014D0, 0);
-        W32(0x5014D8, 0);
-        W32(0x5014D4, 0);
-        W32(0x501410, 0);
-        W32(0x501420, 0);
-        W32(0x50142C, 0);
-    }
-};
-
 // State
 uint32_t g_injected_swf = 0;
 std::string g_injected_veh;
+uint32_t g_completed_swf = 0;  // whose lists have the sizes the game left out
 int g_camber_idx = -1;
 int g_spacing_idx = -1;
 
@@ -117,6 +82,7 @@ int g_prev_sel4 = -1;
 bool g_preview_active = false;
 bool g_committed_in_depth3 = false;
 stance::Tuning g_backup_tuning{};
+stance::Tuning g_chosen{};  // what the list last stood on, kept after the game closes it
 
 ArrayBackup g_bak_wd_names, g_bak_wd_status, g_bak_wd_price;
 ArrayBackup g_bak_d3_names, g_bak_d3_status, g_bak_d3_price;
@@ -156,168 +122,6 @@ const char* Said(const Text& text) { return text[language::Column(language::Get(
 
 bool IsWheelsMenu(uint32_t garage) { return garage && ReadCString(garage + 0x1C8, 48) == "Wheels"; }
 
-bool LookupArray(X86Context& ctx, uint32_t swf, const char* array_name, uint32_t& out_arr, uint32_t& out_get,
-                 uint32_t& out_set, uint32_t scratch) {
-    const size_t nlen = std::strlen(array_name);
-    if (nlen >= 44) return false;
-    std::memcpy(HostPtr(scratch), array_name, nlen + 1);
-    const uint32_t var_ptr = ThisCall(ctx, kFlashFindVar, swf, {scratch});
-    if (!var_ptr) return false;
-    const uint32_t arr = R32(var_ptr);
-    if (!arr) return false;
-    const uint32_t vt = R32(arr);
-    if (!vt) return false;
-    out_arr = arr;
-    out_get = R32(vt + 0x20);
-    out_set = R32(vt + 0x24);
-    return out_get && out_set;
-}
-
-int AppendFlashArrayString(X86Context& ctx, uint32_t swf, const char* array_name, uint32_t value_str_va,
-                           int skip_if_len_at_least = -1) {
-    const uint32_t saved_esp = ctx.esp;
-    const uint32_t scratch = (saved_esp - 96u) & ~15u;
-    ctx.esp = scratch - 16u;
-
-    uint32_t arr = 0, get_member = 0, set_member = 0;
-    if (!LookupArray(ctx, swf, array_name, arr, get_member, set_member, scratch)) {
-        ctx.esp = saved_esp;
-        return -1;
-    }
-
-    const uint32_t val_va = scratch + 48u;
-    int idx = -1;
-    {
-        FlashGlobalsGuard guard(swf);
-        W32(val_va + 0, 0);
-        W32(val_va + 4, 7);
-        ThisCall(ctx, get_member, arr, {kFlashLenStr, val_va});
-        const int len = int(ThisCall(ctx, kFlashValToInt, val_va, {}));
-        if (len > 0 && len < 32) {
-            if (skip_if_len_at_least > 0 && len >= skip_if_len_at_least) {
-                ctx.esp = saved_esp;
-                return len - 1;
-            }
-            W32(val_va + 0, value_str_va);
-            W32(val_va + 4, 1);  // string
-            ThisCall(ctx, set_member, arr, {kFlashIdxTable + uint32_t(len) * 4u, val_va});
-
-            W32(val_va + 0, 0);
-            W32(val_va + 4, 7);
-            ThisCall(ctx, get_member, arr, {kFlashLenStr, val_va});
-            const int new_len = int(ThisCall(ctx, kFlashValToInt, val_va, {}));
-            if (new_len <= len) {
-                W32(val_va + 0, uint32_t(len + 1));
-                W32(val_va + 4, 3);  // integer
-                ThisCall(ctx, set_member, arr, {kFlashLenStr, val_va});
-            }
-            idx = len;
-        }
-    }
-
-    ctx.esp = saved_esp;
-    return idx;
-}
-
-bool BackupFlashArray(X86Context& ctx, uint32_t swf, const char* array_name, ArrayBackup& bak) {
-    if (bak.valid && bak.swf == swf && bak.name == array_name) return true;
-    const uint32_t saved_esp = ctx.esp;
-    const uint32_t scratch = (saved_esp - 96u) & ~15u;
-    ctx.esp = scratch - 16u;
-
-    uint32_t arr = 0, get_member = 0, set_member = 0;
-    if (!LookupArray(ctx, swf, array_name, arr, get_member, set_member, scratch)) {
-        ctx.esp = saved_esp;
-        return false;
-    }
-
-    const uint32_t val_va = scratch + 48u;
-    bak.items.clear();
-    bak.valid = false;
-    {
-        FlashGlobalsGuard guard(swf);
-        W32(val_va + 0, 0);
-        W32(val_va + 4, 7);
-        ThisCall(ctx, get_member, arr, {kFlashLenStr, val_va});
-        const int len = int(ThisCall(ctx, kFlashValToInt, val_va, {}));
-        if (len >= 0 && len < 64) {
-            bak.items.reserve(size_t(len));
-            for (int i = 0; i < len; ++i) {
-                W32(val_va + 0, 0);
-                W32(val_va + 4, 7);
-                ThisCall(ctx, get_member, arr, {kFlashIdxTable + uint32_t(i) * 4u, val_va});
-                bak.items.push_back({R32(val_va + 0), R32(val_va + 4)});
-            }
-            bak.swf = swf;
-            bak.name = array_name;
-            bak.valid = true;
-        }
-    }
-
-    ctx.esp = saved_esp;
-    return bak.valid;
-}
-
-void RestoreFlashArray(X86Context& ctx, uint32_t swf, ArrayBackup& bak) {
-    if (!bak.valid) return;
-    if (!swf || swf != bak.swf) {
-        bak = {};
-        return;
-    }
-    const uint32_t saved_esp = ctx.esp;
-    const uint32_t scratch = (saved_esp - 96u) & ~15u;
-    ctx.esp = scratch - 16u;
-
-    uint32_t arr = 0, get_member = 0, set_member = 0;
-    if (LookupArray(ctx, swf, bak.name.c_str(), arr, get_member, set_member, scratch)) {
-        const uint32_t val_va = scratch + 48u;
-        FlashGlobalsGuard guard(swf);
-        for (size_t i = 0; i < bak.items.size(); ++i) {
-            W32(val_va + 0, bak.items[i].value);
-            W32(val_va + 4, bak.items[i].type);
-            ThisCall(ctx, set_member, arr, {kFlashIdxTable + uint32_t(i) * 4u, val_va});
-        }
-        W32(val_va + 0, uint32_t(bak.items.size()));
-        W32(val_va + 4, 3);
-        ThisCall(ctx, set_member, arr, {kFlashLenStr, val_va});
-    }
-
-    ctx.esp = saved_esp;
-    bak = {};
-}
-
-void WriteFlashArrayStrings(X86Context& ctx, uint32_t swf, const char* array_name, const std::vector<uint32_t>& ptrs) {
-    const uint32_t saved_esp = ctx.esp;
-    const uint32_t scratch = (saved_esp - 96u) & ~15u;
-    ctx.esp = scratch - 16u;
-
-    uint32_t arr = 0, get_member = 0, set_member = 0;
-    if (LookupArray(ctx, swf, array_name, arr, get_member, set_member, scratch)) {
-        const uint32_t val_va = scratch + 48u;
-        FlashGlobalsGuard guard(swf);
-        for (size_t i = 0; i < ptrs.size(); ++i) {
-            W32(val_va + 0, ptrs[i]);
-            W32(val_va + 4, 1);  // string
-            ThisCall(ctx, set_member, arr, {kFlashIdxTable + uint32_t(i) * 4u, val_va});
-        }
-        W32(val_va + 0, uint32_t(ptrs.size()));
-        W32(val_va + 4, 3);  // integer
-        ThisCall(ctx, set_member, arr, {kFlashLenStr, val_va});
-    }
-
-    ctx.esp = saved_esp;
-}
-
-void SetPersistentFlashStr(X86Context& ctx, uint32_t garage, uint32_t flash_wrap, uint32_t var_name_va,
-                           uint32_t buf_off, size_t buf_cap, const char* text) {
-    if (!garage || !flash_wrap || !text) return;
-    const uint32_t dst_va = garage + buf_off;
-    const size_t n = std::min<size_t>(std::strlen(text), buf_cap - 1);
-    std::memcpy(HostPtr(dst_va), text, n);
-    G<uint8_t>(dst_va + uint32_t(n)) = 0;
-    ThisCall(ctx, kFlashSetStr, flash_wrap, {var_name_va, dst_va});
-}
-
 void RestoreDepth2Arrays(X86Context& ctx, uint32_t swf) {
     RestoreFlashArray(ctx, swf, g_bak_wd_names);
     RestoreFlashArray(ctx, swf, g_bak_wd_status);
@@ -352,21 +156,7 @@ void TryInjectWheelsStance(X86Context& ctx, uint32_t swf, const std::string& veh
     if (!stance::CurrentIsCar()) return;
 
     // Count existing entries so we only ever append once per loaded SWF.
-    const uint32_t saved_esp = ctx.esp;
-    const uint32_t scratch = (saved_esp - 96u) & ~15u;
-    ctx.esp = scratch - 16u;
-    uint32_t arr = 0, get_m = 0, set_m = 0;
-    int cur_len = -1;
-    if (LookupArray(ctx, swf, "WheelUpgradesNames", arr, get_m, set_m, scratch)) {
-        FlashGlobalsGuard guard(swf);
-        const uint32_t val_va = scratch + 48u;
-        W32(val_va + 0, 0);
-        W32(val_va + 4, 7);
-        ThisCall(ctx, get_m, arr, {kFlashLenStr, val_va});
-        cur_len = int(ThisCall(ctx, kFlashValToInt, val_va, {}));
-    }
-    ctx.esp = saved_esp;
-
+    const int cur_len = ArrayLength(ctx, swf, "WheelUpgradesNames");
     if (cur_len < 1 || cur_len > 6) return;
 
     // Re-use native "Front-Rear Dimensions" icon & transition into depth 2 for both Camber and Spacing
@@ -486,7 +276,7 @@ void StageDepth3Arrays(X86Context& ctx, uint32_t swf, Mode mode, Axle axle) {
 void BeginDepth3Preview(X86Context& ctx, uint32_t garage, uint32_t flash_wrap, uint32_t swf, Mode mode, Axle axle) {
     StageDepth3Arrays(ctx, swf, mode, axle);
 
-    g_backup_tuning = stance::Current();
+    g_backup_tuning = g_chosen = stance::Current();
     g_preview_active = true;
     g_committed_in_depth3 = false;
 
@@ -509,6 +299,7 @@ void ApplyPreview(Mode mode, Axle axle, int sel4) {
         if (axle == Axle::Both || axle == Axle::Front) t.spacing_front = v;
         if (axle == Axle::Both || axle == Axle::Rear) t.spacing_rear = v;
     }
+    g_chosen = t;
     stance::SetCurrent(t, /*persist=*/false);
 }
 
@@ -671,11 +462,10 @@ X86_EXTERN_FUNC(__imp__sub_0014B9C0);
 X86_FUNC(sub_0014B9C0) {
     const uint32_t garage = ctx.ecx;
     const uint32_t depth = garage ? R32(garage + 0x448) : 0;
-    if (g_mode != Mode::None && depth == 3) {
-        const int sel4 = int(R32(garage + 0x498));
-        ApplyPreview(g_mode, g_axle, sel4);
-        stance::Save();
-        g_backup_tuning = stance::Current();
+    // The answer comes after the game has closed the list and gone back to the axles, which undid the preview
+    if (g_mode != Mode::None && depth >= 2) {
+        stance::SetCurrent(g_chosen);
+        g_backup_tuning = g_chosen;
         g_committed_in_depth3 = true;
         LOGI("garage_stance: confirmed %s %s (F=%.1f R=%.1f / %+.0f %+.0f cm)", ModeTitle(g_mode), AxleTitle(g_axle),
              g_backup_tuning.camber_front, g_backup_tuning.camber_rear, g_backup_tuning.spacing_front,
@@ -704,7 +494,17 @@ X86_EXTERN_FUNC(__imp__sub_0014CBF0);
 X86_FUNC(sub_0014CBF0) {
     const uint32_t garage = ctx.ecx;
     __imp__sub_0014CBF0(ctx, base);
-    if (garage && menus::InGarage()) SyncStateAndTexts(ctx, garage);
+    if (!garage || !menus::InGarage()) return;
+    garage_limits::NameHeight(ctx, garage);
+    SyncStateAndTexts(ctx, garage);
+}
+
+// A clip of the movie goes to a frame, counted from 0: thiscall(frame), u16
+X86_EXTERN_FUNC(__imp__sub_00064D00);
+X86_FUNC(sub_00064D00) {
+    const uint32_t frame = R32(ctx.esp + 4) & 0xFFFF;
+    if (g_spacing_idx > 0 && frame == uint32_t(g_spacing_idx)) FillEmptyIcon(ctx.ecx, frame, kBothAxlesIcon);
+    __imp__sub_00064D00(ctx, base);
 }
 
 // Garage per-frame update (0x00152420), thiscall(), ret 0.
@@ -715,7 +515,7 @@ X86_FUNC(sub_00152420) {
 
     if (!garage || !menus::InGarage()) {
         ResetAllState(ctx, g_injected_swf);
-        g_injected_swf = 0;
+        g_injected_swf = g_completed_swf = 0;
         g_injected_veh.clear();
         g_camber_idx = -1;
         g_spacing_idx = -1;
@@ -733,6 +533,10 @@ X86_FUNC(sub_00152420) {
         g_injected_veh.clear();
         g_camber_idx = -1;
         g_spacing_idx = -1;
+        if (swf && swf != g_completed_swf && stance::CurrentIsCar() && ArrayLength(ctx, swf, "RimSizeNames") > 0) {
+            garage_limits::Extend(ctx, swf);
+            g_completed_swf = swf;
+        }
         TryInjectWheelsStance(ctx, swf, veh);
     }
 
