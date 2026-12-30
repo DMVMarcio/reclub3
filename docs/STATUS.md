@@ -283,6 +283,10 @@ first, which on 2026-12-25 was San Diego.
 - Full screen with F11 and Alt+Enter by window messages, there and back to the same window on Direct3D 12, there on
   Direct3D 11 and Vulkan; and the launcher's.
 - The overlay's two levels with F9 on Direct3D 12, and by its setting on Direct3D 11 and Vulkan.
+- The overlay's profiler in Portuguese, German and English in San Diego; the update window and its fault, and what the launcher says of the game's code
+  that is still to be built, in German, French and Portuguese; a whole build from the launcher in Portuguese, to the button that plays.
+- The wheels' camber menu of the garage in German, French, Spanish and Portuguese.
+- From the city to the garage with all ray tracing: nine times with nothing gone wrong, where one in two had crashed.
 - The mouse in the game's menus, with scripted moves, clicks and wheel: from the title screen by the profile and the main menu to Camera
   Options with nothing else; the pause menu down to PC Options and back, both halves of a value, the question before the garage, the
   garage's pictures, the controls screen on the wall, and the pause menu at 21:9. On the three renderers. Off, nothing answers it.

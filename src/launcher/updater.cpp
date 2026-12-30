@@ -28,10 +28,10 @@
 #include <vector>
 
 #include "app/app.h"
-#include "common/language.h"
 #include "core/log.h"
-#include "menu/ui.h"
 #include "launcher/window.h"
+#include "launcher/words.h"
+#include "menu/ui.h"
 
 using namespace ui;
 
@@ -69,8 +69,6 @@ std::atomic<bool> g_open = false;
 std::atomic<bool> g_cancel = false;
 std::atomic<uint64_t> g_done = 0, g_whole = 0;
 std::atomic<float> g_speed = 0;
-
-bool IsPt() { return language::g_setting == 9; }
 
 bool ManagedByRecompLauncher() {
     const char* env = std::getenv("RECOMPLAUNCHER");
@@ -436,7 +434,7 @@ void DownloadWork() {
     }
     if (info.asset_url.empty()) {
         std::lock_guard lock(g_mu);
-        g_error = IsPt() ? "Pacote Windows nao encontrado na release." : "Windows package not found in release.";
+        g_error = words::Get(words::UpdateNoPackage);
         g_phase = Phase::Failed;
         return;
     }
@@ -454,7 +452,7 @@ void DownloadWork() {
 
     if (!HttpDownloadFile(info.asset_url, zip_path)) {
         std::lock_guard lock(g_mu);
-        g_error = g_cancel ? "" : (IsPt() ? "Falha ao baixar a atualizacao." : "Failed to download the update.");
+        g_error = g_cancel ? "" : words::Get(words::UpdateNoDownload);
         g_phase = g_cancel ? Phase::Available : Phase::Failed;
         fs::remove_all(tmp, ec);
         return;
@@ -462,7 +460,7 @@ void DownloadWork() {
     g_phase = Phase::Extracting;
     if (!ExtractZip(zip_path, extracted)) {
         std::lock_guard lock(g_mu);
-        g_error = IsPt() ? "Falha ao extrair a atualizacao." : "Failed to extract the update.";
+        g_error = words::Get(words::UpdateNoExtract);
         g_phase = Phase::Failed;
         fs::remove_all(tmp, ec);
         return;
@@ -481,8 +479,7 @@ void DownloadWork() {
 
     if (!LaunchApplyScript(payload, tmp)) {
         std::lock_guard lock(g_mu);
-        g_error = IsPt() ? "Nao foi possivel iniciar o aplicador da atualizacao."
-                         : "Could not start the update installer script.";
+        g_error = words::Get(words::UpdateNoStart);
         g_phase = Phase::Failed;
         return;
     }
@@ -528,8 +525,7 @@ void Button(float x, float y) {
         std::lock_guard lock(g_mu);
         info = g_info;
     }
-    const bool pt = IsPt();
-    const std::string label = (pt ? "ATUALIZAR v" : "UPDATE v") + info.version;
+    const std::string label = words::With(words::UpdateOffer, "v" + info.version);
     if (ui::Button("##update_btn", {x, y}, S(178, 38), label, Look::Main)) Ask();
 }
 
@@ -552,7 +548,6 @@ void Dialog() {
         info = g_info;
         err = g_error;
     }
-    const bool pt = IsPt();
     const ImVec2 whole = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({0, 0});
     ImGui::SetNextWindowSize(whole);
@@ -569,17 +564,16 @@ void Dialog() {
     list->AddRect(from, from + size, Paint(kAmber), S(12), 0, S(1.5f));
     const float x = from.x + S(32), inner = size.x - S(64);
 
-    Write(list, kHeading, {x, from.y + S(24)}, Paint(kText), pt ? "Atualizacao disponivel" : "Update Available");
-    const std::string ver_line = (pt ? "Versao atual: v" : "Current: v") + std::string(kCurrentVersion) +
-                                 (pt ? "   ->   Nova versao: v" : "   ->   New: v") + info.version;
+    Write(list, kHeading, {x, from.y + S(24)}, Paint(kText), words::Get(words::UpdateTitle));
+    const std::string ver_line = words::With(words::UpdateCurrent, "v" + std::string(kCurrentVersion)) + "   ->   " +
+                                 words::With(words::UpdateNew, "v" + info.version);
     Write(list, kStrong, {x, from.y + S(66)}, Paint(kAmber), ver_line);
 
     // Scrollable/trimmed release notes box
     const ImVec2 box_from{x, from.y + S(98)}, box_to{x + inner, from.y + S(278)};
     list->AddRectFilled(box_from, box_to, Paint({0.03f, 0.033f, 0.042f, 1}), S(8));
     list->AddRect(box_from, box_to, Paint(kLine), S(8));
-    std::string notes =
-        info.notes.empty() ? (pt ? "Melhorias e correcoes." : "Improvements and bug fixes.") : info.notes;
+    std::string notes = info.notes.empty() ? words::Get(words::UpdateNoNotes) : info.notes;
     if (notes.size() > 750) notes = notes.substr(0, 747) + "...";
     Write(list, kSmall, {box_from.x + S(14), box_from.y + S(12)}, Paint(kDim), notes, inner - S(28));
 
@@ -590,7 +584,7 @@ void Dialog() {
         const float frac = phase == Phase::Extracting ? 1.0f : (whole_b ? float(double(done) / double(whole_b)) : 0.0f);
         std::string status;
         if (phase == Phase::Extracting) {
-            status = pt ? "Extraindo atualizacao..." : "Extracting update...";
+            status = words::Get(words::UpdateExtracting);
         } else {
             char buf[96];
             constexpr double kMb = 1 << 20;
@@ -600,30 +594,30 @@ void Dialog() {
         }
         Write(list, kSmall, {x, from.y + S(292)}, Paint(kText), status);
         Progress(list, {x, from.y + S(316)}, {inner, S(8)}, Ease("##upd_prog", frac, 8));
-        if (ui::Button("##upd_cancel", {x, y}, S(160, 42), pt ? "Cancelar" : "Cancel", Look::Quiet)) {
+        if (ui::Button("##upd_cancel", {x, y}, S(160, 42), words::Get(words::Cancel), Look::Quiet)) {
             g_cancel = true;
         }
     } else if (phase == Phase::Failed) {
         WriteLine(list, kSmall, {x, from.y + S(300)}, Paint(kRed), err, inner);
-        if (ui::Button("##upd_retry", {x, y}, S(190, 42), pt ? "Tentar novamente" : "Try Again", Look::Main)) {
+        if (ui::Button("##upd_retry", {x, y}, S(190, 42), words::Get(words::TryAgain), Look::Main)) {
             StartDownload();
         }
         if (!info.html_url.empty() &&
-            ui::Button("##upd_web", {x + S(202), y}, S(180, 42), pt ? "Abrir GitHub" : "Open GitHub", Look::Plain)) {
+            ui::Button("##upd_web", {x + S(202), y}, S(180, 42), words::Get(words::UpdateWeb), Look::Plain)) {
             ShellExecuteW(nullptr, L"open", Utf8ToWide(info.html_url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
-        if (ui::Button("##upd_later", {x + S(394), y}, S(182, 42), pt ? "Agora nao" : "Not Now", Look::Quiet)) {
+        if (ui::Button("##upd_later", {x + S(394), y}, S(182, 42), words::Get(words::UpdateLater), Look::Quiet)) {
             g_open = false;
         }
     } else {
-        if (ui::Button("##upd_now", {x, y}, S(210, 42), pt ? "Atualizar agora" : "Update Now", Look::Main)) {
+        if (ui::Button("##upd_now", {x, y}, S(210, 42), words::Get(words::UpdateNow), Look::Main)) {
             StartDownload();
         }
         if (!info.html_url.empty() &&
-            ui::Button("##upd_notes", {x + S(222), y}, S(170, 42), pt ? "Ver release" : "View Release", Look::Plain)) {
+            ui::Button("##upd_notes", {x + S(222), y}, S(170, 42), words::Get(words::UpdateNotes), Look::Plain)) {
             ShellExecuteW(nullptr, L"open", Utf8ToWide(info.html_url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
-        if (ui::Button("##upd_later", {x + S(404), y}, S(172, 42), pt ? "Agora nao" : "Not Now", Look::Quiet)) {
+        if (ui::Button("##upd_later", {x + S(404), y}, S(172, 42), words::Get(words::UpdateLater), Look::Quiet)) {
             g_open = false;
         }
     }

@@ -29,13 +29,7 @@ inline bool ValidStruct(uint32_t pointer) { return (pointer & 3u) == 0 && Filled
 
 inline void LogInvalidPointer(const char* where, uint32_t pointer, uint32_t extra = 0) {
     if (!pointer || pointer == 0xCDCDCDCDu) return;
-    const uint32_t stage_mgr = kernel::R32(0x557ED0u);
-    const uint32_t stage = ValidStruct(stage_mgr) ? kernel::R32(stage_mgr + 4) : 0xFFFFFFFFu;
-    const uint32_t cfg = kernel::R32(0x53F2E0u);
-    const uint32_t city = ValidStruct(cfg) ? kernel::R32(cfg) : 0xFFFFFFFFu;
-    const uint32_t rules = kernel::R32(0x53F2D4u);
-    LOG_FIRST(16, "city_parts: skipped invalid guest ptr 0x%08X in %s (extra=%u, stage=%u, city=%u, rules=%u)", pointer,
-              where, extra, stage, city, rules);
+    LOG_FIRST(16, "city_parts: skipped invalid guest ptr 0x%08X in %s (%u)", pointer, where, extra);
 }
 
 // every drawing of a kind, told by its vtable, in the part when it is shown

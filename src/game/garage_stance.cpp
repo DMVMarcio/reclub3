@@ -122,7 +122,37 @@ ArrayBackup g_bak_wd_names, g_bak_wd_status, g_bak_wd_price;
 ArrayBackup g_bak_d3_names, g_bak_d3_status, g_bak_d3_price;
 std::vector<uint32_t> g_d3_icon_ptrs;  // original icon string VAs (smallest -> largest)
 
-bool Pt() { return language::g_setting == 9; }
+// The menu's texts, in the order of language::Column. The numbers of a line come in the same order in all of them
+using Text = const char* const[language::kColumns];
+constexpr Text kCamberName = {"Camber", "Caída", "Carrossage", "Sturz", "Campanatura", "Cambagem"};
+constexpr Text kSpacingName = {"Spacing", "Separación", "Écartement", "Spurweite", "Carreggiata", "Espaçamento"};
+constexpr Text kFrontName = {"Front", "Delanteras", "Avant", "Vorne", "Anteriori", "Dianteira"};
+constexpr Text kRearName = {"Rear", "Traseras", "Arrière", "Hinten", "Posteriori", "Traseira"};
+constexpr Text kBothName = {"Front & Rear",     "Delanteras y traseras",  "Avant et arrière",
+                            "Vorne und hinten", "Anteriori e posteriori", "Dianteira e Traseira"};
+constexpr Text kStockName = {"Stock", "De serie", "Origine", "Serie", "Di serie", "Padrão"};
+constexpr Text kCamberHelp = {
+    "Adjust wheel camber angle. Current: F %.1f / R %.1f deg", "Inclinación de las ruedas. Actual: D %.1f / T %.1f deg",
+    "Inclinaison des roues. Actuel : AV %.1f / AR %.1f deg",   "Neigung der Räder. Aktuell: V %.1f / H %.1f deg",
+    "Inclinazione delle ruote. Attuale: A %.1f / P %.1f deg",  "Inclinação das rodas. Atual: D %.1f / T %.1f deg"};
+constexpr Text kSpacingHelp = {"Adjust lateral wheel spacing. Current: F %+.0f / R %+.0f cm",
+                               "Distancia lateral de las ruedas. Actual: D %+.0f / T %+.0f cm",
+                               "Distance latérale des roues. Actuel : AV %+.0f / AR %+.0f cm",
+                               "Seitlicher Abstand der Räder. Aktuell: V %+.0f / H %+.0f cm",
+                               "Distanza laterale delle ruote. Attuale: A %+.0f / P %+.0f cm",
+                               "Distância lateral das rodas. Atual: D %+.0f / T %+.0f cm"};
+constexpr Text kCamberNow = {
+    "Current: Front %.1f deg / Rear %.1f deg",           "Actual: Delanteras %.1f deg / Traseras %.1f deg",
+    "Actuel : Avant %.1f deg / Arrière %.1f deg",        "Aktuell: Vorne %.1f deg / Hinten %.1f deg",
+    "Attuale: Anteriori %.1f deg / Posteriori %.1f deg", "Atual: Dianteira %.1f deg / Traseira %.1f deg"};
+constexpr Text kSpacingNow = {
+    "Current: Front %+.0f cm / Rear %+.0f cm",           "Actual: Delanteras %+.0f cm / Traseras %+.0f cm",
+    "Actuel : Avant %+.0f cm / Arrière %+.0f cm",        "Aktuell: Vorne %+.0f cm / Hinten %+.0f cm",
+    "Attuale: Anteriori %+.0f cm / Posteriori %+.0f cm", "Atual: Dianteira %+.0f cm / Traseira %+.0f cm"};
+constexpr Text kChoose = {"A confirm, B cancel.",       "A confirma, B cancela.", "A confirmer, B annuler.",
+                          "A bestätigen, B abbrechen.", "A conferma, B annulla.", "A confirma, B cancela."};
+
+const char* Said(const Text& text) { return text[language::Column(language::Get())]; }
 
 bool IsWheelsMenu(uint32_t garage) { return garage && ReadCString(garage + 0x1C8, 48) == "Wheels"; }
 
@@ -482,22 +512,10 @@ void ApplyPreview(Mode mode, Axle axle, int sel4) {
     stance::SetCurrent(t, /*persist=*/false);
 }
 
-const char* ModeTitle(Mode mode) {
-    if (mode == Mode::Camber) return Pt() ? "Cambagem" : "Camber";
-    return Pt() ? "Espa\xC3\xA7"
-                  "amento"
-                : "Spacing";
-}
+const char* ModeTitle(Mode mode) { return Said(mode == Mode::Camber ? kCamberName : kSpacingName); }
 
 const char* AxleTitle(Axle axle) {
-    switch (axle) {
-        case Axle::Front:
-            return Pt() ? "Dianteira" : "Front";
-        case Axle::Rear:
-            return Pt() ? "Traseira" : "Rear";
-        default:
-            return Pt() ? "Dianteira e Traseira" : "Front & Rear";
-    }
+    return Said(axle == Axle::Front ? kFrontName : axle == Axle::Rear ? kRearName : kBothName);
 }
 
 void ApplyNativeFlashTexts(X86Context& ctx, uint32_t garage) {
@@ -516,17 +534,10 @@ void ApplyNativeFlashTexts(X86Context& ctx, uint32_t garage) {
     if (depth == 1 && (sel2 == g_camber_idx + 1 || sel2 == g_spacing_idx + 1)) {
         const Mode m = (sel2 == g_camber_idx + 1) ? Mode::Camber : Mode::Spacing;
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticNamesVar, kNamesBuf, 200, ModeTitle(m));
-        if (m == Mode::Camber) {
-            std::snprintf(desc, sizeof(desc),
-                          Pt() ? "Inclina\xC3\xA7\xC3\xA3o das rodas. Atual: D %.1f / T %.1f deg"
-                               : "Adjust wheel camber angle. Current: F %.1f / R %.1f deg",
-                          st.camber_front, st.camber_rear);
-        } else {
-            std::snprintf(desc, sizeof(desc),
-                          Pt() ? "Dist\xC3\xA2ncia lateral das rodas. Atual: D %+.0f / T %+.0f cm"
-                               : "Adjust lateral wheel spacing. Current: F %+.0f / R %+.0f cm",
-                          st.spacing_front, st.spacing_rear);
-        }
+        if (m == Mode::Camber)
+            std::snprintf(desc, sizeof(desc), Said(kCamberHelp), st.camber_front, st.camber_rear);
+        else
+            std::snprintf(desc, sizeof(desc), Said(kSpacingHelp), st.spacing_front, st.spacing_rear);
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticDescVar, kDescBuf, 250, desc);
         return;
     }
@@ -538,41 +549,21 @@ void ApplyNativeFlashTexts(X86Context& ctx, uint32_t garage) {
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticLevel2Var, kLevel2Buf, 60, ModeTitle(g_mode));
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticLevel3Var, kLevel3Buf, 60, ModeTitle(g_mode));
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticNamesVar, kNamesBuf, 200, AxleTitle(ax));
-        if (g_mode == Mode::Camber) {
-            std::snprintf(
-                desc, sizeof(desc),
-                Pt() ? "Atual: Dianteira %.1f deg / Traseira %.1f deg" : "Current: Front %.1f deg / Rear %.1f deg",
-                st.camber_front, st.camber_rear);
-        } else {
-            std::snprintf(
-                desc, sizeof(desc),
-                Pt() ? "Atual: Dianteira %+.0f cm / Traseira %+.0f cm" : "Current: Front %+.0f cm / Rear %+.0f cm",
-                st.spacing_front, st.spacing_rear);
-        }
+        if (g_mode == Mode::Camber)
+            std::snprintf(desc, sizeof(desc), Said(kCamberNow), st.camber_front, st.camber_rear);
+        else
+            std::snprintf(desc, sizeof(desc), Said(kSpacingNow), st.spacing_front, st.spacing_rear);
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticDescVar, kDescBuf, 250, desc);
     } else if (depth == 3) {
         const int idx = std::clamp(sel4 - 1, 0, ValueCount(g_mode) - 1);
         const float val = ValueAt(g_mode, idx);
         char name_buf[64];
-        if (g_mode == Mode::Camber) {
-            if (val == 0.0f)
-                std::snprintf(name_buf, sizeof(name_buf), Pt() ? "0 deg (Padr\xC3\xA3o)" : "0 deg (Stock)");
-            else
-                std::snprintf(name_buf, sizeof(name_buf), "%+.0f deg", val);
-            std::snprintf(desc, sizeof(desc),
-                          Pt() ? "Cambagem %s. A confirma, B cancela." : "%s camber. A confirm, B cancel.",
-                          AxleTitle(g_axle));
-        } else {
-            if (val == 0.0f)
-                std::snprintf(name_buf, sizeof(name_buf), Pt() ? "0 cm (Padr\xC3\xA3o)" : "0 cm (Stock)");
-            else
-                std::snprintf(name_buf, sizeof(name_buf), "%+.0f cm", val);
-            std::snprintf(desc, sizeof(desc),
-                          Pt() ? "Espa\xC3\xA7"
-                                 "amento %s. A confirma, B cancela."
-                               : "%s spacing. A confirm, B cancel.",
-                          AxleTitle(g_axle));
-        }
+        const char* unit = g_mode == Mode::Camber ? "deg" : "cm";
+        if (val == 0.0f)
+            std::snprintf(name_buf, sizeof(name_buf), "0 %s (%s)", unit, Said(kStockName));
+        else
+            std::snprintf(name_buf, sizeof(name_buf), "%+.0f %s", val, unit);
+        std::snprintf(desc, sizeof(desc), "%s: %s. %s", ModeTitle(g_mode), AxleTitle(g_axle), Said(kChoose));
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticLevel2Var, kLevel2Buf, 60, ModeTitle(g_mode));
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticLevel3Var, kLevel3Buf, 60, AxleTitle(g_axle));
         SetPersistentFlashStr(ctx, garage, flash_wrap, kStaticLevel4Var, kLevel4Buf, 60, AxleTitle(g_axle));

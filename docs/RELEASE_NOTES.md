@@ -21,9 +21,12 @@ Living changelog maintained continuously across chats and AI agents.
 ### Changed
 - **Trees**: made anew. In place of a few crossed flat pictures, trees and bushes of all four cities have round crowns with boughs and leaves that stay sharp from up close, lit as round shapes by the sun, the moon, lamps and headlights. Palms, hedges and bare winter trees keep the game's own shapes.
 - The room, the career together and the traffic were largely rewritten. The panel tells why a race cannot be started yet.
+- The **F9 profiler** no longer shows invented costs: it lists the options in use that weigh most, by the same impact the launcher tells.
+- The update window, the first build of the game, the wheels' camber and spacing and the profiler are in all **six languages**.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- **Crash on the way from the city to the garage** with ray tracing on.
 - **Mods now really replace the game's files.** Until now they were listed, but the game went on reading its own.
 - **Car parts from the PlayStation 2 version** came out twice as large and with torn surfaces. They now match the Xbox's.
 - A .zip of a mod or of saves can no longer write outside its own folder, and saves of other games in it are left out.

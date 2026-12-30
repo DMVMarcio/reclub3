@@ -13,6 +13,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <functional>
 #include <iterator>
 #include <span>
 #include <string>
@@ -20,15 +22,13 @@
 #include <vector>
 
 #include "app/app.h"
-#include "common/draw_distance.h"
-#include "common/effects.h"
-#include "common/language.h"
-#include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "common/usage.h"
 #include "common/utf8.h"
 #include "menu/fonts.h"
 #include "menu/menu_text.h"
+#include "menu/option_help.h"
+#include "menu/option_list.h"
 
 namespace overlay {
 
@@ -37,6 +37,7 @@ namespace {
 // the launcher's colours (src/launcher/ui.h)
 constexpr ImU32 kAmber = IM_COL32(250, 163, 33, 255), kRed = IM_COL32(150, 14, 12, 255);
 constexpr ImU32 kText = IM_COL32(242, 242, 240, 255), kDim = IM_COL32(242, 242, 240, 150);
+constexpr ImU32 kAlert = IM_COL32(235, 68, 56, 255);
 constexpr ImU32 kPanel = IM_COL32(8, 8, 9, 214), kLine = IM_COL32(255, 255, 255, 26);
 
 ImFont *g_words = nullptr, *g_strong = nullptr, *g_numbers = nullptr;
@@ -124,87 +125,45 @@ Rows Details() {
     return rows;
 }
 
-struct CostItem {
-    std::string name;
-    const char* domain;  // "GPU" or "CPU"
-    float weight;        // relative FPS cost (0..1)
+struct Verdict {
+    const char* title;  // as menu_text knows them
+    const char* hint;
+    ImU32 colour;
 };
 
-struct Bottleneck {
-    std::string title;
-    std::string hint;
-    ImU32 color;
-};
-
-Bottleneck Diagnose(const usage::Reading& u, bool pt) {
+Verdict Judge(const usage::Reading& u) {
     constexpr ImU32 kGreen = IM_COL32(107, 219, 120, 255);
-    constexpr ImU32 kAlert = IM_COL32(235, 68, 56, 255);
-    if (u.memory_all > 0 && u.memory >= u.memory_all * 0.92f) {
-        return {pt ? "GARGALO: VRAM LOTADA" : "BOTTLENECK: VRAM FULL",
-                pt ? "Reduza Resolucao, MSAA ou Ray Tracing" : "Lower Resolution, MSAA, or Ray Tracing", kAlert};
-    }
-    if (u.graphics >= 92.0f) {
-        return {pt ? "GARGALO: PLACA DE VIDEO (GPU)" : "BOTTLENECK: GPU BOUND",
-                pt ? "Ative Upscaling ou reduza efeitos GPU no F10" : "Enable Upscaling or lower GPU effects in F10",
-                kAmber};
-    }
-    if (u.processor >= 88.0f) {
-        return {pt ? "GARGALO: PROCESSADOR (CPU)" : "BOTTLENECK: CPU BOUND",
-                pt ? "Reduza Distancia de Visao ou Populacao no F10" : "Lower Draw Distance or Population in F10",
-                kAmber};
-    }
-    if (g_frames.Mean() > 0 && g_frames.Slow() > g_frames.Mean() * 1.8f && g_frames.Slow() > 25.0f) {
-        return {pt ? "STUTTERING (PICOS DE FRAME)" : "STUTTERING (FRAME SPIKES)",
-                pt ? "1% low alto; shaders ou limite de CPU/disco" : "High 1% low; shaders or CPU/disk spikes", kAmber};
-    }
-    return {pt ? "DESEMPENHO EQUILIBRADO" : "BALANCED PERFORMANCE",
-            pt ? "F10 abre configuracoes ao vivo" : "Press F10 for live settings", kGreen};
+    if (u.memory_all > 0 && u.memory >= u.memory_all * 0.92f) return {"VIDEO MEMORY FULL", "TO FREE MEMORY", kAlert};
+    if (u.graphics >= 92) return {"LIMIT GRAPHICS CARD", "TO EASE GRAPHICS CARD", kAmber};
+    if (u.processor >= 88) return {"LIMIT PROCESSOR", "TO EASE PROCESSOR", kAmber};
+    if (g_frames.Slow() > g_frames.Mean() * 1.8f && g_frames.Slow() > 25)
+        return {"UNEVEN FRAMES", "WHY UNEVEN FRAMES", kAmber};
+    return {"NO LIMIT", "PANEL HINT", kGreen};
 }
 
-std::vector<CostItem> TopConsumers(bool pt) {
-    std::vector<CostItem> items;
-    auto push = [&](const char* en, const char* pt_name, const char* domain, float w) {
-        items.push_back({pt ? pt_name : en, domain, w});
-    };
-    if (ray_tracing::g_available) {
-        if (ray_tracing::g_shadows) push("RT Shadows", "Sombras Ray Tracing", "GPU", 1.00f);
-        if (ray_tracing::g_occlusion) push("RT Ambient Occlusion", "Oclusao Ray Tracing", "GPU", 0.95f);
-        if (ray_tracing::g_road_reflections) push("RT Road Reflections", "Reflexos RT na Pista", "GPU", 0.95f);
-        if (ray_tracing::g_car_reflections) push("RT Car Reflections", "Reflexos RT nos Carros", "GPU", 0.90f);
-        if (ray_tracing::g_bounce) push("RT Bounced Light", "Luz Indireta RT", "GPU", 0.90f);
+// The options in use that cost the graphics card the most, by what option_help tells of each: not measured here
+struct Heavy {
+    std::string name, value;
+    int cost;
+};
+std::vector<Heavy> HeavyOptions() {
+    using option_list::Page;
+    constexpr int kFromCost = 2;
+    constexpr size_t kMost = 8;
+    std::vector<Heavy> all;
+    for (Page page : {Page::Graphics, Page::Light, Page::Colour, Page::Surfaces, Page::Rays, Page::Effects,
+                      Page::Weather, Page::Lens}) {
+        for (const option_list::Option& option : option_list::List(page)) {
+            const int cost = option_help::About(option.label).cost;
+            if (cost < kFromCost || option.value == "OFF") continue;
+            // a percentage costs beyond the game's own 100
+            if (option.value.find('%') != option.value.npos && std::atoi(option.value.c_str()) <= 100) continue;
+            all.push_back({Word(option.label), option.OnOff() ? "" : Word(option.value), cost});
+        }
     }
-    if (app::Get().msaa >= 4)
-        push("MSAA 4x", "MSAA 4x", "GPU", 0.80f);
-    else if (app::Get().msaa >= 2)
-        push("MSAA 2x", "MSAA 2x", "GPU", 0.50f);
-    if (app::Get().render_percent > 100)
-        push("Supersampling (>100%)", "Resolucao >100%", "GPU",
-             std::min(0.95f, float(app::Get().render_percent - 100) / 100.0f + 0.45f));
-    if (effects::g_city_lights) push("City Lights", "Luzes da Cidade", "GPU", 0.72f);
-    if (effects::g_ambient_occlusion) push("Ambient Occlusion", "Oclusao Ambiental", "GPU", 0.65f);
-    if (effects::g_sharp_reflections) push("Sharp Wet Reflections", "Reflexos Nitidos", "GPU", 0.65f);
-    if (effects::g_headlight_shadows) push("Headlight Shadows", "Sombras dos Farois", "GPU", 0.62f);
-    if (effects::g_lamp_shadows) push("Street Lamp Shadows", "Sombras de Postes", "GPU", 0.60f);
-    if (effects::g_bounced_light) push("Bounced Light", "Luz Rebatida", "GPU", 0.52f);
-    if (effects::g_light_beams) push("Volumetric Light Beams", "Feixes de Luz", "GPU", 0.44f);
-    if (effects::g_clouds) push("Volumetric Clouds", "Nuvens Volumetricas", "GPU", 0.42f);
-    if (effects::g_motion_blur) push("Motion Blur", "Desfoque de Movimento", "GPU", 0.38f);
-    if (effects::g_surface_relief) push("Surface Relief", "Relevo de Superficie", "GPU", 0.36f);
-    if (effects::g_car_shine) push("Car Paint & Shine", "Brilho da Pintura", "GPU", 0.34f);
-    if (effects::g_low_mist) push("Avenue Low Mist", "Nevoa Baixa", "GPU", 0.28f);
-    if (draw_distance::g_percent > 100)
-        push("Draw Distance", "Distancia de Visao", "CPU",
-             std::min(0.85f, float(draw_distance::g_percent - 100) / 250.0f + 0.30f));
-    if (draw_distance::g_car_percent > 150)
-        push("Car Draw Distance", "Distancia de Carros", "CPU",
-             std::min(0.75f, float(draw_distance::g_car_percent - 100) / 350.0f + 0.25f));
-    if (draw_distance::g_people_many > 100)
-        push("Pedestrian Density", "Densidade de Pedestres", "CPU",
-             std::min(0.70f, float(draw_distance::g_people_many - 100) / 150.0f + 0.25f));
-
-    std::ranges::stable_sort(items, [](const CostItem& a, const CostItem& b) { return a.weight > b.weight; });
-    if (items.size() > 8) items.resize(8);
-    return items;
+    std::ranges::stable_sort(all, std::ranges::greater{}, &Heavy::cost);
+    if (all.size() > kMost) all.resize(kMost);
+    return all;
 }
 
 // the red bar with the rate; returns its height
@@ -231,64 +190,48 @@ void Graph(ImDrawList* list, ImVec2 from, ImVec2 to, float unit) {
 }
 
 void DrawProfiler(ImDrawList* list, ImVec2 at, float unit) {
-    const bool pt = language::Translated();
-    const float size = 14.5f * unit, sub_sz = 12.5f * unit;
+    const float size = 14.5f * unit, fine = 12.5f * unit, pad = 15 * unit, width = 370 * unit;
+    const float row = 22 * unit, graph = 40 * unit, card = 48 * unit;
     const usage::Reading u = usage::Get();
-    const Bottleneck b = Diagnose(u, pt);
-    const auto consumers = TopConsumers(pt);
+    const Verdict verdict = Judge(u);
+    static std::vector<Heavy> heavy;
+    static double renewed = -1;
+    if (const double now = ImGui::GetTime(); renewed < 0 || now - renewed > 0.5) heavy = HeavyOptions(), renewed = now;
 
-    const float pad = 15 * unit, row_h = 22 * unit, graph_h = 40 * unit;
-    const float width = 370 * unit;
     at.y += Head(list, at, width, unit);
-
-    const float header_h = 54 * unit;
-    const float metrics_h = 24 * unit;
-    const float list_h = consumers.empty() ? row_h : float(consumers.size()) * row_h + 24 * unit;
-    const float total_h = graph_h + 14 * unit + header_h + metrics_h + list_h + 14 * unit;
-    ImVec2 to{at.x + width, at.y + total_h};
+    const float listed = heavy.empty() ? 0 : float(heavy.size()) * row + 30 * unit;
+    const ImVec2 to{at.x + width, at.y + graph + card + 50 * unit + listed};
     list->AddRectFilled(at, to, kPanel);
     list->AddLine(at, {to.x, at.y}, kLine, 1);
+    Graph(list, {at.x + pad, at.y + 8 * unit}, {to.x - pad, at.y + 8 * unit + graph}, unit);
 
-    Graph(list, {at.x + pad, at.y + 8 * unit}, {to.x - pad, at.y + 8 * unit + graph_h}, unit);
-    float y = at.y + graph_h + 16 * unit;
+    float y = at.y + graph + 16 * unit;
+    list->AddRectFilled({at.x + pad, y}, {to.x - pad, y + card}, IM_COL32(255, 255, 255, 14), 5 * unit);
+    list->AddRectFilled({at.x + pad, y}, {at.x + pad + 4 * unit, y + card}, verdict.colour, 2 * unit);
+    list->AddText(g_strong, size, {at.x + pad + 12 * unit, y + 6 * unit}, verdict.colour, Word(verdict.title).c_str());
+    list->AddText(g_words, fine, {at.x + pad + 12 * unit, y + 26 * unit}, kDim, Word(verdict.hint).c_str());
+    y += card + 8 * unit;
 
-    list->AddRectFilled({at.x + pad, y}, {to.x - pad, y + header_h - 6 * unit}, IM_COL32(255, 255, 255, 14), 5 * unit);
-    list->AddRectFilled({at.x + pad, y}, {at.x + pad + 4 * unit, y + header_h - 6 * unit}, b.color, 2 * unit);
-    list->AddText(g_strong, size, {at.x + pad + 12 * unit, y + 6 * unit}, b.color, b.title.c_str());
-    list->AddText(g_words, sub_sz, {at.x + pad + 12 * unit, y + 26 * unit}, kDim, b.hint.c_str());
-    y += header_h;
+    std::string figures = Format("%.1f ms  |  1%%: %s FPS", g_frames.Mean(), Rate(g_frames.Slow()).c_str());
+    if (u.graphics >= 0) figures += Format("  |  GPU %.0f%%", u.graphics);
+    if (u.processor >= 0) figures += Format("  |  CPU %.0f%%", u.processor);
+    list->AddText(g_words, fine, {at.x + pad, y}, kText, figures.c_str());
+    if (heavy.empty()) return;
 
-    std::string tele = Format("%.1f ms  |  1%%: %s FPS", g_frames.Mean(), Rate(g_frames.Slow()).c_str());
-    if (u.graphics >= 0) tele += Format("  |  GPU %.0f%%", u.graphics);
-    if (u.processor >= 0) tele += Format("  |  CPU %.0f%%", u.processor);
-    list->AddText(g_words, sub_sz, {at.x + pad, y + 2 * unit}, kText, tele.c_str());
-    y += metrics_h;
-
+    y += 24 * unit;
     list->AddLine({at.x + pad, y}, {to.x - pad, y}, kLine, 1);
     y += 8 * unit;
-    const char* sec = pt ? "MAIORES CONSUMIDORES ATIVOS" : "HEAVIEST ACTIVE SETTINGS";
-    list->AddText(g_strong, sub_sz, {at.x + pad, y}, kAmber, sec);
-    y += 18 * unit;
-
-    if (consumers.empty()) {
-        list->AddText(g_words, size, {at.x + pad, y}, kDim,
-                      pt ? "Nenhum efeito pesado ativo" : "No heavy effects active");
-        return;
-    }
-
-    const float bar_w = 82 * unit, bar_h = 7 * unit;
-    for (const auto& item : consumers) {
-        list->AddText(g_words, size, {at.x + pad, y}, kText, item.name.c_str());
-        const float tag_x = to.x - pad - bar_w - 36 * unit;
-        list->AddText(g_strong, sub_sz, {tag_x, y + 2 * unit},
-                      item.domain[0] == 'C' ? IM_COL32(130, 195, 255, 220) : kDim, item.domain);
-        const float bx = to.x - pad - bar_w;
-        const float by = y + (size - bar_h) * 0.5f + 1 * unit;
-        list->AddRectFilled({bx, by}, {bx + bar_w, by + bar_h}, IM_COL32(255, 255, 255, 24), 3 * unit);
-        const ImU32 fill_col = item.weight >= 0.75f ? IM_COL32(235, 68, 56, 255) : kAmber;
-        list->AddRectFilled({bx, by}, {bx + bar_w * std::clamp(item.weight, 0.1f, 1.0f), by + bar_h}, fill_col,
-                            3 * unit);
-        y += row_h;
+    list->AddText(g_strong, fine, {at.x + pad, y}, kAmber, Word("HEAVIEST OPTIONS").c_str());
+    y += 20 * unit;
+    for (const Heavy& option : heavy) {
+        list->AddText(g_words, size, {at.x + pad, y}, kText, option.name.c_str());
+        if (!option.value.empty())
+            list->AddText(g_words, fine, {at.x + pad + Width(g_words, size, option.name) + 8 * unit, y + 1.5f * unit},
+                          kDim, option.value.c_str());
+        const std::string cost = option_help::CostName(option.cost);
+        list->AddText(g_strong, fine, {to.x - pad - Width(g_strong, fine, cost), y + 1.5f * unit},
+                      option.cost >= option_help::kCosts - 1 ? kAlert : kAmber, cost.c_str());
+        y += row;
     }
 }
 

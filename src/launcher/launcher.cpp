@@ -176,7 +176,6 @@ void TitleBar(ImDrawList* list, float width) {
 
 void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size, const app::CodeBuildStatus& build) {
     bool can = CanPlay();
-    bool pt = language::g_setting == 9;
     ImGui::BeginDisabled(!can);
     Area a = Touch("##play", from, size);
     ImGui::SetItemDefaultFocus();
@@ -212,9 +211,7 @@ void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size, const app::CodeBuild
                                 {from.x + l, to.y}, Paint({1, 1, 1, 0.16f}));
     }
     ImVec4 ink = Mix(kDim, kText, on);
-    std::string name = build.running  ? (pt ? "CANCELAR" : "CANCEL")
-                       : build.needed ? (pt ? "COMPILAR" : "COMPILE")
-                                      : words::Get(words::Play);
+    std::string name = words::Get(build.running ? words::BuildStop : build.needed ? words::BuildStart : words::Play);
     ImVec2 middle{(from.x + to.x) / 2, (from.y + to.y) / 2};
     if (!build.running && !build.needed) {
         float wide = Measure(kHeading, name).x + S(30), x = middle.x - wide / 2, t = S(9);
@@ -233,27 +230,16 @@ void PlayButton(ImDrawList* list, ImVec2 from, ImVec2 size, const app::CodeBuild
 }
 
 void BuildProgressBar(ImDrawList* list, float x, float y, float width, const app::CodeBuildStatus& build) {
-    bool pt = language::g_setting == 9;
-    std::string status;
-    if (build.stage == 0) {
-        status = pt ? "Preparando codigo (apenas na 1a vez)..." : "Translating game code (first run only)...";
-    } else if (build.stage == 1) {
-        int pct = int(build.fraction * 100.0f + 0.5f);
-        status = (pt ? "Compilando " : "Compiling ") + std::to_string(build.files_done) + "/" +
-                 std::to_string(build.files_total) + "  \xC2\xB7  " + std::to_string(pct) + "%";
-    } else {
-        status = pt ? "Finalizando executavel..." : "Linking game code...";
-    }
-    std::string right;
+    std::string status = words::Get(build.stage == 0 ? words::BuildPreparing : words::BuildLinking), right;
     if (build.stage == 1) {
-        if (build.eta_seconds < 0) {
-            right = pt ? "Calculando tempo..." : "Estimating time...";
-        } else if (build.eta_seconds < 60) {
-            right = pt ? "< 1 min" : "< 1 min left";
-        } else {
-            int mins = (build.eta_seconds + 30) / 60;
-            right = "~" + std::to_string(mins) + (pt ? " min" : " min left");
-        }
+        const int percent = int(build.fraction * 100 + 0.5f);
+        status =
+            words::With(words::BuildFiles, std::to_string(build.files_done) + "/" + std::to_string(build.files_total)) +
+            "  \xC2\xB7  " + std::to_string(percent) + "%";
+        const int minutes = (build.eta_seconds + 30) / 60;
+        right = build.eta_seconds < 0
+                    ? words::Get(words::BuildEstimating)
+                    : words::With(words::BuildMinutes, build.eta_seconds < 60 ? "< 1" : "~" + std::to_string(minutes));
     }
     WriteLine(list, kStrong, {x, y - S(14)}, Paint(kText), status, width - S(120));
     if (!right.empty()) {
@@ -283,7 +269,6 @@ void BottomBar(ImDrawList* list, float width, float height) {
     WriteLine(list, kTab, {x, y + S(8)}, Paint(kAmber), profile, S(156));
     x += S(170);
     app::CodeBuildStatus build = CanPlay() ? app::GameCodeBuildStatus() : app::CodeBuildStatus{};
-    bool pt = language::g_setting == 9;
     float btn_x = width - Aside(width) - S(kSide + 210);
     if (game_check::Known()) {
         bool there = CanPlay(), sure = game_check::Get() == app::GameThere::Yes;
@@ -292,11 +277,8 @@ void BottomBar(ImDrawList* list, float width, float height) {
             BuildProgressBar(list, x, y, bar_w, build);
         } else if (there && build.needed) {
             list->AddCircleFilled({x + S(5), y - S(11)}, S(4.5f), Paint(kAmber), 16);
-            WriteLine(list, kStrong, {x + S(20), y - S(11)}, Paint(kText),
-                      pt ? "Compilacao necessaria" : "Compilation required", S(360));
-            std::string sub = !build.error.empty()
-                                  ? build.error
-                                  : (pt ? "Apenas na primeira vez neste PC." : "Only needed once on this PC.");
+            WriteLine(list, kStrong, {x + S(20), y - S(11)}, Paint(kText), words::Get(words::BuildNeeded), S(360));
+            std::string sub = !build.error.empty() ? words::Translate(build.error) : words::Get(words::BuildOnce);
             WriteLine(list, kSmall, {x + S(20), y + S(12)}, Paint(!build.error.empty() ? kRed : kDim), sub,
                       std::max(S(340), btn_x - x - S(36)));
         } else {
