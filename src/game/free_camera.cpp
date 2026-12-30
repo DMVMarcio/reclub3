@@ -41,7 +41,8 @@ constexpr uint32_t kOwner = 0x4, kView = 0xC, kCameras = 0x28, kNumber = 0x4C, k
 constexpr uint32_t kFirstBehind = 1, kLastBehind = 4;
 // one more, for what happens to the car, and what that is
 constexpr uint32_t kEvents = 0x50, kEvent = 0x270, kNoEvent = 0xFFFFFFFF;
-constexpr uint32_t kBurnout = 4;  // wheels spinning on the spot: farther behind and higher
+constexpr uint32_t kBurnout = 4;     // wheels spinning on the spot: farther behind and higher
+constexpr uint32_t kHydraulics = 8;  // the car dances on them: seen from its side
 // of the view: the camera shown, and its own, which goes from one camera to another
 constexpr uint32_t kShown = 0x2C, kBetween = 0x34, kFrom = 0x98, kTo = 0x9C;
 // of a camera: rows across, up, back and place, then the point of the car it follows, and what it takes for a wall
@@ -438,4 +439,12 @@ X86_FUNC(sub_002C4A00) {
         R32(R32(cameras + kView) + kShown) == g_players[player].camera)
         view.emplace(g_players[player].camera + kMatrix, g_players[player].view);
     __imp__sub_002C4A00(ctx, base);
+}
+
+// Something begins to happen to the car, which its own camera shows: thiscall(event, of the view's way there), whether
+// it does. The hydraulics share the right stick with the camera, and would take it away from the player who turns it
+X86_EXTERN_FUNC(__imp__sub_002CE310);
+X86_FUNC(sub_002CE310) {
+    if (free_camera::g_enabled && R32(ctx.esp + 4) == kHydraulics) return Return(ctx, 0, 2);
+    __imp__sub_002CE310(ctx, base);
 }
