@@ -178,6 +178,8 @@ first, which on 2026-12-25 was San Diego.
   picture to picture two thirds less than before, and its blotches are gone; whole pictures in the three cities with all ray tracing, and in
   Tokyo on D3D12, D3D11 and Vulkan from the picture.
 - Ray traced shadows with lamps that shine all around, which were dark before: walls, water and a ship in San Diego beside the same without.
+- HDR white level, peak and highlights: with HDR10 output forced on a common display on D3D12 and D3D11, white at 20 nits, peak at 80 and 40
+  and highlights at 0 and 100% end at 21, 79 and 40 nits. The rows are read in Portuguese, Spanish and Italian in the launcher.
 - Light beams: with and without them in San Diego, in rain and on a clear night, a race, with dynamic lights off, on D3D12, D3D11
   and Vulkan with MSAA 4x, and with ray tracing and DLSS. The rows are read in Portuguese, in the game and in the launcher. In rain at
   1080p with MSAA 4x and 133% resolution, one copy at a time in turns: a frame takes 6.7 to 7.3 ms without and 7.4 to 7.5 ms with them
@@ -339,6 +341,7 @@ profile loads with three copies of the game running at once.
 
 ## Not Verified
 
+- HDR output on a display with HDR on: how its white level, peak and highlights look, and all of it on Vulkan.
 - Exporting saves and choosing files for a mod or a pack: Windows' own dialogs. The mods and saves pages in Spanish, French, German and Italian.
 - Mods made by others for the Xbox version, and a modded car in the garage, in damage, and in multiplayer with players who do not have it.
 - A real mouse in the game's menus: how it feels, the map of the other cities, long lists that scroll, the car lists and shops of the garage, the race editor, the online

@@ -80,7 +80,10 @@ void Draw(Group group, ImVec2 from, ImVec2 size) {
                   words::Get(hardware::Get().rays ? words::NeedsD3D12 : words::NeedsRtx), size.x - S(48));
         return;
     }
-    if (option_view::Rows(page, from, {S(kListWidth), size.y}, WithoutRenderer)) hardware::Offer();
+    option_list::g_no_renderer = true;
+    const bool changed = option_view::Rows(page, from, {S(kListWidth), size.y}, WithoutRenderer);
+    option_list::g_no_renderer = false;
+    if (changed) hardware::Offer();
     constexpr float kDlssHeight = 160, kComputerHeight = 186;
     float below = 0;
     if (page == Page::Graphics && hardware::Get().dlss) {

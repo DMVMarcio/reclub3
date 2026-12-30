@@ -149,7 +149,7 @@ float4 psmain(float4 pos : SV_Position) : SV_Target {
 )";
 
 // HDR OUTPUT: the frame's highlights stretched by inverse Reinhard on luminance towards the display's peak, the panel
-// over it at SDR white, into an HDR10 swap chain. p0: SDR white and peak nits
+// over it at SDR white, into an HDR10 swap chain. p0: SDR white and peak nits, how much of the way highlights go
 inline constexpr const char* kHdr10Hlsl = R"(
 cbuffer P : register(b1) { float4 p0; };
 Texture2D frame : register(t0);
@@ -167,7 +167,7 @@ float3 pq(float3 nits) {
 }
 float4 psmain(float4 pos : SV_Position) : SV_Target {
     int3 px = int3(pos.xy, 0);
-    float3 f = min(expand(pow(saturate(frame.Load(px).rgb), 2.2), max(p0.y / p0.x, 1)) * p0.x, p0.y);
+    float3 f = min(expand(pow(saturate(frame.Load(px).rgb), 2.2), 1 + max(p0.y / p0.x - 1, 0) * p0.z) * p0.x, p0.y);
     float4 u = ui.Load(px);
     float3 panel = pow(u.a > 0 ? saturate(u.rgb / u.a) : 0, 2.2) * p0.x;
     return float4(pq(mul(k709To2020, lerp(f, panel, u.a))), 1);

@@ -12,6 +12,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -362,6 +363,8 @@ private:
     HdrDisplay display_;
 };
 bool HdrOn();  // any thread: what the last look up found
+// p0 of kHdr10Hlsl: SDR white and peak in nits, and how much of the way between highlights go
+std::array<float, 4> Hdr10Constants(const HdrDisplay& display);
 // GameInfo::frame_colour or the colour blind setting as three float4 rows, w 1; false leaves rows as they were
 bool FrameColour(float rows[12]);
 

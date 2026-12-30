@@ -26,6 +26,7 @@
 #include "game/menu_mouse.h"
 #include "game/menus.h"
 #include "game/picture_hooks.h"
+#include "gpu/render_hooks.h"
 #include "gpu/texturedumper.h"
 #include "input/active_device.h"
 #include "input/controller.h"
@@ -241,6 +242,9 @@ const app::GameInfo app::kGame = {
                 {"ray_car_reflections", &ray_tracing::g_car_reflections, nullptr},
                 {"ray_bounced_light", &ray_tracing::g_bounce, nullptr},
                 {"hdr_lighting", &picture_look::g_hdr, nullptr},
+                {"hdr_peak_nits", nullptr, &gpu::g_hdr_taste.peak},
+                {"hdr_white_nits", nullptr, &gpu::g_hdr_taste.white},
+                {"hdr_highlights", nullptr, &gpu::g_hdr_taste.highlights},
                 {"natural_glow", &picture_look::g_natural_glow, nullptr},
                 {"natural_glow_percent", nullptr, &picture_look::g_glow},
                 {"colour_style", nullptr, &picture_look::g_style},

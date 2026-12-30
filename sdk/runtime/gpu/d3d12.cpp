@@ -3068,8 +3068,8 @@ void D3D12Backend::DrawHdr10Frame(Pic* shown, D3D12_CPU_DESCRIPTOR_HANDLE bb) {
         src[i].res = out_[i].Get();
         src[i].state = &out_state_[i];
     }
-    float p[8] = {hdr_.paper, hdr_.peak};
-    DrawPass({.hlsl = kHdr10Hlsl, .in = {&src[0], &src[1]}, .constants = p, .bytes = sizeof(p)}, bb, bb_w_, bb_h_,
+    const std::array<float, 4> p = Hdr10Constants(hdr_);
+    DrawPass({.hlsl = kHdr10Hlsl, .in = {&src[0], &src[1]}, .constants = p.data(), .bytes = sizeof(p)}, bb, bb_w_, bb_h_,
              kHdr10Format);
 }
 

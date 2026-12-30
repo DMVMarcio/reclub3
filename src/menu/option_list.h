@@ -7,6 +7,8 @@
 // (options_rows.h) and the launcher (src/launcher/option_page.cpp).
 namespace option_list {
 
+inline bool g_no_renderer = false;  // in the launcher, where what the display can do is not known yet
+
 enum class Page {
     Video,
     Graphics,

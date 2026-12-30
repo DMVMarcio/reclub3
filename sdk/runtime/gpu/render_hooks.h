@@ -25,6 +25,14 @@ struct Assembled;  // gpu/vertex.h
 struct PsoKey;     // gpu/backend_common.h
 
 // an image a pass reads or draws, in the renderer's own form
+// HDR10 output as the player likes it, over what Windows tells of the display. Any thread
+struct HdrTaste {
+    uint32_t peak = 0, white = 0;  // nits, 0 for Windows' own
+    uint32_t highlights = 100;     // percent of the way from white to the peak that the brightest parts go
+};
+inline HdrTaste g_hdr_taste;
+bool HdrOn();  // the window's display takes it
+
 struct Picture {
     uint32_t w = 0;
     uint32_t h = 0;

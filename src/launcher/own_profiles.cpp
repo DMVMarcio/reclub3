@@ -24,7 +24,8 @@ struct Field {
 
 // what belongs to the computer or to the player, whatever the profile, stays out
 bool Shared(std::string_view key) {
-    return key.starts_with("launcher") || key == "language" || key == "keyboard_typing";
+    return key.starts_with("launcher") || key == "hdr_peak_nits" || key == "hdr_white_nits" || key == "language" ||
+           key == "keyboard_typing";
 }
 
 std::vector<Field> Fields() {

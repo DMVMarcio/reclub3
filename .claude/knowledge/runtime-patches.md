@@ -42,6 +42,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `xdk/xnet.cpp` | `WSAStartup` returns the requested version | The game rejected the network stack |
 | `xdk/xnet.cpp`, `app/app.h`, `app/settings.cpp`, `app/panel.cpp` | Optional `bind_ip` sets the socket's local IPv4 address and the advertised System Link address at startup | A VPN adapter can be used even when it does not carry Windows' default route |
 | `xdk/xnet.cpp` | The local address is looked up every 3 s at most, and is the one of the way to the other player when that is known | Looking it up took part of every frame that asked, and with a VPN the wrong network's address was told |
+| `gpu/render_hooks.h`, `gpu/backend_common.{h,cpp}`, `gpu/pass_hlsl.h`, the three backends | `g_hdr_taste` (peak, white, highlights) over what Windows tells of an HDR display, by `Hdr10Constants` | Many displays report no peak or a wrong one, and players want the white level of their own |
 
 Keep this table complete: every change under `sdk/` adds or updates a row here.
 
@@ -51,7 +52,7 @@ Keep this table complete: every change under `sdk/` adds or updates a row here.
 - `gpu::texturedumper::SetPacks`: folders of images, the first that has a texture wins. `SetNames`: what a picture with a name of another kind stands for.
 - `gpu::texturedumper::SetMaker`: swap a texture by the key of its pixels, on every renderer; `dump_textures = true` writes them out under that name.
 - `dsound::SetMixHook` (`xdk/dsound.h`): sound mix.
-- Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR, render scale, texture dump and replacement, `join_ip`, `bind_ip`; `--instance N` runs several copies for system link.
+- Built-in settings: `renderer` (`d3d12`, `d3d11`, `vulkan`), MSAA, anisotropy, HDR output, render scale, texture dump and replacement, `join_ip`, `bind_ip`; `--instance N` runs several copies for system link.
 
 ## 5. Known Limitations
 - The shader compiler gives wrong results for calls nested in one another that take an array of matrix rows: write the row product as a macro, or one call at a time.

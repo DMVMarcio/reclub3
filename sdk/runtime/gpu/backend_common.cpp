@@ -14,6 +14,7 @@
 #include "app/app.h"
 #include "core/log.h"
 #include "gpu/capture.h"
+#include "gpu/render_hooks.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
@@ -1109,6 +1110,12 @@ const HdrDisplay& HdrWatch::Update() {
 }
 
 bool HdrOn() { return g_hdr_on; }
+
+std::array<float, 4> Hdr10Constants(const HdrDisplay& display) {
+    const HdrTaste& t = g_hdr_taste;
+    float white = t.white ? float(t.white) : display.paper, peak = t.peak ? float(t.peak) : display.peak;
+    return {white, std::max(peak, white), float(std::min(t.highlights, 100u)) / 100, 0};
+}
 
 namespace {
 

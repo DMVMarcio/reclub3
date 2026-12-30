@@ -15,6 +15,7 @@ Living changelog maintained continuously across chats and AI agents.
 ### Added
 - **Players in purple** on the small map and on the city's map in multiplayer, so that they are not mistaken for rivals (Multiplayer > Players in Purple).
 - The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
+- **HDR adjustments**: the screen's peak brightness, the white level and how strong the highlights are (Graphics > Display, with HDR on).
 - Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
 ### Changed

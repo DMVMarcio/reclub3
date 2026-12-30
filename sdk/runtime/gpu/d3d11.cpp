@@ -2396,8 +2396,8 @@ void D3D11Backend::DrawHdr10Frame(Pic* shown) {
     SetBlitTarget(bb_rtv_.Get(), bb_w_, bb_h_);
     ID3D11ShaderResourceView* views[2] = {out_srv_[0].Get(), out_srv_[1].Get()};
     ctx_->PSSetShaderResources(0, 2, views);
-    float c[4] = {hdr_.paper, hdr_.peak};
-    BindPass(*pass, c, sizeof(c));
+    const std::array<float, 4> c = Hdr10Constants(hdr_);
+    BindPass(*pass, c.data(), sizeof(c));
     ctx_->Draw(3, 0);
     ID3D11ShaderResourceView* none[2] = {};
     ctx_->PSSetShaderResources(0, 2, none);

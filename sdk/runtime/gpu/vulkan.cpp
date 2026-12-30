@@ -3529,8 +3529,9 @@ void VulkanBackend::DrawHdr10Frame(const Image* shown, Image& bb) {
     Transition(out_[1], kReadOnly);
     SetBlitTarget(bb);
     const VkImageView views[kStages] = {out_[0].view, out_[1].view};
-    float c[4] = {hdr_.paper, hdr_.peak};
-    DrawFullScreen(p, c, sizeof(c), views);
+    std::array<float, 4> c = Hdr10Constants(hdr_);
+    if (!app::Get().hdr_output) c[0] = hdr_.paper;  // as Windows shows it
+    DrawFullScreen(p, c.data(), sizeof(c), views);
 }
 
 void VulkanBackend::BlitFrame(const Image& shown) {

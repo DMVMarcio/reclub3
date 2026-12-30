@@ -21,6 +21,7 @@
 #include "common/ray_tracing.h"
 #include "common/sandbox.h"
 #include "common/upscaling.h"
+#include "gpu/render_hooks.h"
 #include "input/keyboard.h"
 #include "input/pad_signs.h"
 #include "input/pointer.h"
@@ -66,6 +67,25 @@ Option Percent(const char* label, uint32_t& percent, std::span<const uint32_t> c
                 percent = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
                 app::Save();
             }};
+}
+
+// nits of the display, 0 for what Windows tells of it
+Option Nits(const char* label, uint32_t& nits, std::span<const uint32_t> choices) {
+    return {label, nits ? std::to_string(nits) + " nits" : "AUTOMATIC", [&nits, choices](int step) {
+                int at = int(std::ranges::lower_bound(choices, nits) - choices.begin());
+                nits = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
+                app::Save();
+            }};
+}
+
+void AddHdr(std::vector<Option>& out) {
+    static constexpr uint32_t kPeaks[] = {0, 300, 400, 500, 600, 700, 800, 1000, 1200, 1500, 2000, 3000, 4000};
+    static constexpr uint32_t kWhites[] = {0, 80, 100, 120, 140, 160, 180, 200, 220, 250, 280, 320, 360, 400, 500};
+    static constexpr uint32_t kHighlights[] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+    if (!app::Get().hdr_output || !(g_no_renderer || gpu::HdrOn())) return;
+    out.push_back(Nits("HDR PEAK BRIGHTNESS", gpu::g_hdr_taste.peak, kPeaks));
+    out.push_back(Nits("HDR WHITE LEVEL", gpu::g_hdr_taste.white, kWhites));
+    out.push_back(Percent("HDR HIGHLIGHTS", gpu::g_hdr_taste.highlights, kHighlights));
 }
 
 // "FSR 3" when the renderer or the graphics card in use does not have it is left out, not shown and refused
@@ -175,6 +195,7 @@ std::vector<Option> List(Page page) {
         case Page::Video:
             AddPanelRows(out,
                          {"MONITOR", "DISPLAY MODE", "RESOLUTION", "VERTICAL SYNC", "MAX FRAME RATE", "HDR OUTPUT"});
+            AddHdr(out);
             out.push_back(Switch("ULTRAWIDE", picture_shape::g_ultrawide));
             out.back().restart = picture_shape::Changed();
             out.push_back(Switch("FILL WINDOW", picture_shape::g_fill));
