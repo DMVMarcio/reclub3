@@ -11,6 +11,7 @@
 #include <cstring>
 #include <vector>
 
+#include "common/frame_parts.h"
 #include "common/party.h"
 #include "common/party_npcs.h"
 #include "core/log.h"
@@ -46,6 +47,7 @@ constexpr uint32_t kChassis = 0xEC;  // what leans on the springs
 constexpr uint32_t kLane = 0xFC;
 constexpr uint32_t kModel = 0x138, kHit = 0x13C;
 constexpr uint32_t kWheels = 0x140;      // uint16: how far round, 128 to a turn
+constexpr uint32_t kPool = 0x5C;         // of the model: its free cars, {array, uint16 count, uint16 room}
 constexpr uint32_t kWheelTurns = 0x278;  // of the model: those of them in a metre
 constexpr uint32_t kLamps = 0x146;
 constexpr uint32_t kColour = 0x16C, kPaint = 0x16E;
@@ -80,6 +82,7 @@ std::array<Seen, party_npcs::kMaxTrafficSlots> g_seen{};
 
 struct Copy {  // of a car that somebody else runs
     net_motion::Track track;
+    net_motion::Glide glide;
     party_npcs::TrafficCar last;
     double heard = 0, retry = 0;
     int slot = -1;  // here, -1 for none
@@ -87,7 +90,8 @@ struct Copy {  // of a car that somebody else runs
     float wheels = 0;
 };
 std::array<Copy, party_npcs::kMaxTrafficSlots> g_copies{};
-net_motion::Clock g_clock{0.065, 0.160};
+net_motion::Clock g_clock{0.065, 0.220};
+net_motion::Playhead g_playhead;
 double g_heard = 0;  // the last snapshot of this city
 double g_shown = 0;  // the last frame
 uint16_t g_good_lane = 0;
@@ -112,6 +116,12 @@ bool There(uint32_t car) {
     return G<uint16_t>(car + kSound) != 0xFFFF && (R32(car + kLane) || R32(car + kParked) == 1 || R32(car + kChassis));
 }
 
+void CountCars(uint32_t manager) {
+    uint32_t cars = 0;
+    for (uint32_t i = 0; i < Slots(manager); i++) cars += There(CarAt(manager, i));
+    frame_parts::g_counts[frame_parts::kTrafficCars] = cars;
+}
+
 int ModelOf(uint32_t manager, uint32_t car) {
     const uint32_t models = R32(manager + kModels), count = std::min<uint32_t>(G<uint16_t>(manager + kModelCount), 255);
     for (uint32_t i = 0; models && i < count; i++)
@@ -131,8 +141,17 @@ bool Takes(uint32_t lane) {
            !(G<uint8_t>(first + lane * kLaneSize + kLaneFlags) & 0x22);
 }
 
+// Waits in its model's list of those that can be made. It keeps its model there
+bool Free(uint32_t car) {
+    const uint32_t pool = R32(R32(car + kModel) + kPool), cars = pool ? R32(pool) : 0;
+    for (uint32_t i = 0; cars && i < G<uint16_t>(pool + 4); i++)
+        if (R32(cars + i * 4) == car) return true;
+    return false;
+}
+
+// A free one must not go again: the game would write it into the list twice, and in the end past the list's memory
 void Remove(X86Context& ctx, uint32_t car) {
-    if (!R32(car + kModel)) return;
+    if (!R32(car + kModel) || Free(car)) return;
     W32(car + kParked, 0);
     G<uint8_t>(car + kKeptB) = 0;
     W32(car + kKeptA, 0);
@@ -151,6 +170,7 @@ void Forget() {
     g_seen = {};
     g_copies = {};
     g_clock.Reset();
+    g_playhead.Reset();
     g_heard = g_shown = 0;
     party_npcs::ForgetTraffic();
 }
@@ -240,6 +260,7 @@ void Listen(X86Context& ctx, uint32_t manager, uint8_t city, double now) {
         if (snapshot.epoch != g_epoch) {
             RemoveAll(ctx, manager);
             g_clock.Reset();
+            g_playhead.Reset();
             g_epoch = snapshot.epoch;
             LOGI("net_npcs: taking the traffic of city %u (%zu cars)", unsigned(city), snapshot.cars.size());
         }
@@ -255,7 +276,7 @@ void Listen(X86Context& ctx, uint32_t manager, uint8_t city, double now) {
 }
 
 void Take(X86Context& ctx, uint32_t manager, double now) {
-    const double shown = g_clock.Shown(now);
+    const double shown = g_playhead.Next(g_clock, now);
     const float passed = float(std::clamp(now - g_shown, 0.0, 0.1));
     g_shown = now;
     for (Copy& copy : g_copies) {
@@ -264,7 +285,7 @@ void Take(X86Context& ctx, uint32_t manager, double now) {
             Remove(ctx, CarAt(manager, uint32_t(copy.slot)));
             copy.slot = -1;
         }
-        if (gone) copy.track.Clear();
+        if (gone) copy.track.Clear(), copy.glide.Reset();
     }
     unsigned spawns = 0;
     for (uint32_t i = 0; i < g_copies.size(); i++) {
@@ -279,7 +300,7 @@ void Take(X86Context& ctx, uint32_t manager, double now) {
             if (copy.slot < 0) continue;
         }
         const uint32_t car = CarAt(manager, uint32_t(copy.slot));
-        const Sample at = copy.track.Shown(shown);
+        const Sample at = copy.glide.Next(copy.track.Shown(shown), passed);
         // hit by the player here, and not there: the game throws it about until it lies still
         if (R32(car + kHit) && !(at.flags & 1)) continue;
         const net_motion::Pose place = net_motion::At(at.pos, at.turn);
@@ -523,8 +544,10 @@ X86_FUNC(sub_00080D10) {
 // The traffic manager's frame, where it also makes new cars while there are fewer than it wants: thiscall()
 X86_EXTERN_FUNC(__imp__sub_0006CC90);
 X86_FUNC(sub_0006CC90) {
+    cost::Scope scope(cost::kTitle, frame_parts::kTraffic);
     const uint32_t manager = ctx.ecx;
     const uint8_t city = City();
+    if (manager && cost::g_on) CountCars(manager);
     if (!manager || !Online() || !party::g_shared_traffic || city == party::kNoCity)
         return __imp__sub_0006CC90(ctx, base);
     if (manager != g_manager) {

@@ -1,6 +1,7 @@
 #include "game/net_career.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -13,6 +14,7 @@
 #include "game/city_parts.h"
 #include "game/menus.h"
 #include "game/net_menu.h"
+#include "game/net_rivals.h"
 #include "game/net_session.h"
 
 using namespace net_session;
@@ -23,14 +25,18 @@ namespace {
 
 // of the career manager
 constexpr uint32_t kSave = 0xC, kToSave = 0x20, kState = 0x24, kNextState = 0x2C;
-constexpr uint32_t kChangeCity = 2, kCruising = 3, kRacing = 4, kMovie = 5;  // its states
-constexpr uint32_t kStartEvent = 0x277990;                                   // thiscall(event)
-constexpr uint32_t kPrepareRace = 0x277AE0;                                  // thiscall(event): fills the next config
-constexpr uint32_t kPrepareCity = 0x277350;                                  // thiscall(city): the same
+constexpr uint32_t kChangeCity = 2, kCruising = 3, kRacing = 4, kMovie = 5, kNextStep = 6, kToGarage = 7;  // its states
+constexpr uint32_t kStartEvent = 0x277990;    // thiscall(event)
+constexpr uint32_t kPrepareRace = 0x277AE0;   // thiscall(event): fills the next config
+constexpr uint32_t kPrepareCity = 0x277350;   // thiscall(city): the same
 constexpr uint32_t kReportResult = 0x277EE0;  // thiscall(result), 0 for the first place: what the race opens
+constexpr uint32_t kForgetPlans = 0x277BF0;   // thiscall(): no next state
+constexpr uint32_t kMovieSeen = 0x2772D0;     // thiscall(): the step goes on to its next movie, or is over
 
 // of the save
-constexpr uint32_t kCities = 0xC, kCash = 0xACC;
+constexpr uint32_t kCities = 0xC, kSteps = 0x10, kCash = 0xACC;
+constexpr uint32_t kLookForSteps = 0x27C110, kBeginStep = 0x279210;  // thiscall() on [save + kSteps]
+constexpr uint32_t kStepIdle = 0x2783D0, kGoOnWithStep = 0x279370;   // the same
 constexpr uint32_t kRacesFrom = 0xA5C, kRacesTo = 0xA60, kRaceSize = 0x4C;
 constexpr uint32_t kTournamentsFrom = 0xA6C, kTournamentsTo = 0xA70, kTournamentSize = 0x50, kTournamentState = 0x4C;
 constexpr uint32_t kEventId = 4, kEventRace = 6, kEventCity = 8, kEventFlags = 0x24, kEventCash = 0x28;  // of both
@@ -40,10 +46,14 @@ constexpr uint32_t kFindRace = 0x27EFF0;        // thiscall(event): its index, -
 constexpr uint32_t kRaceAt = 0x27F010;          // thiscall(index): the race
 constexpr uint32_t kRaceUnderway = 0x27F030;    // thiscall(): the race of the event that was started, or 0
 constexpr uint32_t kFindTournament = 0x27F0B0;  // thiscall(event): its index, -1 for none
-constexpr uint32_t kTournamentRace = 0x283370;  // thiscall(index): the index of its next race
+// thiscall(index): takes a tournament off its list and puts its next race with the others, whose index it tells. For one
+// that is about to start: 0x1D62D0 puts it back when it is called off
+constexpr uint32_t kTournamentRace = 0x283370;
+constexpr uint32_t kFindEvent = 0x2808A0;  // thiscall(event): of either list, or 0
 
-constexpr uint32_t kSetUpRace = 0x26B8E0;     // thiscall(city, race) on a game config
-constexpr uint32_t kSetRivalCars = 0x26B110;  // thiscall(car) on a game config
+constexpr uint32_t kGarageCars = 0x53F80C;  // uint8: how many the save has
+constexpr uint32_t kSaveSoon = 0x557648;    // uint8
+constexpr uint32_t kSetUpRace = 0x26B8E0;   // thiscall(city, race) on a game config
 constexpr uint32_t kRivalCars = 0x274;
 constexpr uint32_t kMostRivals = 5, kDefault = 4;  // of traffic and pedestrians: as many as the game likes
 
@@ -62,9 +72,11 @@ constexpr uint32_t kRace = 0x533E24;  // +4 the race underway, with a record for
 constexpr uint32_t kRacerSize = 0xB8, kRacerFirst = 0xF5;  // whether the player came first, as the result tells it
 
 constexpr double kLookEvery = 1, kAskEvery = 2.5;  // seconds
+constexpr double kAskAgain = 8;                    // for the same race, where the player stands on its start
 constexpr uint32_t kNone = 0xFFFFFFFF;
 
 double g_looked = 0, g_asked = 0;
+uint16_t g_asked_for = 0;
 uint8_t g_cities = 1;
 bool g_going = false;   // the career's own functions are being used by us
 bool g_counts = false;  // the race underway is one that this save has open
@@ -84,9 +96,6 @@ uint32_t Save() {
     const uint32_t manager = R32(kCareerMgr);
     return manager ? R32(manager + kSave) : 0;
 }
-
-// a race of the room's city, that this computer would start for itself alone
-bool Ours() { return Online() && net_menu::IsCareerSession() && !g_going; }
 
 std::string GameText(X86Context& ctx, const std::string& key) {
     const uint32_t esp = ctx.esp;
@@ -176,10 +185,12 @@ void Look(X86Context& ctx) {
     for (uint32_t i = 0; city_parts::Filled(first) && first + (i + 1) * kTournamentSize <= last && i < 32; i++) {
         const uint32_t at = first + i * kTournamentSize;
         if (G<uint8_t>(at + kTournamentState) != 2) continue;  // open and not won
-        const uint32_t index = ThisCall(ctx, kTournamentRace, save, {i});
-        const uint32_t next = index == kNone ? 0 : ThisCall(ctx, kRaceAt, save, {index});
-        found.Add(ctx, at, G<int16_t>((city_parts::Filled(next) ? next : at) + kEventRace), 1);
+        found.Add(ctx, at, G<int16_t>(at + kEventRace), 1);
     }
+    // those of a series are hidden among the tournaments
+    for (const uint16_t event : net_rivals::SeriesRaces())
+        if (const uint32_t at = ThisCall(ctx, kFindEvent, save, {event}); city_parts::Filled(at))
+            found.Add(ctx, at, G<int16_t>(at + kEventRace), 2);
 
     // names for as many as there is room to send, this city's first
     CareerProgress& out = found.save;
@@ -191,32 +202,30 @@ void Look(X86Context& ctx) {
 
 bool Alone() { return !party::Active() || party::Now().members < 2; }
 
-// a race that the player has driven up to, picked on the map or flashed at: the room decides
-void Ask(X86Context& ctx, uint16_t event) {
-    const uint8_t city = City();
-    const double now = net_motion::Now();
-    if (!event || city >= 4 || now - g_asked < kAskEvery) return;
-    g_asked = now;
-    const party::Room room = party::Snapshot();
-    party_career::Answer answer = party_career::CanStart(room, city, event);
-    if (Alone()) {
-        // others may be in the game's session without the room's: nobody would start with them
-        const uint32_t players = R32(R32(kGameConfig) + kMaxPlayers);
-        answer = {players < 2 && AskCityOpen(ctx, city)};
-    }
-    if (!answer.yes) {
-        party::PostNotice(net_words::Get(net_words::RaceLocked),
-                          answer.held_by == party::kNoSlot
-                              ? net_words::Get(net_words::RaceLockedText)
-                              : net_words::With(net_words::RaceLockedBy, {std::to_string(answer.held_by + 1)}),
-                          false);
-        return;
-    }
-    int16_t race = party_career::RaceIndex(room, event);
-    if (Alone()) {
-        net_career::Launch(ctx, city, event, race);
-    } else if (!room.proposal.active || room.proposal.committed) {
-        party::ProposeActivity(party::ActivityKind::CareerRace, city, event, RaceName(ctx, city, race, event), race);
+party_career::Answer MayStart(X86Context& ctx, const party::Room& room, uint8_t city, uint16_t event) {
+    if (city >= 4) return {};
+    if (!Alone()) return party_career::CanStart(room, city, event);
+    // others may be in the game's session without the room's: nobody would start with them
+    return {R32(R32(kGameConfig) + kMaxPlayers) < 2 && AskCityOpen(ctx, city)};
+}
+
+// The career goes on by steps: a movie, the way to the garage for a car, a race that must be run, the city. The game
+// takes the next one between two stages (0x278270), and a network game never comes by there. Here the city's steps are
+// taken up to the one that waits for the player: movies count as seen, a race stays open to be driven to.
+void TakeSteps(X86Context& ctx, uint32_t steps) {
+    const uint32_t manager = R32(kCareerMgr);
+    for (int i = 0; G<uint8_t>(kGarageCars) && i < 40; i++) {  // a new save takes about ten
+        ThisCall(ctx, kLookForSteps, steps, {});
+        ThisCall(ctx, kBeginStep, steps, {});
+        const bool idle = ThisCall(ctx, kStepIdle, steps, {}) & 0xFF;
+        ThisCall(ctx, kGoOnWithStep, steps, {});
+        const uint32_t state = R32(manager + kNextState);
+        if (state == kRacing) break;
+        W32(manager + kNextState, kCruising);
+        if (state == kMovie)
+            ThisCall(ctx, kMovieSeen, manager, {});
+        else if (state != kToGarage && idle == bool(ThisCall(ctx, kStepIdle, steps, {}) & 0xFF))
+            break;  // nothing has changed. The way to the garage is over when asked again with a car
     }
 }
 
@@ -264,6 +273,34 @@ namespace net_career {
 bool CityOpen(uint8_t city) { return city < 4 && g_cities >> city & 1; }
 void LookAgain() { g_looked = 0; }
 
+bool Ours() { return Online() && net_menu::IsCareerSession() && !g_going; }
+
+bool Allowed(X86Context& ctx, uint16_t event) { return MayStart(ctx, party::Snapshot(), City(), event).yes; }
+
+void Ask(X86Context& ctx, uint16_t event) {
+    const uint8_t city = City();
+    const double now = net_motion::Now();
+    if (!event || city >= 4 || now - g_asked < (event == g_asked_for ? kAskAgain : kAskEvery)) return;
+    g_asked = now;
+    g_asked_for = event;
+    const party::Room room = party::Snapshot();
+    const party_career::Answer answer = MayStart(ctx, room, city, event);
+    if (!answer.yes) {
+        party::PostNotice(net_words::Get(net_words::RaceLocked),
+                          answer.held_by == party::kNoSlot
+                              ? net_words::Get(net_words::RaceLockedText)
+                              : net_words::With(net_words::RaceLockedBy, {std::to_string(answer.held_by + 1)}),
+                          false);
+        return;
+    }
+    int16_t race = party_career::RaceIndex(room, event);
+    if (Alone()) {
+        net_career::Launch(ctx, city, event, race);
+    } else if (!room.proposal.active || room.proposal.committed) {
+        party::ProposeActivity(party::ActivityKind::CareerRace, city, event, RaceName(ctx, city, race, event), race);
+    }
+}
+
 bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race) {
     const uint32_t manager = R32(kCareerMgr), save = Save(), next = R32(kGameConfigNext);
     if (!save || !next || !event || city >= 4) return false;
@@ -289,7 +326,9 @@ bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race) {
         const uint32_t config = R32(kGameConfig), players = R32(config + kMaxPlayers);
         W32(config + kMaxPlayers, 1);
         ThisCall(ctx, kStartEvent, manager, {own});
+        net_rivals::PrepareSeries(ctx, next, event);
         ThisCall(ctx, kPrepareRace, manager, {own});
+        net_rivals::PrepareSeries(ctx, next, event);  // which has set how many again
         W32(config + kMaxPlayers, players);
         W32(manager + kState, kRacing);
     } else {
@@ -298,7 +337,7 @@ bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race) {
         W32(next + kTraffic, kDefault);
         W32(next + kPeople, kDefault);
         if (!R32(next + kRivals)) W32(next + kRivals, 3);
-        ThisCall(ctx, kSetRivalCars, next, {0});
+        net_rivals::Draw(ctx, next, std::min(R32(next + kRivals), kMostRivals));
     }
     Restore(next, session);
     W32(kGameRules, 2);
@@ -344,6 +383,32 @@ void AskReturn(X86Context& ctx) {
         GoToCity(ctx, city);
 }
 
+void CatchUp(X86Context& ctx, uint8_t city) {
+    const uint32_t manager = R32(kCareerMgr), save = Save(), next = R32(kGameConfigNext);
+    const uint32_t steps = save ? R32(save + kSteps) : 0;
+    if (!steps || !next || city >= 4) return;
+    std::array<uint8_t, kConfigSize> kept;
+    std::memcpy(kept.data(), HostPtr(next), kept.size());
+    const uint32_t rules = R32(kGameRules), was = (R32(save + kRacesTo) - R32(save + kRacesFrom)) / kRaceSize;
+    {
+        const Going going;
+        W32(kGameRules, 2);
+        ThisCall(ctx, kForgetPlans, manager, {});
+        ThisCall(ctx, kPrepareCity, manager, {city});
+        // a series goes on as its races are won, and would count the last one again
+        if (!net_rivals::InSeries()) TakeSteps(ctx, steps);
+        W32(manager + kState, kCruising);
+        W32(manager + kNextState, kCruising);
+        W32(kGameRules, rules);
+    }
+    std::memcpy(HostPtr(next), kept.data(), kept.size());
+    const uint32_t now = (R32(save + kRacesTo) - R32(save + kRacesFrom)) / kRaceSize;
+    if (now != was) G<uint8_t>(manager + kToSave) = G<uint8_t>(kSaveSoon) = 1;
+    LookAgain();
+    LOGI("net_career: city %u with %u cars, races open %u -> %u", unsigned(city), unsigned(G<uint8_t>(kGarageCars)),
+         was, now);
+}
+
 bool Counts() { return g_counts; }
 
 bool Prize(X86Context& ctx, uint16_t event, bool already, int32_t& cash) {
@@ -364,6 +429,18 @@ bool Prize(X86Context& ctx, uint16_t event, bool already, int32_t& cash) {
         }
         W32(kGameRules, rules);
         G<uint8_t>(manager + kToSave) = 1;
+    }
+    if (g_counts && net_rivals::SeriesWon(event)) {
+        const Going going;
+        const uint32_t rules = R32(kGameRules), next = R32(kGameConfigNext);
+        std::array<uint8_t, kConfigSize> kept;
+        std::memcpy(kept.data(), HostPtr(next), kept.size());
+        W32(kGameRules, 2);
+        TakeSteps(ctx, R32(save + kSteps));
+        W32(manager + kNextState, kCruising);
+        W32(kGameRules, rules);
+        std::memcpy(HostPtr(next), kept.data(), kept.size());
+        LOGI("net_career: race %u of a series won%s", unsigned(event), net_rivals::InSeries() ? "" : ", its last");
     }
     cash = g_paid;
     LookAgain();
@@ -438,6 +515,8 @@ namespace {
 
 uint16_t EventOfSlot(uint32_t city, uint32_t slot) { return city ? G<uint16_t>(city + kSlotEvents + slot * 12) : 0; }
 
+using net_career::Ask;
+using net_career::Ours;
 using Imp = void (*)(X86Context&, uint8_t*);
 void SlotWay(X86Context& ctx, uint8_t* base, Imp imp) {
     if (!Ours()) return imp(ctx, base);
@@ -492,7 +571,7 @@ X86_EXTERN_FUNC(__imp__sub_002779D0);
 X86_FUNC(sub_002779D0) {
     if (Ours() && ctx.ecx && !(R32(ctx.esp + 4) & 0xFF)) {
         const uint32_t next = R32(ctx.ecx + kNextState);
-        if (next == kChangeCity || next == kRacing || next == kMovie) {
+        if (next == kChangeCity || next == kRacing || next == kMovie || next == kNextStep) {
             W32(ctx.ecx + kNextState, 0);
             return Return(ctx, 0, 1);
         }

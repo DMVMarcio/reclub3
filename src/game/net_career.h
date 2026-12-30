@@ -14,10 +14,15 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen);
 bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race);
 bool GoToCity(X86Context& ctx, uint8_t city);  // free roam, also from a race
 
-void AskReturn(X86Context& ctx);  // everybody, back to the city
-bool CityOpen(uint8_t city);      // in the save here, as last looked at
-void LookAgain();                 // the save has changed
-bool Counts();                    // the race underway is one that the save here has open
+// A race of the room's city, that this computer would start for itself alone: the room decides instead
+bool Ours();                                    // whether it does so now
+bool Allowed(X86Context& ctx, uint16_t event);  // every save there is far enough
+void Ask(X86Context& ctx, uint16_t event);      // tells the player why not, or has the room vote
+void AskReturn(X86Context& ctx);                // everybody, back to the city
+bool CityOpen(uint8_t city);                    // in the save here, as last looked at
+void LookAgain();                               // the save has changed
+void CatchUp(X86Context& ctx, uint8_t city);    // what the save here has reached, as the city loads
+bool Counts();                                  // the race underway is one that the save here has open
 bool Prize(X86Context& ctx, uint16_t event, bool already, int32_t& cash);  // of a race that another has won
 
 }  // namespace net_career

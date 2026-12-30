@@ -12,10 +12,6 @@ constexpr uint32_t kConnectByIpRow = 0x4D43FF01;
 // Opens the game's native on-screen keyboard pre-filled with join_ip.
 void OpenConnectByIp(X86Context& ctx);
 
-// Evaluates native MC3 Career triggers & unlock scripts for the local save (e.g. unlocking initial San Diego
-// rivals/races after buying a 1st car on a brand-new save) without clobbering System Link network fields.
-void RefreshCareerProgression(X86Context& ctx, uint32_t city);
-
 // Whether a network city is to be the career's, which takes a save and the option for it.
 bool CareerWanted();
 

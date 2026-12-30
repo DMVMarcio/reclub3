@@ -57,6 +57,19 @@ private:
     double sent_ = 0, received_ = 0;
 };
 
+// The sender's time as it is shown, frame by frame. Each packet corrects what is known of the clocks, by up to some
+// hundredths of a second: shown at once, that is a metre or two of a fast car. Here the time only runs a little faster
+// or slower until it is right again.
+class Playhead {
+public:
+    double Next(const Clock& clock, double now);  // once a frame
+    void Reset() { *this = {}; }
+
+private:
+    bool known_ = false;
+    double at_ = 0, last_ = 0, frame_ = 1.0 / 60;
+};
+
 class Track {
 public:
     void Add(const Sample& sample);
@@ -70,6 +83,18 @@ private:
     const Sample& Back(unsigned n) const { return ring_[(next_ + kKept - 1 - n) % kKept]; }
     std::array<Sample, kKept> ring_{};
     unsigned count_ = 0, next_ = 0;
+};
+
+// Goes over to what a late packet says in place of jumping to it: a car went on by a guess for as long as there was no
+// news, and the guess was wrong by some way.
+class Glide {
+public:
+    Sample Next(Sample at, float seconds);  // once a frame; seconds since the last
+    void Reset() { *this = {}; }
+
+private:
+    bool known_ = false;
+    Sample last_{};
 };
 
 }  // namespace net_motion

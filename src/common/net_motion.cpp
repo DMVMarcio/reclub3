@@ -11,6 +11,9 @@ namespace {
 constexpr float kJump = 15;            // metres between two samples that no car drives
 constexpr double kLongestGap = 0.5;    // seconds; past it a packet says nothing about how steady the line is
 constexpr float kLongestGuess = 0.2f;  // seconds a car goes on without news
+constexpr double kFarOff = 0.35;       // seconds between two times that are not run through any more
+constexpr double kTimeRate = 3;        // a second: how fast the shown time goes over to the right one
+constexpr float kGlideRate = 9;        // the same of a place
 
 Vec3 Mix(const Vec3& a, const Vec3& b, float t) {
     return {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t};
@@ -143,10 +146,44 @@ bool Clock::Take(uint16_t seq, uint32_t sent_ms, uint64_t received_ms) {
 
 double Clock::Shown(double now) const { return now - ahead_ - std::clamp(least_ + 2 * unsteady_, least_, most_); }
 
+double Playhead::Next(const Clock& clock, double now) {
+    const double right = clock.Shown(now), passed = std::clamp(now - last_, 0.0, 0.25);
+    last_ = now;
+    if (!known_ || std::abs(right - at_) > kFarOff) {
+        known_ = true;
+        return at_ = right;
+    }
+    frame_ += (passed - frame_) * 0.1;  // the frames are shown more evenly than they are begun
+    const double step = std::abs(passed - frame_) < frame_ * 0.5 ? frame_ : passed;
+    at_ += step;
+    at_ += (right - at_) * std::min(kTimeRate * step, 1.0);
+    return at_;
+}
+
+Sample Glide::Next(Sample at, float seconds) {
+    if (known_ && last_.life == at.life) {
+        Vec3 off;
+        for (size_t i = 0; i < 3; i++) off[i] = last_.pos[i] + (last_.vel[i] + at.vel[i]) * 0.5f * seconds - at.pos[i];
+        if (Dot(off, off) < kJump * kJump) {
+            const float left = std::exp(-kGlideRate * seconds);
+            for (size_t i = 0; i < 3; i++) at.pos[i] += off[i] * left;
+            at.turn = Slerp(at.turn, Spun(last_.turn, last_.spin, seconds), left);
+        }
+    }
+    known_ = true;
+    last_ = at;
+    return at;
+}
+
 void Track::Add(const Sample& sample) {
-    if (count_ && (sample.life != Newest().life || sample.sent < Newest().sent ||
-                   DistanceSquared(sample.pos, Newest().pos) > kJump * kJump))
-        Clear();
+    if (count_) {
+        // packets that were lost leave a fast car a long way to go
+        const Sample& last = Newest();
+        const float way =
+            kJump + std::sqrt(Dot(last.vel, last.vel)) * float(std::clamp(sample.sent - last.sent, 0.0, 1.0));
+        if (sample.life != last.life || sample.sent < last.sent || DistanceSquared(sample.pos, last.pos) > way * way)
+            Clear();
+    }
     ring_[next_] = sample;
     next_ = (next_ + 1) % kKept;
     count_ = std::min(count_ + 1, kKept);

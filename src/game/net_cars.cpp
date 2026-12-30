@@ -53,10 +53,12 @@ constexpr float kFastest = 140;  // metres a second no car reaches
 constexpr float kJump = 15;      // metres in one frame: it was put somewhere else
 constexpr double kSilence = 3;   // seconds without the host's rivals after which this computer drives its own
 constexpr uint8_t kHeld = 1;     // of a sample's flags: it waits for the start
+constexpr double kLeastBehind = 0.055, kMostBehind = 0.200;  // seconds that the others are shown late
 
 struct Remote {
     net_motion::Track track;
-    net_motion::Clock clock{0.055, 0.140};
+    net_motion::Clock clock{kLeastBehind, kMostBehind};
+    net_motion::Playhead shown;
 };
 std::array<Remote, party_npcs::kMaxPlayers> g_players{};
 
@@ -68,8 +70,13 @@ struct Seen {
     uint8_t life = 0;
 };
 std::array<Seen, party_npcs::kMaxBots> g_seen{};
-std::array<net_motion::Track, party_npcs::kMaxBots> g_rivals{};
-net_motion::Clock g_clock{0.055, 0.140};
+struct Rival {
+    net_motion::Track track;
+    net_motion::Glide glide;
+};
+std::array<Rival, party_npcs::kMaxBots> g_rivals{};
+net_motion::Clock g_clock{kLeastBehind, kMostBehind};
+net_motion::Playhead g_playhead;
 double g_heard = 0, g_shown = 0;
 
 struct Parts {
@@ -91,6 +98,7 @@ void ForgetRivals() {
     g_seen = {};
     g_rivals = {};
     g_clock.Reset();
+    g_playhead.Reset();
     g_heard = g_shown = 0;
 }
 
@@ -121,7 +129,7 @@ void SyncPlayers(X86Context& ctx, double now) {
             remote.track.Add(
                 {.sent = told.sent_ms * 0.001, .pos = told.pose.pos, .vel = told.vel, .turn = Turn(told.pose)});
         if (remote.track.Empty()) continue;
-        const Sample at = remote.track.Shown(remote.clock.Shown(now));
+        const Sample at = remote.track.Shown(remote.shown.Next(remote.clock, now));
         GuestMatrix matrix(ctx, net_motion::At(at.pos, at.turn));
         ThisCall(ctx, kPackPlace, player + kToldPlace, {matrix.Address()});
         WriteVec(player + kToldVelocity, at.vel);
@@ -162,12 +170,13 @@ void ListenRivals(uint8_t city, double now) {
         if (snapshot.epoch != g_epoch) {
             g_rivals = {};
             g_clock.Reset();
+            g_playhead.Reset();
             g_epoch = snapshot.epoch;
             LOGI("net_cars: taking the host's %zu rivals", snapshot.bots.size());
         }
         if (!g_clock.Take(snapshot.seq, snapshot.sent_ms, snapshot.received_ms)) continue;
         g_heard = now;
-        for (const party_npcs::Bot& bot : snapshot.bots) g_rivals[bot.index].Add(bot.at);
+        for (const party_npcs::Bot& bot : snapshot.bots) g_rivals[bot.index].track.Add(bot.at);
     }
 }
 
@@ -175,11 +184,11 @@ void PutRivals(X86Context& ctx, uint32_t first, double now) {
     const float passed = float(std::clamp(now - g_shown, 0.0, 0.05));
     g_shown = now;
     if (!g_clock.Known()) return;
-    const double shown = g_clock.Shown(now);
+    const double shown = g_playhead.Next(g_clock, now);
     for (uint32_t i = 0; i < g_count; i++) {
         const auto [sim, body] = PartsOf(first + i * kRivalSize + kRacer);
-        if (!body || g_rivals[i].Empty()) continue;
-        const Sample at = g_rivals[i].Shown(shown);
+        if (!body || g_rivals[i].track.Empty()) continue;
+        const Sample at = g_rivals[i].glide.Next(g_rivals[i].track.Shown(shown), passed);
         const Pose pose = net_motion::At(at.pos, at.turn);
         const uint32_t collider = sim ? R32(sim + kCollider) : 0;
         if (collider && R32(collider + kColliderBody) == body && R32(collider)) {

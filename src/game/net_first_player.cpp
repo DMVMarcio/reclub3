@@ -1,43 +1,9 @@
 // Places where the game takes the first player for the one at this computer. In a network game that is the host: a
 // guest would open the map of somebody else's car, or crash on the controller that one does not have. The player here
 // takes the first place while the game looks, and keeps its own.
-#include <cstdint>
-
-#include "game/city_parts.h"
-#include "game/net_session.h"
+#include "game/net_first_player.h"
 
 using namespace net_session;
-
-namespace {
-
-class FirstPlayer {
-public:
-    FirstPlayer() {
-        const uint32_t slot = LocalSlot();
-        if (!slot) return;
-        const uint32_t players = R32(kPlayers), config = R32(kGameConfig);
-        if (players) Lend(players + 8, players + 8 + slot * 4, player_);
-        Lend(config + kCars, config + kCars + slot * kCarStride, car_);
-    }
-    ~FirstPlayer() {
-        for (const Lent& lent : {player_, car_})
-            if (lent.at) W32(lent.at, lent.was);
-    }
-    FirstPlayer(const FirstPlayer&) = delete;
-    FirstPlayer& operator=(const FirstPlayer&) = delete;
-
-private:
-    struct Lent {
-        uint32_t at = 0, was = 0;
-    } player_, car_;
-    static void Lend(uint32_t first, uint32_t own, Lent& lent) {
-        if (!city_parts::Filled(R32(own))) return;
-        lent = {first, R32(first)};
-        W32(first, R32(own));
-    }
-};
-
-}  // namespace
 
 // The large map opens and closes: thiscall()
 X86_EXTERN_FUNC(__imp__sub_00154550);
@@ -86,4 +52,30 @@ X86_EXTERN_FUNC(__imp__sub_001D9330);
 X86_FUNC(sub_001D9330) {
     FirstPlayer here;
     __imp__sub_001D9330(ctx, base);
+}
+
+// What the career's events do each frame and what they draw: thiscall() each, on the list of them
+X86_EXTERN_FUNC(__imp__sub_00279310);
+X86_FUNC(sub_00279310) {
+    FirstPlayer here;
+    __imp__sub_00279310(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00279340);
+X86_FUNC(sub_00279340) {
+    FirstPlayer here;
+    __imp__sub_00279340(ctx, base);
+}
+
+// The career's notices, such as of new races: thiscall(text, more), on the first player's display
+X86_EXTERN_FUNC(__imp__sub_001D6430);
+X86_FUNC(sub_001D6430) {
+    FirstPlayer here;
+    __imp__sub_001D6430(ctx, base);
+}
+
+// The city calls off a race that the player has driven away from: thiscall(event)
+X86_EXTERN_FUNC(__imp__sub_001D8260);
+X86_FUNC(sub_001D8260) {
+    FirstPlayer here;
+    __imp__sub_001D8260(ctx, base);
 }
