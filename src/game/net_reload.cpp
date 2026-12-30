@@ -23,6 +23,8 @@ namespace net_reload {
 
 bool Underway() { return g_underway; }
 
+void Loads() { g_away = true; }
+
 void Expect(std::optional<net_motion::Pose> place) {
     g_underway = true;
     g_away = false;

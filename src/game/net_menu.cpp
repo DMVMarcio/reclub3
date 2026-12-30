@@ -18,6 +18,7 @@
 #include "core/log.h"
 #include "game/menus.h"
 #include "game/net_career.h"
+#include "game/net_reload.h"
 #include "game/net_rivals.h"
 #include "game/net_session.h"
 #include "xdk/hle.h"
@@ -783,6 +784,7 @@ X86_FUNC(sub_001C13E0) {
         }
     }
 
+    net_reload::Loads();
     g_loading_net_session = is_net;
     __imp__sub_001C13E0(ctx, base);
     g_loading_net_session = false;
