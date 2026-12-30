@@ -33,7 +33,7 @@
     {
       "id": "main",
       "format": "toml",
-      "file": "{install}/settings.toml"
+      "file": [{ "path": "{install}/settings.toml" }]
     }
   ],
   "settings": [
