@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace party {
@@ -14,7 +15,7 @@ constexpr uint8_t kNoCity = 0xFF;
 constexpr unsigned kMaxSyncEvents = 48;
 constexpr unsigned kMaxSyncEventDetails = 24;
 constexpr size_t kVehicleConfigSize = 0x108;
-constexpr size_t kAiVehicleBlockSize = 0x160;  // 8 AI opponent slots * 0x2C bytes (cfg + 0x274..0x3D4)
+constexpr size_t kAiVehicleBlockSize = 0x164;  // 8 rivals of 0x2C bytes, and which places of the race they take
 
 enum class Presence : uint8_t { Empty, Menu, Loading, Driving, Paused, Garage };
 
@@ -26,10 +27,11 @@ enum class State : uint8_t {
     InvalidAddress,
     ListenFailed,
     ConnectionFailed,
-    Disconnected
+    Disconnected,
+    OtherVersion
 };
 
-enum class ActivityKind : uint8_t { None, Cruise, CareerRace, ArcadeRace, ArcadeCruise, ChangeCity };
+enum class ActivityKind : uint8_t { None, CareerRace, ChangeCity };
 
 enum class Vote : uint8_t { Pending, Accepted, Declined };
 
@@ -38,12 +40,9 @@ enum class CareerCmdKind : uint8_t { None = 0, LaunchEvent = 1, ReturnToCity = 2
 struct Member {
     Presence presence = Presence::Empty;
     uint8_t city = kNoCity;
-    uint8_t rules = 0;
-    uint8_t flags = 0;  // bit 0: return-to-cruise pending, bit 1: reward eligible, bit 2: career unlocked
     uint32_t ipv4 = 0;  // network byte order, host-observed peer IPv4
     uint16_t rtt_ms = 0;
     std::array<float, 3> pos{};
-    std::array<char, 24> name{};
 };
 
 // Compact event metadata replicated across the party so any member (e.g. an advanced host helping a friend)
@@ -104,19 +103,20 @@ struct ActiveActivity {
     int16_t race_idx = -1;
     uint32_t event_id = 0;
     std::array<char, 48> event_name{};
-    bool return_to_city = false;
     bool completed = false;
     bool party_won = false;
     uint8_t winner_slot = kNoSlot;
     uint32_t reward_cash = 0;
 };
 
-struct Options {
-    bool street_garage = true;
-    bool shared_npcs = true;
-    uint8_t traffic_cap = 48;
-    uint8_t ped_cap = 12;
-};
+// The settings of this computer.
+inline bool g_street_garage = true;  // the garages of the streets open in a network game
+inline bool g_career = true;         // its Cruise is the career's city, with races to be started together
+inline bool g_shared_traffic = true;
+inline bool g_show_new_cars = true;  // of a player coming out of the garage, at the price of a load
+inline bool g_player_colour = true;  // on the maps: players are not drawn in the blue of the rivals
+inline uint32_t g_traffic_cap = 48;
+constexpr uint32_t kTrafficCaps[] = {16, 24, 32, 40, 48};
 
 struct RaceSettings {
     uint32_t launch_seq = 0;
@@ -173,35 +173,35 @@ struct Room {
     CareerCommand career_cmd{};
 };
 
+// "--party-host" or "--party-join=<address>" on the command line, as in scripted runs
+void Launch();
+
 // The control connection lives independently of the guest image and its race lobby.
 void Host(std::string_view local_ipv4);
 void Join(std::string_view host_ipv4);
 void Leave();
-Room Snapshot();
+Room Snapshot();  // all of it, several kilobytes: Now() for what is asked again and again
 bool Active();
-bool IsCityAuthority();
 
-// Local presence, world telemetry, and Career save progression reported from the game loop.
-struct CareerEventSummary {
-    uint8_t city = 0;
-    uint16_t event_id = 0;
-    int16_t race_idx = -1;
-    bool is_tournament = false;
-    bool is_hookman = false;
-    uint32_t cash = 0;
-    std::array<char, 48> name{};
+// what the game asks of the room many times a frame
+struct alignas(8) Standing {
+    State state = State::Idle;
+    uint8_t local = 0;
+    uint8_t members = 0;
+    uint8_t authority = kNoSlot;       // whose traffic the city has
+    uint8_t authority_city = kNoCity;  // where it drives
+    bool In() const { return state == State::Hosting || state == State::Joined; }
 };
+Standing Now();
+
+// The player here, told by the game.
 void Seen(Presence presence);
-void UpdateLocal(Presence presence, uint8_t city, uint8_t rules, const std::array<float, 3>& pos,
-                 std::string_view profile_name);
+void UpdateLocal(Presence presence, uint8_t city, const std::array<float, 3>& pos);
 void UpdateLocalCareerProgress(const CareerProgress& progress);
 void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car, const uint8_t* vehicle_data);
-void SetLocalCareerEvents(const std::array<CareerEventSummary, kMaxSyncEvents>& events, size_t count);
-size_t GetLocalCareerEvents(std::array<CareerEventSummary, kMaxSyncEvents>& out);
 
 // Garage handoff: yields city authority before leaving the city so driving peers keep NPC ownership.
 void NotifyEnteringGarage();
-void NotifyExitingGarage();
 
 // Party activity proposals and unanimous voting keyed to membership_rev.
 void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name,
@@ -210,7 +210,6 @@ void VoteProposal(uint32_t proposal_id, bool accept);
 void CancelProposal();
 void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank, bool is_career,
                           uint16_t career_event_id);
-void ReturnToCity();
 void ReturnToLobby();
 
 // Authoritative race settings and Co-op Career commands (immediately flushed over TCP_NODELAY).
@@ -226,7 +225,11 @@ void ClearRaceBarrier();
 
 // Short-lived toast notice shared from src/game to the launcher-styled overlay in src/menu.
 void PostNotice(std::string_view title, std::string_view detail, bool positive = true);
-bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, bool& positive);
+struct Notice {
+    std::string title, detail;
+    bool positive = true;
+};
+Notice CurrentNotice();  // without a title when there is none
 
 // Race start-line sync barrier UI state (shown in src/menu while waiting for slower PCs to finish loading).
 struct WaitStatus {
@@ -238,10 +241,6 @@ struct WaitStatus {
 };
 void SetWaitStatus(const WaitStatus& status);
 WaitStatus CurrentWaitStatus();
-
-// Configurable multiplayer options (toggled in F10 > Party).
-Options GetOptions();
-void SetOptions(const Options& options);
 
 // Host/peer IPv4 helper for companion UDP channels (NPC replication).
 uint32_t HostIpv4();

@@ -16,11 +16,11 @@
 #include "launcher/addons/foot.h"
 #include "launcher/addons/music_install.h"
 #include "launcher/files.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/window.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using music_library::Station;
 
 namespace launcher::music_section {

@@ -12,10 +12,10 @@
 #include "common/texture_packs.h"
 #include "launcher/addons/music_install.h"
 #include "launcher/addons/pack_install.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::folder_question {
 

@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "common/language.h"
+#include "common/utf8.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -20,6 +21,39 @@ struct Word {
 };
 
 const Word kWords[] = {
+    {"ROOM CITY", {u"City", u"Ciudad", u"Ville", u"Stadt", u"Città", u"Cidade"}},
+    {"ROOM RACE", {u"Race", u"Carrera", u"Course", u"Rennen", u"Gara", u"Corrida"}},
+    {"STREET GARAGES",
+     {u"Street Garages", u"Garajes de la calle", u"Garages en ville", u"Garagen der Stadt", u"Garage in città",
+      u"Garagens da cidade"}},
+    {"CAREER TOGETHER",
+     {u"Career Together", u"Carrera en grupo", u"Carrière à plusieurs", u"Gemeinsame Karriere", u"Carriera insieme",
+      u"Carreira em grupo"}},
+    {"SHARED TRAFFIC",
+     {u"Shared Traffic", u"Tráfico compartido", u"Trafic partagé", u"Gemeinsamer Verkehr", u"Traffico condiviso",
+      u"Trânsito compartilhado"}},
+    {"TRAFFIC LIMIT",
+     {u"Shared Cars", u"Coches compartidos", u"Voitures partagées", u"Gemeinsame Autos", u"Auto condivise",
+      u"Carros compartilhados"}},
+    {"SHOW NEW CARS",
+     {u"Show New Cars", u"Mostrar coches nuevos", u"Nouvelles voitures", u"Neue Autos zeigen", u"Mostra auto nuove",
+      u"Mostrar carros novos"}},
+    {"PLAYER COLOR",
+     {u"Players in Purple", u"Jugadores en morado", u"Joueurs en violet", u"Spieler in Lila", u"Giocatori in viola",
+      u"Jogadores em roxo"}},
+    {"UNLOCK ALL",
+     {u"Unlock Everything", u"Desbloquear todo", u"Tout débloquer", u"Alles freischalten", u"Sblocca tutto",
+      u"Liberar tudo"}},
+    {"ADD CASH",
+     {u"Add $1,000,000", u"Añadir 1.000.000 $", u"Ajouter 1 000 000 $", u"1.000.000 $ geben", u"Aggiungi 1.000.000 $",
+      u"Adicionar $1.000.000"}},
+    {"GO TO GARAGE",
+     {u"Go to the Garage", u"Ir al garaje", u"Aller au garage", u"Zur Garage", u"Vai al garage", u"Ir para a garagem"}},
+    {"PHOTO CAMERA",
+     {u"Photo Camera", u"Cámara de fotos", u"Caméra photo", u"Fotokamera", u"Fotocamera", u"Câmera de fotos"}},
+    {"HIDE DISPLAY",
+     {u"Hide Race Display", u"Ocultar indicadores", u"Masquer l'affichage", u"Anzeige ausblenden",
+      u"Nascondi indicatori", u"Ocultar HUD"}},
     {"GENERAL", {u"General", u"General", u"Général", u"Allgemein", u"Generale", u"Geral"}},
     {"PC OPTIONS", {u"PC Options", u"Opciones de PC", u"Options PC", u"PC-Optionen", u"Opzioni PC", u"Opções de PC"}},
     {"VIDEO SETTINGS", {u"Video Settings", u"Ajustes vídeo", u"Réglages vidéo", u"Video", u"Video", u"Vídeo"}},
@@ -559,12 +593,13 @@ Language CurrentLanguage() {
 namespace menu_text {
 
 void Use(uint32_t language) { g_asked = language; }
+size_t Column() { return CurrentLanguage(); }
 
 std::u16string Translate(const std::string& panel_text) {
     for (const Word& w : kWords) {
         if (panel_text == w.panel) return w.text[CurrentLanguage()];
     }
-    return std::u16string(panel_text.begin(), panel_text.end());
+    return utf8::To16(panel_text);
 }
 
 }  // namespace menu_text

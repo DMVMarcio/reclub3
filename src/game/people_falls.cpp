@@ -15,7 +15,6 @@
 #include "game/city_parts.h"
 #include "game/city_rays.h"
 #include "game/menus.h"
-#include "game/net_npcs.h"
 #include "game/race_cars.h"
 #include "game/ragdoll.h"
 #include "xdk/hle.h"
@@ -365,7 +364,6 @@ X86_FUNC(sub_00226100) {
     else if (!g_falls.empty())
         people_falls::Forget();
     __imp__sub_00226100(ctx, base);
-    net_npcs::SyncPeople(ctx, people);
 }
 
 // One person's: thiscall(...). The game leaves those alone who have fallen

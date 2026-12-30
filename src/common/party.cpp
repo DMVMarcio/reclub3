@@ -28,7 +28,7 @@ constexpr auto kUpdate = 150ms;
 constexpr auto kPingInterval = 1s;
 constexpr auto kTimeout = 15s;
 constexpr auto kBarrierSafetyTimeout = 25s;
-constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 4};
+constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 5};  // the last one is the version of all that is sent
 
 enum class MsgType : uint8_t {
     ClientState = 1,
@@ -37,7 +37,6 @@ enum class MsgType : uint8_t {
     CastVote = 4,
     Cancel = 5,
     ActivityDone = 6,
-    ReturnCity = 7,
     YieldAuthority = 8,
     ReturnLobby = 9,
     BarrierArm = 10,
@@ -60,10 +59,7 @@ struct FrameHeader {
 struct ClientStatePayload {
     uint8_t presence;
     uint8_t city;
-    uint8_t rules;
-    uint8_t flags;
-    float pos[3];
-    char name[24];
+    std::array<float, 3> pos;
     CareerProgress career;
 };
 
@@ -201,6 +197,8 @@ struct Connection {
     Clock::time_point heard = Clock::now();
     Clock::time_point next_state_at{};
     Clock::time_point next_ping_at{};
+    bool stale = true;           // it has not been told of the last change
+    bool other_version = false;  // of the port, which speaks another way
 
     void Enqueue(MsgType type, const void* data, size_t len) {
         FrameHeader hdr{kMagic, uint8_t(type), uint16_t(len)};
@@ -232,6 +230,7 @@ struct Connection {
         while (rx.size() >= sizeof(FrameHeader)) {
             FrameHeader hdr{};
             std::memcpy(&hdr, rx.data(), sizeof(hdr));
+            other_version = std::equal(kMagic.begin(), kMagic.end() - 1, hdr.magic.begin()) && hdr.magic != kMagic;
             if (hdr.magic != kMagic || hdr.size > kMaxPayload) return false;
             const size_t total = sizeof(FrameHeader) + hdr.size;
             if (rx.size() < total) break;
@@ -246,29 +245,29 @@ struct Connection {
 
 std::mutex g_lock;
 Room g_room;
+std::atomic<Standing> g_standing{};
+static_assert(std::atomic<Standing>::is_always_lock_free);
 Member g_local_member{.presence = Presence::Menu};
 CareerProgress g_local_career{};
 bool g_local_state_dirty = false;
-Options g_options{};
 RaceSettings g_host_race_settings{};
 bool g_host_settings_dirty = false;
 std::vector<QueuedMsg> g_outbound;
 uint32_t g_host_ipv4 = 0;
 uint32_t g_bind_ipv4 = 0;
-std::array<char, 64> g_notice_title{};
-std::array<char, 128> g_notice_detail{};
-bool g_notice_positive = true;
+Notice g_notice{};
 Clock::time_point g_notice_until{};
 WaitStatus g_wait_status{};
-std::array<CareerEventSummary, kMaxSyncEvents> g_local_career_events{};
-size_t g_local_career_event_count = 0;
 std::jthread g_worker;
+
+void CancelPendingProposal(Room& room, const char* reason);
 
 bool Valid(Presence p) { return p >= Presence::Menu && p <= Presence::Garage; }
 bool InCity(Presence p) { return p == Presence::Driving || p == Presence::Paused; }
 
 void CopyText(char* dst, size_t cap, std::string_view src) {
-    const size_t n = std::min(cap - 1, src.size());
+    size_t n = std::min(cap - 1, src.size());
+    while (n < src.size() && n && (src[n] & 0xC0) == 0x80) --n;  // no half letter of UTF-8
     std::memcpy(dst, src.data(), n);
     dst[n] = '\0';
 }
@@ -278,10 +277,7 @@ ClientStatePayload LocalPayload() {
     ClientStatePayload p{};
     p.presence = uint8_t(g_local_member.presence);
     p.city = g_local_member.city;
-    p.rules = g_local_member.rules;
-    p.flags = g_local_member.flags;
-    std::memcpy(p.pos, g_local_member.pos.data(), sizeof(p.pos));
-    std::memcpy(p.name, g_local_member.name.data(), sizeof(p.name));
+    p.pos = g_local_member.pos;
     p.career = g_local_career;
     return p;
 }
@@ -296,6 +292,22 @@ void Publish(const Room& room) {
     if (room.city_authority != g_room.city_authority)
         LOGI("party: city authority -> slot %u", unsigned(room.city_authority));
     g_room = room;
+    Standing now{.state = room.state, .local = uint8_t(room.local), .authority = room.city_authority};
+    for (unsigned i = 0; i < kCapacity; ++i) {
+        if (room.members[i].presence == Presence::Empty) continue;
+        ++now.members;
+        if (i == room.city_authority) now.authority_city = room.members[i].city;
+    }
+    g_standing.store(now, std::memory_order_relaxed);
+}
+
+void Forget(Room& room, unsigned slot, const char* why) {
+    room.members[slot] = {};
+    room.career[slot] = {};
+    room.vehicles[slot] = {};
+    room.players[slot] = Presence::Empty;
+    room.membership_rev++;
+    CancelPendingProposal(room, why);
 }
 
 bool Address(std::string_view text, bool hosting, sockaddr_in& out) {
@@ -380,7 +392,6 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id, uint32_t& next_caree
     room.activity.race_idx = room.proposal.race_idx;
     room.activity.event_id = room.proposal.event_id;
     room.activity.event_name = room.proposal.event_name;
-    room.activity.return_to_city = false;
     room.activity.completed = false;
     room.activity.party_won = false;
     room.activity.winner_slot = kNoSlot;
@@ -441,6 +452,8 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             if (msg.payload.size() != sizeof(ProposePayload)) return false;
             ProposePayload p{};
             std::memcpy(&p, msg.payload.data(), sizeof(p));
+            const bool race = p.kind == uint8_t(ActivityKind::CareerRace) && p.event_id && p.event_id <= 0xFFFF;
+            if (p.city >= 4 || (!race && p.kind != uint8_t(ActivityKind::ChangeCity))) return false;
             room.proposal = {};
             room.proposal.id = ++next_proposal_id;
             room.proposal.membership_rev = room.membership_rev;
@@ -471,10 +484,6 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
         }
         case MsgType::Cancel:
             CancelPendingProposal(room, "cancelled");
-            return true;
-        case MsgType::ReturnCity:
-            room.activity.return_to_city = true;
-            room.proposal = {};
             return true;
         case MsgType::ReturnLobby:
             ++room.lobby_seq;
@@ -620,11 +629,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
 void ApplyClientState(Member& m, CareerProgress& cp, const ClientStatePayload& p) {
     m.presence = Presence(p.presence);
     m.city = p.city;
-    m.rules = p.rules;
-    m.flags = p.flags;
-    std::memcpy(m.pos.data(), p.pos, sizeof(p.pos));
-    std::memcpy(m.name.data(), p.name, sizeof(p.name));
-    m.name.back() = '\0';
+    m.pos = p.pos;
     cp = p.career;
     if (cp.active_count > kMaxSyncEvents) cp.active_count = uint16_t(kMaxSyncEvents);
     if (cp.detail_count > kMaxSyncEventDetails) cp.detail_count = uint16_t(kMaxSyncEventDetails);
@@ -697,13 +702,14 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
             if (!peer.socket) continue;
             incoming.clear();
             if (now - peer.heard > kTimeout || !peer.ReadFrames(incoming)) {
+                // it learns from the version of what it gets that it cannot stay
+                if (peer.other_version) {
+                    LOGW("party: a player with another version of the port was turned away");
+                    peer.Enqueue(MsgType::Ping, nullptr, 0);
+                    peer.Flush();
+                }
                 peer = {};
-                room.members[i] = {};
-                room.career[i] = {};
-                room.vehicles[i] = {};
-                room.players[i] = Presence::Empty;
-                room.membership_rev++;
-                CancelPendingProposal(room, "member left");
+                Forget(room, i, "member left");
                 dirty = true;
                 continue;
             }
@@ -726,11 +732,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                     std::memcpy(&cp, msg.payload.data(), sizeof(cp));
                     if (!Valid(Presence(cp.presence))) {
                         peer = {};
-                        room.members[i] = {};
-                        room.career[i] = {};
-                        room.players[i] = Presence::Empty;
-                        room.membership_rev++;
-                        CancelPendingProposal(room, "invalid presence");
+                        Forget(room, i, "invalid presence");
                         dirty = true;
                         break;
                     }
@@ -771,7 +773,10 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
         for (unsigned i = 1; i < kCapacity; ++i) {
             auto& peer = peers[i - 1];
             if (!peer.socket || !Valid(room.members[i].presence)) continue;
-            if (dirty || now >= peer.next_state_at) {
+            peer.stale |= dirty;
+            // One at a time: on a line slower than they are made, they would queue up and each come later than the last
+            if (peer.tx.empty() && (peer.stale || now >= peer.next_state_at)) {
+                peer.stale = false;
                 RoomStatePayload payload{};
                 payload.local_slot = uint8_t(i);
                 payload.city_authority = room.city_authority;
@@ -792,12 +797,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
             }
             if (!peer.Flush()) {
                 peer = {};
-                room.members[i] = {};
-                room.career[i] = {};
-                room.vehicles[i] = {};
-                room.players[i] = Presence::Empty;
-                room.membership_rev++;
-                CancelPendingProposal(room, "send failed");
+                Forget(room, i, "send failed");
             }
         }
         std::this_thread::sleep_for(kPoll);
@@ -830,16 +830,17 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
 
     while (!stop.stop_requested()) {
         const auto now = Clock::now();
-        bool send_state = (now >= peer.next_state_at);
+        peer.stale |= now >= peer.next_state_at;
         {
             std::lock_guard lock(g_lock);
             pending.swap(g_outbound);
             if (g_local_state_dirty) {
                 g_local_state_dirty = false;
-                send_state = true;
+                peer.stale = true;
             }
         }
-        if (send_state) {
+        if (peer.stale && peer.tx.empty()) {
+            peer.stale = false;
             const ClientStatePayload cp = LocalPayload();
             peer.Enqueue(MsgType::ClientState, &cp, sizeof(cp));
             peer.next_state_at = now + kUpdate;
@@ -919,6 +920,7 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
         if (!valid) break;
         std::this_thread::sleep_for(kPoll);
     }
+    if (peer.other_version) return State::OtherVersion;
     return room.local ? State::Disconnected : State::ConnectionFailed;
 }
 
@@ -974,16 +976,8 @@ Room Snapshot() {
     return g_room;
 }
 
-bool Active() {
-    std::lock_guard lock(g_lock);
-    return g_room.state == State::Hosting || g_room.state == State::Joined;
-}
-
-bool IsCityAuthority() {
-    std::lock_guard lock(g_lock);
-    if (g_room.state != State::Hosting && g_room.state != State::Joined) return false;
-    return g_room.city_authority == g_room.local;
-}
+Standing Now() { return g_standing.load(std::memory_order_relaxed); }
+bool Active() { return Now().In(); }
 
 void Seen(Presence presence) {
     std::lock_guard lock(g_lock);
@@ -993,17 +987,14 @@ void Seen(Presence presence) {
     }
 }
 
-void UpdateLocal(Presence presence, uint8_t city, uint8_t rules, const std::array<float, 3>& pos,
-                 std::string_view profile_name) {
+void UpdateLocal(Presence presence, uint8_t city, const std::array<float, 3>& pos) {
     std::lock_guard lock(g_lock);
-    if (g_local_member.presence != presence || g_local_member.city != city || g_local_member.rules != rules) {
+    if (g_local_member.presence != presence || g_local_member.city != city) {
         g_local_state_dirty = true;
     }
     g_local_member.presence = presence;
     g_local_member.city = city;
-    g_local_member.rules = rules;
     g_local_member.pos = pos;
-    if (!profile_name.empty()) CopyText(g_local_member.name.data(), g_local_member.name.size(), profile_name);
 }
 
 void UpdateLocalCareerProgress(const CareerProgress& progress) {
@@ -1024,21 +1015,7 @@ void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car,
     QueueCommand(MsgType::VehicleUpdate, &vu, sizeof(vu));
 }
 
-void SetLocalCareerEvents(const std::array<CareerEventSummary, kMaxSyncEvents>& events, size_t count) {
-    std::lock_guard lock(g_lock);
-    g_local_career_event_count = std::min(count, size_t(kMaxSyncEvents));
-    for (size_t i = 0; i < g_local_career_event_count; ++i) g_local_career_events[i] = events[i];
-}
-
-size_t GetLocalCareerEvents(std::array<CareerEventSummary, kMaxSyncEvents>& out) {
-    std::lock_guard lock(g_lock);
-    for (size_t i = 0; i < g_local_career_event_count; ++i) out[i] = g_local_career_events[i];
-    return g_local_career_event_count;
-}
-
 void NotifyEnteringGarage() { QueueCommand(MsgType::YieldAuthority, nullptr, 0); }
-
-void NotifyExitingGarage() {}
 
 void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name,
                      int16_t race_idx) {
@@ -1064,8 +1041,6 @@ void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t
     ActivityDonePayload d{activity_id, uint8_t(finished), uint8_t(won), rank, uint8_t(is_career), career_event_id};
     QueueCommand(MsgType::ActivityDone, &d, sizeof(d));
 }
-
-void ReturnToCity() { QueueCommand(MsgType::ReturnCity, nullptr, 0); }
 
 void ReturnToLobby() { QueueCommand(MsgType::ReturnLobby, nullptr, 0); }
 
@@ -1108,19 +1083,13 @@ void ClearRaceBarrier() { QueueCommand(MsgType::BarrierClear, nullptr, 0); }
 
 void PostNotice(std::string_view title, std::string_view detail, bool positive) {
     std::lock_guard lock(g_lock);
-    CopyText(g_notice_title.data(), g_notice_title.size(), title);
-    CopyText(g_notice_detail.data(), g_notice_detail.size(), detail);
-    g_notice_positive = positive;
+    g_notice = {std::string(title), std::string(detail), positive};
     g_notice_until = Clock::now() + 8s;
 }
 
-bool CurrentNotice(std::array<char, 64>& title, std::array<char, 128>& detail, bool& positive) {
+Notice CurrentNotice() {
     std::lock_guard lock(g_lock);
-    if (Clock::now() >= g_notice_until || g_notice_title[0] == '\0') return false;
-    title = g_notice_title;
-    detail = g_notice_detail;
-    positive = g_notice_positive;
-    return true;
+    return Clock::now() < g_notice_until ? g_notice : Notice{};
 }
 
 void SetWaitStatus(const WaitStatus& status) {
@@ -1131,16 +1100,6 @@ void SetWaitStatus(const WaitStatus& status) {
 WaitStatus CurrentWaitStatus() {
     std::lock_guard lock(g_lock);
     return g_wait_status;
-}
-
-Options GetOptions() {
-    std::lock_guard lock(g_lock);
-    return g_options;
-}
-
-void SetOptions(const Options& options) {
-    std::lock_guard lock(g_lock);
-    g_options = options;
 }
 
 uint32_t HostIpv4() {

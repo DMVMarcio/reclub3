@@ -10,9 +10,9 @@
 #include "common/paths.h"
 #include "common/save_packs.h"
 #include "launcher/files.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::saves_section {
 namespace {

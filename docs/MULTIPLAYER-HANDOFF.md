@@ -1,5 +1,7 @@
 # Multiplayer Handoff
 
+> Kept for the record. It describes an earlier state: see [Multiplayer](MULTIPLAYER.md) and [STATUS](STATUS.md).
+
 ## Requested scope
 
 - Revive native multiplayer for the Windows recompilation. Support direct LAN and virtual LAN, including setups such as

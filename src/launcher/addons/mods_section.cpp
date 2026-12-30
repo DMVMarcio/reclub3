@@ -10,9 +10,9 @@
 #include "common/paths.h"
 #include "launcher/addons/foot.h"
 #include "launcher/files.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::mods_section {
 namespace {

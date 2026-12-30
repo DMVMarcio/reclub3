@@ -6,10 +6,10 @@
 
 #include "app/app.h"
 #include "launcher/profiles.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::profile_editor {
 
@@ -74,31 +74,6 @@ void Copy() {
     all.push_back(copy);
     app::Save();
     Edit(profiles::kReady + int(all.size()) - 1);
-}
-
-void NameField(ImVec2 from, ImVec2 size) {
-    ImDrawList* list = ImGui::GetWindowDrawList();
-    list->AddRectFilled(from, from + size, Paint({1, 1, 1, 0.07f}), S(6));
-    ImGui::SetCursorScreenPos({from.x + S(14), from.y + (size.y - ImGui::GetFontSize()) / 2});
-    ImGui::PushItemWidth(size.x - S(28));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    ImGui::PushStyleColor(ImGuiCol_NavHighlight, ImVec4(0, 0, 0, 0));
-    ImVec4 marked = kAmber;
-    marked.w = 0.35f;
-    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, marked);
-    if (std::exchange(g.type, false)) ImGui::SetKeyboardFocusHere();
-    if (ImGui::InputText("##name", g.name, sizeof(g.name),
-                         ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue)) {
-        Keep();
-        g.open = false;
-    }
-    bool on = ImGui::IsItemActive() || ImGui::IsItemFocused();
-    ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar();
-    ImGui::PopItemWidth();
-    list->AddRect(from, from + size, Paint(on ? kAmber : kLine), S(6), 0, S(on ? 1.6f : 1));
 }
 
 void Swatches(ImVec2 from) {
@@ -166,7 +141,11 @@ void Dialog() {
     ImGui::BeginDisabled(!g.open);
     float x = from.x + S(30), wide = size.x - S(60), y = from.y + S(78);
     Write(list, kSmall, {x, y}, Paint(kDim), words::Get(words::ProfileName));
-    NameField({x, y + S(24)}, {wide, S(42)});
+    if (std::exchange(g.type, false)) ImGui::SetKeyboardFocusHere();
+    if (TextField("##name", {x, y + S(24)}, {wide, S(42)}, g.name, sizeof(g.name))) {
+        Keep();
+        g.open = false;
+    }
     Write(list, kSmall, {x, y + S(82)}, Paint(kDim), words::Get(words::ProfileColor));
     Swatches({x, y + S(106)});
     Write(list, kSmall, {x, y + S(150)}, Paint(kFaint),

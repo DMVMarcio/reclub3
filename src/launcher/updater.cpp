@@ -30,10 +30,10 @@
 #include "app/app.h"
 #include "common/language.h"
 #include "core/log.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/window.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::update_panel {
 
@@ -103,8 +103,10 @@ std::vector<int> ParseSemver(const std::string& raw) {
             i++;
         }
         parts.push_back(val);
-        if (i < v.size() && v[i] == '.') i++;
-        else break;
+        if (i < v.size() && v[i] == '.')
+            i++;
+        else
+            break;
     }
     while (parts.size() < 3) parts.push_back(0);
     return parts;
@@ -120,7 +122,8 @@ bool IsNewer(const std::string& remote, const std::string& current) {
 }
 
 // Minimal JSON string extractor sufficient for GitHub's /releases/latest response.
-std::string JsonString(const std::string& json, size_t start, const std::string& key, size_t limit = std::string::npos) {
+std::string JsonString(const std::string& json, size_t start, const std::string& key,
+                       size_t limit = std::string::npos) {
     const std::string pat = "\"" + key + "\"";
     const size_t end_lim = limit == std::string::npos ? json.size() : std::min(limit, json.size());
     size_t pos = json.find(pat, start);
@@ -137,13 +140,26 @@ std::string JsonString(const std::string& json, size_t start, const std::string&
         if (c == '\\' && pos < end_lim) {
             char e = json[pos++];
             switch (e) {
-                case 'n': out.push_back('\n'); break;
-                case 'r': break;
-                case 't': out.push_back('\t'); break;
-                case '"': out.push_back('"'); break;
-                case '\\': out.push_back('\\'); break;
-                case '/': out.push_back('/'); break;
-                default: out.push_back(e); break;
+                case 'n':
+                    out.push_back('\n');
+                    break;
+                case 'r':
+                    break;
+                case 't':
+                    out.push_back('\t');
+                    break;
+                case '"':
+                    out.push_back('"');
+                    break;
+                case '\\':
+                    out.push_back('\\');
+                    break;
+                case '/':
+                    out.push_back('/');
+                    break;
+                default:
+                    out.push_back(e);
+                    break;
             }
         } else if (c == '"') {
             break;
@@ -259,8 +275,8 @@ bool HttpDownloadFile(const std::string& start_url, const fs::path& dest) {
         if (status != 200) return false;
         DWORD content_len = 0;
         sz = sizeof(DWORD);
-        if (WinHttpQueryHeaders(req.h, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr,
-                                &content_len, &sz, nullptr) &&
+        if (WinHttpQueryHeaders(req.h, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &content_len,
+                                &sz, nullptr) &&
             content_len > 0) {
             g_whole = content_len;
         }
@@ -273,8 +289,7 @@ bool HttpDownloadFile(const std::string& start_url, const fs::path& dest) {
             if (!got) break;
             if (!file.write(buf.data(), got)) return false;
             g_done += got;
-            float elapsed =
-                std::max(std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(), 0.1f);
+            float elapsed = std::max(std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(), 0.1f);
             g_speed = float(g_done) / elapsed;
         }
         file.close();
@@ -362,8 +377,10 @@ void CheckWork() {
     std::string body;
     DWORD status = 0;
     if (!HttpGetString(kRepoApiHost, kRepoApiPath, body, status)) {
-        if (status == 404) LOGR("updater: no GitHub release published yet");
-        else if (status) LOGR("updater: GitHub API returned HTTP %lu", status);
+        if (status == 404)
+            LOGR("updater: no GitHub release published yet");
+        else if (status)
+            LOGR("updater: GitHub API returned HTTP %lu", status);
         g_phase = Phase::UpToDate;
         return;
     }
@@ -386,8 +403,9 @@ void CheckWork() {
             std::string lower = name;
             std::transform(lower.begin(), lower.end(), lower.begin(),
                            [](unsigned char c) { return char(std::tolower(c)); });
-            if (lower.ends_with(".zip") && (lower.find("windows") != std::string::npos || lower.find("win") != std::string::npos ||
-                                            lower.find("reclub3") != std::string::npos || lower.find("mc3") != std::string::npos)) {
+            if (lower.ends_with(".zip") &&
+                (lower.find("windows") != std::string::npos || lower.find("win") != std::string::npos ||
+                 lower.find("reclub3") != std::string::npos || lower.find("mc3") != std::string::npos)) {
                 info.asset_name = name;
                 info.asset_url = JsonString(body, obj, "browser_download_url", limit);
                 info.asset_size = JsonUint(body, obj, "size", limit);
@@ -512,7 +530,7 @@ void Button(float x, float y) {
     }
     const bool pt = IsPt();
     const std::string label = (pt ? "ATUALIZAR v" : "UPDATE v") + info.version;
-    if (launcher::ui::Button("##update_btn", {x, y}, S(178, 38), label, Look::Main)) Ask();
+    if (ui::Button("##update_btn", {x, y}, S(178, 38), label, Look::Main)) Ask();
 }
 
 void Dialog() {
@@ -551,18 +569,17 @@ void Dialog() {
     list->AddRect(from, from + size, Paint(kAmber), S(12), 0, S(1.5f));
     const float x = from.x + S(32), inner = size.x - S(64);
 
-    Write(list, kHeading, {x, from.y + S(24)}, Paint(kText),
-          pt ? "Atualizacao disponivel" : "Update Available");
-    const std::string ver_line =
-        (pt ? "Versao atual: v" : "Current: v") + std::string(kCurrentVersion) +
-        (pt ? "   ->   Nova versao: v" : "   ->   New: v") + info.version;
+    Write(list, kHeading, {x, from.y + S(24)}, Paint(kText), pt ? "Atualizacao disponivel" : "Update Available");
+    const std::string ver_line = (pt ? "Versao atual: v" : "Current: v") + std::string(kCurrentVersion) +
+                                 (pt ? "   ->   Nova versao: v" : "   ->   New: v") + info.version;
     Write(list, kStrong, {x, from.y + S(66)}, Paint(kAmber), ver_line);
 
     // Scrollable/trimmed release notes box
     const ImVec2 box_from{x, from.y + S(98)}, box_to{x + inner, from.y + S(278)};
     list->AddRectFilled(box_from, box_to, Paint({0.03f, 0.033f, 0.042f, 1}), S(8));
     list->AddRect(box_from, box_to, Paint(kLine), S(8));
-    std::string notes = info.notes.empty() ? (pt ? "Melhorias e correcoes." : "Improvements and bug fixes.") : info.notes;
+    std::string notes =
+        info.notes.empty() ? (pt ? "Melhorias e correcoes." : "Improvements and bug fixes.") : info.notes;
     if (notes.size() > 750) notes = notes.substr(0, 747) + "...";
     Write(list, kSmall, {box_from.x + S(14), box_from.y + S(12)}, Paint(kDim), notes, inner - S(28));
 
@@ -583,34 +600,30 @@ void Dialog() {
         }
         Write(list, kSmall, {x, from.y + S(292)}, Paint(kText), status);
         Progress(list, {x, from.y + S(316)}, {inner, S(8)}, Ease("##upd_prog", frac, 8));
-        if (launcher::ui::Button("##upd_cancel", {x, y}, S(160, 42), pt ? "Cancelar" : "Cancel", Look::Quiet)) {
+        if (ui::Button("##upd_cancel", {x, y}, S(160, 42), pt ? "Cancelar" : "Cancel", Look::Quiet)) {
             g_cancel = true;
         }
     } else if (phase == Phase::Failed) {
         WriteLine(list, kSmall, {x, from.y + S(300)}, Paint(kRed), err, inner);
-        if (launcher::ui::Button("##upd_retry", {x, y}, S(190, 42), pt ? "Tentar novamente" : "Try Again", Look::Main)) {
+        if (ui::Button("##upd_retry", {x, y}, S(190, 42), pt ? "Tentar novamente" : "Try Again", Look::Main)) {
             StartDownload();
         }
         if (!info.html_url.empty() &&
-            launcher::ui::Button("##upd_web", {x + S(202), y}, S(180, 42), pt ? "Abrir GitHub" : "Open GitHub",
-                                 Look::Plain)) {
+            ui::Button("##upd_web", {x + S(202), y}, S(180, 42), pt ? "Abrir GitHub" : "Open GitHub", Look::Plain)) {
             ShellExecuteW(nullptr, L"open", Utf8ToWide(info.html_url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
-        if (launcher::ui::Button("##upd_later", {x + S(394), y}, S(182, 42), pt ? "Agora nao" : "Not Now",
-                                 Look::Quiet)) {
+        if (ui::Button("##upd_later", {x + S(394), y}, S(182, 42), pt ? "Agora nao" : "Not Now", Look::Quiet)) {
             g_open = false;
         }
     } else {
-        if (launcher::ui::Button("##upd_now", {x, y}, S(210, 42), pt ? "Atualizar agora" : "Update Now", Look::Main)) {
+        if (ui::Button("##upd_now", {x, y}, S(210, 42), pt ? "Atualizar agora" : "Update Now", Look::Main)) {
             StartDownload();
         }
         if (!info.html_url.empty() &&
-            launcher::ui::Button("##upd_notes", {x + S(222), y}, S(170, 42), pt ? "Ver release" : "View Release",
-                                 Look::Plain)) {
+            ui::Button("##upd_notes", {x + S(222), y}, S(170, 42), pt ? "Ver release" : "View Release", Look::Plain)) {
             ShellExecuteW(nullptr, L"open", Utf8ToWide(info.html_url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
-        if (launcher::ui::Button("##upd_later", {x + S(404), y}, S(172, 42), pt ? "Agora nao" : "Not Now",
-                                 Look::Quiet)) {
+        if (ui::Button("##upd_later", {x + S(404), y}, S(172, 42), pt ? "Agora nao" : "Not Now", Look::Quiet)) {
             g_open = false;
         }
     }

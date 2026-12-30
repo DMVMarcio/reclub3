@@ -27,7 +27,7 @@
 #include "game/scene.h"
 #include "game/test_views.h"
 #include "input/look.h"
-#include "menu/party_panel.h"
+#include "menu/panel/game_panel.h"
 
 using namespace kernel;
 using scene::operator+, scene::operator-, scene::operator*;
@@ -278,7 +278,7 @@ bool UpdatePhotoCam(Player& p, uint32_t cameras) {
 
     const HWND hwnd = static_cast<HWND>(app::Window());
     const bool interactive =
-        hwnd && GetForegroundWindow() == hwnd && !menus::InFront() && !app::panel::IsOpen() && !party_panel::Open();
+        hwnd && GetForegroundWindow() == hwnd && !menus::InFront() && !app::panel::IsOpen() && !game_panel::Taking();
 
     if (interactive) {
         look::HoldPointer();

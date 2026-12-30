@@ -7,11 +7,11 @@
 #include <string>
 
 #include "input/pad_setup.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 #include "menu/gamepad_art.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using pad_setup::Phase;
 using pad_setup::Way;
 

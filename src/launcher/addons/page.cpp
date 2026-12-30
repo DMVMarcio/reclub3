@@ -11,11 +11,11 @@
 #include "launcher/addons/music_section.h"
 #include "launcher/addons/packs_section.h"
 #include "launcher/addons/saves_section.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/window.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::addons_page {
 

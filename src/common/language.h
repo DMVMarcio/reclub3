@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 // The language of the game's texts, menus and voices. The game follows the console's (src/game/language.cpp) and has no
@@ -23,6 +24,15 @@ inline uint32_t Get() {
 
 // the setting waits for the next start. Never while the game has not asked yet, as in the launcher
 inline bool Changed() { return g_started && g_setting != Get(); }
+
+// where a language stands in a row of the port's own texts: English, Spanish, French, German, Italian, Portuguese
+constexpr size_t kColumns = 6;
+constexpr size_t Column(uint32_t id) {
+    constexpr uint32_t kOrder[kColumns] = {English, Spanish, French, German, Italian, Portuguese};
+    for (size_t i = 0; i < kColumns; i++)
+        if (kOrder[i] == id) return i;
+    return 0;
+}
 
 inline bool Translated() { return Get() == Portuguese; }
 

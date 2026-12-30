@@ -40,6 +40,7 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `kernel/threads.cpp` | `KTHREAD.ApcState.Process` (`+0x44`) points to one process for all | `XSetProcessQuantumLength` (`0x1354A`) writes through it, from the network thread `0x1B15D0` |
 | `xdk/xnet.cpp` | `WSAStartup` returns the requested version | The game rejected the network stack |
 | `xdk/xnet.cpp`, `app/app.h`, `app/settings.cpp`, `app/panel.cpp` | Optional `bind_ip` sets the socket's local IPv4 address and the advertised System Link address at startup | A VPN adapter can be used even when it does not carry Windows' default route |
+| `xdk/xnet.cpp` | The local address is looked up every 3 s at most, and is the one of the way to the other player when that is known | Looking it up took part of every frame that asked, and with a VPN the wrong network's address was told |
 
 Keep this table complete: every change under `sdk/` adds or updates a row here.
 

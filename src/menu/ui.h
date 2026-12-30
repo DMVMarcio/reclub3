@@ -5,8 +5,9 @@
 #include <string>
 #include <vector>
 
-// What the launcher's pages are drawn with. Places and sizes are pixels; S() makes them of the layout's units.
-namespace launcher::ui {
+// What the launcher's pages and the panel in the game are drawn with. Places and sizes are pixels; S() makes them of
+// the layout's units.
+namespace ui {
 
 enum Face { kSmall, kBody, kStrong, kTab, kHeading, kHero, kFaces };
 
@@ -16,7 +17,8 @@ constexpr ImVec4 kText{0.95f, 0.95f, 0.94f, 1}, kDim{0.95f, 0.95f, 0.94f, 0.62f}
 constexpr ImVec4 kPanel{0.030f, 0.030f, 0.034f, 0.82f}, kPanelHover{0.125f, 0.115f, 0.115f, 0.90f};
 constexpr ImVec4 kLine{1, 1, 1, 0.09f};
 
-void LoadFonts();
+void SetScale(float pixels);         // of a unit
+void LoadFonts(int faces = kFaces);  // the first ones, into ImGui's, for the scale there is
 float S(float units);
 ImVec2 S(float x, float y);
 ImVec2 operator+(ImVec2 a, ImVec2 b);
@@ -55,6 +57,8 @@ void Focus(ImDrawList* list, const Area& area, float round);  // the frame aroun
 
 enum class Look { Main, Plain, Quiet };
 bool Button(const char* id, ImVec2 from, ImVec2 size, const std::string& text, Look look, bool enabled = true);
+// a line to type in; true on Enter
+bool TextField(const char* id, ImVec2 from, ImVec2 size, char* text, size_t room, ImGuiInputTextFlags flags = 0);
 void Toggle(ImDrawList* list, ImGuiID id, ImVec2 right_middle, bool on, float lit);
 void Progress(ImDrawList* list, ImVec2 from, ImVec2 size, float part);
 void Check(ImDrawList* list, ImVec2 middle, float size, ImU32 color);
@@ -69,4 +73,4 @@ void ScrollBar(ImVec2 from, ImVec2 size, float whole);  // for that window, whic
 // a rev counter that shows how much a profile asks of the computer, 0 to 1
 void Dial(ImDrawList* list, ImGuiID id, ImVec2 middle, float radius, float level, float lit);
 
-}  // namespace launcher::ui
+}  // namespace ui

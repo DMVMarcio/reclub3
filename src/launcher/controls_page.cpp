@@ -16,14 +16,14 @@
 #include "input/pad_signs.h"
 #include "input/rebind.h"
 #include "launcher/pad_setup_dialog.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 #include "menu/button_label.h"
 #include "menu/controls_layout.h"
 #include "menu/controls_view.h"
 #include "menu/gamepad_art.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using controls_layout::Box;
 using rebind::Device;
 

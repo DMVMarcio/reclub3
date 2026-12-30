@@ -18,10 +18,10 @@
 #include "launcher/addons/foot.h"
 #include "launcher/addons/pack_count.h"
 #include "launcher/addons/pack_install.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using texture_packs::Pack;
 
 namespace launcher::packs_section {

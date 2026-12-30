@@ -1,9 +1,9 @@
 #include "launcher/addons/foot.h"
 
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::foot {
 

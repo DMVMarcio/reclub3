@@ -9,10 +9,10 @@
 #include "common/addon_folders.h"
 #include "common/paths.h"
 #include "launcher/files.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using addon_folders::Folder;
 
 namespace launcher::folders_section {

@@ -7,7 +7,21 @@
 // (options_rows.h) and the launcher (src/launcher/option_page.cpp).
 namespace option_list {
 
-enum class Page { Video, Graphics, Light, Colour, Surfaces, Rays, Effects, Weather, Lens, Display, General };
+enum class Page {
+    Video,
+    Graphics,
+    Light,
+    Colour,
+    Surfaces,
+    Rays,
+    Effects,
+    Weather,
+    Lens,
+    Display,
+    General,
+    Multiplayer,
+    Tools  // for tests, only in the panel of the game
+};
 
 struct Option {
     const char* label;              // as menu_text knows it
@@ -15,6 +29,7 @@ struct Option {
     std::function<void(int)> step;  // -1 or 1; takes effect at once and is saved
     bool restart = false;           // changed since the game started, and waits for the next start
     bool several = false;           // OFF is one of more than two values
+    bool action = false;            // nothing to set: something is done
     bool OnOff() const { return !several && (value == "ON" || value == "OFF"); }
 };
 

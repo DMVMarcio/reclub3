@@ -14,10 +14,10 @@
 #include "launcher/own_profiles.h"
 #include "launcher/profile_editor.h"
 #include "launcher/profiles.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using namespace launcher::profiles;
 
 namespace launcher::home_page {

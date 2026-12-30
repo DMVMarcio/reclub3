@@ -8,7 +8,7 @@
 #include "kernel/memory.h"
 #include "menu/game_font.h"
 #include "menu/overlay.h"
-#include "menu/party_panel.h"
+#include "menu/panel/game_panel.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -42,7 +42,7 @@ X86_FUNC(sub_002698C0) {
 X86_EXTERN_FUNC(__imp__sub_001A1950);
 X86_FUNC(sub_001A1950) {
     overlay::LoadFonts();  // before the other adds its own and makes the texture
-    party_panel::LoadFonts();
+    game_panel::LoadFonts();
     game_font::Load();
     menu_wall::LoadTexture();
     __imp__sub_001A1950(ctx, base);

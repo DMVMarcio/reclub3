@@ -1,6 +1,7 @@
 #include "menu/option_list.h"
 
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 #include <span>
 
@@ -13,10 +14,12 @@
 #include "common/hud.h"
 #include "common/language.h"
 #include "common/launcher_setting.h"
+#include "common/party.h"
 #include "common/picture_look.h"
 #include "common/picture_shape.h"
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
+#include "common/sandbox.h"
 #include "common/upscaling.h"
 #include "input/keyboard.h"
 #include "input/pad_signs.h"
@@ -135,6 +138,21 @@ Option ColourStyle() {
 Option Switch(const char* label, bool& on, const char* yes = "ON", const char* no = "OFF") {
     return {label, on ? yes : no, [&on](int) {
                 on = !on;
+                app::Save();
+            }};
+}
+
+// the same for one that is told to the game's thread, and is not kept
+Option Switch(const char* label, std::atomic<bool>& on) {
+    return {label, on ? "ON" : "OFF", [&on](int) { on = !on; }};
+}
+
+Option TrafficLimit() {
+    uint32_t& cap = party::g_traffic_cap;
+    return {"TRAFFIC LIMIT", std::to_string(cap), [&cap](int step) {
+                const std::span choices = party::kTrafficCaps;
+                int at = int(std::ranges::lower_bound(choices, cap) - choices.begin());
+                cap = choices[size_t(app::panel::Wrap(at, step, int(choices.size())))];
                 app::Save();
             }};
 }
@@ -294,6 +312,29 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("KEYBOARD TYPING", typing::g_enabled));
             out.push_back(Language());
             out.push_back(Switch("LAUNCHER", launcher::g_show));
+            break;
+        case Page::Multiplayer:
+            out.push_back(Switch("CAREER TOGETHER", party::g_career));
+            out.push_back(Switch("STREET GARAGES", party::g_street_garage));
+            out.push_back(Switch("SHOW NEW CARS", party::g_show_new_cars));
+            out.push_back(Switch("PLAYER COLOR", party::g_player_colour));
+            out.push_back(Switch("SHARED TRAFFIC", party::g_shared_traffic));
+            if (party::g_shared_traffic) out.push_back(TrafficLimit());
+            break;
+        case Page::Tools:
+            out.push_back(Switch("PHOTO CAMERA", free_camera::g_photo_cam));
+            out.push_back(Switch("HIDE DISPLAY", free_camera::g_hide_hud));
+            // each member's game goes to the garage by itself, and the room follows its own way there
+            if (!party::Now().In())
+                out.push_back({.label = "GO TO GARAGE",
+                               .value = {},
+                               .step = [](int) { sandbox::RequestGarage(); },
+                               .action = true});
+            out.push_back(Switch("UNLOCK ALL", sandbox::g_unlock_all));
+            out.push_back({.label = "ADD CASH",
+                           .value = {},
+                           .step = [](int) { sandbox::RequestCash(1'000'000); },
+                           .action = true});
             break;
     }
     return out;

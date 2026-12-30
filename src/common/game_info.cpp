@@ -1,17 +1,5 @@
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
-#include <imgui.h>
-
 #include "app/app.h"
 #include "app/panel.h"
-
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 #include "common/addon_folders.h"
 #include "common/draw_distance.h"
 #include "common/effects.h"
@@ -23,6 +11,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "common/launcher_setting.h"
 #include "common/mods.h"
 #include "common/music/library.h"
+#include "common/party.h"
 #include "common/pcsx2_names.h"
 #include "common/picture_look.h"
 #include "common/picture_shape.h"
@@ -44,6 +33,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "input/look.h"
 #include "input/pad_mapping.h"
 #include "input/pad_signs.h"
+#include "input/photo_camera.h"
 #include "input/pointer.h"
 #include "input/rebind.h"
 #include "input/script.h"
@@ -55,7 +45,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include "menu/fine_letters.h"
 #include "menu/fine_pictures.h"
 #include "menu/overlay.h"
-#include "menu/party_panel.h"
+#include "menu/panel/game_panel.h"
 
 namespace {
 
@@ -74,19 +64,13 @@ void PadHook(int port, input::Pad& pad) {
         }
         menu_mouse::Pad(pad);
         controls_screen::Pad(pad);
-        party_panel::Pad(pad);
-        if (free_camera::g_photo_cam.load(std::memory_order_relaxed) && !menus::InFront()) {
-            // Freeze car controls while flying the detached photo camera.
-            pad = input::Pad{.connected = pad.connected, .lx = pad.lx, .ly = pad.ly, .rx = pad.rx, .ry = pad.ry};
-        }
+        game_panel::Pad(pad, menus::Open());
     } else {
         controller::Apply(pad);
     }
     app::panel::Pad(port, pad);
     look::Seen(port, pad);
-    if (port == 0 && free_camera::g_photo_cam.load(std::memory_order_relaxed) && !menus::InFront()) {
-        pad.lx = pad.ly = pad.rx = pad.ry = 0;
-    }
+    if (port == 0 && !menus::InFront()) photo_camera::Pad(pad);
 }
 
 void LoadTables(const void* settings) {
@@ -115,57 +99,17 @@ void DrawUi(double fps) {
     app::panel::Draw(fps);
     controls_screen::Draw();
     overlay::Draw();
-    party_panel::DrawOverlay();
-    pointer::SetPanelOpen(party_panel::Open());
-}
-
-bool IsInputMessage(uint32_t msg) {
-    return (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) || (msg >= WM_KEYFIRST && msg <= WM_KEYLAST) ||
-           msg == WM_INPUT;
+    game_panel::Draw();
+    pointer::SetPanelOpen(game_panel::Taking());
 }
 
 bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
-    const bool party_was_open = party_panel::Open();
-    if (party_panel::Message(msg, wp)) {
-        const bool now_open = party_panel::Open();
-        if (party_was_open != now_open) {
-            pointer::SetPanelOpen(now_open);
-            pointer::RefreshCursor(window);
-        }
-        *result = 0;
-        return true;
-    }
-    if (party_panel::Open()) {
-        ImGui_ImplWin32_WndProcHandler(static_cast<HWND>(window), msg, wp, lp);
-        if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
-            SetCursor(LoadCursorW(nullptr, IDC_ARROW));
-            *result = 1;
-            return true;
-        }
-        if (IsInputMessage(msg)) {
-            *result = 0;
-            return true;
-        }
-    }
+    *result = 0;
+    if (game_panel::Message(msg, wp, lp)) return true;
     look::Message(window, msg, wp, lp);
-    if (msg == WM_KEYDOWN && !(lp & (1LL << 30))) {
-        if (wp == VK_F7) {
-            const bool next = !free_camera::g_photo_cam.load(std::memory_order_relaxed);
-            free_camera::g_photo_cam.store(next, std::memory_order_relaxed);
-            *result = 0;
-            return true;
-        }
-        if (wp == 'H' && free_camera::g_photo_cam.load(std::memory_order_relaxed) && !app::panel::IsOpen() &&
-            !party_panel::Open()) {
-            const bool next = !free_camera::g_hide_hud.load(std::memory_order_relaxed);
-            free_camera::g_hide_hud.store(next, std::memory_order_relaxed);
-            *result = 0;
-            return true;
-        }
-    }
+    if (photo_camera::Message(msg, wp, lp)) return true;
     if (full_screen::Asked(msg, wp, lp)) {
         full_screen::Toggle();
-        *result = 0;
         return true;
     }
     if (full_screen::Echo(msg, wp)) return true;
@@ -188,7 +132,7 @@ bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* re
 
 void Init() {
     test_volume::Init();
-    party_panel::Init();
+    party::Launch();
     picture_hooks::Init();
     gpu::texturedumper::SetNames(pcsx2_names::Find);
     mods::Look();
@@ -316,6 +260,12 @@ const app::GameInfo app::kGame = {
                 {"text_sharp", &fine_letters::g_on, nullptr},
                 {"picture_sharp", &fine_pictures::g_on, nullptr},
                 {"picture_photos", &fine_pictures::g_photos, nullptr},
+                {"party_career", &party::g_career, nullptr},
+                {"party_street_garage", &party::g_street_garage, nullptr},
+                {"party_show_new_cars", &party::g_show_new_cars, nullptr},
+                {"party_player_colour", &party::g_player_colour, nullptr},
+                {"party_shared_traffic", &party::g_shared_traffic, nullptr},
+                {"party_traffic_cap", nullptr, &party::g_traffic_cap},
                 {"music_mixed", &music_library::g_mixed, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},

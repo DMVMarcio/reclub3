@@ -666,7 +666,7 @@ at = 0x29C99
 call = "AllowMultiplayerPedestrians"
 on_true = 0x29CA3
 
-# by hand: instantiate Career street race markers and roaming Hookmen rivals in multiplayer (src/game/net_activities.cpp)
+# by hand: instantiate Career street race markers and roaming Hookmen rivals in multiplayer (src/game/net_career.cpp)
 [[hook]]
 at = 0x1CD7EC
 call = "AllowMultiplayerCareerWorld"
@@ -677,24 +677,30 @@ at = 0x1CD816
 call = "AllowMultiplayerCareerMarkers"
 on_true = 0x1CD81F
 
-# by hand: keep race intro cutscene before 3-2-1 countdown in synchronized multiplayer races (src/game/net_activities.cpp)
+# by hand: the room itself tells of a race it goes to (src/game/net_start.cpp)
+[[hook]]
+at = 0x25F04
+call = "RoomTellsOfRace"
+on_true = 0x2606E
+
+# by hand: keep race intro cutscene before 3-2-1 countdown in synchronized multiplayer races (src/game/net_start.cpp)
 [[hook]]
 at = 0x1C2350
 call = "KeepMultiplayerRaceIntro"
 on_true = 0x1C2366
 
-# by hand: allow Back button to open the Large Map (screen 49) in Multiplayer Career (src/game/net_activities.cpp)
+# by hand: allow Back button to open the Large Map (screen 49) in Multiplayer Career (src/game/net_career.cpp)
 [[hook]]
 at = 0x2C0D24
 call = "AllowMultiplayerCareerMap"
 on_true = 0x2C0D31
 
-# by hand: include active AI opponent bots in multiplayer HUD position denominator (src/game/net_activities.cpp)
+# by hand: include active AI opponent bots in multiplayer HUD position denominator (src/game/net_start.cpp)
 [[hook]]
 at = 0xD8980
 call = "IncludeMultiplayerBotsInPos"
 
-# by hand: keep Career world beacons ([RaceMode+0x1248]->vtable[0x28]) active on Reset in Co-op Career (src/game/net_activities.cpp)
+# by hand: keep Career world beacons ([RaceMode+0x1248]->vtable[0x28]) active on Reset in Co-op Career (src/game/net_career.cpp)
 [[hook]]
 at = 0x1D19A9
 call = "AllowMultiplayerCareerBeacons"

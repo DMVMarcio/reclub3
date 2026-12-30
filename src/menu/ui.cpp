@@ -1,21 +1,36 @@
-#include "launcher/ui.h"
+#include "menu/ui.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <span>
+#include <utility>
 
-#include "launcher/window.h"
 #include "menu/fonts.h"
 
-namespace launcher::ui {
+namespace ui {
 
 namespace {
 
 bool g_focus_next = false;
+float g_scale = 1;
 
 ImFont* g_fonts[kFaces] = {};
+constexpr struct {
+    std::span<const unsigned char> (*data)();
+    float size;
+} kFonts[kFaces] = {{fonts::Medium, 14.5f},
+                    {fonts::Medium, 17},
+                    {fonts::SemiBold, 17},
+                    {fonts::CondensedBoldItalic, 22},
+                    {fonts::CondensedBoldItalic, 32},
+                    {fonts::CondensedBoldItalic, 104}};
+
+// a font keeps the size it was loaded in, and the game's window may change its own
+float Pixels(Face face) { return std::round(S(kFonts[face].size)); }
+
 constexpr float kPi = 3.14159265f;
 
 ImVec2 Around(ImVec2 middle, float radius, float angle) {
@@ -24,31 +39,22 @@ ImVec2 Around(ImVec2 middle, float radius, float angle) {
 
 }  // namespace
 
-void LoadFonts() {
-    struct {
-        std::span<const unsigned char> data;
-        float size;
-    } const kFonts[kFaces] = {{fonts::Medium(), 14.5f},
-                              {fonts::Medium(), 17},
-                              {fonts::SemiBold(), 17},
-                              {fonts::CondensedBoldItalic(), 22},
-                              {fonts::CondensedBoldItalic(), 32},
-                              {fonts::CondensedBoldItalic(), 104}};
+void SetScale(float pixels) { g_scale = pixels; }
+
+void LoadFonts(int faces) {
     static const ImWchar kLetters[] = {0x20, 0xFF, 0x2013, 0x2026, 0};
     static const ImWchar kPlain[] = {0x20, 0x7E, 0};
-    ImGuiIO& io = ImGui::GetIO();
-    io.Fonts->Clear();
-    for (int i = 0; i < kFaces; i++) {
+    for (int i = 0; i < faces; i++) {
         ImFontConfig config;
         config.FontDataOwnedByAtlas = false;
-        const auto& f = kFonts[i];
-        g_fonts[i] = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(f.data.data()), int(f.data.size()),
-                                                    std::round(S(f.size)), &config, i == kHero ? kPlain : kLetters);
+        const std::span<const unsigned char> data = kFonts[i].data();
+        g_fonts[i] =
+            ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(data.data()), int(data.size()),
+                                                       Pixels(Face(i)), &config, i == kHero ? kPlain : kLetters);
     }
-    io.FontDefault = g_fonts[kBody];
 }
 
-float S(float units) { return units * window::Scale(); }
+float S(float units) { return units * g_scale; }
 ImVec2 S(float x, float y) { return {S(x), S(y)}; }
 ImVec2 operator+(ImVec2 a, ImVec2 b) { return {a.x + b.x, a.y + b.y}; }
 
@@ -80,12 +86,11 @@ std::string Bytes(uint64_t bytes) {
 }
 
 ImVec2 Measure(Face face, const std::string& text, float wrap) {
-    ImFont* font = g_fonts[face];
-    return font->CalcTextSizeA(font->FontSize, 1e9f, wrap, text.c_str());
+    return g_fonts[face]->CalcTextSizeA(Pixels(face), 1e9f, wrap, text.c_str());
 }
 
 void Write(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float wrap) {
-    list->AddText(g_fonts[face], g_fonts[face]->FontSize, at, color, text.c_str(), nullptr, wrap);
+    list->AddText(g_fonts[face], Pixels(face), at, color, text.c_str(), nullptr, wrap);
 }
 
 void WriteSized(ImDrawList* list, ImVec2 middle, float pixels, ImU32 color, const std::string& text) {
@@ -102,11 +107,11 @@ void WriteMiddle(ImDrawList* list, Face face, ImVec2 middle, ImU32 color, const 
 void WriteLine(ImDrawList* list, Face face, ImVec2 at, ImU32 color, const std::string& text, float room) {
     ImVec2 size = Measure(face, text);
     float fit = std::min(1.0f, room / std::max(size.x, 1.0f));
-    list->AddText(g_fonts[face], g_fonts[face]->FontSize * fit, {at.x, at.y - size.y * fit / 2}, color, text.c_str());
+    list->AddText(g_fonts[face], Pixels(face) * fit, {at.x, at.y - size.y * fit / 2}, color, text.c_str());
 }
 
 void WriteWrapped(ImDrawList* list, Face face, ImVec2 top, ImU32 color, const std::string& text, float room) {
-    float line = g_fonts[face]->FontSize * 1.24f, y = top.y + line / 2;
+    float line = Pixels(face) * 1.24f, y = top.y + line / 2;
     for (size_t start = 0; start < text.size();) {
         size_t end = text.size();
         while (Measure(face, text.substr(start, end - start)).x > room) {
@@ -193,6 +198,30 @@ bool Button(const char* id, ImVec2 from, ImVec2 size, const std::string& text, L
               text, room);
     Focus(list, a, round);
     return a.clicked && enabled;
+}
+
+bool TextField(const char* id, ImVec2 from, ImVec2 size, char* text, size_t room, ImGuiInputTextFlags flags) {
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddRectFilled(from, from + size, Paint({1, 1, 1, 0.07f}), S(6));
+    ImGui::PushFont(g_fonts[kBody]);
+    ImGui::SetCursorScreenPos({from.x + S(14), from.y + (size.y - ImGui::GetFontSize()) / 2});
+    ImGui::PushItemWidth(size.x - S(28));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, kText);
+    ImGui::PushStyleColor(ImGuiCol_NavHighlight, ImVec4(0, 0, 0, 0));
+    ImVec4 marked = kAmber;
+    marked.w = 0.35f;
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, marked);
+    const bool done = ImGui::InputText(
+        id, text, room, flags | ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool on = ImGui::IsItemActive() || ImGui::IsItemFocused();
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar();
+    ImGui::PopItemWidth();
+    ImGui::PopFont();
+    list->AddRect(from, from + size, Paint(on ? kAmber : kLine), S(6), 0, S(on ? 1.6f : 1));
+    return done;
 }
 
 void Toggle(ImDrawList* list, ImGuiID id, ImVec2 right_middle, bool on, float lit) {
@@ -319,4 +348,4 @@ void Dial(ImDrawList* list, ImGuiID id, ImVec2 middle, float radius, float level
     list->AddCircleFilled(middle, S(5), Paint({0.75f, 0.75f, 0.75f, 1}), 16);
 }
 
-}  // namespace launcher::ui
+}  // namespace ui

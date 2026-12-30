@@ -12,13 +12,15 @@
 #include <thread>
 
 #include "app/app.h"
-#include "common/language.h"
+#include "common/net_words.h"
 #include "common/party.h"
+#include "common/utf8.h"
 #include "core/log.h"
 #include "game/menus.h"
+#include "game/net_session.h"
 #include "xdk/hle.h"
 
-using namespace kernel;
+using namespace net_session;
 using menus::ThisCall;
 
 namespace {
@@ -27,13 +29,7 @@ constexpr uint32_t kMainMenuScreenId = 0x14;
 constexpr uint32_t kNetSelectScreenId = 0x1E;
 constexpr uint32_t kHostJoinScreenId = 0x20;
 constexpr uint32_t kNetMode = 0x50F14C;            // 0 = none, 1 = System Link / LAN, 2 = Xbox Live
-constexpr uint32_t kGameConfig = 0x53F2E0;         // active game config
-constexpr uint32_t kGameConfigNext = 0x53F2E4;     // next game config
 constexpr uint32_t kGameConfigEdit = 0x53F2E8;     // menu-edited game config
-constexpr uint32_t kGameRules = 0x53F2D4;          // 1 = arcade/net, 2 = career, 3 = menu, 5 = garage
-constexpr uint32_t kCareerMgr = 0x557F0C;          // mcCareerMgr singleton
-constexpr uint32_t kUseArcade = 0x53F2FC;          // byte[8]: 0 = Career garage (0x53F810), 1 = Arcade (0x541700)
-constexpr uint32_t kSelectedCar = 0x53F2FE;        // int16[8]: selected car index per player
 constexpr uint32_t kCareerGarageCount = 0x53F80C;  // uint8: cars owned in the active Career save
 constexpr uint32_t kCareerSelected = 0x53F80D;     // uint8: active car index in the Career save
 constexpr uint32_t kCareerGarage = 0x53F810;       // vehicle[30], stride 0x108
@@ -57,7 +53,6 @@ constexpr uint32_t kKeyboardMaxLen = 0x34D900;   // thiscall(max_chars) on keybo
 constexpr uint32_t kKeyboardScale = 0x44DB28;    // float scale used by Enter Nickname
 constexpr uint32_t kJoinGameMethod = 0x16CD00;   // thiscall() on MenuNetworkHostJoin
 constexpr uint32_t kNetStack = 0x523994;         // +0x9B8: network stack initialized
-constexpr uint32_t kNetManager = 0x557EFC;       // network lobby manager
 constexpr uint32_t kNetInit = 0x1B0AD0;          // thiscall() on [kNetStack]
 constexpr uint32_t kNetShutdown = 0x1B2340;      // thiscall() on [kNetStack]
 constexpr uint32_t kNetResetA = 0x1ADB80;        // thiscall(0) on [kNetManager]
@@ -77,7 +72,6 @@ bool g_entering_ip = false;  // true while screen 17 keyboard is editing join_ip
 bool g_session_is_career = false;
 bool g_loading_net_session = false;
 uint16_t g_pending_career_event_id = 0;
-uint8_t g_pending_career_city = 0;
 uint8_t g_pending_career_opponents = 0;
 uint16_t g_active_career_event_id = 0;
 uint32_t g_last_guest_launch_seq = 0;
@@ -129,7 +123,7 @@ bool IsCareerLobbyOrSession() {
     const uint32_t next = R32(kGameConfigNext);
     const uint32_t cfg = R32(kGameConfig);
     const uint32_t mode = edit ? R32(edit + 0x18) : (next ? R32(next + 0x18) : (cfg ? R32(cfg + 0x18) : 99u));
-    return (mode == 0 || mode == 1) && party::GetOptions().shared_npcs;
+    return (mode == 0 || mode == 1) && party::g_career;
 }
 
 // Load the active player's Career garage save car (0x53F810[0x53F80D]) into System Link instead of leaving the
@@ -169,7 +163,7 @@ std::u16string ConnectByIpLabel() {
         std::lock_guard<std::recursive_mutex> lock(app::UiLock());
         current = Trim(app::Get().join_ip);
     }
-    std::u16string label = language::Translated() ? u"Conectar por IP" : u"Connect by IP";
+    std::u16string label = utf8::To16(net_words::Get(net_words::ConnectByIp));
     if (!current.empty()) {
         label += u": ";
         for (char c : current) label += char16_t(uint8_t(c));
@@ -210,7 +204,7 @@ party::RaceSettings CaptureRaceSettings(uint32_t cfg, uint32_t edit, bool bump_s
         rs.is_career = 1;
         rs.career_event_id = g_pending_career_event_id;
         if (g_pending_career_opponents > rs.opponents) rs.opponents = g_pending_career_opponents;
-    } else if ((rs.mode == 0 || rs.mode == 1) && party::GetOptions().shared_npcs) {
+    } else if ((rs.mode == 0 || rs.mode == 1) && party::g_career) {
         rs.is_career = 1;
         rs.career_event_id = 0;
     } else {
@@ -264,18 +258,6 @@ void OpenConnectByIp(X86Context& ctx) {
     g_entering_ip = true;
     G<uint8_t>(host_join + 0x1E4) = 1;
     ThisCall(ctx, menus::kOpenScreen, stack, {kKeyboardScreenId});
-}
-
-void EnsureAiRoadGraph(X86Context& ctx) {
-    if (R32(0x5587E0) != 0) return;
-    if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
-        ThisCall(ctx, 0x2B8B20, mem, {});
-        if (const uint32_t graph = R32(0x5587E0)) {
-            const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
-            ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
-            LOGI("net_menu: loaded AI road graph (0x%08X)", graph);
-        }
-    }
 }
 
 void RefreshCareerProgression(X86Context& ctx, uint32_t city) {
@@ -336,13 +318,14 @@ void RefreshCareerProgression(X86Context& ctx, uint32_t city) {
          unsigned(G<uint8_t>(kCareerGarageCount)), before, after);
 }
 
+bool CareerWanted() { return party::g_career && R32(kCareerMgr) != 0; }
+
 bool IsCareerSession() { return g_session_is_career; }
 
 bool IsLoadingNetworkSession() { return g_loading_net_session; }
 
-void SetPendingCareerRace(uint16_t event_id, uint8_t city, uint8_t opponents) {
+void SetPendingCareerRace(uint16_t event_id, uint8_t opponents) {
     g_pending_career_event_id = event_id;
-    g_pending_career_city = city;
     g_pending_career_opponents = opponents;
     g_session_is_career = true;
 }
@@ -626,13 +609,7 @@ X86_FUNC(sub_00155280) {
             static bool s_loaner_hint_shown = false;
             if (!s_loaner_hint_shown) {
                 s_loaner_hint_shown = true;
-                const bool pt = language::Translated();
-                party::PostNotice(pt ? "CARRO INICIAL" : "STARTER LOANER",
-                                  pt ? "Save novo (0 carros): carro Classe D liberado.\n"
-                                       "Visite a Garagem para comprar seu 1o carro."
-                                     : "New Career save (0 cars): Class D loaner active.\n"
-                                       "Visit the Garage to buy your first car.",
-                                  true);
+                party::PostNotice(net_words::Get(net_words::FirstCar), net_words::Get(net_words::FirstCarText));
             }
         }
     }
@@ -721,7 +698,7 @@ X86_FUNC(sub_001C11E0) {
     const bool is_net = cfg && G<uint8_t>(cfg + 0x108) != 0;
     if (is_net) {
         const uint32_t mode = R32(cfg + 0x18);
-        if ((mode == 0 || mode == 1) && party::GetOptions().shared_npcs && R32(kCareerMgr) != 0) {
+        if ((mode == 0 || mode == 1) && net_menu::CareerWanted()) {
             // Genuine CareerCruiseMode! Initialize CareerMgr for this city without clobbering network fields.
             W32(cfg + 0x18, 1);
             W32(kGameRules, 2);
@@ -803,7 +780,7 @@ X86_FUNC(sub_001C13E0) {
             G<uint8_t>(cfg + 0x10C) = 1;
             G<uint8_t>(cfg + 0x10D) = (mode == 1) ? 1 : 0;
             W32(cfg + 0x40, (mode == 1) ? 3u : 0u);
-            net_menu::EnsureAiRoadGraph(ctx);
+            LoadRoads(ctx);
             if (mode == 1) {
                 // Temporarily clear isNetworkGame during CareerCruiseMode LoadRace so Hookmen and beacons load cleanly.
                 G<uint8_t>(cfg + 0x108) = 0;
@@ -823,14 +800,15 @@ X86_FUNC(sub_001C13E0) {
             G<uint8_t>(cfg + 0x10D) = eff_opponents > 0 ? 1 : 0;
 
             if (eff_opponents > 0) {
-                if (rs.has_ai_block && !g_session_is_career) {
+                // the host's rivals: in a career every save draws its own
+                if (rs.has_ai_block && (!g_session_is_career || room.state == party::State::Joined)) {
                     std::memcpy(HostPtr(cfg + kAiVehBlockOff), rs.ai_vehicle_block.data(), party::kAiVehicleBlockSize);
                 } else if (!HasValidAiVehicleBlock(cfg)) {
                     // Populate safe valid vehicle IDs for all 8 AI slots so 0x1CADB0 never sees uninitialized slots.
                     ThisCall(ctx, kSetAllAiVeh, cfg, {0});
                 }
             }
-            if (rs.traffic != 0 || eff_opponents > 0) net_menu::EnsureAiRoadGraph(ctx);
+            if (rs.traffic != 0 || eff_opponents > 0) LoadRoads(ctx);
 
             G<uint8_t>(cfg + 0x108) = 0;
             LOGI("net_menu: loading multiplayer %s race (seq=%u, traffic=%u, peds=%u, opponents=%u, ai_block=%u)",

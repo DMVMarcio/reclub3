@@ -9,7 +9,7 @@
 #include "common/party.h"
 #include "game/controls_menu.h"
 #include "game/menus.h"
-#include "game/net_activities.h"
+#include "game/net_career.h"
 #include "game/net_menu.h"
 #include "menu/options_rows.h"
 
@@ -178,7 +178,7 @@ X86_FUNC(sub_000EA750) {
     const uint32_t screen = menus::InFront();
     if ((screen == 30 || screen == 32 || screen == 38 || screen == 39 || screen == 45 || screen == 46 ||
          screen == 47) &&
-        (party::GetOptions().street_garage || party::GetOptions().shared_npcs)) {
+        party::g_career) {
         if (const char* key = key_va ? static_cast<const char*>(HostPtr(key_va)) : nullptr) {
             if (std::strstr(key, "Cruise") != nullptr) {
                 constexpr uint32_t kCareerKey = 0x4612B0;  // "CM_Career" in mcstrings_x.strtbl (localized by the game)
@@ -207,8 +207,8 @@ X86_FUNC(sub_0018DB10) {
         net_menu::OpenConnectByIp(ctx);
         return Return(ctx, 0, 1);
     }
-    if (ctx.ecx == net_menu::kReturnCareerCruiseRow) {
-        net_activities::RequestReturnToCareerCruise(ctx);
+    if (ctx.ecx == net_career::kReturnRow) {
+        net_career::AskReturn(ctx);
         return Return(ctx, 0, 1);
     }
     if ((ctx.ecx & 0xFFFF0000) != kOurRow) return __imp__sub_0018DB10(ctx, base);

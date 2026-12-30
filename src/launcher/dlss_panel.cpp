@@ -8,10 +8,10 @@
 #include "common/upscaling.h"
 #include "launcher/download.h"
 #include "launcher/hardware.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/words.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher::dlss_panel {
 

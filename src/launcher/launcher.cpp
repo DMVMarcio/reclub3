@@ -45,13 +45,13 @@
 #include "launcher/profiles.h"
 #include "launcher/scene.h"
 #include "launcher/script.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/updater.h"
 #include "launcher/window.h"
 #include "launcher/words.h"
 #include "menu/menu_text.h"
 
-using namespace launcher::ui;
+using namespace ui;
 
 namespace launcher {
 
@@ -336,9 +336,10 @@ void Keys() {
     if (rebind::Active() || Covered()) return;
     int turn = int(ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) -
                int(ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false));
+    // Page Up and Down also move ImGui's focus, and again while held
+    if (ImGui::IsKeyDown(ImGuiKey_PageDown) || ImGui::IsKeyDown(ImGuiKey_PageUp)) ImGui::NavMoveRequestCancel();
     if (turn) {
         Go((g.tab + turn + kTabs) % kTabs);
-        ImGui::NavMoveRequestCancel();  // Page Down also moves ImGui's focus
         g.focus = true;
     }
     if (ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false)) Play();
@@ -429,7 +430,11 @@ bool Run() {
     music_install::CleanUp();
     scene::Start();
     menu_text::Use(language::g_setting);
-    bool shown = window::Open(DrawFrame, LoadFonts);
+    bool shown = window::Open(DrawFrame, [] {
+        SetScale(window::Scale());
+        ImGui::GetIO().Fonts->Clear();
+        LoadFonts();
+    });
     if (shown) {
         ImGui::GetCurrentContext()->ConfigNavWindowingKeyNext = ImGuiKey_None;
         ImGui::GetCurrentContext()->ConfigNavWindowingKeyPrev = ImGuiKey_None;

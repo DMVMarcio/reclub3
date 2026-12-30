@@ -164,16 +164,35 @@ uint32_t ActiveVpnAddress() {
 
 // Local IPv4 to advertise in XNADDR: if bind_ip is automatic, prefer the adapter reaching join_ip or a remote peer,
 // or an active Radmin/Hamachi virtual LAN adapter so 3+ peers exchange reachable VPN IPs from the very first call.
-uint32_t EffectiveLocalAddress() {
-    if (g_bind_local) return g_local;
-    if (uint32_t join = JoinAddress()) {
+uint32_t FindLocalAddress(uint32_t join, uint32_t remote) {
+    if (join) {
         if (uint32_t routed = LocalAddressFor(join)) return routed;
     }
-    if (uint32_t remote = g_remote.load()) {
+    if (remote) {
         if (uint32_t routed = LocalAddressFor(remote)) return routed;
     }
     if (uint32_t vpn = ActiveVpnAddress()) return vpn;
     return g_local;
+}
+
+// Asked at every datagram, while the answer takes up to four sockets: kept until a peer changes, or for the seconds an
+// adapter may take to come up
+uint32_t EffectiveLocalAddress() {
+    if (g_bind_local) return g_local;
+    constexpr uint64_t kKept = 3000;  // ms
+    static std::mutex m;
+    static uint32_t found = 0, for_join = 0, for_remote = 0;
+    static uint64_t when = 0;
+    const uint32_t join = JoinAddress(), remote = g_remote.load();
+    const uint64_t now = GetTickCount64();
+    std::lock_guard<std::mutex> lock(m);
+    if (!found || join != for_join || remote != for_remote || now - when > kKept) {
+        found = FindLocalAddress(join, remote);
+        for_join = join;
+        for_remote = remote;
+        when = now;
+    }
+    return found;
 }
 
 void Pump();

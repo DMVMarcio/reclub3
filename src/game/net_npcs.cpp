@@ -1,16 +1,11 @@
-// Shared city NPCs (authoritative traffic and pedestrians) in multiplayer Cruise/Career:
-// - Enables native traffic and pedestrian subsystems when shared_npcs is active.
-// - Host samples all active TrafficMgr slots (model, paint, lane, pose quaternion, velocity, speed, hit flag)
-//   and broadcasts them atomically at 30 Hz in a single compact MCT1 UDP packet (< 900 bytes for 24 cars).
-// - Guests suppress local traffic AI driving and local distance-despawn (sub_00080D10), spawn/despawn exact
-//   matching vehicle models and colors via native TrafficMgr::SpawnCar (0x6AE40) / TrafficCar::Despawn (0x79AB0),
-//   and smoothly drive every vehicle using sender-clock alignment, adaptive jitter buffering, cubic Hermite
-//   position interpolation, unit quaternion Slerp, and short damped dead-reckoning.
+// The traffic of a city that several players drive in. The first of them to be there (party::Room::city_authority) runs
+// the game's own and sends where each car is; for the others the game's AI and its spawning stand still, and the same
+// cars are put where they come from. With nobody to send them, everyone has a traffic of its own. The pedestrians are
+// always each computer's own.
 #include "game/net_npcs.h"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -20,746 +15,307 @@
 #include "common/party_npcs.h"
 #include "core/log.h"
 #include "game/menus.h"
-#include "xdk/hle.h"
+#include "game/net_session.h"
 
-using namespace kernel;
+using namespace net_session;
 using menus::ThisCall;
+using net_motion::DistanceSquared;
+using net_motion::Finite;
+using net_motion::Sample;
+using net_motion::Vec3;
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
-using Vec3 = std::array<float, 3>;
-using Quat = std::array<float, 4>;  // (x, y, z, w)
+// of a game config
+constexpr uint32_t kPolice = 0x10A, kHasTraffic = 0x10B, kHasPeople = 0x10C, kHasArea = 0x10F;
 
-constexpr uint32_t kGameConfig = 0x53F2E0;  // +0 city, +0x108 network, +0x10A traffic, +0x10C peds, +0x10F area
-constexpr uint32_t kRoadGraph = 0x5587E0;   // +0x3C lanes array (stride 20 bytes)
-constexpr uint32_t kCells = 0x5587D8;
-constexpr uint32_t kCityStage = 2;
+// the traffic manager's
+constexpr uint32_t kModels = 0x30, kModelCount = 0x34;
+constexpr uint32_t kWantedNet = 0x78;  // int[2]: the cars it spawns up to in a network game, by kind of city
+constexpr uint32_t kSlotCount = 0x12C, kSlots0 = 0x130, kSlotSize = 0x21C;
+constexpr uint32_t kStopped = 0x144;
 
-// TrafficMgr layout (verified in 0x6AE40, 0x6CC90, 0x75BC0).
-constexpr uint32_t kTrafficModelTable = 0x30;
-constexpr uint32_t kTrafficModelCount = 0x34;
-constexpr uint32_t kTrafficCapNetA = 0x78;
-constexpr uint32_t kTrafficCapNetB = 0x7C;
-constexpr uint32_t kTrafficMaxCars = 0x12C;
-constexpr uint32_t kTrafficCarsBase = 0x130;
-constexpr uint32_t kTrafficDisabled = 0x144;
-constexpr uint32_t kTrafficCarStride = 0x21C;
+// a traffic car's
+constexpr uint32_t kDrawn = 0x10;  // the part of it that is drawn
+constexpr uint32_t kSound = 0x2C;  // 0xFFFF for none
+constexpr uint32_t kPlace = 0x34, kPlaceBefore = 0x74;
+constexpr uint32_t kKeptA = 0xA8, kKeptB = 0xAD;  // what holds it from being taken away
+constexpr uint32_t kParked = 0xC4;
+constexpr uint32_t kRoadPos = 0xC8, kAhead = 0xD4, kSpeed = 0xE0;
+constexpr uint32_t kChassis = 0xEC;  // what leans on the springs
+constexpr uint32_t kLane = 0xFC;
+constexpr uint32_t kModel = 0x138, kHit = 0x13C;
+constexpr uint32_t kWheels = 0x140;      // uint16: how far round, 128 to a turn
+constexpr uint32_t kWheelTurns = 0x278;  // of the model: those of them in a metre
+constexpr uint32_t kLamps = 0x146;
+constexpr uint32_t kColour = 0x16C, kPaint = 0x16E;
 
-// TrafficCar offsets (drawing = car + 0x10; verified in 0x6A5C0, 0x71BA0, 0x75BC0, 0x79AB0, 0x80D10).
-constexpr uint32_t kCarActiveHandle = 0x2C;  // uint16_t, 0xFFFF when inactive
-constexpr uint32_t kCarRight = 0x34;         // Vec3 (drawing + 0x24)
-constexpr uint32_t kCarUp = 0x40;            // Vec3 (drawing + 0x30)
-constexpr uint32_t kCarRear = 0x4C;          // Vec3 (drawing + 0x3C, rearward axis)
-constexpr uint32_t kCarPos = 0x58;           // Vec3 (drawing + 0x48)
-constexpr uint32_t kCarKeepAliveA = 0xA8;    // uint32_t
-constexpr uint32_t kCarKeepAliveB = 0xAD;    // uint8_t
-constexpr uint32_t kCarAmbientFlag = 0xC4;   // uint32_t (1 when parked/ambient)
-constexpr uint32_t kCarLanePos = 0xC8;       // Vec3
-constexpr uint32_t kCarHeading = 0xD4;       // Vec3 (forward = -rear)
-constexpr uint32_t kCarSpeed = 0xE0;         // float
-constexpr uint32_t kCarBody = 0xEC;          // dynamic body pointer
-constexpr uint32_t kCarLanePtr = 0xFC;       // road lane pointer
-constexpr uint32_t kCarModelDef = 0x138;     // model_def* matching [mgr+0x30][model_idx]
-constexpr uint32_t kCarHitPhys = 0x13C;      // non-null while colliding/flying
-constexpr uint32_t kCarColorC = 0x16C;       // uint8_t color/variant index (0..7)
-constexpr uint32_t kCarColorE = 0x16E;       // uint8_t paint variant (0..3)
+constexpr uint32_t kSpawn = 0x6AE40;      // thiscall(slot or -1, model, lane, 0.0f along it, colour) on the manager
+constexpr uint32_t kSetDetail = 0x71BA0;  // thiscall() on a car
+constexpr uint32_t kDespawn = 0x79AB0;    // thiscall() on a car
+constexpr uint32_t kUpdateHit = 0x79BB0;  // thiscall(seconds) on a car
+constexpr uint32_t kLean = 0x76980;       // thiscall() on a car: its chassis after it has moved
+constexpr uint32_t kCells = 0x5587D8, kMoveCell = 0x2B74B0;  // thiscall(car): where in the city it is
 
-constexpr uint32_t kFnSpawnTrafficCar = 0x6AE40;  // thiscall(slot, model_idx, lane_idx, dist, color_c), ret 0x14
-constexpr uint32_t kFnUpdateLod = 0x71BA0;        // thiscall(), ret 0
-constexpr uint32_t kFnDespawnCar = 0x79AB0;       // thiscall(), ret 0
-constexpr uint32_t kFnUpdateHitPhys = 0x79BB0;    // thiscall(float dt), ret 4
-constexpr uint32_t kFnMoveCell = 0x2B74B0;        // thiscall(actor*), ret 4
+constexpr uint32_t kLanes = 0x3C, kLaneCount = 0x38, kLaneSize = 20, kLaneFlags = 0x12;  // of the roads
 
-constexpr unsigned kMaxTraffic = party_npcs::kMaxTraffic;
-constexpr unsigned kMaxTrafficSlots = party_npcs::kMaxTrafficSlots;
-constexpr unsigned kTrafficHistorySize = 12;
-constexpr float kSnapDistSq = 15.0f * 15.0f;
+constexpr unsigned kLanesTried = 4, kSpawnsAFrame = 6;
+constexpr double kGone = 0.25;  // seconds without a car in the snapshots
+constexpr double kSilence = 3;  // seconds without any, after which everyone goes on alone
+constexpr double kRetry = 0.5;  // seconds before a car that found no place is tried again
 
-struct Pose {
-    Vec3 right{1, 0, 0};
-    Vec3 up{0, 1, 0};
-    Vec3 rear{0, 0, 1};
-    Vec3 pos{};
+enum class Role { Alone, Gives, Takes };
+Role g_role = Role::Alone;
+
+uint32_t g_manager = 0;  // the one all below is about
+uint32_t g_epoch = 0;
+
+struct Seen {  // of a car that is sent, the last time
+    bool there = false;
+    uint8_t model = 0, life = 0;
+    double when = 0;
+    Vec3 pos{}, vel{};
 };
+std::array<Seen, party_npcs::kMaxTrafficSlots> g_seen{};
 
-struct HostCarPrev {
-    bool valid = false;
-    uint8_t model_idx = 0xFF;
-    uint8_t reset_gen = 0;
-    double time_s = 0.0;
-    Vec3 pos{};
-    Vec3 vel{};
+struct Copy {  // of a car that somebody else runs
+    net_motion::Track track;
+    party_npcs::TrafficCar last;
+    double heard = 0, retry = 0;
+    int slot = -1;  // here, -1 for none
+    uint8_t model = 0;
+    float wheels = 0;
 };
+std::array<Copy, party_npcs::kMaxTrafficSlots> g_copies{};
+net_motion::Clock g_clock{0.065, 0.160};
+double g_heard = 0;  // the last snapshot of this city
+double g_shown = 0;  // the last frame
+uint16_t g_good_lane = 0;
 
-struct TrafficSample {
-    double sender_s = 0.0;
-    Vec3 pos{};
-    Vec3 vel{};
-    Quat quat{0, 0, 0, 1};
-    float speed = 0.0f;
-    uint8_t model_idx = 0;
-    uint8_t color_packed = 0;
-    uint8_t reset_gen = 0;
-    uint16_t lane_idx = 0;
-    uint8_t flags = 0;
-};
-
-struct GuestTrafficTrack {
-    std::array<TrafficSample, kTrafficHistorySize> ring{};
-    unsigned count = 0;
-    unsigned head = 0;
-    int32_t guest_slot = -1;
-    uint8_t spawned_model = 0xFF;
-    uint8_t spawned_color = 0;
-    double last_seen_s = 0.0;
-    double spawn_retry_after_s = 0.0;
-    bool active = false;
-};
-
-uint32_t g_last_mgr = 0;
-uint32_t g_host_epoch = 0;
-std::array<HostCarPrev, kMaxTrafficSlots> g_host_prev{};
-std::vector<party_npcs::TrafficCarState> g_host_cars_buf;
-
-uint32_t g_guest_epoch = 0;
-uint16_t g_guest_last_seq = 0;
-bool g_guest_has_seq = false;
-double g_guest_clock_offset_s = 0.0;
-bool g_guest_has_clock = false;
-double g_guest_last_sender_s = 0.0;
-double g_guest_last_recv_s = 0.0;
-double g_guest_jitter_s = 0.015;
-std::array<GuestTrafficTrack, kMaxTrafficSlots> g_guest_tracks{};
-std::vector<party_npcs::TrafficSnapshot> g_drain_buf;
-unsigned g_guest_logged_synced = 0;
-unsigned g_guest_expected_cars = 0;
-uint16_t g_last_good_lane = 0;
-bool g_has_good_lane = false;
-unsigned g_guest_spawn_fail_logs = 0;
-
-double NowSeconds() {
-    using namespace std::chrono;
-    return duration<double>(Clock::now().time_since_epoch()).count();
+// The other players' are asked for in every city, and in a race that has any
+bool Wanted() {
+    if (!Online() || !party::g_shared_traffic || party::Now().members < 2) return false;
+    return OpenCity() || party::GetRaceSettings().traffic != 0;
 }
 
-bool SeqNewer(uint16_t seq, uint16_t prev) { return int16_t(seq - prev) > 0; }
-
-bool IsFiniteVec3(const Vec3& v) { return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]); }
-
-Vec3 ReadVec3(uint32_t addr) { return {GF(addr), GF(addr + 4), GF(addr + 8)}; }
-
-void WriteVec3(uint32_t addr, const Vec3& v) {
-    G<float>(addr) = v[0];
-    G<float>(addr + 4) = v[1];
-    G<float>(addr + 8) = v[2];
+uint32_t CarAt(uint32_t manager, uint32_t slot) { return R32(manager + kSlots0) + slot * kSlotSize; }
+uint32_t Slots(uint32_t manager) {
+    return R32(manager + kSlots0) ? std::min<uint32_t>(G<uint16_t>(manager + kSlotCount), party_npcs::kMaxTrafficSlots)
+                                  : 0;
 }
 
-float DistSq(const Vec3& a, const Vec3& b) {
-    const float dx = a[0] - b[0];
-    const float dy = a[1] - b[1];
-    const float dz = a[2] - b[2];
-    return dx * dx + dy * dy + dz * dz;
+// drawn, as the game asks it at 0x92D20, or driving where nobody looks
+bool There(uint32_t car) {
+    if (!R32(car + kModel)) return false;
+    const uint32_t drawn = car + kDrawn, list = R32(drawn + 0x10);
+    if (list && (R32(drawn + 4) || R32(drawn + 8) || R32(list + 0x1C) == drawn)) return true;
+    return G<uint16_t>(car + kSound) != 0xFFFF && (R32(car + kLane) || R32(car + kParked) == 1 || R32(car + kChassis));
 }
 
-Vec3 Lerp(const Vec3& a, const Vec3& b, float t) {
-    return {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t};
-}
-
-Vec3 Hermite(const Vec3& p0, const Vec3& v0, const Vec3& p1, const Vec3& v1, float dt, float u) {
-    const float u2 = u * u;
-    const float u3 = u2 * u;
-    const float h00 = 2.0f * u3 - 3.0f * u2 + 1.0f;
-    const float h10 = u3 - 2.0f * u2 + u;
-    const float h01 = -2.0f * u3 + 3.0f * u2;
-    const float h11 = u3 - u2;
-    Vec3 out{};
-    for (int i = 0; i < 3; ++i) {
-        out[size_t(i)] =
-            h00 * p0[size_t(i)] + h10 * dt * v0[size_t(i)] + h01 * p1[size_t(i)] + h11 * dt * v1[size_t(i)];
-    }
-    return out;
-}
-
-Quat QuatNormalize(const Quat& q) {
-    const float n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-    if (!std::isfinite(n2) || n2 < 1e-12f) return {0.0f, 0.0f, 0.0f, 1.0f};
-    const float inv = 1.0f / std::sqrt(n2);
-    return {q[0] * inv, q[1] * inv, q[2] * inv, q[3] * inv};
-}
-
-Quat BasisToQuat(const Vec3& r, const Vec3& u, const Vec3& f) {
-    const float m00 = r[0], m01 = u[0], m02 = f[0];
-    const float m10 = r[1], m11 = u[1], m12 = f[1];
-    const float m20 = r[2], m21 = u[2], m22 = f[2];
-    const float trace = m00 + m11 + m22;
-    Quat q{};
-    if (trace > 0.0f) {
-        const float s = std::sqrt(trace + 1.0f) * 2.0f;
-        q = {(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25f * s};
-    } else if (m00 > m11 && m00 > m22) {
-        const float s = std::sqrt(std::max(1e-6f, 1.0f + m00 - m11 - m22)) * 2.0f;
-        q = {0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s};
-    } else if (m11 > m22) {
-        const float s = std::sqrt(std::max(1e-6f, 1.0f + m11 - m00 - m22)) * 2.0f;
-        q = {(m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m02 - m20) / s};
-    } else {
-        const float s = std::sqrt(std::max(1e-6f, 1.0f + m22 - m00 - m11)) * 2.0f;
-        q = {(m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m10 - m01) / s};
-    }
-    return QuatNormalize(q);
-}
-
-void QuatToBasis(const Quat& qin, Pose& out) {
-    const Quat q = QuatNormalize(qin);
-    const float x = q[0], y = q[1], z = q[2], w = q[3];
-    const float xx = x * x, yy = y * y, zz = z * z;
-    const float xy = x * y, xz = x * z, yz = y * z;
-    const float wx = w * x, wy = w * y, wz = w * z;
-    out.right = {1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz), 2.0f * (xz - wy)};
-    out.up = {2.0f * (xy - wz), 1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx)};
-    out.rear = {2.0f * (xz + wy), 2.0f * (yz - wx), 1.0f - 2.0f * (xx + yy)};
-}
-
-Quat QuatSlerp(const Quat& a, const Quat& b_in, float t) {
-    Quat b = b_in;
-    float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-    if (dot < 0.0f) {
-        dot = -dot;
-        for (float& c : b) c = -c;
-    }
-    if (dot > 0.9995f) {
-        return QuatNormalize(
-            {a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t});
-    }
-    const float theta = std::acos(std::clamp(dot, -1.0f, 1.0f));
-    const float inv_sin = 1.0f / std::sin(theta);
-    const float w0 = std::sin((1.0f - t) * theta) * inv_sin;
-    const float w1 = std::sin(t * theta) * inv_sin;
-    return QuatNormalize({w0 * a[0] + w1 * b[0], w0 * a[1] + w1 * b[1], w0 * a[2] + w1 * b[2], w0 * a[3] + w1 * b[3]});
-}
-
-bool IsNetworkGame() {
-    const uint32_t cfg = R32(kGameConfig);
-    return cfg && G<uint8_t>(cfg + 0x108) != 0;
-}
-
-uint8_t CurrentCity() {
-    const uint32_t cfg = R32(kGameConfig);
-    return cfg ? uint8_t(R32(cfg)) : party::kNoCity;
-}
-
-bool AllowTrafficMode() {
-    const uint32_t cfg = R32(kGameConfig);
-    if (!cfg) return false;
-    const uint32_t mode = R32(cfg + 0x18);
-    if (mode == 0 || mode == 1) return true;
-    return party::GetRaceSettings().traffic != 0 || (G<uint8_t>(cfg + 0x10B) != 0 && R32(cfg + 0x0C) != 0);
-}
-
-bool SharedTrafficActive() {
-    return IsNetworkGame() && party::Active() && party::GetOptions().shared_npcs && AllowTrafficMode();
-}
-
-bool IsGuestTrafficReceiver() { return SharedTrafficActive() && party::Snapshot().state == party::State::Joined; }
-
-// Exact native visibility check from sub_00092D20 (TrafficDrawing::IsVisible on car + 0x10): catches EVERY
-// rendered traffic car on the host, even when sound handles (+0x2C) are saturated or the car is parked/ambient.
-bool IsCarActive(uint32_t car) {
-    if (!car || !R32(car + kCarModelDef)) return false;
-    const uint32_t drawing = car + 0x10;
-    const uint32_t list = R32(drawing + 0x10);
-    if (list && (R32(drawing + 0x04) != 0 || R32(drawing + 0x08) != 0 || R32(list + 0x1C) == drawing)) {
-        return true;
-    }
-    return G<uint16_t>(car + kCarActiveHandle) != 0xFFFFu &&
-           (R32(car + kCarLanePtr) != 0 || R32(car + kCarAmbientFlag) == 1 || R32(car + kCarBody) != 0);
-}
-
-bool IsLaneAcceptingTraffic(uint16_t lane_idx) {
-    const uint32_t graph = R32(kRoadGraph);
-    if (!graph) return false;
-    const uint16_t lane_count = G<uint16_t>(graph + 0x38);
-    const uint32_t lanes_base = R32(graph + 0x3C);
-    if (!lanes_base || lane_idx >= lane_count) return false;
-    // Verified in sub_00071F50 (0x71F65..0x71F7C): lane flags byte (+0x12) bits 0x20 and 0x02 reject traffic spawns.
-    return (G<uint8_t>(lanes_base + uint32_t(lane_idx) * 20u + 0x12u) & 0x22u) == 0;
-}
-
-uint8_t FindModelIndex(uint32_t mgr, uint32_t model_def) {
-    if (!mgr || !model_def) return 0xFF;
-    const uint32_t table = R32(mgr + kTrafficModelTable);
-    const uint16_t count = G<uint16_t>(mgr + kTrafficModelCount);
-    if (!table || count == 0) return 0xFF;
-    const uint16_t limit = std::min<uint16_t>(count, 255);
-    for (uint16_t i = 0; i < limit; ++i) {
-        if (R32(table + uint32_t(i) * 4u) == model_def) return uint8_t(i);
-    }
-    return 0xFF;
-}
-
-uint16_t LaneIndexOf(uint32_t lane_ptr) {
-    if (!lane_ptr) return 0;
-    const uint32_t graph = R32(kRoadGraph);
-    const uint32_t lanes_base = graph ? R32(graph + 0x3C) : 0;
-    if (!lanes_base || lane_ptr < lanes_base) return 0;
-    const uint32_t diff = lane_ptr - lanes_base;
-    if ((diff % 20u) != 0) return 0;
-    const uint32_t idx = diff / 20u;
-    return idx < 0xFFFFu ? uint16_t(idx) : 0;
-}
-
-void ResetGuestTrafficState() {
-    g_guest_epoch = 0;
-    g_guest_last_seq = 0;
-    g_guest_has_seq = false;
-    g_guest_clock_offset_s = 0.0;
-    g_guest_has_clock = false;
-    g_guest_last_sender_s = 0.0;
-    g_guest_last_recv_s = 0.0;
-    g_guest_jitter_s = 0.015;
-    g_guest_tracks = {};
-    g_guest_logged_synced = 0;
-    g_guest_expected_cars = 0;
-    g_last_good_lane = 0;
-    g_has_good_lane = false;
-    g_guest_spawn_fail_logs = 0;
-}
-
-void DespawnGuestCar(X86Context& ctx, uint32_t mgr, int32_t guest_slot) {
-    if (!mgr || guest_slot < 0) return;
-    const uint16_t max_cars = G<uint16_t>(mgr + kTrafficMaxCars);
-    const uint32_t cars_base = R32(mgr + kTrafficCarsBase);
-    if (!cars_base || uint32_t(guest_slot) >= uint32_t(max_cars)) return;
-    const uint32_t car = cars_base + uint32_t(guest_slot) * kTrafficCarStride;
-    if (!R32(car + kCarModelDef)) return;
-    // Clear native despawn guards ([car+0xC4]==1, [car+0xAD]!=0, [car+0xA8]!=0) so 0x79AB0 always releases the slot.
-    G<uint32_t>(car + kCarAmbientFlag) = 0;
-    G<uint8_t>(car + kCarKeepAliveB) = 0;
-    G<uint32_t>(car + kCarKeepAliveA) = 0;
-    ThisCall(ctx, kFnDespawnCar, car, {});
-}
-
-void DespawnAllGuestTraffic(X86Context& ctx, uint32_t mgr) {
-    for (auto& tr : g_guest_tracks) {
-        if (tr.guest_slot >= 0) {
-            DespawnGuestCar(ctx, mgr, tr.guest_slot);
-            tr.guest_slot = -1;
-        }
-    }
-}
-
-void PushTrafficSample(GuestTrafficTrack& tr, const TrafficSample& s) {
-    if (tr.count > 0) {
-        const TrafficSample& prev = tr.ring[(tr.head + kTrafficHistorySize - 1) % kTrafficHistorySize];
-        if (s.reset_gen != prev.reset_gen || s.model_idx != prev.model_idx || DistSq(prev.pos, s.pos) > kSnapDistSq ||
-            s.sender_s < prev.sender_s) {
-            tr.count = 0;
-            tr.head = 0;
-        }
-    }
-    tr.ring[tr.head] = s;
-    tr.head = (tr.head + 1) % kTrafficHistorySize;
-    if (tr.count < kTrafficHistorySize) ++tr.count;
-    tr.active = true;
-}
-
-const TrafficSample& TrafficSampleAt(const GuestTrafficTrack& tr, unsigned oldest_idx) {
-    const unsigned base = (tr.head + kTrafficHistorySize - tr.count) % kTrafficHistorySize;
-    return tr.ring[(base + oldest_idx) % kTrafficHistorySize];
-}
-
-struct TrafficEval {
-    Pose pose{};
-    float speed = 0.0f;
-};
-
-bool EvaluateTrafficTrack(const GuestTrafficTrack& tr, double render_sender_s, TrafficEval& out) {
-    if (tr.count == 0) return false;
-    const TrafficSample& newest = TrafficSampleAt(tr, tr.count - 1);
-    if (tr.count == 1) {
-        QuatToBasis(newest.quat, out.pose);
-        out.pose.pos = newest.pos;
-        out.speed = newest.speed;
-        return true;
-    }
-
-    if (render_sender_s <= newest.sender_s) {
-        for (unsigned i = tr.count - 1; i > 0; --i) {
-            const TrafficSample& a = TrafficSampleAt(tr, i - 1);
-            const TrafficSample& b = TrafficSampleAt(tr, i);
-            if (render_sender_s >= a.sender_s || i == 1) {
-                const float dt = float(std::max(b.sender_s - a.sender_s, 1e-4));
-                const float u = std::clamp(float((render_sender_s - a.sender_s) / dt), 0.0f, 1.0f);
-                out.pose.pos = Hermite(a.pos, a.vel, b.pos, b.vel, dt, u);
-                const Quat q = QuatSlerp(a.quat, b.quat, u);
-                QuatToBasis(q, out.pose);
-                out.speed = a.speed + (b.speed - a.speed) * u;
-                return true;
-            }
-        }
-    }
-
-    // Short damped dead-reckoning for brief jitter spikes.
-    const float extra = std::clamp(float(render_sender_s - newest.sender_s), 0.0f, 0.180f);
-    const float damp = std::exp(-3.0f * extra);
-    const float eff_dt = extra * (0.5f + 0.5f * damp);
-    QuatToBasis(newest.quat, out.pose);
-    for (int i = 0; i < 3; ++i) {
-        out.pose.pos[size_t(i)] = newest.pos[size_t(i)] + newest.vel[size_t(i)] * eff_dt;
-    }
-    out.speed = newest.speed * damp;
-    return true;
-}
-
-int32_t TrySpawnGuestCar(X86Context& ctx, uint32_t mgr, uint8_t host_slot, uint8_t model_idx, uint16_t lane_idx,
-                         uint8_t color_packed) {
-    const uint16_t model_count = G<uint16_t>(mgr + kTrafficModelCount);
-    const uint16_t max_cars = G<uint16_t>(mgr + kTrafficMaxCars);
-    if (!mgr || model_idx >= model_count || max_cars == 0) return -1;
-
-    const uint32_t color_c = color_packed & 0x0Fu;
-    const uint8_t color_e = uint8_t((color_packed >> 4) & 0x0Fu);
-
-    // Build a list of guaranteed-valid road lanes (pre-filtered against 0x71F50's 0x22 mask) so parked/ambient
-    // cars with lane_idx==0 never fail to spawn on the guest.
-    std::vector<uint16_t> lanes;
-    lanes.reserve(16);
-    auto add_lane = [&](uint16_t idx) {
-        if (!IsLaneAcceptingTraffic(idx)) return;
-        for (uint16_t existing : lanes) {
-            if (existing == idx) return;
-        }
-        lanes.push_back(idx);
-    };
-    add_lane(lane_idx);
-    if (g_has_good_lane) add_lane(g_last_good_lane);
-    const uint32_t graph = R32(kRoadGraph);
-    const uint16_t lane_count = graph ? G<uint16_t>(graph + 0x38) : 0;
-    const uint16_t scan_limit = std::min<uint16_t>(lane_count, 256);
-    for (uint16_t i = 0; i < scan_limit && lanes.size() < 12; ++i) add_lane(i);
-    if (lanes.empty()) lanes.push_back(lane_idx);
-
-    // Prefer deterministic slot parity (host_slot) first, then fall back to any free car in that model's pool (-1).
-    const std::array<uint32_t, 2> slot_prefs{
-        (host_slot < max_cars) ? uint32_t(host_slot) : 0xFFFFFFFFu,
-        0xFFFFFFFFu,
-    };
-    for (uint32_t pref : slot_prefs) {
-        for (uint16_t candidate_lane : lanes) {
-            const int32_t slot = int32_t(ThisCall(ctx, kFnSpawnTrafficCar, mgr,
-                                                  {pref, uint32_t(model_idx), uint32_t(candidate_lane), 0u, color_c}));
-            if (slot >= 0 && uint32_t(slot) < uint32_t(max_cars)) {
-                g_last_good_lane = candidate_lane;
-                g_has_good_lane = true;
-                const uint32_t cars_base = R32(mgr + kTrafficCarsBase);
-                if (cars_base) {
-                    const uint32_t car = cars_base + uint32_t(slot) * kTrafficCarStride;
-                    G<uint8_t>(car + kCarColorC) = uint8_t(color_c);
-                    G<uint8_t>(car + kCarColorE) = color_e;
-                }
-                return slot;
-            }
-        }
-    }
-    if (g_guest_spawn_fail_logs < 8) {
-        ++g_guest_spawn_fail_logs;
-        LOGW("net_npcs: guest failed to spawn traffic car (host_slot=%u model=%u lane=%u)", unsigned(host_slot),
-             unsigned(model_idx), unsigned(lane_idx));
-    }
+int ModelOf(uint32_t manager, uint32_t car) {
+    const uint32_t models = R32(manager + kModels), count = std::min<uint32_t>(G<uint16_t>(manager + kModelCount), 255);
+    for (uint32_t i = 0; models && i < count; i++)
+        if (R32(models + i * 4) == R32(car + kModel)) return int(i);
     return -1;
 }
 
-void SyncHostTraffic(uint32_t mgr, uint8_t city) {
-    const uint16_t max_cars = G<uint16_t>(mgr + kTrafficMaxCars);
-    const uint32_t cars_base = R32(mgr + kTrafficCarsBase);
-    if (!cars_base || max_cars == 0) return;
-
-    if (mgr != g_last_mgr || g_host_epoch == 0) {
-        g_last_mgr = mgr;
-        static uint32_t s_epoch_counter = 1;
-        g_host_epoch = ++s_epoch_counter;
-        g_host_prev = {};
-        LOGI("net_npcs: host traffic epoch -> 0x%08X (slots=%u, models=%u, city=%u)", g_host_epoch, unsigned(max_cars),
-             unsigned(G<uint16_t>(mgr + kTrafficModelCount)), unsigned(city));
-    }
-
-    const double now_s = NowSeconds();
-    // Scan ALL allocated TrafficMgr slots (up to 64, e.g. 48 in San Diego) so every vehicle model pool is synced,
-    // not just the lower 24 slots.
-    const uint32_t slot_limit = std::min<uint32_t>(max_cars, kMaxTrafficSlots);
-    const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 1, kMaxTraffic);
-
-    g_host_cars_buf.clear();
-    for (uint32_t slot = 0; slot < slot_limit; ++slot) {
-        const uint32_t car = cars_base + slot * kTrafficCarStride;
-        if (!IsCarActive(car)) {
-            if (g_host_prev[slot].valid) {
-                g_host_prev[slot].valid = false;
-                ++g_host_prev[slot].reset_gen;
-            }
-            continue;
-        }
-        if (g_host_cars_buf.size() >= cap) break;
-
-        const uint8_t model_idx = FindModelIndex(mgr, R32(car + kCarModelDef));
-        if (model_idx == 0xFF) continue;
-
-        const Vec3 right = ReadVec3(car + kCarRight);
-        const Vec3 up = ReadVec3(car + kCarUp);
-        const Vec3 rear = ReadVec3(car + kCarRear);
-        const Vec3 pos = ReadVec3(car + kCarPos);
-        if (!IsFiniteVec3(right) || !IsFiniteVec3(up) || !IsFiniteVec3(rear) || !IsFiniteVec3(pos)) continue;
-
-        float speed = GF(car + kCarSpeed);
-        if (!std::isfinite(speed)) speed = 0.0f;
-        const Vec3 heading = ReadVec3(car + kCarHeading);
-        Vec3 vel{};
-        if (IsFiniteVec3(heading)) {
-            vel = {heading[0] * speed, heading[1] * speed, heading[2] * speed};
-        }
-
-        HostCarPrev& prev = g_host_prev[slot];
-        if (prev.valid) {
-            const double dt = now_s - prev.time_s;
-            if (prev.model_idx != model_idx || DistSq(prev.pos, pos) > kSnapDistSq) {
-                ++prev.reset_gen;
-            } else if (dt > 0.004 && dt < 0.25) {
-                const float inv_dt = float(1.0 / dt);
-                Vec3 dv{(pos[0] - prev.pos[0]) * inv_dt, (pos[1] - prev.pos[1]) * inv_dt,
-                        (pos[2] - prev.pos[2]) * inv_dt};
-                const float v2 = dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2];
-                if (std::isfinite(v2) && v2 < 100.0f * 100.0f) {
-                    vel = Lerp(prev.vel, dv, 0.55f);
-                }
-            }
-        }
-        prev.valid = true;
-        prev.model_idx = model_idx;
-        prev.time_s = now_s;
-        prev.pos = pos;
-        prev.vel = vel;
-
-        const uint8_t color_c = G<uint8_t>(car + kCarColorC) & 0x0Fu;
-        const uint8_t color_e = G<uint8_t>(car + kCarColorE) & 0x0Fu;
-        const uint8_t color_packed = uint8_t(color_c | (color_e << 4));
-        const uint8_t flags = R32(car + kCarHitPhys) != 0 ? 1u : 0u;
-
-        g_host_cars_buf.push_back({
-            .slot_idx = uint8_t(slot),
-            .model_idx = model_idx,
-            .color_packed = color_packed,
-            .reset_gen = prev.reset_gen,
-            .lane_idx = LaneIndexOf(R32(car + kCarLanePtr)),
-            .flags = flags,
-            .speed = speed,
-            .pos = pos,
-            .vel = vel,
-            .quat = BasisToQuat(right, up, rear),
-        });
-    }
-
-    party_npcs::PublishTraffic(g_host_epoch, city, g_host_cars_buf);
+uint16_t LaneOf(uint32_t car) {
+    const uint32_t roads = R32(kRoadGraph), first = roads ? R32(roads + kLanes) : 0, lane = R32(car + kLane);
+    return first && lane >= first ? uint16_t((lane - first) / kLaneSize) : uint16_t(0);
 }
 
-void SyncGuestTraffic(X86Context& ctx, uint32_t mgr, uint8_t city) {
-    const uint16_t max_cars = G<uint16_t>(mgr + kTrafficMaxCars);
-    const uint32_t cars_base = R32(mgr + kTrafficCarsBase);
-    if (!cars_base || max_cars == 0) return;
+// 0x71F65: the game puts no car on a lane with one of these flags
+bool Takes(uint32_t lane) {
+    const uint32_t roads = R32(kRoadGraph), first = roads ? R32(roads + kLanes) : 0;
+    return first && lane < G<uint16_t>(roads + kLaneCount) &&
+           !(G<uint8_t>(first + lane * kLaneSize + kLaneFlags) & 0x22);
+}
 
-    if (mgr != g_last_mgr) {
-        g_last_mgr = mgr;
-        ResetGuestTrafficState();
+void Remove(X86Context& ctx, uint32_t car) {
+    if (!R32(car + kModel)) return;
+    W32(car + kParked, 0);
+    G<uint8_t>(car + kKeptB) = 0;
+    W32(car + kKeptA, 0);
+    ThisCall(ctx, kDespawn, car, {});
+}
+
+void RemoveAll(X86Context& ctx, uint32_t manager) {
+    for (uint32_t i = 0; i < Slots(manager); i++)
+        if (There(CarAt(manager, i))) Remove(ctx, CarAt(manager, i));
+    g_copies = {};
+}
+
+void Forget() {
+    g_role = Role::Alone;
+    g_manager = g_epoch = 0;
+    g_seen = {};
+    g_copies = {};
+    g_clock.Reset();
+    g_heard = g_shown = 0;
+    party_npcs::ForgetTraffic();
+}
+
+void Give(uint32_t manager, uint8_t city) {
+    if (!g_epoch) {
+        g_epoch = net_motion::NewEpoch();
+        LOGI("net_npcs: sending the traffic of city %u (%u slots)", unsigned(city), Slots(manager));
     }
-
-    const double now_s = NowSeconds();
-    party_npcs::DrainTrafficSnapshots(g_drain_buf);
-    for (const auto& snap : g_drain_buf) {
-        if (snap.city != city) continue;
-
-        const double sender_s = double(snap.sender_ms) * 0.001;
-        const double recv_s = double(snap.recv_ms) * 0.001;
-
-        if (snap.traffic_epoch != g_guest_epoch) {
-            DespawnAllGuestTraffic(ctx, mgr);
-            ResetGuestTrafficState();
-            g_guest_epoch = snap.traffic_epoch;
-            LOGI("net_npcs: guest joined traffic epoch 0x%08X (%zu cars, city=%u)", g_guest_epoch, snap.cars.size(),
-                 unsigned(city));
-        }
-
-        if (g_guest_has_seq && !SeqNewer(snap.seq, g_guest_last_seq)) continue;
-        g_guest_last_seq = snap.seq;
-        g_guest_has_seq = true;
-
-        const double measured_offset = recv_s - sender_s;
-        if (!g_guest_has_clock) {
-            g_guest_clock_offset_s = measured_offset;
-            g_guest_has_clock = true;
-        } else {
-            const double err = measured_offset - g_guest_clock_offset_s;
-            if (std::abs(err) > 0.5) {
-                g_guest_clock_offset_s = measured_offset;
-            } else {
-                const double alpha = (err < 0.0) ? 0.18 : 0.03;
-                g_guest_clock_offset_s += err * alpha;
-            }
-            const double d_sender = sender_s - g_guest_last_sender_s;
-            const double d_recv = recv_s - g_guest_last_recv_s;
-            if (d_sender > 0.0 && d_sender < 0.5 && d_recv > 0.0 && d_recv < 0.5) {
-                const double inst_jitter = std::abs(d_recv - d_sender);
-                g_guest_jitter_s = g_guest_jitter_s * 0.85 + inst_jitter * 0.15;
-            }
-        }
-        g_guest_last_sender_s = sender_s;
-        g_guest_last_recv_s = recv_s;
-
-        g_guest_expected_cars = unsigned(snap.cars.size());
-        for (const auto& c : snap.cars) {
-            if (c.slot_idx >= kMaxTrafficSlots) continue;
-            if (c.lane_idx != 0 && IsLaneAcceptingTraffic(c.lane_idx)) {
-                g_last_good_lane = c.lane_idx;
-                g_has_good_lane = true;
-            }
-            GuestTrafficTrack& tr = g_guest_tracks[c.slot_idx];
-            tr.last_seen_s = now_s;
-            PushTrafficSample(tr, {
-                                      .sender_s = sender_s,
-                                      .pos = c.pos,
-                                      .vel = c.vel,
-                                      .quat = QuatNormalize(c.quat),
-                                      .speed = c.speed,
-                                      .model_idx = c.model_idx,
-                                      .color_packed = c.color_packed,
-                                      .reset_gen = c.reset_gen,
-                                      .lane_idx = c.lane_idx,
-                                      .flags = c.flags,
-                                  });
-        }
-    }
-
-    if (!g_guest_has_clock) return;
-
-    const double delay = std::clamp(0.065 + 2.0 * g_guest_jitter_s, 0.065, 0.160);
-    const double render_sender_s = (now_s - g_guest_clock_offset_s) - delay;
-    const uint32_t cells = R32(kCells);
-
-    // Pass 1: release cars that disappeared from host snapshots or changed model, freeing their model pool slots
-    // before Pass 2 spawns newly appeared traffic cars.
-    for (unsigned slot = 0; slot < kMaxTrafficSlots; ++slot) {
-        GuestTrafficTrack& tr = g_guest_tracks[slot];
-        if (!tr.active) continue;
-        if (now_s - tr.last_seen_s > 0.20) {
-            if (tr.guest_slot >= 0) {
-                DespawnGuestCar(ctx, mgr, tr.guest_slot);
-                tr.guest_slot = -1;
-            }
-            tr.count = 0;
-            tr.head = 0;
-            tr.active = false;
+    const double now = net_motion::Now();
+    std::vector<party_npcs::TrafficCar> cars;
+    for (uint32_t i = 0; i < Slots(manager); i++) {
+        const uint32_t car = CarAt(manager, i);
+        Seen& seen = g_seen[i];
+        const int model = There(car) ? ModelOf(manager, car) : -1;
+        const net_motion::Pose place = model < 0 ? net_motion::Pose{} : ReadPose(car + kPlace);
+        const float speed = model < 0 ? 0 : G<float>(car + kSpeed);
+        const Vec3 ahead = model < 0 ? Vec3{} : ReadVec(car + kAhead);
+        Sample at{.pos = place.pos,
+                  .vel = {ahead[0] * speed, ahead[1] * speed, ahead[2] * speed},
+                  .turn = Turn(place),
+                  .speed = speed,
+                  .flags = uint8_t(model >= 0 && R32(car + kHit) ? 1 : 0)};
+        if (model < 0 || !Finite(at)) {
+            if (seen.there) seen.life++;
+            seen.there = false;
             continue;
         }
-        if (tr.count > 0 && tr.guest_slot >= 0) {
-            const TrafficSample& newest = TrafficSampleAt(tr, tr.count - 1);
-            if (tr.spawned_model != newest.model_idx) {
-                DespawnGuestCar(ctx, mgr, tr.guest_slot);
-                tr.guest_slot = -1;
-            }
+        // a hit throws it another way than its nose points, so what it moved is asked rather than its speed
+        const double passed = now - seen.when;
+        if (seen.there && (seen.model != model || DistanceSquared(seen.pos, at.pos) > 15 * 15)) {
+            seen.life++;
+        } else if (seen.there && passed > 0.004 && passed < 0.25) {
+            for (size_t k = 0; k < 3; k++)
+                at.vel[k] = seen.vel[k] + (float((at.pos[k] - seen.pos[k]) / passed) - seen.vel[k]) * 0.55f;
+        }
+        at.life = seen.life;
+        seen = {true, uint8_t(model), seen.life, now, at.pos, at.vel};
+        cars.push_back({.slot = uint8_t(i),
+                        .model = uint8_t(model),
+                        .paint = uint8_t((G<uint8_t>(car + kColour) & 15) | (G<uint8_t>(car + kPaint) & 15) << 4),
+                        .lamps = G<uint8_t>(car + kLamps),
+                        .lane = LaneOf(car),
+                        .at = at});
+    }
+    // more than fit: those nearest to a player
+    if (const size_t most = std::clamp<size_t>(party::g_traffic_cap, 1, party_npcs::kMaxTraffic); cars.size() > most) {
+        const party::Room room = party::Snapshot();
+        const auto far = [&](const party_npcs::TrafficCar& car) {
+            float nearest = 1e30f;
+            for (const party::Member& m : room.members)
+                if (m.presence != party::Presence::Empty && m.city == city)
+                    nearest = std::min(nearest, DistanceSquared(m.pos, car.at.pos));
+            return nearest;
+        };
+        std::ranges::nth_element(cars, cars.begin() + ptrdiff_t(most), {}, far);
+        cars.resize(most);
+    }
+    party_npcs::SendTraffic(g_epoch, city, cars);
+}
+
+// Makes the car here. Any lane does, for it is put in its place at once; its own first, as it knows its lights
+int Spawn(X86Context& ctx, uint32_t manager, uint32_t slot, const party_npcs::TrafficCar& car) {
+    if (car.model >= G<uint16_t>(manager + kModelCount)) return -1;
+    std::array<uint32_t, kLanesTried> lanes{};
+    size_t count = 0;
+    for (uint32_t lane : {uint32_t(car.lane), uint32_t(g_good_lane)})
+        if (Takes(lane)) lanes[count++] = lane;
+    for (uint32_t lane = 0; lane < 256 && count < lanes.size(); lane++)
+        if (Takes(lane)) lanes[count++] = lane;
+    for (uint32_t at : {slot, 0xFFFFFFFFu}) {
+        for (size_t i = 0; i < count; i++) {
+            const int made = int(ThisCall(ctx, kSpawn, manager, {at, car.model, lanes[i], 0, car.paint & 15u}));
+            if (made < 0 || uint32_t(made) >= Slots(manager)) continue;
+            g_good_lane = uint16_t(lanes[i]);
+            G<uint8_t>(CarAt(manager, uint32_t(made)) + kPaint) = uint8_t(car.paint >> 4);
+            return made;
         }
     }
+    LOG_FIRST(8, "net_npcs: no room for a car of model %u", unsigned(car.model));
+    return -1;
+}
 
-    // Pass 2: spawn missing cars with exact model/color and smoothly update all active synced traffic poses.
-    unsigned active_synced = 0;
-    for (unsigned slot = 0; slot < kMaxTrafficSlots; ++slot) {
-        GuestTrafficTrack& tr = g_guest_tracks[slot];
-        if (!tr.active || tr.count == 0) continue;
-        const TrafficSample& newest = TrafficSampleAt(tr, tr.count - 1);
-
-        bool need_spawn = (tr.guest_slot < 0);
-        if (!need_spawn && uint32_t(tr.guest_slot) < uint32_t(max_cars)) {
-            const uint32_t car = cars_base + uint32_t(tr.guest_slot) * kTrafficCarStride;
-            if (!IsCarActive(car)) need_spawn = true;
+void Listen(X86Context& ctx, uint32_t manager, uint8_t city, double now) {
+    for (const party_npcs::Traffic& snapshot : party_npcs::TakeTraffic()) {
+        if (snapshot.city != city) continue;
+        if (snapshot.epoch != g_epoch) {
+            RemoveAll(ctx, manager);
+            g_clock.Reset();
+            g_epoch = snapshot.epoch;
+            LOGI("net_npcs: taking the traffic of city %u (%zu cars)", unsigned(city), snapshot.cars.size());
         }
-
-        if (need_spawn) {
-            if (tr.guest_slot >= 0) {
-                DespawnGuestCar(ctx, mgr, tr.guest_slot);
-                tr.guest_slot = -1;
-            }
-            if (now_s < tr.spawn_retry_after_s) continue;
-            const int32_t spawned =
-                TrySpawnGuestCar(ctx, mgr, uint8_t(slot), newest.model_idx, newest.lane_idx, newest.color_packed);
-            if (spawned < 0) {
-                tr.spawn_retry_after_s = now_s + 0.15;
-                continue;
-            }
-            tr.guest_slot = spawned;
-            tr.spawned_model = newest.model_idx;
-            tr.spawned_color = newest.color_packed;
+        if (!g_clock.Take(snapshot.seq, snapshot.sent_ms, snapshot.received_ms)) continue;
+        g_heard = now;
+        for (const party_npcs::TrafficCar& car : snapshot.cars) {
+            Copy& copy = g_copies[car.slot];
+            copy.track.Add(car.at);
+            copy.last = car;
+            copy.heard = now;
         }
-
-        if (tr.guest_slot < 0 || uint32_t(tr.guest_slot) >= uint32_t(max_cars)) continue;
-        const uint32_t car = cars_base + uint32_t(tr.guest_slot) * kTrafficCarStride;
-        ++active_synced;
-
-        // If the guest player just rammed this traffic car, let native hit-physics run until collision settles.
-        if (R32(car + kCarHitPhys) != 0 && (newest.flags & 1u) == 0) continue;
-
-        TrafficEval eval{};
-        if (!EvaluateTrafficTrack(tr, render_sender_s, eval)) continue;
-
-        WriteVec3(car + kCarRight, eval.pose.right);
-        WriteVec3(car + kCarUp, eval.pose.up);
-        WriteVec3(car + kCarRear, eval.pose.rear);
-        WriteVec3(car + kCarPos, eval.pose.pos);
-        WriteVec3(car + kCarLanePos, eval.pose.pos);
-        WriteVec3(car + kCarHeading, {-eval.pose.rear[0], -eval.pose.rear[1], -eval.pose.rear[2]});
-        G<float>(car + kCarSpeed) = eval.speed;
-
-        if (tr.spawned_color != newest.color_packed) {
-            G<uint8_t>(car + kCarColorC) = newest.color_packed & 0x0Fu;
-            G<uint8_t>(car + kCarColorE) = uint8_t((newest.color_packed >> 4) & 0x0Fu);
-            tr.spawned_color = newest.color_packed;
-        }
-
-        if (cells) ThisCall(ctx, kFnMoveCell, cells, {car});
-        ThisCall(ctx, kFnUpdateLod, car, {});
     }
+}
 
-    if (active_synced > 0 && active_synced != g_guest_logged_synced &&
-        (g_guest_logged_synced == 0 || std::abs(int(active_synced) - int(g_guest_logged_synced)) >= 4)) {
-        g_guest_logged_synced = active_synced;
-        LOGI("net_npcs: guest synced %u/%u authoritative traffic cars (epoch=0x%08X)", active_synced,
-             g_guest_expected_cars, g_guest_epoch);
+void Take(X86Context& ctx, uint32_t manager, double now) {
+    const double shown = g_clock.Shown(now);
+    const float passed = float(std::clamp(now - g_shown, 0.0, 0.1));
+    g_shown = now;
+    for (Copy& copy : g_copies) {
+        const bool gone = !copy.track.Empty() && now - copy.heard > kGone;
+        if (copy.slot >= 0 && (gone || copy.model != copy.last.model)) {
+            Remove(ctx, CarAt(manager, uint32_t(copy.slot)));
+            copy.slot = -1;
+        }
+        if (gone) copy.track.Clear();
     }
+    unsigned spawns = 0;
+    for (uint32_t i = 0; i < g_copies.size(); i++) {
+        Copy& copy = g_copies[i];
+        if (copy.track.Empty()) continue;
+        if (copy.slot >= 0 && !There(CarAt(manager, uint32_t(copy.slot)))) copy.slot = -1;
+        if (copy.slot < 0) {
+            if (now < copy.retry || spawns++ >= kSpawnsAFrame) continue;
+            copy.slot = Spawn(ctx, manager, i, copy.last);
+            copy.model = copy.last.model;
+            copy.retry = now + kRetry;
+            if (copy.slot < 0) continue;
+        }
+        const uint32_t car = CarAt(manager, uint32_t(copy.slot));
+        const Sample at = copy.track.Shown(shown);
+        // hit by the player here, and not there: the game throws it about until it lies still
+        if (R32(car + kHit) && !(at.flags & 1)) continue;
+        const net_motion::Pose place = net_motion::At(at.pos, at.turn);
+        WritePose(car + kPlaceBefore, ReadPose(car + kPlace));
+        WritePose(car + kPlace, place);
+        WriteVec(car + kRoadPos, place.pos);
+        WriteVec(car + kAhead, {-place.back[0], -place.back[1], -place.back[2]});
+        G<float>(car + kSpeed) = at.speed;
+        copy.wheels = std::fmod(copy.wheels + at.speed * passed * G<float>(R32(car + kModel) + kWheelTurns), 128.0f);
+        G<uint16_t>(car + kWheels) = uint16_t(int(copy.wheels) & 127);
+        G<uint8_t>(car + kLamps) = copy.last.lamps;
+        if (R32(car + kChassis)) ThisCall(ctx, kLean, car, {});
+        if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {car});
+        ThisCall(ctx, kSetDetail, car, {});
+    }
+}
+
+Role RoleIn(uint8_t city, double now) {
+    if (!Wanted()) return Role::Alone;
+    const party::Standing standing = party::Now();
+    if (standing.authority == standing.local) return Role::Gives;
+    if (standing.authority == party::kNoSlot || standing.authority_city != city) return Role::Alone;
+    return now - g_heard < kSilence ? Role::Takes : Role::Alone;
 }
 
 }  // namespace
 
-// Hook at 0x29C99 (on_true = 0x29CA3): enable pedestrian and traffic flags during multiplayer Cruise city init.
+// Hook at 0x29C99 (on_true = 0x29CA3): a network city gets its traffic and pedestrians
 bool AllowMultiplayerPedestrians(X86Context& ctx, uint8_t*) {
-    if (!IsNetworkGame() || !party::GetOptions().shared_npcs) return false;
-    const uint32_t cfg = R32(kGameConfig);
-    if (!cfg) return false;
-    G<uint8_t>(cfg + 0x10A) = 1;  // ambient police / city flags
-    if (AllowTrafficMode()) {
-        G<uint8_t>(cfg + 0x10B) = 1;  // traffic pack + TrafficMgr creation (checked at 0x29DB2, 0x6DA35, 0x6DA6E)
-    }
-    G<uint8_t>(cfg + 0x10C) = 1;  // pedestrians
-    G<uint8_t>(cfg + 0x10F) = 1;  // city ambient/ped area
-    // Ensure the AI road graph (0x5587E0) exists before 0x6DA35 loads the city traffic pack (which reads [0x5587E0]+0x3C
-    // at 0x83767). On garage return 0x29D31 skips loading it when isNetworkGame == 1 and kGameRules != 3.
-    if (R32(kRoadGraph) == 0) {
-        if (const uint32_t mem = CallGuest(ctx, 0x1B3B90, {0x64})) {
-            ThisCall(ctx, 0x2B8B20, mem, {});
-            if (const uint32_t graph = R32(kRoadGraph)) {
-                const uint32_t city_name = CallGuest(ctx, 0x2693F0, {});
-                ThisCall(ctx, 0x2BA1B0, graph, {city_name, 1});
-                LOGI("net_npcs: loaded AI road graph (0x%08X) before city traffic pack", graph);
-            }
-        }
-    }
-    LOGI("net_npcs: enabled traffic and pedestrian area for multiplayer Cruise");
+    if (!Online() || !party::g_shared_traffic) return false;
+    const uint32_t config = R32(kGameConfig);
+    G<uint8_t>(config + kPolice) = 1;
+    if (OpenCity() || party::GetRaceSettings().traffic) G<uint8_t>(config + kHasTraffic) = 1;
+    G<uint8_t>(config + kHasPeople) = 1;
+    G<uint8_t>(config + kHasArea) = 1;
+    LoadRoads(ctx);  // 0x83767 reads them with the city's traffic, and 0x29D31 leaves them out in a network game
     return true;
 }
 
@@ -797,7 +353,7 @@ X86_FUNC(sub_001E9D70) {
     const float sz = GF(self_body + 0x3C);
     const float min_dot = GF(0x46BDEC);
     const uint32_t cfg = R32(kGameConfig);
-    const int32_t count = cfg ? int32_t(R32(cfg + 0x4C)) : 0;
+    const int32_t count = cfg ? int32_t(R32(cfg + kMaxPlayers)) : 0;
 
     float best_d2 = max_dist_sq;
     uint32_t best = 0;
@@ -834,9 +390,9 @@ X86_FUNC(sub_002C84D0) {
     const uint32_t car = ctx.ecx ? R32(ctx.ecx + 0x14) : 0;
     const uint32_t body = car ? R32(car + 0x1C) : 0;
     if (!ctx.ecx || !car || !body) {
-        const uint32_t root = R32(0x558814);
+        const uint32_t root = R32(kPlayers);
         const uint32_t cfg = R32(kGameConfig);
-        const uint32_t local = (cfg && G<uint8_t>(cfg + 0x108)) ? R32(cfg + 0x3D8) : 0;
+        const uint32_t local = (cfg && G<uint8_t>(cfg + kIsNetwork)) ? R32(cfg + kLocalSlot) : 0;
         uint32_t mat = 0;
         if (root) {
             for (uint32_t idx : {local, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u}) {
@@ -872,7 +428,7 @@ X86_FUNC(sub_002268D0) {
     const uint32_t pos_va = R32(ctx.esp + 4);
     const uint32_t out_dist_sq_va = R32(ctx.esp + 8);
     const uint32_t out_speed_va = R32(ctx.esp + 12);
-    const uint32_t root = R32(0x558814);
+    const uint32_t root = R32(kPlayers);
     const int32_t count = root ? int32_t(R32(root + 0x28)) : 0;
 
     float best_d2 = GF(0x44B5AC);
@@ -924,113 +480,86 @@ X86_FUNC(sub_002268D0) {
 // Pedestrian area initialization: cdecl(), ret 0.
 X86_EXTERN_FUNC(__imp__sub_00223310);
 X86_FUNC(sub_00223310) {
-    if (IsNetworkGame() && party::GetOptions().shared_npcs) {
-        if (const uint32_t cfg = R32(kGameConfig)) {
-            G<uint8_t>(cfg + 0x10C) = 1;
-            G<uint8_t>(cfg + 0x10F) = 1;
-        }
+    if (Online() && party::g_shared_traffic) {
+        G<uint8_t>(R32(kGameConfig) + kHasPeople) = 1;
+        G<uint8_t>(R32(kGameConfig) + kHasArea) = 1;
     }
     __imp__sub_00223310(ctx, base);
 }
 
-// Traffic pool allocator: thiscall(count), ret 4.
-// Called from both 0x1CDB47 and 0x1D702B; in System Link Cruise count is 0, so replace 0 with traffic_cap.
+namespace {
+uint32_t TrafficSlots() { return std::clamp<uint32_t>(party::g_traffic_cap, 4, party_npcs::kMaxTraffic); }
+}  // namespace
+
+// The traffic's array: thiscall(count). A network city asks for none
 X86_EXTERN_FUNC(__imp__sub_0006D8B0);
 X86_FUNC(sub_0006D8B0) {
-    if (IsNetworkGame() && party::GetOptions().shared_npcs && R32(ctx.esp + 4) == 0) {
-        const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 4, kMaxTraffic);
-        W32(ctx.esp + 4, cap);
-        LOGI("net_npcs: allocated %u shared traffic slots (0x6D8B0)", cap);
-    }
+    if (Online() && party::g_shared_traffic && !R32(ctx.esp + 4)) W32(ctx.esp + 4, TrafficSlots());
     __imp__sub_0006D8B0(ctx, base);
 }
 
-// Traffic pool allocation & spawn on city load: thiscall(), ret 0.
-// In System Link Cruise [ecx + 0x788] (traffic count) is 0, causing 0x6D8B0 to allocate 0 traffic cars.
-// Populate it from party::GetOptions().traffic_cap when shared_npcs is enabled (respecting Traffic: None in races).
+// The city's traffic as it loads: thiscall()
 X86_EXTERN_FUNC(__imp__sub_001CDB30);
 X86_FUNC(sub_001CDB30) {
-    if (IsNetworkGame() && party::GetOptions().shared_npcs && AllowTrafficMode() && ctx.ecx) {
-        if (G<uint16_t>(ctx.ecx + 0x788) == 0) {
-            const uint16_t cap = uint16_t(std::clamp<uint32_t>(party::GetOptions().traffic_cap, 4, kMaxTraffic));
-            G<uint16_t>(ctx.ecx + 0x788) = cap;
-            LOGI("net_npcs: allocated %u shared traffic slots for multiplayer city", unsigned(cap));
-        }
-    }
+    constexpr uint32_t kCount = 0x788;
+    if (Online() && party::g_shared_traffic && ctx.ecx && !G<uint16_t>(ctx.ecx + kCount) &&
+        (OpenCity() || party::GetRaceSettings().traffic))
+        G<uint16_t>(ctx.ecx + kCount) = uint16_t(TrafficSlots());
     __imp__sub_001CDB30(ctx, base);
 }
 
-// TrafficMgr::UpdateOneCar(TrafficCar* car, float dt): thiscall, ret 8.
-// On guests synced to host MCT1 traffic snapshots, skip local AI lane-driving and local distance-despawn (0x80C10)
-// so host and guest never run competing simulations; keep local hit-physics (0x79BB0) and spatial cell updates.
+// One traffic car's step: thiscall(car, seconds)
 X86_EXTERN_FUNC(__imp__sub_00080D10);
 X86_FUNC(sub_00080D10) {
-    if (IsGuestTrafficReceiver()) {
-        const uint32_t car = R32(ctx.esp + 4);
-        const uint32_t dt_bits = R32(ctx.esp + 8);
-        if (car) {
-            if (R32(car + kCarHitPhys) != 0) {
-                ThisCall(ctx, kFnUpdateHitPhys, car, {dt_bits});
-            }
-            if (const uint32_t cells = R32(kCells)) {
-                ThisCall(ctx, kFnMoveCell, cells, {car});
-            }
-        }
-        Return(ctx, 0, 2);
-        return;
+    if (g_role != Role::Takes) return __imp__sub_00080D10(ctx, base);
+    const uint32_t car = R32(ctx.esp + 4), seconds = R32(ctx.esp + 8);
+    if (car && R32(car + kHit)) {
+        ThisCall(ctx, kUpdateHit, car, {seconds});
+        if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {car});
     }
-    __imp__sub_00080D10(ctx, base);
+    Return(ctx, 0, 2);
 }
 
-// Traffic manager per-frame update/spawn: thiscall(), ret 0.
+// The traffic manager's frame, where it also makes new cars while there are fewer than it wants: thiscall()
 X86_EXTERN_FUNC(__imp__sub_0006CC90);
 X86_FUNC(sub_0006CC90) {
-    const uint32_t mgr = ctx.ecx;
-    if (SharedTrafficActive() && mgr) {
-        const uint32_t cap = std::clamp<uint32_t>(party::GetOptions().traffic_cap, 1, kMaxTraffic);
-        G<uint8_t>(mgr + kTrafficDisabled) = 0;
-        G<uint32_t>(mgr + kTrafficCapNetA) = cap;
-        G<uint32_t>(mgr + kTrafficCapNetB) = cap;
+    const uint32_t manager = ctx.ecx;
+    const uint8_t city = City();
+    if (!manager || !Online() || !party::g_shared_traffic || city == party::kNoCity)
+        return __imp__sub_0006CC90(ctx, base);
+    if (manager != g_manager) {
+        Forget();
+        g_manager = manager;
     }
+    const double now = net_motion::Now();
+    const party::Standing standing = party::Now();
+    if (Wanted() && standing.authority != standing.local) Listen(ctx, manager, city, now);
+    const Role role = RoleIn(city, now);
+    if (role != g_role) {
+        LOGI("net_npcs: traffic role %d -> %d", int(g_role), int(role));
+        // those of somebody else stand where no AI has put them, and it could not go on from there
+        if (g_role == Role::Takes) RemoveAll(ctx, manager);
+        if (role == Role::Gives) g_epoch = 0;
+        g_role = role;
+    }
+    const uint32_t wanted = role == Role::Takes ? 0 : TrafficSlots();
+    G<uint8_t>(manager + kStopped) = 0;
+    W32(manager + kWantedNet, wanted);
+    W32(manager + kWantedNet + 4, wanted);
+    // The console has only the session's host make traffic. Here whoever has it does: for this frame, the host
+    const uint32_t session = R32(kNetManager), host = session ? R32(session + kHostSlot) : 0;
+    if (session && role != Role::Takes) W32(session + kHostSlot, R32(session + kOwnSlot));
     __imp__sub_0006CC90(ctx, base);
-
-    if (!SharedTrafficActive() || !mgr) return;
-    const uint8_t city = CurrentCity();
-    if (city == party::kNoCity) return;
-
-    const party::Room room = party::Snapshot();
-    if (room.state == party::State::Hosting) {
-        SyncHostTraffic(mgr, city);
-    } else if (room.state == party::State::Joined) {
-        SyncGuestTraffic(ctx, mgr, city);
-    }
+    if (session) W32(session + kHostSlot, host);
+    if (role == Role::Gives) Give(manager, city);
+    if (role == Role::Takes) Take(ctx, manager, now);
 }
 
 namespace net_npcs {
 
-void Tick(uint32_t stage, uint32_t) {
+void Tick(uint32_t stage) {
     party_npcs::Pump();
-    if (stage != kCityStage) {
-        g_last_mgr = 0;
-        g_host_epoch = 0;
-        g_host_prev = {};
-        g_host_cars_buf.clear();
-        ResetGuestTrafficState();
-        party_npcs::ClearTrafficState();
-    }
-}
-
-void SyncPeople(X86Context&, uint32_t) {
-    // Keep each peer's native pedestrian simulation running cleanly around its own car.
-}
-
-void Reset() {
-    g_last_mgr = 0;
-    g_host_epoch = 0;
-    g_host_prev = {};
-    g_host_cars_buf.clear();
-    ResetGuestTrafficState();
-    party_npcs::Reset();
+    if (stage != kCityStage && g_manager) Forget();
 }
 
 }  // namespace net_npcs

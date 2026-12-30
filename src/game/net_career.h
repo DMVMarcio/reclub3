@@ -1,0 +1,23 @@
+#pragma once
+#include <cstdint>
+
+struct X86Context;
+
+// The career's city played by a room: which races each save has open, and going to one and back with everybody.
+namespace net_career {
+
+constexpr uint32_t kReturnRow = 0x4D43FF02;  // of the pause menu and the one after a race, picked in options_menu.cpp
+
+void Tick(X86Context& ctx, uint32_t stage, uint32_t screen);
+
+// On this computer only: the room has already agreed. False when it cannot be done here.
+bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race);
+bool GoToCity(X86Context& ctx, uint8_t city);  // free roam, also from a race
+
+void AskReturn(X86Context& ctx);  // everybody, back to the city
+bool CityOpen(uint8_t city);      // in the save here, as last looked at
+void LookAgain();                 // the save has changed
+bool Counts();                    // the race underway is one that the save here has open
+bool Prize(X86Context& ctx, uint16_t event, bool already, int32_t& cash);  // of a race that another has won
+
+}  // namespace net_career

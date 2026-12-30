@@ -184,11 +184,10 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 ## 7. Multiplayer
 
-- Validate the original System Link on LAN, including its open-city Cruise mode. The runtime accepts a discovery address
-  (`join_ip`) and supports loopback test instances. See [Multiplayer](MULTIPLAYER.md) for the test procedure and coverage.
-- Use the PC party roster and presence across the front end, shared drive, garage, career events and Arcade. Add activity
-  transitions, NPC ownership, unanimous confirmation and local reward eligibility. Add Internet rendezvous after verifying
-  play across private networks.
+- Done: a room of up to four players over the original System Link, the career's city and races together, shared traffic, street
+  garages. See [Multiplayer](MULTIPLAYER.md), and [STATUS](STATUS.md) for what has been tested.
+- Missing: tests between real computers, shared pedestrians, and play over the Internet without a virtual network (a
+  meeting service, and a relay for those who cannot reach each other).
 
 ## 8. Mods
 

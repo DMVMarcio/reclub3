@@ -12,7 +12,24 @@ Living changelog maintained continuously across chats and AI agents.
 
 ## [Unreleased]
 
-_(none yet)_
+### Added
+- **Players in purple** on the small map and on the city's map in multiplayer, so that they are not mistaken for rivals (Multiplayer > Players in Purple).
+- The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
+
+### Changed
+- The room, the career together and the traffic were largely rewritten. The panel tells why a race cannot be started yet.
+- Pedestrians are no longer claimed to be shared: each player sees their own.
+
+### Fixed
+- Career races in multiplayer had **no rivals**.
+- Whoever won a career race in multiplayer got **no money and no unlocks**. Now everybody whose save has the race open gets the first prize, once.
+- Shared traffic was missing when the city was led by a player other than the game's host.
+- Street garages did not open in multiplayer.
+- The game announced "Host is restarting race" when the room went to a race.
+- Leaving the room created it again, and the panel stayed open over loading screens.
+
+### Notes
+- All players need this version: the room does not accept older ones.
 
 ---
 

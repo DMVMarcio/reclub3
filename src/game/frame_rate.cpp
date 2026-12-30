@@ -11,7 +11,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
-#include "game/net_activities.h"
+#include "game/net_start.h"
 #include "game/replay.h"
 #include "input/script.h"
 #include "xdk/hle.h"
@@ -147,7 +147,7 @@ X86_FUNC(sub_0020B6F0) {
         G<float>(kFixedStep) = g_console_step;
     }
     if (std::optional<float> recorded = replay::NextStep()) G<float>(kFixedStep) = *recorded;
-    if (net_activities::WaitingForPlayers()) G<float>(kFixedStep) = 0.0f;
+    if (net_start::Waiting()) G<float>(kFixedStep) = 0.0f;
     was_console = frame_rate::g_console;
     float before = GF(kGameClock);
     __imp__sub_0020B6F0(ctx, base);

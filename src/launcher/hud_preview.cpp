@@ -14,11 +14,11 @@
 #include <wrl/client.h>
 
 #include "common/hud.h"
-#include "launcher/ui.h"
+#include "menu/ui.h"
 #include "launcher/window.h"
 #include "menu/gauge_art.h"
 
-using namespace launcher::ui;
+using namespace ui;
 using gauge_art::Gauge;
 using Microsoft::WRL::ComPtr;
 

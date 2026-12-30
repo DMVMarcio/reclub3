@@ -14,21 +14,15 @@ first, which on 2026-12-25 was San Diego.
   stalling on data left over from the front end. See [Multiplayer](MULTIPLAYER.md) for the test steps.
 - System Link direct discovery and gameplay with explicit local IPv4 bindings on two loopback addresses. Both UDP ports also
   bound to a local Radmin adapter. The Radmin test used one PC.
-- System Link ordered race on loopback: two players drove the opening of Rites of Passage in San Diego with the PC party
-  and co-op race-finish hook (`sub_001D1810`) active, with both cars visible on each client at 60 fps and both instances
-  exiting with code 0. Crossing the finish line with two distinct profiles to verify end-to-end co-op payout and Career
-  unlocks still requires a full-race completion test.
-- PC party on loopback: the room owner stayed in the garage while two other members shared a System Link Cruise. The roster
-  updated when one driver entered and left pause and when both members disconnected. A separate two-copy test
-  covered the owner closing the room and the guest seeing the disconnect.
-- Multiplayer street garage entry, shared pedestrians, and launcher-styled F10 Party UI on loopback: in two-instance San
-  Diego System Link sessions with the PC party active, both instances rendered synchronized pedestrians on the same
-  sidewalks at 60 fps (`party_npcs` UDP port 31031), the guest drove up to `six-one-nine customs` (door opened at 21.9 m,
-  entered at 9.2 m), transitioned cleanly into the Garage (`Manage Vehicles` at 60 fps) while the host kept driving and
-  assumed city authority. Controller-driven party proposals (`LB+RB` to open the launcher-styled F10 panel, D-Pad + `A` to
-  propose) displayed the live Consent Overlay on the remote peer and committed unanimously on `LB+A` with both instances
-  exiting cleanly at 60 fps. Cross-PC VPN play (Radmin/Hamachi/ZeroTier), live traffic density in multiplayer, and
-  multi-profile race reward completion still require further verification.
+- Multiplayer, two copies on one computer with the same save, reviewed on 2026-12-30 (D3D11, both exit with code 0):
+  - the same 48 traffic cars in both copies, in the city and in a race, whichever of the two drives them;
+  - a street garage in San Diego: the door opens, driving in loads the garage, and leaving it puts the car in front of the
+    door again while the other player goes on undisturbed;
+  - a career race proposed in the panel and accepted with LB + A: both start together, with the three rivals that the same
+    race has alone; ending it takes both back to where they were;
+  - the prize ($600 in Freeway Haul) and the races it unlocks reach both saves. The finish itself was forced by a test
+    switch, since a script cannot drive a whole race;
+  - players in purple on the small map and on the city's, rivals in blue as without a network.
 - D3D12, D3D11 and Vulkan draw the same race with no visible difference in the pictures.
 - Correct speed: the race clock advances 4.0 s for every 4 real seconds.
 - People walk at 1.1 m/s at 30 fps, 60 fps and with no limit (some 200 fps); they did 2.1 at 60 and 6.5 with no limit. The menus' camera takes the same
@@ -357,8 +351,10 @@ profile loads with three copies of the game running at once.
 - How gradual steering feels; its speeds were chosen by calculation.
 - Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
-- System Link race results, NPC synchronization, authoritative multiplayer AI bot sync (`MCB1` batched 40 Hz snapshots with guest AI suppression), and multi-PC connections (LAN, direct IP and virtual LAN). Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs. Single-player race regression check passed with the `sub_001E4840` override active (San Diego, exit 0).
-- PC party integration with race proposals, career eligibility, Arcade launches and entering or returning from map garages in the shared city.
+- Multiplayer between two real computers (LAN, direct IP, virtual LAN), with more than two players, and with different saves.
+  A race driven to its end, its results screen, tournaments, a new car shown to the others, the garage from the pause menu in a
+  network game, players with different versions, and cities other than San Diego.
+- Xbox Live. Playing from the ISO. Sessions of hours. Other GPUs.
 - Frame rates other than 30 over a long race, with police, in replays, or over the network. Tyre marks, which are counted in
   frames, were not compared.
 - Changing the monitor, display mode or resolution from the game's own menu: they apply at once. PC Options in Atlanta, Detroit

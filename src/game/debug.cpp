@@ -8,10 +8,7 @@
 #include "common/party.h"
 #include "common/sandbox.h"
 #include "game/menus.h"
-#include "game/net_activities.h"
-#include "game/net_cars.h"
-#include "game/net_garage.h"
-#include "game/net_npcs.h"
+#include "game/net_room.h"
 #include "input/script.h"
 #include "xdk/hle.h"
 
@@ -82,9 +79,6 @@ void WatchStage(X86Context& ctx, uint8_t*) {
     script::Screen(screen);
     if (stage == kMenuStage) script::Reached(script::kMenu);
     if (stage == kCityStage) script::Reached(script::kCity);
-    net_garage::Tick(ctx, stage, screen);
-    net_npcs::Tick(stage, screen);
-    net_activities::Tick(ctx, stage, screen);
-    net_cars::Tick(ctx, stage);
+    net_room::Tick(ctx, stage, screen);
     sandbox::Tick(ctx, stage);
 }
