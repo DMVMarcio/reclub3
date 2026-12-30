@@ -57,8 +57,8 @@ constexpr float kBright = 1.7f, kRaised = 0.2f;
 constexpr uint32_t kNeonDrawn = 0x10;  // the phase that lays it on the road
 constexpr uint32_t kNeonColour = 0x1C4, kNeonStrength = 0x1D0;
 constexpr uint32_t kTubes = 4, kTubeMatrix = 0x4, kMatrixSize = 0x30, kMatrixPlace = 0x24, kTubeStrength = 0x184;
-constexpr size_t kMostNeon = 32;  // in a garage no picture of the city takes them
-constexpr float kNeonHeight = 0.42f, kNeonReach = 5, kNeonBright = 2.4f;
+constexpr size_t kMostNeon = 64;  // in a garage no picture of the city takes them
+constexpr float kNeonHeight = 0.26f, kNeonInside = 0.12f, kNeonReach = 3.2f, kNeonBright = 3.2f;
 
 // who draws a light bar, by where the call returns; the other two calls are for signs on the road
 constexpr uint32_t kTrafficBar = 0x744C0, kCarBar = 0x11FBF6;
@@ -130,24 +130,30 @@ void AddSparks(std::vector<Light>& out) {
 
 void AddNeon(uint32_t neon) {
     // a car just made has none of this set yet
-    float strength = G<float>(neon + kNeonStrength), lit = 0;
+    float strength = G<float>(neon + kNeonStrength);
     if (!(strength > 0 && strength <= 1)) return;
-    Vec3 place = {};
+    Vec3 middle = {};
+    std::array<Vec3, kTubes> tubes;
     for (uint32_t i = 0; i < kTubes; i++) {
-        lit += std::clamp(G<float>(neon + kTubeStrength + i * 4), 0.0f, 1.0f) / kTubes;
-        place = place + Read(neon + kTubeMatrix + i * kMatrixSize + kMatrixPlace) * (1.0f / kTubes);
+        tubes[i] = Read(neon + kTubeMatrix + i * kMatrixSize + kMatrixPlace);
+        middle = middle + tubes[i] * (1.0f / kTubes);
     }
-    strength *= lit;
-    if (!(strength > 0.02f)) return;
-    // one light in the middle of the car, which its own body does not see, and which reaches the road around
-    place[1] += kNeonHeight;
-    g_neon.push_back({.place = place,
-                      .reach = kNeonReach,
-                      .colour = Read(neon + kNeonColour) * (strength * kNeonBright),
-                      .city = 1,
-                      .cone = light_sources::kAllAround,
-                      .ground = 1,
-                      .core = 1.6f});
+    for (uint32_t i = 0; i < kTubes; i++) {
+        const float lit = strength * std::clamp(G<float>(neon + kTubeStrength + i * 4), 0.0f, 1.0f);
+        if (!(lit > 0.02f)) continue;
+        Vec3 place = tubes[i] + (middle - tubes[i]) * kNeonInside;
+        place[1] = tubes[i][1] + kNeonHeight;
+        // Under a lowered car its skirts would keep all of it from the road, as rays find them, where the console's
+        // comes out from under them
+        g_neon.push_back({.place = place,
+                          .reach = kNeonReach,
+                          .colour = Read(neon + kNeonColour) * (lit * kNeonBright),
+                          .city = 1,
+                          .cone = light_sources::kAllAround,
+                          .ground = 1,
+                          .core = 0.8f,
+                          .casts = light_sources::kThrough});
+    }
 }
 
 }  // namespace

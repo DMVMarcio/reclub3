@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <span>
 
@@ -264,7 +265,12 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     pass.ps = "none";
     if (!context.RunPass(pass, *g_light)) return;
 
-    std::span lights(values + kHeadFloats, (count - kHeadFloats) / kLightFloats * kLightFloats);
+    // those that nothing stands in the way of come after the others, whose shadows are light below zero there
+    std::vector<float> lights, through;
+    for (uint32_t i = kHeadFloats; i + kLightFloats <= count; i += kLightFloats) {
+        auto& to = values[i + offsetof(Light, casts) / sizeof(float)] == light_sources::kThrough ? through : lights;
+        to.insert(to.end(), values + i, values + i + kLightFloats);
+    }
     if (!ray_tracing::Shadows() || !ray_shadows::Light(context, *t.picture, depth, g_surface, c.up, lights, *g_light))
         AddLights(context, pass, c, lights);
     bool lamps = false;  // any whose shadow falls on the light painted on the city
@@ -285,6 +291,14 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     pass.in[2] = g_light;
     pass.in[3] = g_surface;
     pass.blend = gpu::PassBlend::Add;
+    context.RunPass(pass, *t.picture);
+
+    if (through.empty()) return;
+    c.shadows = 0;
+    gpu::PassInfo own{.hlsl = kHlsl, .ps = "none", .in = {depth, g_city}, .constants = &c, .bytes = sizeof(c)};
+    std::copy(pass.rect, pass.rect + 4, own.rect);
+    if (!context.RunPass(own, *g_light)) return;
+    AddLights(context, own, c, through);
     context.RunPass(pass, *t.picture);
 }
 

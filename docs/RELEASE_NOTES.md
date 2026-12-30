@@ -17,10 +17,12 @@ Living changelog maintained continuously across chats and AI agents.
 - The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
 
 ### Changed
+- **Trees**: fuller crowns whose leaves no longer pop in and out or flicker, reaching farther away, and lit as round shapes by the sun, the moon, lamps and headlights instead of in hard wedges.
 - The room, the career together and the traffic were largely rewritten. The panel tells why a race cannot be started yet.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- The **neon under cars** hardly showed: each tube now lights the road, the skirts and the wheels, on lowered cars and with ray traced shadows too.
 - Career races in multiplayer had **no rivals**.
 - Whoever won a career race in multiplayer got **no money and no unlocks**. Now everybody whose save has the race open gets the first prize, once.
 - Shared traffic was missing when the city was led by a player other than the game's host.

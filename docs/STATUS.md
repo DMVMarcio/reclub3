@@ -123,7 +123,9 @@ first, which on 2026-12-25 was San Diego.
   car was seen with a made-up one, in a test build. On a lawn a frame takes 4.0 to 4.1 ms with it and 3.9 to 4.0 without. No lawn was found in Tokyo.
 - Volumetric foliage in San Diego at dawn. Close views show layers of shaded leaves across tree crowns and along palm fronds on
   Direct3D 12, Direct3D 11 and Vulkan. With Swaying Trees off, the Portuguese Weather and Nature page turns the volume off at once
-  and saves the setting. The original cards give the canopy its colour and shape.
+  and saves the setting. The original cards give the canopy its colour and shape. Reworked: a tree from 10 to 25 m at dawn, standing, and
+  at midnight with the camera flying by, on the three renderers.
+- Neon: a lowered car that has one, bought in play, standing in San Diego at midnight on Direct3D 12, with and without ray traced shadows.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
   1.4 m high, in a test with more of them on the road), and trees move with the row on and not with it off. Where the console has 50 people around the car, 93
