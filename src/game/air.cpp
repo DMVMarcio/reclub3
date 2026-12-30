@@ -12,9 +12,13 @@ Air Of(const scene::Camera& c, const std::vector<light_sources::Light>& lights) 
     std::ranges::copy(c.up, out.over);
     std::ranges::copy(c.back, out.back);
     std::ranges::copy(c.place, out.place);
-    size_t count = std::min(lights.size(), kLights);
+    size_t count = 0;
+    for (const light_sources::Light& light : lights) {
+        if (light.casts == light_sources::kLow) continue;
+        if (count == kLights) break;
+        out.light[count++] = light_sources::SeenBy(c, light);
+    }
     out.lights = float(count);
-    for (size_t i = 0; i < count; i++) out.light[i] = light_sources::SeenBy(c, lights[i]);
     return out;
 }
 

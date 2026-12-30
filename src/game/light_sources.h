@@ -17,10 +17,11 @@ struct Light {
     float cone;    // cosine of its edge around the direction, kAllAround when it has none
     float ground;  // share the ground takes, on which the game lights the player's headlights itself
     float core;    // metres over which it stays strong
-    float casts;   // how dark the shadow is of what stands in its way, 0 to 1, or kThrough
+    float casts;   // how dark the shadow is of what stands in its way, 0 to 1, or kThrough or kLow
     float follow;  // metres of that way, from the lit place, in which it is looked for
 };
 constexpr float kThrough = -1;  // rays are not asked either
+constexpr float kLow = -2;      // the same, and it stays by the road: smoke, mist and rain do not take it
 constexpr float kAllAround = -2;
 constexpr float kTube = -3;  // all around too, from a tube that lies along the direction, as on the garage's ceiling
 

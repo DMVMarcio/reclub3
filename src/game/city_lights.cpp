@@ -268,7 +268,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     // those that nothing stands in the way of come after the others, whose shadows are light below zero there
     std::vector<float> lights, through;
     for (uint32_t i = kHeadFloats; i + kLightFloats <= count; i += kLightFloats) {
-        auto& to = values[i + offsetof(Light, casts) / sizeof(float)] == light_sources::kThrough ? through : lights;
+        auto& to = values[i + offsetof(Light, casts) / sizeof(float)] < 0 ? through : lights;
         to.insert(to.end(), values + i, values + i + kLightFloats);
     }
     if (!ray_tracing::Shadows() || !ray_shadows::Light(context, *t.picture, depth, g_surface, c.up, lights, *g_light))

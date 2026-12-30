@@ -1,6 +1,6 @@
 // The lights of what happens on the road. The console draws nitro, sparks, neon and the police's lamps as bright pictures
 // that light nothing, but for a flat patch under a car with neon. Here each is a light among those of lamps, and so falls
-// on the road, walls, cars, smoke and rain as theirs does.
+// on the road, walls, cars, smoke and rain as theirs does, but for neon, which stays by the road.
 //
 // Flames and sparks are many small particles of the game: those near each other make one light, where most of them are
 // and as strong as they are many and new.
@@ -154,7 +154,9 @@ void AddNeon(uint32_t neon) {
                           .cone = light_sources::kAllAround,
                           .ground = 1,
                           .core = 0.8f,
-                          .casts = light_sources::kThrough});
+                          // The tyres' smoke rises right beside the tubes, and would turn all their colour and
+                          // back with each pulse. The console's takes none of it
+                          .casts = light_sources::kLow});
     }
 }
 
