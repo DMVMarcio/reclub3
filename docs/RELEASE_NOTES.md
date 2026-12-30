@@ -30,6 +30,7 @@ Living changelog maintained continuously across chats and AI agents.
 - The **special move** (Zone, Agro, Roar) in the controls screen, for controller and keyboard.
 - **Players in purple** on the small map and on the city's map in multiplayer, so that they are not mistaken for rivals (Multiplayer > Players in Purple).
 - The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
+- **Rivals Match** (Multiplayer page): in a room's races, career or not, rivals get cars about as fast as those of the players. By the average of all cars, by the slowest one, or by the host's as in the original.
 - **HDR adjustments**: the screen's peak brightness, the white level and how strong the highlights are (Graphics > Screen, with HDR on).
 - Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
@@ -42,6 +43,13 @@ Living changelog maintained continuously across chats and AI agents.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- **Crash in the career, also when playing alone**, some time after two tournaments were open at once: a list was read past its end.
+- **Crash of the guest** when somebody went back to the menus during multiplayer.
+- **Races that only the guest's career has** now show for everybody, on the map, in the city and in F10, and either player can propose them.
+- **Traffic in multiplayer** could be driven through, pushed without a crash, and flickered. A car that is hit is now thrown on the spot, for all players.
+- **Rivals lost on the guest's side**, driving into walls or left standing: they always follow the host's. Everybody has the same number of them in the same places at the start.
+- **"1st" on the screen** without having come first: in multiplayer the rivals that had finished were not counted.
+- **Hydraulics took the free camera to the car's side** and held it there. With the free camera on, it stays where the player puts it.
 - **Crash in multiplayer** when the traffic of the city changed hands, as on the way back from a race.
 - **Career together from a new save**: after the first car was bought, the first rivals and races did not show for the guest.
 - All rivals of a multiplayer race drove the **same car**. Everybody now sees the same varied ones.

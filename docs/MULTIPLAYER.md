@@ -15,7 +15,8 @@ ReClub 3: the room refuses another one and says so.
 | Career together | What happens |
 | --- | --- |
 | Which races can start | Open in the save of one of the players, and open or already won in everybody else's |
-| Rivals | The same ones a player alone would meet, driven by the host's game |
+| Rivals | The same ones for everybody, driven by the host's game. If that one is silent for more than 10 s, or its player leaves the race, each game drives them itself |
+| Their cars | About as fast as those of the players: **Rivals Match** takes the average of all cars, the slowest one, or the host's as the original does |
 | Rivals in the city | Flashing the lights at one asks the room, as any other race |
 | Start | The race waits for the slowest computer, 26 s at most |
 | Prize | Once anyone of the room comes first, every save that has the race open gets its first prize and what it unlocks |
@@ -23,8 +24,9 @@ ReClub 3: the room refuses another one and says so.
 
 Races of the other modes are Arcade: they never change a career.
 
-**Options** (Multiplayer page): Career Together, City Garages, Show New Cars, Players in Purple (on the maps), Shared Traffic
-and its number of cars. With Shared Traffic, players in the same city see the same cars. **Pedestrians are each player's own.**
+**Options** (Multiplayer page): Career Together, City Garages, Show New Cars, Players in Purple (on the maps), Rivals Match (how
+fast the rivals' cars are, where the host's choice counts), Shared Traffic and its number of cars. With Shared Traffic, players
+in the same city see the same cars, and a car hit by one of them is thrown for all. **Pedestrians are each player's own.**
 
 ### Networks
 
@@ -55,7 +57,7 @@ use the same save.
 
 | Part | Files |
 | --- | --- |
-| Room: members, proposals, start barrier, results | `src/common/party.cpp` (TCP, protocol `MCP5`) |
+| Room: members, proposals, start barrier, results | `src/common/party.cpp` (TCP, protocol `MCP6`) |
 | Which races can be started | `src/common/party_career.cpp` |
 | Cars many times a second, and their smoothing | `src/common/party_npcs.cpp` (UDP), `src/common/net_motion.cpp` |
 | The game's own session, and the room following it | `src/game/net_session.cpp`, `net_room.cpp` |
@@ -65,5 +67,8 @@ use the same save.
 | Garages, coming back alone, new cars | `src/game/net_garage.cpp`, `net_reload.cpp`, `net_new_cars.cpp` |
 | Game menus, maps | `src/game/net_menu.cpp`, `net_map.cpp`, `net_first_player.cpp` |
 | Panel and notices | `src/menu/panel/` |
+
+A race goes by its city and its place in that city's list (`party::RaceKey`). The numbers of the career's events differ from
+save to save, so they never leave the computer.
 
 What has been seen working, and what has not, is in [STATUS.md](STATUS.md).

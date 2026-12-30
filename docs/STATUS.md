@@ -17,6 +17,14 @@ first, which on 2026-12-25 was San Diego.
 - Multiplayer, two copies on one computer, each with a save of its own: a career from a new save, where the first races open for both
   after the first car; ten races in a row and the way back to the city, both ending with code 0; the start of a career race with the
   same varied rivals on both sides.
+- Multiplayer, two copies on one computer with different saves (D3D11, both exit with code 0):
+  - a race that only the guest's career has: listed and flashed at by both, and started by both, with the host helping;
+  - in a circuit, 100 s of driving: the same rivals, from the same places, along the same way on both sides, and the same four over
+    the line on both. A player who finished after them did not win; the finish of the players was forced by a test;
+  - the host silent for 13 s: after 10 the guest's game drove the rivals on, and gave them back when the host was heard again;
+  - rivals drawn for levels from 0 to 200: faster and varied cars as the level rises. In a career race and in an arcade one they
+    are drawn for the average of the two players' cars, in the latter anew when the guest comes into the lobby;
+  - traffic hit by either player is thrown for both; the host going back to the menus while the guest drives on for 15 s.
 - F9's profiler on the three renderers, driving in San Diego, and under the F10 panel. Its card's figures on Direct3D 12 with all
   ray tracing and DLSS.
 - The garage's limits, on and off: 25-inch rims and 12 inches lower bought, kept, and driven in the city; camber and spacing kept
@@ -381,7 +389,8 @@ profile loads with three copies of the game running at once.
 - Key prompts in the online lobbies, the tutorials and split screen, whose texts have the same signs.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - Multiplayer between two real computers since the rivals' and traffic's movement was made smoother, and the crash of the traffic's
-  list on two of them. Being led to the start by a rival of the city, with one who is not open for another player.
+  list on two of them. How hits on shared traffic feel there, and rivals of a career's series at the players' level.
+- The free camera with a car that has hydraulics: the side camera is refused, but no scripted run has used the hydraulics. Being led to the start by a rival of the city, with one who is not open for another player.
 - The game's volumes by ear; the special move given to another button on a real controller; the Spacing icon on cars other than the
   Mitsubishi Eclipse; a car on the largest wheels and at its lowest over a long drive.
 - The profiler's figures on graphics cards other than an RTX 5070.
