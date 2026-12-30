@@ -24,6 +24,7 @@ constexpr uint32_t kClock = 0x20E150;                       // cdecl(): millisec
 constexpr uint32_t kShowDisplays = 0x2BDB10;                // thiscall(shown, takes input) on [kPlayers]
 constexpr uint32_t kDisplay = 0x58, kDisplayHidden = 0x60;  // of a player
 constexpr uint32_t kRivalManager = 0x534074;                // +4 how many race
+constexpr uint32_t kRivalsOver = 0x1254;                    // of a race: how many of them are at the finish
 
 constexpr double kLongest = 26;        // seconds: whoever is not there by then starts later
 constexpr unsigned kSteadyFrames = 3;  // seen of the city before it counts as loaded
@@ -130,6 +131,16 @@ void IncludeMultiplayerBotsInPos(X86Context& ctx, uint8_t*) {
     constexpr uint32_t kRacers = 0x8C;
     const uint32_t manager = R32(kRivalManager), rivals = manager ? R32(manager + 4) : 0;
     if (InRace() && ctx.esi && rivals <= 8) W32(ctx.esi + kRacers, R32(ctx.esi + kRacers) + rivals);
+}
+
+// Whether a player who is at the finish has won: thiscall(player). Among several people the game only asks whether one
+// of them was faster, and gives the first place to the best of them behind any number of rivals
+X86_EXTERN_FUNC(__imp__sub_001DF0A0);
+X86_FUNC(sub_001DF0A0) {
+    constexpr uint32_t kPlayer = 0x98, kPlayerSize = 0xB8, kHasWon = 0x5D;
+    const uint32_t race = ctx.ecx, player = race + kPlayer + R32(ctx.esp + 4) * kPlayerSize;
+    if (InRace() && !G<uint8_t>(player + kHasWon) && R32(race + kRivalsOver)) return Return(ctx, 0, 1);
+    __imp__sub_001DF0A0(ctx, base);
 }
 
 // The race's intro is left out, as it is with more than one player: thiscall()
