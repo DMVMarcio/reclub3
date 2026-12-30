@@ -10,12 +10,22 @@ Living changelog maintained continuously across chats and AI agents.
 
 ---
 
-## [Unreleased]
+## [Unreleased] v1.0.3
+
+**Highlights**
+- Trees and bushes made anew, with round crowns and sharp leaves.
+- Mods now really replace the game's files, and car parts from the PS2 version fit.
+- Multiplayer: career races have rivals and prizes again, street garages open, players show in purple on the maps.
+- Lights flicker much less with ray tracing, and a crash on the way to the garage is gone.
+- New HDR settings: peak brightness, white level and highlights.
+- F10 panel with every option, in six languages.
+
+**Everybody in a multiplayer room needs this version.**
 
 ### Added
 - **Players in purple** on the small map and on the city's map in multiplayer, so that they are not mistaken for rivals (Multiplayer > Players in Purple).
 - The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
-- **HDR adjustments**: the screen's peak brightness, the white level and how strong the highlights are (Graphics > Display, with HDR on).
+- **HDR adjustments**: the screen's peak brightness, the white level and how strong the highlights are (Graphics > Screen, with HDR on).
 - Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
 ### Changed
@@ -31,7 +41,7 @@ Living changelog maintained continuously across chats and AI agents.
 - **Car parts from the PlayStation 2 version** came out twice as large and with torn surfaces. They now match the Xbox's.
 - A .zip of a mod or of saves can no longer write outside its own folder, and saves of other games in it are left out.
 - Saves and packs that are deleted or replaced go to the **Recycle Bin** instead of being lost.
-- **Lights flickering with ray tracing**: bounced light is now gathered over several frames, so its blotches no longer crawl over walls and the road, and the light of sparks and flames no longer comes and goes through the car's body.
+- **Lights flickering with ray tracing**: bounced light is now gathered over several frames, so its blotches crawl far less over walls and the road, and the light of sparks and flames no longer comes and goes through the car's body.
 - With **ray traced shadows**, lamps that shine all around (wall lamps, signs, lights on the water) gave no light at all.
 - The **neon under cars** hardly showed: each tube now lights the road, the skirts and the wheels, on lowered cars and with ray traced shadows too.
 - Career races in multiplayer had **no rivals**.
