@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "common/party.h"
@@ -51,8 +52,10 @@ constexpr uint32_t kSetVelocity = 0x3432B0, kSetSpin = 0x343300;  // thiscall(ve
 
 constexpr float kFastest = 140;  // metres a second no car reaches
 constexpr float kJump = 15;      // metres in one frame: it was put somewhere else
-constexpr double kSilence = 3;   // seconds without the host's rivals after which this computer drives its own
-constexpr uint8_t kHeld = 1;     // of a sample's flags: it waits for the start
+// seconds without the host's rivals after which this computer drives them on: the host may only have a slow moment, or
+// be out of the race
+constexpr double kPatience = 10, kGoodbye = 1.5;
+constexpr uint8_t kHeld = 1;                                 // of a sample's flags: it waits for the start
 constexpr double kLeastBehind = 0.055, kMostBehind = 0.200;  // seconds that the others are shown late
 
 struct Remote {
@@ -77,7 +80,8 @@ struct Rival {
 std::array<Rival, party_npcs::kMaxBots> g_rivals{};
 net_motion::Clock g_clock{kLeastBehind, kMostBehind};
 net_motion::Playhead g_playhead;
-double g_heard = 0, g_shown = 0;
+double g_heard = 0, g_shown = 0, g_asked = 0;
+bool g_own = false;  // the rivals of a guest are driven here
 
 struct Parts {
     uint32_t sim = 0, body = 0;
@@ -99,7 +103,8 @@ void ForgetRivals() {
     g_rivals = {};
     g_clock.Reset();
     g_playhead.Reset();
-    g_heard = g_shown = 0;
+    g_heard = g_shown = g_asked = 0;
+    g_own = false;
 }
 
 void SyncPlayers(X86Context& ctx, double now) {
@@ -172,7 +177,7 @@ void ListenRivals(uint8_t city, double now) {
             g_clock.Reset();
             g_playhead.Reset();
             g_epoch = snapshot.epoch;
-            LOGI("net_cars: taking the host's %zu rivals", snapshot.bots.size());
+            LOGR("net_cars: taking the host's %zu rivals", snapshot.bots.size());
         }
         if (!g_clock.Take(snapshot.seq, snapshot.sent_ms, snapshot.received_ms)) continue;
         g_heard = now;
@@ -221,9 +226,31 @@ void PutRivals(X86Context& ctx, uint32_t first, double now) {
     }
 }
 
-bool HostDrivesRivals() {
-    return g_manager && Online() && party::Now().state == party::State::Joined &&
-           net_motion::Now() - g_heard < kSilence;
+bool HostIsThere(uint8_t city) {
+    const party::Member host = party::Snapshot().members[0];
+    return host.city == city && host.presence != party::Presence::Menu && host.presence != party::Presence::Garage &&
+           host.presence != party::Presence::Empty;
+}
+
+// Whether the rivals go on here. They have been driving all along, in the place of the host's, and know their way
+void Follow(uint32_t first, uint8_t city, double now) {
+    const double silent = now - g_heard;
+    if (silent < kGoodbye) {
+        if (!std::exchange(g_own, false)) return;
+        LOGR("net_cars: the host has the rivals again");
+        for (uint32_t i = 0; i < g_count; i++) {
+            const Parts parts = PartsOf(first + i * kRivalSize + kRacer);
+            if (!parts.body || g_rivals[i].track.Empty()) continue;
+            const Pose pose = ReadPose(parts.body + kMatrix);
+            Sample at = g_rivals[i].track.Newest();
+            at.pos = pose.pos, at.turn = Turn(pose);
+            g_rivals[i].glide.Hold(at);
+        }
+    } else if (!g_own && now - g_asked > 0.5) {
+        g_asked = now;
+        g_own = silent > kPatience || !HostIsThere(city);
+        if (g_own) LOGR("net_cars: %.1f s without the host's rivals, they are driven here", silent);
+    }
 }
 
 }  // namespace
@@ -242,18 +269,11 @@ X86_FUNC(sub_001E43C0) {
     __imp__sub_001E43C0(ctx, base);
     if (!online || !manager) return;
     const uint32_t made = std::min(R32(manager), party_npcs::kMaxBots), first = R32(manager + 8);
-    LOGI("net_cars: %u of %u rivals", made, wanted);
+    LOGR("net_cars: %u of %u rivals", made, wanted);
     for (uint32_t i = 0; first && i < made; i++) {
         const uint32_t car = R32(first + i * kRivalSize + kRacer + kCar), model = car ? R32(car + kModel) : 0;
         if (model) G<uint8_t>(model + kModelShown) = 1;
     }
-}
-
-// The rivals' driving, each frame: thiscall()
-X86_EXTERN_FUNC(__imp__sub_001E4840);
-X86_FUNC(sub_001E4840) {
-    if (HostDrivesRivals()) return Return(ctx, 0, 0);
-    __imp__sub_001E4840(ctx, base);
 }
 
 namespace net_cars {
@@ -280,7 +300,8 @@ void Tick(X86Context& ctx, uint32_t stage) {
     }
     if (room.state == party::State::Hosting) return SendRivals(first, City());
     ListenRivals(City(), now);
-    PutRivals(ctx, first, now);
+    Follow(first, City(), now);
+    if (!g_own) PutRivals(ctx, first, now);
 }
 
 }  // namespace net_cars

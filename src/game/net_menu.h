@@ -23,9 +23,12 @@ bool IsCareerSession();
 // is temporarily cleared to 0 so native CareerCruiseMode Hookmen, beacons, and garage triggers load).
 bool IsLoadingNetworkSession();
 
-// Marks whether the next multiplayer race launch is a Co-op Career event (with real event_id) or Arcade.
-void SetPendingCareerRace(uint16_t event_id, uint8_t opponents);
+// In the host's lobby: the rivals of an arcade race again for the cars of those who come in
+void KeepRivals(X86Context& ctx);
+
+// Marks whether the next multiplayer race launch is a Co-op Career event (with its party::RaceKey) or Arcade.
+void SetPendingCareerRace(uint16_t race, uint8_t opponents);
 void ClearPendingCareerRace();
-uint16_t ActiveCareerEventId();
+uint16_t ActiveCareerRace();
 
 }  // namespace net_menu

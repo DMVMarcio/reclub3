@@ -46,8 +46,8 @@ bool Obey(X86Context& ctx, const party::Room& room) {
     const party::CareerCommand& order = room.career_cmd;
     switch (order.kind) {
         case party::CareerCmdKind::LaunchEvent:
-            return party_career::CanStart(room, order.city, order.event_id).yes &&
-                   net_career::Launch(ctx, order.city, order.event_id, order.race_idx);
+            return party_career::CanStart(room, order.city, order.race).yes &&
+                   net_career::Launch(ctx, order.city, order.race);
         case party::CareerCmdKind::ReturnToCity:
             party::PostNotice(net_words::Get(net_words::ToCity), net_words::Get(net_words::ToCityText));
             return net_career::GoToCity(ctx, order.city);
@@ -67,11 +67,11 @@ void GivePrize(X86Context& ctx, const party::ActiveActivity& race) {
     using namespace net_words;
     const std::string winner = PlayerNumber(race.winner_slot);
     int32_t cash = 0;
-    if (!net_career::CityOpen(race.city) || !net_career::Prize(ctx, uint16_t(race.event_id), g_won == race.id, cash)) {
+    if (!net_career::CityOpen(race.city) || !net_career::Prize(ctx, race.race, g_won == race.id, cash)) {
         party::PostNotice(Get(TeamWon), With(TeamWonLocked, {winner}), false);
         return;
     }
-    LOGI("net_activities: race %u won by player %u, %d in this save", race.event_id, race.winner_slot + 1, cash);
+    LOGI("net_activities: race %u won by player %u, %d in this save", unsigned(race.race), race.winner_slot + 1, cash);
     party::PostNotice(Get(TeamWon),
                       cash ? With(TeamWonPrize, {winner, std::to_string(cash)}) : With(TeamWonText, {winner}));
 }
@@ -134,5 +134,5 @@ X86_FUNC(sub_001D1810) {
     __imp__sub_001D1810(ctx, base);
     W32(kGameRules, rules);
     if (!career || !party::Active()) return;
-    party::ReportActivityResult(race, true, won, uint8_t(result + 1), true, net_menu::ActiveCareerEventId());
+    party::ReportActivityResult(race, true, won, uint8_t(result + 1), true, net_menu::ActiveCareerRace());
 }

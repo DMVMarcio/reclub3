@@ -28,7 +28,7 @@ constexpr auto kUpdate = 150ms;
 constexpr auto kPingInterval = 1s;
 constexpr auto kTimeout = 15s;
 constexpr auto kBarrierSafetyTimeout = 25s;
-constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 5};  // the last one is the version of all that is sent
+constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 6};  // the last one is the version of all that is sent
 
 enum class MsgType : uint8_t {
     ClientState = 1,
@@ -59,6 +59,7 @@ struct FrameHeader {
 struct ClientStatePayload {
     uint8_t presence;
     uint8_t city;
+    uint8_t car_level;
     std::array<float, 3> pos;
     CareerProgress career;
 };
@@ -66,8 +67,7 @@ struct ClientStatePayload {
 struct ProposePayload {
     uint8_t kind;
     uint8_t city;
-    int16_t race_idx;
-    uint32_t event_id;
+    uint16_t race;
     char event_name[48];
 };
 
@@ -83,7 +83,7 @@ struct ActivityDonePayload {
     uint8_t won;
     uint8_t rank;
     uint8_t is_career;
-    uint16_t career_event_id;
+    uint16_t career_race;
 };
 
 struct BarrierEpochPayload {
@@ -100,8 +100,7 @@ struct BarrierGoPayload {
 struct CareerCmdPayload {
     uint8_t kind;
     uint8_t city;
-    uint16_t event_id;
-    int16_t race_idx;
+    uint16_t race;
     char event_name[48];
 };
 
@@ -277,6 +276,7 @@ ClientStatePayload LocalPayload() {
     ClientStatePayload p{};
     p.presence = uint8_t(g_local_member.presence);
     p.city = g_local_member.city;
+    p.car_level = g_local_member.car_level;
     p.pos = g_local_member.pos;
     p.career = g_local_career;
     return p;
@@ -339,21 +339,21 @@ void ElectAuthority(Room& room, uint8_t avoid_slot = kNoSlot) {
 
 // Compute adaptive Career campaign constraints across all active party members:
 // - shared_cities_mask is the intersection of every player's unlocked cities (San Diego always allowed).
-// - career_guide_slot is the active player with the lowest completed_count, so an advanced player helping
+// - career_guide_slot is the active player who is least far in the story, so an advanced player helping
 //   a beginner naturally plays through the beginner's active races, tournaments, and Hookmen.
 void UpdateSharedCareerConstraints(Room& room) {
     uint8_t mask = 0x0F;
     bool any_career = false;
     uint8_t guide = 0;
-    uint16_t min_completed = 0xFFFFu;
+    uint16_t fewest = 0xFFFFu;
     for (unsigned i = 0; i < kCapacity; ++i) {
         if (room.members[i].presence == Presence::Empty) continue;
         const auto& cp = room.career[i];
         if (!cp.valid) continue;
         any_career = true;
         mask &= uint8_t(cp.unlocked_cities_mask | 1u);
-        if (cp.completed_count < min_completed) {
-            min_completed = cp.completed_count;
+        if (cp.steps < fewest) {
+            fewest = cp.steps;
             guide = uint8_t(i);
         }
     }
@@ -389,34 +389,31 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id, uint32_t& next_caree
     room.activity.id = ++next_activity_id;
     room.activity.kind = room.proposal.kind;
     room.activity.city = room.proposal.city;
-    room.activity.race_idx = room.proposal.race_idx;
-    room.activity.event_id = room.proposal.event_id;
+    room.activity.race = room.proposal.race;
     room.activity.event_name = room.proposal.event_name;
     room.activity.completed = false;
     room.activity.party_won = false;
     room.activity.winner_slot = kNoSlot;
     room.activity.reward_cash = 0;
 
-    if (room.proposal.kind == ActivityKind::CareerRace && room.proposal.event_id != 0) {
+    if (room.proposal.kind == ActivityKind::CareerRace && room.proposal.race) {
         room.career_cmd.seq = ++next_career_cmd_seq;
         room.career_cmd.kind = CareerCmdKind::LaunchEvent;
         room.career_cmd.city = room.proposal.city;
-        room.career_cmd.event_id = uint16_t(room.proposal.event_id);
-        room.career_cmd.race_idx = room.proposal.race_idx;
+        room.career_cmd.race = room.proposal.race;
         room.career_cmd.proposer = room.proposal.proposer;
         room.career_cmd.event_name = room.proposal.event_name;
     } else if (room.proposal.kind == ActivityKind::ChangeCity) {
         room.career_cmd.seq = ++next_career_cmd_seq;
         room.career_cmd.kind = CareerCmdKind::ChangeCity;
         room.career_cmd.city = room.proposal.city;
-        room.career_cmd.event_id = 0;
-        room.career_cmd.race_idx = -1;
+        room.career_cmd.race = 0;
         room.career_cmd.proposer = room.proposal.proposer;
         room.career_cmd.event_name = room.proposal.event_name;
     }
 
     LOGI("party: activity %u committed (%u, city %u, event %u)", room.activity.id, unsigned(room.activity.kind),
-         unsigned(room.activity.city), room.activity.event_id);
+         unsigned(room.activity.city), unsigned(room.activity.race));
 }
 
 void ReleaseBarrier(Room& room, std::array<Connection, kCapacity - 1>& peers, const char* reason) {
@@ -452,7 +449,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             if (msg.payload.size() != sizeof(ProposePayload)) return false;
             ProposePayload p{};
             std::memcpy(&p, msg.payload.data(), sizeof(p));
-            const bool race = p.kind == uint8_t(ActivityKind::CareerRace) && p.event_id && p.event_id <= 0xFFFF;
+            const bool race = p.kind == uint8_t(ActivityKind::CareerRace) && p.race && RaceCity(p.race) == p.city;
             if (p.city >= 4 || (!race && p.kind != uint8_t(ActivityKind::ChangeCity))) return false;
             room.proposal = {};
             room.proposal.id = ++next_proposal_id;
@@ -460,15 +457,14 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             room.proposal.proposer = uint8_t(slot);
             room.proposal.kind = ActivityKind(p.kind);
             room.proposal.city = p.city;
-            room.proposal.race_idx = p.race_idx;
-            room.proposal.event_id = p.event_id;
+            room.proposal.race = p.race;
             std::memcpy(room.proposal.event_name.data(), p.event_name, sizeof(p.event_name));
             room.proposal.event_name.back() = '\0';
             room.proposal.votes.fill(Vote::Pending);
             room.proposal.votes[slot] = Vote::Accepted;
             room.proposal.active = true;
             LOGI("party: player %u proposed activity %u (kind %u, city %u, event %u)", slot + 1, room.proposal.id,
-                 unsigned(p.kind), unsigned(p.city), p.event_id);
+                 unsigned(p.kind), unsigned(p.city), unsigned(p.race));
             CheckUnanimous(room, next_activity_id, next_career_cmd_seq);
             return true;
         }
@@ -555,8 +551,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             room.career_cmd.seq = ++next_career_cmd_seq;
             room.career_cmd.kind = CareerCmdKind(c.kind);
             room.career_cmd.city = c.city;
-            room.career_cmd.event_id = c.event_id;
-            room.career_cmd.race_idx = c.race_idx;
+            room.career_cmd.race = c.race;
             room.career_cmd.proposer = uint8_t(slot);
             std::memcpy(room.career_cmd.event_name.data(), c.event_name, sizeof(c.event_name));
             room.career_cmd.event_name.back() = '\0';
@@ -565,12 +560,11 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
                 room.activity.id = ++next_activity_id;
                 room.activity.kind = ActivityKind::CareerRace;
                 room.activity.city = c.city;
-                room.activity.race_idx = c.race_idx;
-                room.activity.event_id = c.event_id;
+                room.activity.race = c.race;
                 room.activity.event_name = room.career_cmd.event_name;
             }
-            LOGI("party: career cmd seq=%u kind=%u city=%u event=%u race_idx=%d from P%u", room.career_cmd.seq,
-                 unsigned(c.kind), unsigned(c.city), unsigned(c.event_id), int(c.race_idx), slot + 1);
+            LOGI("party: career cmd seq=%u kind=%u city=%u race=%u from P%u", room.career_cmd.seq, unsigned(c.kind),
+                 unsigned(c.city), unsigned(c.race), slot + 1);
             return true;
         }
         case MsgType::VehicleUpdate: {
@@ -605,10 +599,10 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
                 room.activity.id = ++next_activity_id;
                 room.activity.kind = ActivityKind::CareerRace;
                 room.activity.city = room.members[slot].city < 4 ? room.members[slot].city : 0;
-                room.activity.event_id = d.career_event_id;
+                room.activity.race = d.career_race;
                 CopyText(room.activity.event_name.data(), room.activity.event_name.size(), "Career Co-op Race");
-            } else if (d.career_event_id != 0 && room.activity.event_id == 0) {
-                room.activity.event_id = d.career_event_id;
+            } else if (d.career_race && !room.activity.race) {
+                room.activity.race = d.career_race;
             }
             if (d.won && !room.activity.party_won) {
                 room.activity.completed = true;
@@ -616,7 +610,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
                 room.activity.winner_slot = uint8_t(slot);
                 room.activity.reward_cash = 0;  // native CareerMgr applies real event cash & car unlocks
                 LOGI("party: player %u won Career activity %u (event %u) -> TEAM VICTORY!", slot + 1, room.activity.id,
-                     room.activity.event_id);
+                     unsigned(room.activity.race));
                 return true;
             }
             return false;
@@ -629,6 +623,7 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
 void ApplyClientState(Member& m, CareerProgress& cp, const ClientStatePayload& p) {
     m.presence = Presence(p.presence);
     m.city = p.city;
+    m.car_level = p.car_level;
     m.pos = p.pos;
     cp = p.career;
     if (cp.active_count > kMaxSyncEvents) cp.active_count = uint16_t(kMaxSyncEvents);
@@ -997,6 +992,11 @@ void UpdateLocal(Presence presence, uint8_t city, const std::array<float, 3>& po
     g_local_member.pos = pos;
 }
 
+void UpdateLocalCar(uint8_t level) {
+    std::lock_guard lock(g_lock);
+    if (std::exchange(g_local_member.car_level, level) != level) g_local_state_dirty = true;
+}
+
 void UpdateLocalCareerProgress(const CareerProgress& progress) {
     std::lock_guard lock(g_lock);
     if (std::memcmp(&g_local_career, &progress, sizeof(progress)) != 0) {
@@ -1017,13 +1017,11 @@ void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car,
 
 void NotifyEnteringGarage() { QueueCommand(MsgType::YieldAuthority, nullptr, 0); }
 
-void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name,
-                     int16_t race_idx) {
+void ProposeActivity(ActivityKind kind, uint8_t city, uint16_t race, std::string_view event_name) {
     ProposePayload p{};
     p.kind = uint8_t(kind);
     p.city = city;
-    p.race_idx = race_idx;
-    p.event_id = event_id;
+    p.race = race;
     CopyText(p.event_name, sizeof(p.event_name), event_name);
     QueueCommand(MsgType::Propose, &p, sizeof(p));
 }
@@ -1037,8 +1035,8 @@ void VoteProposal(uint32_t proposal_id, bool accept) {
 void CancelProposal() { QueueCommand(MsgType::Cancel, nullptr, 0); }
 
 void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank, bool is_career,
-                          uint16_t career_event_id) {
-    ActivityDonePayload d{activity_id, uint8_t(finished), uint8_t(won), rank, uint8_t(is_career), career_event_id};
+                          uint16_t career_race) {
+    ActivityDonePayload d{activity_id, uint8_t(finished), uint8_t(won), rank, uint8_t(is_career), career_race};
     QueueCommand(MsgType::ActivityDone, &d, sizeof(d));
 }
 
@@ -1058,13 +1056,11 @@ RaceSettings GetRaceSettings() {
     return g_host_race_settings;
 }
 
-void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t event_id, std::string_view event_name,
-                        int16_t race_idx) {
+void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t race, std::string_view event_name) {
     CareerCmdPayload p{};
     p.kind = uint8_t(kind);
     p.city = city;
-    p.event_id = event_id;
-    p.race_idx = race_idx;
+    p.race = race;
     CopyText(p.event_name, sizeof(p.event_name), event_name);
     QueueCommand(MsgType::CareerCmd, &p, sizeof(p));
 }

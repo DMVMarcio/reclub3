@@ -11,8 +11,10 @@
 #include "game/net_career.h"
 #include "game/net_cars.h"
 #include "game/net_garage.h"
+#include "game/net_menu.h"
 #include "game/net_new_cars.h"
 #include "game/net_npcs.h"
+#include "game/net_rivals.h"
 #include "game/net_session.h"
 #include "game/net_start.h"
 
@@ -71,6 +73,8 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     net_motion::Pose car;
     LocalCar(car);
     party::UpdateLocal(Presence(stage, screen), City(), car.pos);
+    net_rivals::TellLevel(ctx);
+    if (screen == kLobby) net_menu::KeepRivals(ctx);
     net_garage::Tick(ctx, stage);
     net_new_cars::Tick(ctx, screen);
     net_npcs::Tick(stage);

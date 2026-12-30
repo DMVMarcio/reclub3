@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <string>
 
+#include "common/party.h"
 #include "core/log.h"
 #include "game/city_parts.h"
 #include "game/menus.h"
@@ -48,6 +50,21 @@ constexpr uint32_t kSetRivalCars = 0x26B110;                     // thiscall(car
 constexpr uint32_t kClearLook = 0x26B1B0, kSetGiven = 0x26B210;  // thiscall(slot, 0) on it
 constexpr uint32_t kDrawArcade = 0x28DEB0, kCarLists = 0x10;     // thiscall(config, rivals, of the given car)
 constexpr uint32_t kDrawer = 0x18, kGivenCar = 0x120;            // on [[kCareerMgr]+kCarLists]+kDrawer
+
+// How fast a car is among all of them, 0 to 200: what rivals are drawn by
+constexpr uint32_t kLevels = 0x24, kLevelOf = 0x28CC30;  // thiscall(car config) on [[kCareerMgr]+kCarLists]+kLevels
+constexpr uint32_t kModelOf = 0x270AE0;                  // thiscall() on a car config: below 0 for none
+constexpr uint32_t kSaveLevel = 0xAC9;                   // uint8 of the save's career, for races without their own
+constexpr int kArcadeMore = 15;                          // what the arcade's rivals are above the player
+
+// a race of the save: uint8 its level, whether its rivals are drawn
+constexpr uint32_t kEntrySize = 0x4C, kEntryLevel = 0x25, kEntryDrawn = 0x27;
+constexpr uint32_t kDrawEntry = 0x2774B0;      // thiscall() on the career: of the race under way, unless drawn
+constexpr uint32_t kEntryToConfig = 0x28D580;  // thiscall(entry, config) on the drawer
+
+// while rivals are drawn for the room: what the player's car, which they are measured by, counts as
+int g_level = -1;
+uint32_t g_measure = 0;
 
 uint32_t FlashOf(uint32_t player) {
     const uint32_t car = player ? R32(player + kCar) : 0, model = car ? R32(car + kCarModel) : 0;
@@ -111,23 +128,81 @@ private:
     uint8_t was_;
 };
 
+// While it lives the player's car counts as one of that level
+class Level {
+public:
+    Level(int level, uint32_t config) {
+        g_level = level;
+        g_measure = R32(config + kGivenCar);
+    }
+    ~Level() { g_level = -1; }
+    Level(const Level&) = delete;
+    Level& operator=(const Level&) = delete;
+};
+
 }  // namespace
 
 namespace net_rivals {
+
+void TellLevel(X86Context& ctx) {
+    static double looked = 0;
+    const double now = net_motion::Now();
+    if (now - looked < 1) return;
+    looked = now;
+    const uint32_t manager = R32(kCareerMgr), lists = manager ? R32(manager + kCarLists) : 0;
+    const uint32_t levels = lists ? R32(lists + kLevels) : 0, config = R32(kGameConfig);
+    const uint32_t car = config ? R32(config + kCars + LocalSlot() * kCarStride) : 0;
+    const bool known = levels && city_parts::Filled(car) && int32_t(ThisCall(ctx, kModelOf, car, {})) >= 0;
+    party::UpdateLocalCar(known ? uint8_t(std::min(ThisCall(ctx, kLevelOf, levels, {car}), 200u)) : party::kNoLevel);
+}
+
+int RoomLevel() {
+    if (party::g_rival_level == party::kHostsCar || !party::Active()) return -1;
+    const party::Room room = party::Snapshot();
+    int count = 0, sum = 0, least = 0xFF;
+    for (const party::Member& member : room.members) {
+        if (member.presence == party::Presence::Empty || member.car_level == party::kNoLevel) continue;
+        count++, sum += member.car_level, least = std::min(least, int(member.car_level));
+    }
+    if (count < 2) return -1;
+    return party::g_rival_level == party::kSlowestCar ? least : sum / count;
+}
 
 void Draw(X86Context& ctx, uint32_t config, uint32_t count, int32_t car) {
     const uint32_t manager = R32(kCareerMgr), lists = manager ? R32(manager + kCarLists) : 0;
     const uint32_t drawer = lists ? R32(lists + kDrawer) : 0;
     if (!config || !drawer || !count || !city_parts::Filled(R32(config + kGivenCar))) return;
+    count = std::min(count, kMost);  // a config may ask for 100, as many as the race has
+    const int room = RoomLevel();
+    const Level level(room < 0 ? -1 : std::max(room - kArcadeMore, 0), config);
+    if (room >= 0) LOGR("net_rivals: %u rivals of level %d, that of the room", count, room);
     ThisCall(ctx, kSetRivalCars, config, {uint32_t(car)});
     for (uint32_t i = 0; i < kSlots; i++) {
         ThisCall(ctx, kSetGiven, config, {i, 0});
         ThisCall(ctx, kClearLook, config, {i, 0});
     }
-    const uint32_t rules = R32(kGameRules);
+    // The more players, the fewer models the console's memory had room for: with four of them, one for all rivals
+    const uint32_t current = R32(kGameConfig), players = R32(current + kMaxPlayers), rules = R32(kGameRules);
+    W32(current + kMaxPlayers, 1);
     W32(kGameRules, 1);
     ThisCall(ctx, kDrawArcade, drawer, {config, count, car < 0 ? 0 : count});
     W32(kGameRules, rules);
+    W32(current + kMaxPlayers, players);
+}
+
+void Balance(X86Context& ctx, uint32_t config, uint32_t entry) {
+    const uint32_t manager = R32(kCareerMgr), lists = manager ? R32(manager + kCarLists) : 0;
+    const uint32_t drawer = lists ? R32(lists + kDrawer) : 0;
+    const int level = drawer ? RoomLevel() : -1;
+    if (level < 0 || G<uint8_t>(entry + kEntryLevel) == level) return;
+    LOGR("net_rivals: rivals of level %d, not %u", level, unsigned(G<uint8_t>(entry + kEntryLevel)));
+    std::array<uint8_t, kEntrySize> kept;
+    std::memcpy(kept.data(), HostPtr(entry), kept.size());
+    G<uint8_t>(entry + kEntryLevel) = uint8_t(level);
+    G<uint8_t>(entry + kEntryDrawn) = 0;
+    ThisCall(ctx, kDrawEntry, manager, {});
+    ThisCall(ctx, kEntryToConfig, drawer, {entry, config});
+    std::memcpy(HostPtr(entry), kept.data(), kept.size());
 }
 
 std::vector<uint16_t> SeriesRaces() {
@@ -139,17 +214,26 @@ std::vector<uint16_t> SeriesRaces() {
     return out;
 }
 
-void PrepareSeries(X86Context& ctx, uint32_t next, uint16_t event) {
+bool PrepareSeries(X86Context& ctx, uint32_t next, uint16_t event) {
     const uint32_t him = FindHim([&](uint32_t one) { return NextEvent(one) == event; });
-    if (!him) return;
+    if (!him) return false;
     if (!G<uint8_t>(him + kBegun)) {
-        ThisCall(ctx, kDrawHis, him, {});
+        const uint32_t save = R32(R32(kCareerMgr) + 0xC);
+        const uint8_t own = G<uint8_t>(save + kSaveLevel);
+        const int room = RoomLevel();
+        if (room >= 0) G<uint8_t>(save + kSaveLevel) = uint8_t(room);
+        {
+            const Level level(room, R32(kGameConfig));
+            ThisCall(ctx, kDrawHis, him, {});
+        }
+        G<uint8_t>(save + kSaveLevel) = own;
         const uint32_t first = NextRace(him);
         G<uint8_t>(him + kBegun) = 1;
         W32(him + kAt, first);  // past what he says before it
     }
     W32(next + kRivals, G<uint8_t>(him + kRivalCount));
     LOGI("net_rivals: race %u is number %u of a series", unsigned(event), R32(him + kAt));
+    return true;
 }
 
 // The game goes by the place of the first player. Here the room has won, whoever of it came first: the player gets the
@@ -178,6 +262,13 @@ bool InSeries() {
 }
 
 }  // namespace net_rivals
+
+// The level of a car: thiscall(car config)
+X86_EXTERN_FUNC(__imp__sub_0028CC30);
+X86_FUNC(sub_0028CC30) {
+    if (g_level >= 0 && R32(ctx.esp + 4) == g_measure) return Return(ctx, uint32_t(g_level), 1);
+    __imp__sub_0028CC30(ctx, base);
+}
 
 // One who drives about, each frame: thiscall()
 X86_EXTERN_FUNC(__imp__sub_001E5570);

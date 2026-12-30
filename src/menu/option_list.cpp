@@ -195,6 +195,15 @@ Option TrafficLimit() {
             }};
 }
 
+Option RivalLevel() {
+    constexpr const char* kNames[party::kRivalLevels] = {"HOST'S CAR", "SLOWEST CAR", "ALL CARS"};
+    const uint32_t at = std::min(party::g_rival_level, uint32_t(party::kRivalLevels) - 1);
+    return {"RIVALS BY", kNames[at], [at](int step) {
+                party::g_rival_level = uint32_t(app::panel::Wrap(int(at), step, int(party::kRivalLevels)));
+                app::Save();
+            }};
+}
+
 // rows of the F10 panel, by their labels there
 void AddPanelRows(std::vector<Option>& out, std::initializer_list<const char*> labels) {
     std::vector<app::panel::MenuRow> all = app::panel::SettingsRows();
@@ -362,6 +371,7 @@ std::vector<Option> List(Page page) {
             break;
         case Page::Multiplayer:
             out.push_back(Switch("CAREER TOGETHER", party::g_career));
+            out.push_back(RivalLevel());
             out.push_back(Switch("STREET GARAGES", party::g_street_garage));
             out.push_back(Switch("SHOW NEW CARS", party::g_show_new_cars));
             out.push_back(Switch("PLAYER COLOR", party::g_player_colour));

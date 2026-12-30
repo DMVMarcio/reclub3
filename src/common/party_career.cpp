@@ -12,9 +12,11 @@ using party::kCapacity;
 
 bool Here(const party::Room& room, unsigned slot) { return room.members[slot].presence != party::Presence::Empty; }
 
-bool Open(const CareerProgress& save, uint16_t event) {
-    const std::span events(save.active_events.data(), std::min<size_t>(save.active_count, save.active_events.size()));
-    return std::ranges::find(events, event) != events.end();
+// where the race is among those the save has open, or -1
+int Find(const CareerProgress& save, uint16_t race) {
+    const std::span races(save.active_events.data(), std::min<size_t>(save.active_count, save.active_events.size()));
+    const auto at = std::ranges::find(races, race);
+    return at == races.end() ? -1 : int(at - races.begin());
 }
 
 std::span<const party::SyncCareerEvent> Details(const CareerProgress& save) {
@@ -23,22 +25,23 @@ std::span<const party::SyncCareerEvent> Details(const CareerProgress& save) {
 
 }  // namespace
 
-Answer CanStart(const party::Room& room, uint8_t city, uint16_t event) {
+Answer CanStart(const party::Room& room, uint8_t city, uint16_t race) {
     if (city >= 4) return {};
-    bool open = false;
-    uint16_t least = 0xFFFF;
+    int line = -1;
+    uint8_t least = 0xFF;  // how far along it one must be to have the race
     for (unsigned i = 0; i < kCapacity; i++) {
         if (!Here(room, i)) continue;
         const CareerProgress& save = room.career[i];
         if (!save.valid || !(save.unlocked_cities_mask >> city & 1)) return {false, uint8_t(i)};
-        if (!Open(save, event)) continue;
-        open = true;
-        least = std::min(least, save.completed_count);
+        const int at = Find(save, race);
+        if (at < 0 || save.active_lines[size_t(at)] >= party::kLines) continue;
+        line = save.active_lines[size_t(at)];
+        least = std::min(least, save.reached[city][size_t(line)]);
     }
-    if (!event) return {true};
-    if (!open) return {};
+    if (!race) return {true};
+    if (line < 0) return {};
     for (unsigned i = 0; i < kCapacity; i++)
-        if (Here(room, i) && !Open(room.career[i], event) && room.career[i].completed_count <= least)
+        if (Here(room, i) && Find(room.career[i], race) < 0 && room.career[i].reached[city][size_t(line)] < least)
             return {false, uint8_t(i)};
     return {true};
 }
@@ -49,22 +52,13 @@ std::vector<Event> Events(const party::Room& room, uint8_t city) {
         const unsigned i = (room.career_guide_slot + n) % kCapacity;
         if (!Here(room, i) || !room.career[i].valid) continue;
         for (const party::SyncCareerEvent& e : Details(room.career[i])) {
-            if (e.city != city || std::ranges::find(out, e.event_id, &Event::event_id) != out.end() ||
-                !CanStart(room, city, e.event_id).yes)
+            if (e.city != city || std::ranges::find(out, e.race, &Event::race) != out.end() ||
+                !CanStart(room, city, e.race).yes)
                 continue;
             out.push_back({e, uint8_t(i)});
         }
     }
     return out;
-}
-
-int16_t RaceIndex(const party::Room& room, uint16_t event) {
-    for (unsigned i = 0; i < kCapacity; i++) {
-        if (!Here(room, i)) continue;
-        for (const party::SyncCareerEvent& e : Details(room.career[i]))
-            if (e.event_id == event && e.race_idx >= 0) return e.race_idx;
-    }
-    return -1;
 }
 
 }  // namespace party_career

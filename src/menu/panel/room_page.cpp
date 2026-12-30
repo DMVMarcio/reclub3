@@ -141,12 +141,11 @@ std::string Name(const party_career::Event& event) {
 }
 
 void Propose(const std::vector<party_career::Event>& events) {
-    const auto event = std::ranges::find(events, g_event, &party_career::Event::event_id);
+    const auto event = std::ranges::find(events, g_event, &party_career::Event::race);
     if (event == events.end())
         party::ProposeActivity(party::ActivityKind::ChangeCity, uint8_t(g_city), 0, {});
     else
-        party::ProposeActivity(party::ActivityKind::CareerRace, uint8_t(g_city), event->event_id, Name(*event),
-                               event->race_idx);
+        party::ProposeActivity(party::ActivityKind::CareerRace, uint8_t(g_city), event->race, Name(*event));
 }
 
 // a city and one of the races everyone there can start, or just driving
@@ -154,7 +153,7 @@ float Choose(ImVec2 from, float wide, const party::Room& room) {
     if (g_city < 0) g_city = room.members[room.local].city < std::size(kCities) ? room.members[room.local].city : 0;
     std::vector<party_career::Event> events;
     if (party::g_career) events = party_career::Events(room, uint8_t(g_city));
-    auto at = std::ranges::find(events, g_event, &party_career::Event::event_id);
+    auto at = std::ranges::find(events, g_event, &party_career::Event::race);
     if (at == events.end()) g_event = 0;
     const int count = int(events.size()) + 1, now = at == events.end() ? 0 : int(at - events.begin()) + 1;
 
@@ -168,7 +167,7 @@ float Choose(ImVec2 from, float wide, const party::Room& room) {
     const ImVec2 under{from.x, from.y + S(option_view::kRowHeight + option_view::kRowGap)};
     if (int way = option_view::Row(race, under, wide)) {
         const int next = app::panel::Wrap(now, way, count);
-        g_event = next ? events[size_t(next - 1)].event_id : 0;
+        g_event = next ? events[size_t(next - 1)].race : 0;
     }
 
     const float row = under.y + S(option_view::kRowHeight + 10), third = (wide - S(20)) / 3;

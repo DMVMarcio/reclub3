@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -40,10 +41,18 @@ constexpr uint32_t kStepIdle = 0x2783D0, kGoOnWithStep = 0x279370;   // the same
 constexpr uint32_t kRacesFrom = 0xA5C, kRacesTo = 0xA60, kRaceSize = 0x4C;
 constexpr uint32_t kTournamentsFrom = 0xA6C, kTournamentsTo = 0xA70, kTournamentSize = 0x50, kTournamentState = 0x4C;
 constexpr uint32_t kEventId = 4, kEventRace = 6, kEventCity = 8, kEventFlags = 0x24, kEventCash = 0x28;  // of both
-constexpr uint32_t kCityOpen = 0x289CE0;        // thiscall(city) on [save + kCities]
-constexpr uint32_t kRacesDone = 0x27DC20;       // thiscall(-1): of every kind
-constexpr uint32_t kFindRace = 0x27EFF0;        // thiscall(event): its index, -1 for none
-constexpr uint32_t kRaceAt = 0x27F010;          // thiscall(index): the race
+constexpr uint32_t kCityOpen = 0x289CE0;               // thiscall(city) on [save + kCities]
+constexpr uint32_t kEventRival = 9, kEventClub = 0xA;  // int8, of both: whose race it is, -1 for nobody's
+constexpr uint32_t kStepsDoneFrom = 0x88, kStepsDoneTo = 0x8C, kStepDoneSize = 8;  // of the steps: uint16 the kind
+constexpr uint32_t kTokyoStep = 103;
+// one for each rival who has shown up: his city, uint16 his number there, uint8 the races won against him
+constexpr uint32_t kRivalsFrom = 0xA94, kRivalsTo = 0xA98, kRivalSize = 16;
+constexpr uint32_t kRivalCity = 4, kRivalNumber = 8, kRivalWon = 0xC;
+constexpr uint32_t kRivalsOver = 0xAA0;                            // uint8 for each of ten rivals, city after city
+constexpr uint32_t kClubLists = 0x10, kClubs = 0x20;               // [[the manager + kClubLists] + kClubs]
+constexpr uint32_t kClubWon = 0x36, kClubSize = 7, kClubCity = 2;  // uint8 for each club and city
+constexpr uint32_t kFindRace = 0x27EFF0;                           // thiscall(event): its index, -1 for none
+constexpr uint32_t kRaceAt = 0x27F010;                             // thiscall(index): the race
 constexpr uint32_t kRaceUnderway = 0x27F030;    // thiscall(): the race of the event that was started, or 0
 constexpr uint32_t kFindTournament = 0x27F0B0;  // thiscall(event): its index, -1 for none
 // thiscall(index): takes a tournament off its list and puts its next race with the others, whose index it tells. For one
@@ -55,9 +64,12 @@ constexpr uint32_t kGarageCars = 0x53F80C;  // uint8: how many the save has
 constexpr uint32_t kSaveSoon = 0x557648;    // uint8
 constexpr uint32_t kSetUpRace = 0x26B8E0;   // thiscall(city, race) on a game config
 constexpr uint32_t kRivalCars = 0x274;
-constexpr uint32_t kMostRivals = 5, kDefault = 4;  // of traffic and pedestrians: as many as the game likes
+constexpr uint32_t kGrid = 0x3D4;      // a bit for each place of the start with a rival, of as many as the race has
+constexpr uint32_t kHelperRivals = 5;  // in a race that is not in the save here
+constexpr uint32_t kDefault = 4;       // of traffic and pedestrians: as many as the game likes
 
 constexpr uint32_t kCityList = 0x557EE4, kCityListSize = 0x50, kRaceNames = 0x18;
+constexpr uint32_t kCityRaces = 0x20, kTrackSize = 0x30, kTrackRivals = 0xF;  // each race: int8 how many it has
 constexpr uint32_t kText = 0xEA750, kTexts = 0x507E08;  // thiscall(key): a record, its letters at [+8]
 
 constexpr uint32_t kMenuList = 0xFC, kListTab = 0x258, kListRows = 0x238;
@@ -77,6 +89,7 @@ constexpr uint32_t kNone = 0xFFFFFFFF;
 
 double g_looked = 0, g_asked = 0;
 uint16_t g_asked_for = 0;
+uint16_t g_race = 0, g_event = 0;  // the race underway for the room, and its number in the save here if it has it
 uint8_t g_cities = 1;
 bool g_going = false;   // the career's own functions are being used by us
 bool g_counts = false;  // the race underway is one that this save has open
@@ -113,14 +126,15 @@ std::string GameText(X86Context& ctx, const std::string& key) {
     return found.starts_with("!!") ? std::string{} : found;  // how the game marks a key it does not have
 }
 
-std::string RaceName(X86Context& ctx, uint8_t city, int16_t race, uint16_t event) {
-    const uint32_t cities = R32(kCityList), names = cities ? R32(cities + city * kCityListSize + kRaceNames) : 0;
-    const uint32_t name = city_parts::Filled(names) && race >= 0 ? R32(names + uint32_t(race) * 4) : 0;
+std::string RaceName(X86Context& ctx, uint16_t race) {
+    const uint32_t cities = R32(kCityList);
+    const uint32_t names = cities ? R32(cities + party::RaceCity(race) * kCityListSize + kRaceNames) : 0;
+    const uint32_t name = city_parts::Filled(names) ? R32(names + uint32_t(party::RaceIndex(race)) * 4) : 0;
     if (city_parts::Filled(name)) {
         const std::string key = ReadCString(name, 64), text = key.empty() ? key : GameText(ctx, "CM_" + key);
         if (!text.empty()) return text;
     }
-    return net_words::With(net_words::RaceN, {std::to_string(event)});
+    return net_words::With(net_words::RaceN, {std::to_string(party::RaceIndex(race) + 1)});
 }
 
 bool AskCityOpen(X86Context& ctx, uint8_t city) {
@@ -141,23 +155,93 @@ int32_t FirstPrize(X86Context& ctx, uint32_t save) {
     return race ? int32_t(std::clamp(G<float>(race + kEventCash), 0.0f, 1e7f)) : 0;
 }
 
+// Of a race or a tournament, which stands for its next race
+uint16_t KeyAt(uint32_t at) {
+    return city_parts::Filled(at) ? party::RaceKey(G<uint8_t>(at + kEventCity), G<int16_t>(at + kEventRace))
+                                  : uint16_t(0);
+}
+uint16_t KeyOf(X86Context& ctx, uint16_t event) {
+    const uint32_t save = Save();
+    return save && event ? KeyAt(ThisCall(ctx, kFindEvent, save, {event})) : uint16_t(0);
+}
+
+// All that the save has open: found(where it is, party::SyncCareerEvent's flags)
+template <class Found>
+void EachOpen(X86Context& ctx, uint32_t save, Found found) {
+    const uint32_t race = R32(save + kRacesFrom), races_end = R32(save + kRacesTo);
+    for (uint32_t at = race; city_parts::Filled(race) && at + kRaceSize <= races_end && at < race + 64 * kRaceSize;
+         at += kRaceSize)
+        found(at, uint8_t(G<uint8_t>(at + kEventFlags) & 1 ? 2 : 0));
+    const uint32_t first = R32(save + kTournamentsFrom), last = R32(save + kTournamentsTo);
+    for (uint32_t i = 0; city_parts::Filled(first) && first + (i + 1) * kTournamentSize <= last && i < 32; i++)
+        if (const uint32_t at = first + i * kTournamentSize; G<uint8_t>(at + kTournamentState) == 2)  // and not won
+            found(at, uint8_t(1));
+    // those of a series are hidden among the tournaments
+    for (const uint16_t event : net_rivals::SeriesRaces())
+        if (const uint32_t at = ThisCall(ctx, kFindEvent, save, {event}); city_parts::Filled(at)) found(at, uint8_t(2));
+}
+
+uint16_t EventOfKey(X86Context& ctx, uint32_t save, uint16_t race) {
+    uint16_t event = 0;
+    EachOpen(ctx, save, [&](uint32_t at, uint8_t) {
+        if (!event && KeyAt(at) == race) event = G<uint16_t>(at + kEventId);
+    });
+    return event;
+}
+
+uint8_t LineAt(uint32_t at) {
+    const int8_t rival = G<int8_t>(at + kEventRival), club = G<int8_t>(at + kEventClub);
+    if (rival >= 0 && rival < int(party::kCityRivals)) return uint8_t(party::kRivalLine + rival);
+    if (club >= 0 && club < int(party::kClubs)) return uint8_t(party::kClubLine + club);
+    return party::kStoryLine;
+}
+
+// How far the save is along each line (party::CareerProgress::reached)
+void Measure(uint32_t save, CareerProgress& out) {
+    const uint32_t steps = R32(save + kSteps), done = steps ? R32(steps + kStepsDoneFrom) : 0;
+    for (uint32_t at = done; city_parts::Filled(done) && at < R32(steps + kStepsDoneTo); at += kStepDoneSize)
+        if (G<uint16_t>(at) != kTokyoStep) out.steps++;
+    for (uint8_t city = 0; city < 3; city++)
+        out.reached[city][party::kStoryLine] = uint8_t(std::min(out.steps + 1, 255));
+    out.reached[3][party::kStoryLine] = 1;  // Tokyo stands beside the story, and is open from the start
+
+    const uint32_t rivals = R32(save + kRivalsFrom), rivals_end = R32(save + kRivalsTo);
+    for (uint32_t at = rivals; city_parts::Filled(rivals) && at < rivals_end; at += kRivalSize) {
+        const uint32_t city = R32(at + kRivalCity), number = G<uint16_t>(at + kRivalNumber);
+        if (city < 4 && number < party::kCityRivals)
+            out.reached[city][party::kRivalLine + number] = uint8_t(1 + std::min<int>(G<uint8_t>(at + kRivalWon), 250));
+    }
+    for (uint32_t i = 0; i < 4 * party::kCityRivals; i++)
+        if (G<uint8_t>(save + kRivalsOver + i))
+            out.reached[i / party::kCityRivals][party::kRivalLine + i % party::kCityRivals] = 255;
+
+    const uint32_t lists = R32(R32(kCareerMgr) + kClubLists), clubs = lists ? R32(lists + kClubs) : 0;
+    for (uint32_t i = 0; city_parts::Filled(clubs) && i < party::kClubs; i++)
+        for (uint32_t city = 0; city < 3; city++) {
+            const uint8_t won = G<uint8_t>(clubs + i * kClubSize + kClubWon + city * kClubCity);
+            if (won) out.reached[city][party::kClubLine + i] = uint8_t(1 + std::min<int>(won, 250));
+        }
+}
+
 struct Found {
     CareerProgress save{};
     party::SyncCareerEvent events[party::kMaxSyncEvents]{};
 
-    void Add(X86Context& ctx, uint32_t at, int16_t race, uint8_t flags) {
-        const uint16_t id = G<uint16_t>(at + kEventId);
-        const uint8_t city = G<uint8_t>(at + kEventCity);
+    void Add(X86Context& ctx, uint32_t at, uint8_t flags) {
+        const uint16_t key = KeyAt(at);
+        const uint8_t line = LineAt(at);
         const auto known = save.active_events.begin() + save.active_count;
-        if (!id || city >= 4 || known == save.active_events.end() ||
-            std::find(save.active_events.begin(), known, id) != known)
+        if (!key || known == save.active_events.end() || std::find(save.active_events.begin(), known, key) != known)
             return;
         party::SyncCareerEvent& e = events[save.active_count];
-        save.active_events[save.active_count++] = id;
+        save.active_lines[save.active_count] = line;
+        save.active_events[save.active_count++] = key;
+        uint8_t& reached = save.reached[party::RaceCity(key)][line];
+        reached = std::max<uint8_t>(reached, 1);
         const float cash = G<float>(at + kEventCash);
-        e = {.event_id = id, .race_idx = race, .city = city, .flags = flags};
+        e = {.race = key, .city = party::RaceCity(key), .flags = flags};
         e.cash = cash > 0 && cash < 1e9f ? uint32_t(cash) : 0;
-        const std::string name = RaceName(ctx, city, race, id);
+        const std::string name = RaceName(ctx, key);
         size_t length = std::min(name.size(), e.name.size() - 1);
         while (length < name.size() && length && (name[length] & 0xC0) == 0x80) length--;
         std::memcpy(e.name.data(), name.data(), length);
@@ -173,24 +257,9 @@ void Look(X86Context& ctx) {
     g_cities = 1;
     for (uint8_t city = 1; city < 4; city++) AskCityOpen(ctx, city);
     found.save.unlocked_cities_mask = g_cities;
-    found.save.completed_count = uint16_t(std::min(ThisCall(ctx, kRacesDone, save, {kNone}), 0xFFFFu));
     found.save.cash = uint32_t(std::max(G<int32_t>(save + kCash), 0));
-
-    const uint32_t race = R32(save + kRacesFrom), races_end = R32(save + kRacesTo);
-    for (uint32_t at = race; city_parts::Filled(race) && at + kRaceSize <= races_end && at < race + 64 * kRaceSize;
-         at += kRaceSize)
-        found.Add(ctx, at, G<int16_t>(at + kEventRace), G<uint8_t>(at + kEventFlags) & 1 ? 2 : 0);
-
-    const uint32_t first = R32(save + kTournamentsFrom), last = R32(save + kTournamentsTo);
-    for (uint32_t i = 0; city_parts::Filled(first) && first + (i + 1) * kTournamentSize <= last && i < 32; i++) {
-        const uint32_t at = first + i * kTournamentSize;
-        if (G<uint8_t>(at + kTournamentState) != 2) continue;  // open and not won
-        found.Add(ctx, at, G<int16_t>(at + kEventRace), 1);
-    }
-    // those of a series are hidden among the tournaments
-    for (const uint16_t event : net_rivals::SeriesRaces())
-        if (const uint32_t at = ThisCall(ctx, kFindEvent, save, {event}); city_parts::Filled(at))
-            found.Add(ctx, at, G<int16_t>(at + kEventRace), 2);
+    Measure(save, found.save);
+    EachOpen(ctx, save, [&](uint32_t at, uint8_t flags) { found.Add(ctx, at, flags); });
 
     // names for as many as there is room to send, this city's first
     CareerProgress& out = found.save;
@@ -202,9 +271,9 @@ void Look(X86Context& ctx) {
 
 bool Alone() { return !party::Active() || party::Now().members < 2; }
 
-party_career::Answer MayStart(X86Context& ctx, const party::Room& room, uint8_t city, uint16_t event) {
+party_career::Answer MayStart(X86Context& ctx, const party::Room& room, uint8_t city, uint16_t race) {
     if (city >= 4) return {};
-    if (!Alone()) return party_career::CanStart(room, city, event);
+    if (!Alone()) return party_career::CanStart(room, city, race);
     // others may be in the game's session without the room's: nobody would start with them
     return {R32(R32(kGameConfig) + kMaxPlayers) < 2 && AskCityOpen(ctx, city)};
 }
@@ -229,18 +298,29 @@ void TakeSteps(X86Context& ctx, uint32_t steps) {
     }
 }
 
-void TellHosts(uint32_t next, bool race, uint16_t event) {
+uint32_t MostRivals(uint8_t city, uint16_t race) {
+    const uint32_t races = R32(R32(kCityList) + city * kCityListSize + kCityRaces);
+    return races ? std::min(uint32_t(G<uint8_t>(races + party::RaceIndex(race) * kTrackSize + kTrackRivals)), 8u) : 0;
+}
+
+// The config's own count is 100 in most races, "as many as there are places"
+uint32_t RivalsOf(uint32_t config, uint8_t city, uint16_t race) {
+    return uint32_t(std::popcount(R32(config + kGrid) & ((1u << MostRivals(city, race)) - 1)));
+}
+
+void TellHosts(uint32_t next, uint16_t race) {
     if (party::Now().state != party::State::Hosting) return;
     party::RaceSettings told = party::GetRaceSettings();
     told.launch_seq++;
     told.is_career = 1;
     told.mode = uint8_t(R32(next + kMode));
-    told.city = uint8_t(R32(next + kCity));
+    const uint8_t city = told.city = uint8_t(R32(next + kCity));
     told.traffic = uint8_t(std::min(R32(next + kTraffic), kDefault));
     told.peds = uint8_t(std::min(R32(next + kPeople), kDefault));
-    told.opponents = race ? uint8_t(std::min(R32(next + kRivals), kMostRivals)) : uint8_t(0);
-    told.has_ai_block = race;
-    told.career_event_id = event;
+    told.grid = R32(next + kGrid);
+    told.opponents = race ? uint8_t(RivalsOf(next, city, race)) : uint8_t(0);
+    told.has_ai_block = race != 0;
+    told.career_race = race;
     told.race_name = {};
     if (race) std::memcpy(told.ai_vehicle_block.data(), HostPtr(next + kRivalCars), told.ai_vehicle_block.size());
     party::SetRaceSettings(told);
@@ -275,16 +355,19 @@ void LookAgain() { g_looked = 0; }
 
 bool Ours() { return Online() && net_menu::IsCareerSession() && !g_going; }
 
-bool Allowed(X86Context& ctx, uint16_t event) { return MayStart(ctx, party::Snapshot(), City(), event).yes; }
+bool Allowed(X86Context& ctx, uint16_t event) {
+    return MayStart(ctx, party::Snapshot(), City(), KeyOf(ctx, event)).yes;
+}
 
 void Ask(X86Context& ctx, uint16_t event) {
     const uint8_t city = City();
     const double now = net_motion::Now();
-    if (!event || city >= 4 || now - g_asked < (event == g_asked_for ? kAskAgain : kAskEvery)) return;
+    const uint16_t race = KeyOf(ctx, event);
+    if (!race || city >= 4 || now - g_asked < (event == g_asked_for ? kAskAgain : kAskEvery)) return;
     g_asked = now;
     g_asked_for = event;
     const party::Room room = party::Snapshot();
-    const party_career::Answer answer = MayStart(ctx, room, city, event);
+    const party_career::Answer answer = MayStart(ctx, room, city, race);
     if (!answer.yes) {
         party::PostNotice(net_words::Get(net_words::RaceLocked),
                           answer.held_by == party::kNoSlot
@@ -293,28 +376,28 @@ void Ask(X86Context& ctx, uint16_t event) {
                           false);
         return;
     }
-    int16_t race = party_career::RaceIndex(room, event);
     if (Alone()) {
-        net_career::Launch(ctx, city, event, race);
+        net_career::Launch(ctx, city, race);
     } else if (!room.proposal.active || room.proposal.committed) {
-        party::ProposeActivity(party::ActivityKind::CareerRace, city, event, RaceName(ctx, city, race, event), race);
+        party::ProposeActivity(party::ActivityKind::CareerRace, city, race, RaceName(ctx, race));
     }
 }
 
-bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race) {
+bool Launch(X86Context& ctx, uint8_t city, uint16_t race) {
     const uint32_t manager = R32(kCareerMgr), save = Save(), next = R32(kGameConfigNext);
-    if (!save || !next || !event || city >= 4) return false;
-    if (race < 0) race = party_career::RaceIndex(party::Snapshot(), event);
+    if (!save || !next || !race || city >= 4) return false;
 
     // the event in the save here: a tournament stands for its next race
-    uint32_t index = ThisCall(ctx, kFindTournament, save, {event});
-    index = index == kNone ? ThisCall(ctx, kFindRace, save, {event}) : ThisCall(ctx, kTournamentRace, save, {index});
+    const uint16_t event = EventOfKey(ctx, save, race);
+    uint32_t index = event ? ThisCall(ctx, kFindTournament, save, {event}) : kNone;
+    if (index != kNone)
+        index = ThisCall(ctx, kTournamentRace, save, {index});
+    else if (event)
+        index = ThisCall(ctx, kFindRace, save, {event});
     const uint32_t entry = index == kNone ? 0 : ThisCall(ctx, kRaceAt, save, {index});
-    if (!city_parts::Filled(entry) && race < 0) {
-        LOGW("net_career: race %u is not in this save, and nobody told which one it is", unsigned(event));
-        return false;
-    }
 
+    g_race = race;
+    g_event = city_parts::Filled(entry) ? event : uint16_t(0);
     g_counts = city_parts::Filled(entry);
     g_paid = 0;
     const Session session = Keep();
@@ -328,23 +411,23 @@ bool Launch(X86Context& ctx, uint8_t city, uint16_t event, int16_t race) {
         ThisCall(ctx, kStartEvent, manager, {own});
         net_rivals::PrepareSeries(ctx, next, event);
         ThisCall(ctx, kPrepareRace, manager, {own});
-        net_rivals::PrepareSeries(ctx, next, event);  // which has set how many again
+        // which has set how many again
+        if (!net_rivals::PrepareSeries(ctx, next, event) && Hosting()) net_rivals::Balance(ctx, next, entry);
         W32(config + kMaxPlayers, players);
         W32(manager + kState, kRacing);
     } else {
-        // run and won before in this save, which has forgotten it: the same track without the career behind it
-        ThisCall(ctx, kSetUpRace, next, {city, uint32_t(race)});
+        // not among those of this save: the same track without the career behind it
+        ThisCall(ctx, kSetUpRace, next, {city, uint32_t(party::RaceIndex(race))});
         W32(next + kTraffic, kDefault);
         W32(next + kPeople, kDefault);
-        if (!R32(next + kRivals)) W32(next + kRivals, 3);
-        net_rivals::Draw(ctx, next, std::min(R32(next + kRivals), kMostRivals));
+        net_rivals::Draw(ctx, next, std::min(MostRivals(city, race), kHelperRivals));
     }
     Restore(next, session);
     W32(kGameRules, 2);
-    net_menu::SetPendingCareerRace(event, uint8_t(std::min(R32(next + kRivals), kMostRivals)));
-    TellHosts(next, true, event);
-    LOGI("net_career: race %u of city %u%s", unsigned(event), unsigned(city),
-         city_parts::Filled(entry) ? "" : ", helping");
+    net_menu::SetPendingCareerRace(race, uint8_t(RivalsOf(next, city, race)));
+    TellHosts(next, race);
+    LOGR("net_career: race %d of city %u, %s", party::RaceIndex(race), unsigned(city),
+         event ? ("event " + std::to_string(event) + " here").c_str() : "helping");
     LoadNextCity(ctx);
     return true;
 }
@@ -369,7 +452,7 @@ bool GoToCity(X86Context& ctx, uint8_t city) {
     W32(next + kTraffic, kDefault);
     W32(next + kPeople, kDefault);
     Restore(next, session);
-    if (net_menu::IsCareerSession()) TellHosts(next, false, 0);
+    if (net_menu::IsCareerSession()) TellHosts(next, 0);
     LOGI("net_career: to city %u", unsigned(city));
     LoadNextCity(ctx);
     return true;
@@ -405,13 +488,14 @@ void CatchUp(X86Context& ctx, uint8_t city) {
     const uint32_t now = (R32(save + kRacesTo) - R32(save + kRacesFrom)) / kRaceSize;
     if (now != was) G<uint8_t>(manager + kToSave) = G<uint8_t>(kSaveSoon) = 1;
     LookAgain();
-    LOGI("net_career: city %u with %u cars, races open %u -> %u", unsigned(city), unsigned(G<uint8_t>(kGarageCars)),
+    LOGR("net_career: city %u with %u cars, races open %u -> %u", unsigned(city), unsigned(G<uint8_t>(kGarageCars)),
          was, now);
 }
 
 bool Counts() { return g_counts; }
 
-bool Prize(X86Context& ctx, uint16_t event, bool already, int32_t& cash) {
+bool Prize(X86Context& ctx, uint16_t race, bool already, int32_t& cash) {
+    const uint16_t event = race == g_race ? g_event : uint16_t(0);
     const uint32_t manager = R32(kCareerMgr), save = Save();
     if (!save) return false;
     if (!already) {

@@ -37,22 +37,32 @@ enum class Vote : uint8_t { Pending, Accepted, Declined };
 
 enum class CareerCmdKind : uint8_t { None = 0, LaunchEvent = 1, ReturnToCity = 2, ChangeCity = 3 };
 
+constexpr uint8_t kNoLevel = 0xFF;
 struct Member {
     Presence presence = Presence::Empty;
     uint8_t city = kNoCity;
     uint32_t ipv4 = 0;  // network byte order, host-observed peer IPv4
     uint16_t rtt_ms = 0;
+    uint8_t car_level = kNoLevel;  // how fast the car is among all of the game's, 0 to 200
     std::array<float, 3> pos{};
 };
 
-// Compact event metadata replicated across the party so any member (e.g. an advanced host helping a friend)
-// can browse and launch another party member's unlocked Career races, tournaments, and Hookmen.
+// Every save numbers its events in its own way, and draws on its own which races it has. What names a race for all of
+// them is its track, so `race` here and below is RaceKey(city, place in the city's list of races), 0 for none.
+constexpr uint16_t RaceKey(uint8_t city, int race) {
+    return city < 4 && race >= 0 && race < 0x3FF ? uint16_t(city << 10 | (race + 1)) : uint16_t(0);
+}
+constexpr int RaceIndex(uint16_t key) { return int(key & 0x3FF) - 1; }
+constexpr uint8_t RaceCity(uint16_t key) { return uint8_t(key >> 10 & 3); }
+
+// The career goes on along several lines at once: the story, each rival of a city, each club
+constexpr uint8_t kStoryLine = 0, kRivalLine = 1, kClubLine = 11;
+constexpr unsigned kCityRivals = 10, kClubs = 7, kLines = kClubLine + kClubs;
+
 struct SyncCareerEvent {
-    uint16_t event_id = 0;
-    int16_t race_idx = -1;
+    uint16_t race = 0;
     uint8_t city = 0;
     uint8_t flags = 0;  // bit 0: tournament, bit 1: hookman
-    uint16_t reserved = 0;
     uint32_t cash = 0;
     std::array<char, 36> name{};
 };
@@ -61,11 +71,13 @@ struct SyncCareerEvent {
 struct CareerProgress {
     uint8_t valid = 0;
     uint8_t unlocked_cities_mask = 1;  // bit 0=SD, 1=ATL, 2=DET, 3=TOK
-    uint16_t completed_count = 0;
+    uint16_t steps = 0;                // of the story, that are over
     uint16_t active_count = 0;
     uint16_t detail_count = 0;
     uint32_t cash = 0;
     std::array<uint16_t, kMaxSyncEvents> active_events{};
+    std::array<uint8_t, kMaxSyncEvents> active_lines{};    // which line each of them is of
+    std::array<std::array<uint8_t, kLines>, 4> reached{};  // along each line in each city, 0 before it is open
     std::array<SyncCareerEvent, kMaxSyncEventDetails> event_details{};
 };
 
@@ -88,8 +100,7 @@ struct Proposal {
     uint8_t proposer = kNoSlot;
     ActivityKind kind = ActivityKind::None;
     uint8_t city = kNoCity;
-    int16_t race_idx = -1;
-    uint32_t event_id = 0;
+    uint16_t race = 0;
     std::array<char, 48> event_name{};
     std::array<Vote, kCapacity> votes{};
     bool active = false;
@@ -100,8 +111,7 @@ struct ActiveActivity {
     uint32_t id = 0;
     ActivityKind kind = ActivityKind::None;
     uint8_t city = kNoCity;
-    int16_t race_idx = -1;
-    uint32_t event_id = 0;
+    uint16_t race = 0;
     std::array<char, 48> event_name{};
     bool completed = false;
     bool party_won = false;
@@ -116,6 +126,9 @@ inline bool g_shared_traffic = true;
 inline bool g_show_new_cars = true;  // of a player coming out of the garage, at the price of a load
 inline bool g_player_colour = true;  // on the maps: players are not drawn in the blue of the rivals
 inline uint32_t g_traffic_cap = 48;
+// whose car the rivals of a room's races are drawn for: the host's, as in the original game, or all of them
+enum RivalLevel : uint32_t { kHostsCar, kSlowestCar, kAverageCar, kRivalLevels };
+inline uint32_t g_rival_level = kAverageCar;
 constexpr uint32_t kTrafficCaps[] = {16, 24, 32, 40, 48};
 
 struct RaceSettings {
@@ -125,9 +138,10 @@ struct RaceSettings {
     uint8_t city = 0;
     uint8_t traffic = 4;    // 0=None, 1=Low, 2=Medium, 3=High, 4=Default
     uint8_t peds = 0;       // 0=None, 4=Default
-    uint8_t opponents = 0;  // 0..5 AI bots
+    uint8_t opponents = 0;  // 0..7 AI bots
     uint8_t has_ai_block = 0;
-    uint16_t career_event_id = 0;
+    uint32_t grid = ~0u;  // with has_ai_block: one bit for each place of the start that a rival takes
+    uint16_t career_race = 0;
     std::array<char, 64> race_name{};
     std::array<uint8_t, kAiVehicleBlockSize> ai_vehicle_block{};
 };
@@ -148,8 +162,7 @@ struct CareerCommand {
     uint32_t seq = 0;
     CareerCmdKind kind = CareerCmdKind::None;
     uint8_t city = 0;
-    uint16_t event_id = 0;
-    int16_t race_idx = -1;
+    uint16_t race = 0;
     uint8_t proposer = kNoSlot;
     std::array<char, 48> event_name{};
 };
@@ -197,6 +210,7 @@ Standing Now();
 // The player here, told by the game.
 void Seen(Presence presence);
 void UpdateLocal(Presence presence, uint8_t city, const std::array<float, 3>& pos);
+void UpdateLocalCar(uint8_t level);
 void UpdateLocalCareerProgress(const CareerProgress& progress);
 void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car, const uint8_t* vehicle_data);
 
@@ -204,19 +218,17 @@ void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car,
 void NotifyEnteringGarage();
 
 // Party activity proposals and unanimous voting keyed to membership_rev.
-void ProposeActivity(ActivityKind kind, uint8_t city, uint32_t event_id, std::string_view event_name,
-                     int16_t race_idx = -1);
+void ProposeActivity(ActivityKind kind, uint8_t city, uint16_t race, std::string_view event_name);
 void VoteProposal(uint32_t proposal_id, bool accept);
 void CancelProposal();
 void ReportActivityResult(uint32_t activity_id, bool finished, bool won, uint8_t rank, bool is_career,
-                          uint16_t career_event_id);
+                          uint16_t career_race);
 void ReturnToLobby();
 
 // Authoritative race settings and Co-op Career commands (immediately flushed over TCP_NODELAY).
 void SetRaceSettings(RaceSettings settings);
 RaceSettings GetRaceSettings();
-void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t event_id, std::string_view event_name,
-                        int16_t race_idx = -1);
+void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t race, std::string_view event_name);
 
 // Two-phase synchronized race start barrier API.
 void BeginRaceBarrier(uint32_t epoch);

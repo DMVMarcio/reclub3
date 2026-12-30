@@ -37,6 +37,7 @@ constexpr uint32_t kCareerSelected = 0x53F80D;     // uint8: active car index in
 constexpr uint32_t kCareerGarage = 0x53F810;       // vehicle[30], stride 0x108
 constexpr uint32_t kVehicleStride = 0x108;
 constexpr uint32_t kAiVehBlockOff = 0x274;           // 8 * 0x2C bytes of AI opponent vehicle specs
+constexpr uint32_t kGrid = 0x3D4;                    // after them: a bit for each place of the start with a rival
 constexpr uint32_t kCopyVehicle = 0x272010;          // thiscall(src_veh) on dst_veh
 constexpr uint32_t kOptTraffic = 0x4B36C8;           // 0=None, 1=Low, 2=Med, 3=High, 4=Default
 constexpr uint32_t kOptPeds = 0x4B36CC;              // 0=None, 4=Default
@@ -72,12 +73,13 @@ bool g_entering_ip = false;  // true while screen 17 keyboard is editing join_ip
 // Session mode tracking: distinguishes Co-op Career from Arcade System Link modes.
 bool g_session_is_career = false;
 bool g_loading_net_session = false;
-uint16_t g_pending_career_event_id = 0;
+uint16_t g_pending_career_race = 0;
 uint8_t g_pending_career_opponents = 0;
-uint16_t g_active_career_event_id = 0;
+uint16_t g_active_career_race = 0;
 uint32_t g_last_guest_launch_seq = 0;
 uint32_t g_host_launch_seq = 0;
 int32_t g_rival_car = net_rivals::kAnyCar;  // what the host has picked for them in the race's options
+int g_drawn_level = -1;                     // which they were drawn for
 
 template <class Char>
 class GuestString {
@@ -195,17 +197,17 @@ party::RaceSettings CaptureRaceSettings(uint32_t cfg, uint32_t edit, bool bump_s
     }
 
     // Determine strictly whether this is Co-op Career or an Arcade System Link race.
-    if (g_pending_career_event_id != 0) {
+    if (g_pending_career_race != 0) {
         rs.is_career = 1;
-        rs.career_event_id = g_pending_career_event_id;
+        rs.career_race = g_pending_career_race;
         if (g_pending_career_opponents > rs.opponents) rs.opponents = g_pending_career_opponents;
     } else if ((rs.mode == 0 || rs.mode == 1) && party::g_career) {
         rs.is_career = 1;
-        rs.career_event_id = 0;
+        rs.career_race = 0;
     } else {
         // Circuit, Ordered, Unordered, CTF, Paint, Tag, etc. launched from Networking menu = strictly Arcade.
         rs.is_career = 0;
-        rs.career_event_id = 0;
+        rs.career_race = 0;
     }
 
     if (bump_seq) rs.launch_seq = ++g_host_launch_seq;
@@ -218,9 +220,11 @@ void DrawRivals(X86Context& ctx, uint32_t cfg, party::RaceSettings& rs) {
     if (!cfg || !rs.opponents) return;
     std::array<uint8_t, kConfigSize> kept;
     std::memcpy(kept.data(), HostPtr(cfg), kept.size());
+    g_drawn_level = net_rivals::RoomLevel();
     net_rivals::Draw(ctx, cfg, rs.opponents, g_rival_car);
     if (HasValidAiVehicleBlock(cfg)) {
         std::memcpy(rs.ai_vehicle_block.data(), HostPtr(cfg + kAiVehBlockOff), party::kAiVehicleBlockSize);
+        rs.grid = R32(cfg + kGrid);
         rs.has_ai_block = 1;
     }
     std::memcpy(HostPtr(cfg), kept.data(), kept.size());
@@ -275,18 +279,26 @@ bool IsCareerSession() { return g_session_is_career; }
 
 bool IsLoadingNetworkSession() { return g_loading_net_session; }
 
-void SetPendingCareerRace(uint16_t event_id, uint8_t opponents) {
-    g_pending_career_event_id = event_id;
+void KeepRivals(X86Context& ctx) {
+    const uint32_t edit = R32(kGameConfigEdit);
+    party::RaceSettings told = party::GetRaceSettings();
+    if (!edit || !Hosting() || told.is_career || !told.has_ai_block || net_rivals::RoomLevel() == g_drawn_level) return;
+    DrawRivals(ctx, edit, told);
+    party::SetRaceSettings(told);
+}
+
+void SetPendingCareerRace(uint16_t race, uint8_t opponents) {
+    g_pending_career_race = race;
     g_pending_career_opponents = opponents;
     g_session_is_career = true;
 }
 
 void ClearPendingCareerRace() {
-    g_pending_career_event_id = 0;
+    g_pending_career_race = 0;
     g_pending_career_opponents = 0;
 }
 
-uint16_t ActiveCareerEventId() { return g_active_career_event_id; }
+uint16_t ActiveCareerRace() { return g_active_career_race; }
 
 }  // namespace net_menu
 
@@ -632,6 +644,7 @@ X86_FUNC(sub_00269080) {
     G<uint8_t>(dst + 0x10D) = rs.opponents > 0 ? 1 : 0;
     if (rs.opponents > 0 && rs.has_ai_block) {
         std::memcpy(HostPtr(dst + kAiVehBlockOff), rs.ai_vehicle_block.data(), party::kAiVehicleBlockSize);
+        W32(dst + kGrid, rs.grid);
     }
 
     const bool is_race = rs.mode != 0 && rs.mode != 1;
@@ -658,27 +671,26 @@ X86_FUNC(sub_001C11E0) {
             W32(cfg + 0x18, 1);
             W32(kGameRules, 2);
             g_session_is_career = true;
-            g_active_career_event_id = 0;
+            g_active_career_race = 0;
 
             const uint32_t city = R32(cfg);
             if (city < 4) net_career::CatchUp(ctx, uint8_t(city));
             LOGI("net_menu: constructing native CareerCruiseMode (mode=1, rules=2, city=%u) for Co-op Career", city);
-        } else if (g_pending_career_event_id != 0) {
+        } else if (g_pending_career_race != 0) {
             // Launching a Career race/tournament/Hookman inside Multiplayer Career.
             W32(kGameRules, 2);
             g_session_is_career = true;
-            g_active_career_event_id = g_pending_career_event_id;
-            LOGI("net_menu: constructing Co-op Career Race (mode=%u, event=%u)", mode,
-                 unsigned(g_active_career_event_id));
+            g_active_career_race = g_pending_career_race;
+            LOGI("net_menu: constructing Co-op Career Race (mode=%u, event=%u)", mode, unsigned(g_active_career_race));
         } else {
             // Pure Arcade System Link mode (Circuit, Ordered, Unordered, CTF, Paint, Tag, etc.).
             W32(kGameRules, 1);
             g_session_is_career = false;
-            g_active_career_event_id = 0;
+            g_active_career_race = 0;
         }
     } else {
         g_session_is_career = false;
-        g_active_career_event_id = 0;
+        g_active_career_race = 0;
     }
     __imp__sub_001C11E0(ctx, base);
 }
@@ -714,13 +726,13 @@ X86_FUNC(sub_001C13E0) {
 
         // Keep session career flag aligned with host launch config on guests too.
         if (net_race) {
-            if (rs.is_career != 0 || g_pending_career_event_id != 0) {
+            if (rs.is_career != 0 || g_pending_career_race != 0) {
                 g_session_is_career = true;
-                g_active_career_event_id = rs.career_event_id ? rs.career_event_id : g_pending_career_event_id;
+                g_active_career_race = rs.career_race ? rs.career_race : g_pending_career_race;
                 W32(kGameRules, 2);
             } else {
                 g_session_is_career = false;
-                g_active_career_event_id = 0;
+                g_active_career_race = 0;
                 W32(kGameRules, 1);
             }
         }
@@ -746,9 +758,10 @@ X86_FUNC(sub_001C13E0) {
             G<uint8_t>(cfg + 0x10B) = rs.traffic != 0 ? 1 : 0;
             G<uint8_t>(cfg + 0x10C) = rs.peds != 0 ? 1 : 0;
 
-            // For Career races, keep the event's native AI opponent count if host didn't override it.
+            // As many as the host has: in a career the event of the save here may have another number of them
             uint32_t eff_opponents = rs.opponents;
-            if (g_session_is_career && R32(cfg + 0x40) > eff_opponents) eff_opponents = R32(cfg + 0x40);
+            if (g_session_is_career && !rs.career_race)
+                eff_opponents = std::max(eff_opponents, std::min(R32(cfg + 0x40), 7u));
             W32(cfg + 0x40, eff_opponents);
             G<uint8_t>(cfg + 0x10D) = eff_opponents > 0 ? 1 : 0;
 
@@ -756,6 +769,7 @@ X86_FUNC(sub_001C13E0) {
                 // the host's rivals: in a career every save draws its own
                 if (rs.has_ai_block && (!g_session_is_career || room.state == party::State::Joined)) {
                     std::memcpy(HostPtr(cfg + kAiVehBlockOff), rs.ai_vehicle_block.data(), party::kAiVehicleBlockSize);
+                    W32(cfg + kGrid, rs.grid);
                 } else if (!g_session_is_career || !HasValidAiVehicleBlock(cfg)) {
                     net_rivals::Draw(ctx, cfg, eff_opponents, g_rival_car);
                 }
@@ -774,6 +788,6 @@ X86_FUNC(sub_001C13E0) {
     g_loading_net_session = false;
 
     if (is_net && cfg) G<uint8_t>(cfg + 0x108) = 1;
-    g_pending_career_event_id = 0;
+    g_pending_career_race = 0;
     g_pending_career_opponents = 0;
 }

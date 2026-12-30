@@ -281,6 +281,7 @@ const app::GameInfo app::kGame = {
                 {"party_player_colour", &party::g_player_colour, nullptr},
                 {"party_shared_traffic", &party::g_shared_traffic, nullptr},
                 {"party_traffic_cap", nullptr, &party::g_traffic_cap},
+                {"party_rival_level", nullptr, &party::g_rival_level},
                 {"music_mixed", &music_library::g_mixed, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},
