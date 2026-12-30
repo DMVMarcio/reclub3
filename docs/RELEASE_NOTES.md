@@ -18,7 +18,7 @@ Living changelog maintained continuously across chats and AI agents.
 - Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
 ### Changed
-- **Trees**: fuller crowns whose leaves no longer pop in and out or flicker, reaching farther away, and lit as round shapes by the sun, the moon, lamps and headlights instead of in hard wedges.
+- **Trees**: made anew. In place of a few crossed flat pictures, trees and bushes of all four cities have round crowns with boughs and leaves that stay sharp from up close, lit as round shapes by the sun, the moon, lamps and headlights. Palms, hedges and bare winter trees keep the game's own shapes.
 - The room, the career together and the traffic were largely rewritten. The panel tells why a race cannot be started yet.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 

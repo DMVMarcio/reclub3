@@ -86,6 +86,6 @@ Run from the repository root in PowerShell.
 | `python tools/pictures.py list\|sheet ...` | The menus' pictures, with the key the runtime gives each |
 | `python tools/pcsx2_names.py <pack>` | Table from PCSX2's texture names to our keys (about 90 s) |
 
-Environment variables: `MC3_INPUT` (scripted input), `MC3_HURRY=0` (no hurry through the menus), `MC3_SKY`, `MC3_LOOK`, `MC3_LOOK_AT` (what a run sees), `MC3_HURT="<dent> <scratch>"` (a damaged car), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `MC3_HURRY=0` (no hurry through the menus), `MC3_CITY`, `MC3_SKY`, `MC3_LOOK`, `MC3_LOOK_AT` (what a run sees), `MC3_HURT="<dent> <scratch>"` (a damaged car), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

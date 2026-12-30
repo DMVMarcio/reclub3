@@ -121,10 +121,8 @@ first, which on 2026-12-25 was San Diego.
   three renderers alike. Over the city at midnight a frame takes 18.0 to 19.2 ms with and without.
 - Grass on the lawns and verges of San Diego at dawn, dusk and midnight and in rain, on the three renderers. It bends with the wind; pressed down and pulled along by a
   car was seen with a made-up one, in a test build. On a lawn a frame takes 4.0 to 4.1 ms with it and 3.9 to 4.0 without. No lawn was found in Tokyo.
-- Volumetric foliage in San Diego at dawn. Close views show layers of shaded leaves across tree crowns and along palm fronds on
-  Direct3D 12, Direct3D 11 and Vulkan. With Swaying Trees off, the Portuguese Weather and Nature page turns the volume off at once
-  and saves the setting. The original cards give the canopy its colour and shape. Reworked: a tree from 10 to 25 m at dawn, standing, and
-  at midnight with the camera flying by, on the three renderers.
+- Trees with real crowns: up close, at 10 to 60 m and with the camera flying by, in San Diego, Atlanta, Detroit and Tokyo at dawn, midnight and dusk on Direct3D 12 with ray
+  tracing, San Diego also with DLSS, and on Direct3D 11 and Vulkan. The big woods around Tokyo's palace keep the game's own cards, which are dense already.
 - Neon: a lowered car that has one, bought in play, standing in San Diego at midnight on Direct3D 12, with and without ray traced shadows.
 - Life in the street: steam and its manholes, litter on the ground, and people, in San Diego at dawn and midnight, clear, cloudy and in rain, in Tokyo clear
   and cloudy, and in a race with five rivals; Direct3D 11 and Vulkan as Direct3D 12 in rain. Leaves fly up behind the player's car as it starts (up to 43 at once,
@@ -318,8 +316,8 @@ profile loads with three copies of the game running at once.
 
 - Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the
   fixed view, two-second frame medians after loading were 3.66 to 3.76 ms with mist and 3.69 to 4.08 ms without it.
-- Volumetric foliage at 1280x720 on Direct3D 12 in a fixed close view of a San Diego tree. The median of five two-second windows
-  after loading was 2.02 ms with the option off and 2.15 ms with it on, one copy at a time without a frame cap or vsync.
+- Trees with real crowns, flying past eight to nine trees in San Diego at 1920x1080 on Direct3D 12 with all effects and ray tracing: median 6.1 to 6.3 ms a frame without
+  them, 6.9 to 7.1 ms with them. A tree is made on a thread of its own, 3 ms for one and up to 20 ms for a group, and has the game's cards until then.
 - Upscaling. Direct3D 12: FSR 1, FSR 3 and DLSS, driving in Tokyo, resizing the window meanwhile; FSR 3 also in a race and at 21:9,
   DLSS also in a race and in rain. FSR 1 on Direct3D 11 with MSAA 4x and on Vulkan. The method and the renderer change at once from the
   menu; without Direct3D 12, FSR 3 and DLSS become FSR 1. Rows read in English and Portuguese. Paused in San Diego at 2560x1440
@@ -396,7 +394,7 @@ profile loads with three copies of the game running at once.
 - Life in the street in Atlanta and Detroit, in split screen, replays, a long race and on a modest graphics card; litter raised by the traffic was only measured, not
   seen. How trees, steam and litter look in motion, and rays from the sky in play, are for the player to judge.
 - Grass under a real car that drives over it, in Atlanta and Detroit, in split screen, replays and on a modest graphics card.
-- Volumetric foliage in Atlanta, Detroit and Tokyo, in split screen or replays, with temporal upscaling and on a modest graphics card.
+- Trees with real crowns in split screen or replays, in a long race and on a modest graphics card.
 - Low mist, stars and far lamps in Atlanta and Detroit, in rain, split screen, replays and on a modest graphics card.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
   Vulkan. How they look in motion is for the player to judge.

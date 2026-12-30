@@ -7,6 +7,7 @@
 #include <string>
 
 #include "game/menus.h"
+#include "game/net_session.h"
 #include "game/race_cars.h"
 #include "game/sun_moon.h"
 #include "input/script.h"
@@ -36,6 +37,14 @@ std::string Item(std::string list, size_t number) {
         list = end == std::string::npos ? "" : list.substr(end + 1);
     }
     return list.substr(0, list.find(';'));
+}
+
+// The city to load next, 0 San Diego, 1 Atlanta, 2 Detroit, 3 Tokyo: a save opens them one by one. Not the menus' own
+void ForceCity() {
+    static const char* const text = std::getenv("MC3_CITY");
+    using namespace net_session;
+    const uint32_t config = R32(kGameConfigNext), rules = R32(kGameRules);
+    if (text && config && (rules == 1 || rules == 2)) W32(config + kCity, uint32_t(std::atoi(text)));
 }
 
 }  // namespace
@@ -85,6 +94,7 @@ void test_views::Hurt(X86Context& ctx) {
 // the city is put together, and later its sky and lights
 X86_EXTERN_FUNC(__imp__sub_00021D30);
 X86_FUNC(sub_00021D30) {
+    ForceCity();
     ForceSky();
     __imp__sub_00021D30(ctx, base);
 }

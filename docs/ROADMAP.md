@@ -179,8 +179,8 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 5. **Rain that comes and goes**: the street gets wet little by little and dries in patches.
 6. **Horizon and sky** (done): stars on clear nights and more lights in the distance (`src/game/night_sky.cpp`, `src/game/far_lamps.cpp`).
 
-**Volumetric foliage** (done): shaded sprays of leaves fill out nearby tree crowns and palm fronds in the city's blocks. The
-`effect_foliage` setting is independent of **Swaying Trees** (`src/game/foliage.cpp`, `src/game/foliage_surface.cpp`). Lights see each crown as round (`src/game/crowns.cpp`).
+**Volumetric foliage** (done): the crowns of trees and bushes are made anew, with boughs and leaves, in the game's own draws. The
+`effect_foliage` setting is independent of **Swaying Trees** (`src/game/foliage.cpp`, `src/game/tree_shape.cpp`). Lights see each crown as round (`src/game/crowns.cpp`).
 
 ## 7. Multiplayer
 

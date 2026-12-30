@@ -1,281 +1,233 @@
-// Rounded sprays of leaves fill out the canopy around its original cards. The card's texture gives each its hue and the
-// picture around it the light and shadow of its place, while tilted leaves give it depth and catch the light from
-// different angles. Farther trees have fewer and larger ones: each spray has its own distance and shrinks away before it.
+// The game's trees are a few flat cards with a picture of leaves, half of each dark and half lit. In their place, in the
+// same draw, goes a crown with depth (tree_shape.cpp): what lights it, reflects it and hides behind it takes it for the
+// game's own. Farther ones have fewer and larger sprays of leaves, and each grows from nothing as one comes nearer.
 #include "game/foliage.h"
 
+#include <dxgiformat.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstring>
+#include <future>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "common/effects.h"
 #include "game/crowns.h"
-#include "game/foliage_surface.h"
+#include "game/leaf_hlsl.h"
 #include "game/menus.h"
+#include "game/plants.h"
+#include "game/ray_mesh.h"
 #include "game/ray_scene.h"
-#include "game/sun_moon.h"
-#include "game/view.h"
+#include "game/tree_shape.h"
+#include "gpu/shaders.h"
 #include "xdk/d3d8.h"
 
 using namespace scene;
 
 namespace {
 
-constexpr size_t kLeavesPerAnchor = 9, kBatch = 480, kMost = 4 * kBatch, kCandidates = 1 << 16;
-constexpr float kNear = 0.55f, kFar = 60;  // metres from the camera
-constexpr float kWhole = 9;                // metres up to which a crown has all of its sprays
-constexpr float kGrowing = 0.25f;          // of its share of them: over which a spray grows to its size
-// The foliage program transforms position with c4 to c7. x, y and w of the result give its place in view space.
+constexpr size_t kPlace = 0, kColour = 3, kCoordinates = 9, kFrom = 10;  // D3DVSDE registers; the last one is ours
+constexpr uint32_t kGameRegisters = 1u << kPlace | 1u << kColour | 1u << kCoordinates;
+// some have coordinates for a second texture too, and none
+constexpr uint32_t kSpare = 1u << kFrom;
+// The game keeps its projection in the vertex programs' constants for these draws too, which have no program
 constexpr size_t kProjectionRows = 96 + 4;
+constexpr size_t kShown = 0;  // of the vertex programs' registers, free in these draws
 
-using foliage_surface::Anchor;
+constexpr float kWhole = 13;       // metres up to which a crown has all of its sprays
+constexpr float kFewest = 0.03f;   // of them
+constexpr float kLargest = 3.5f;   // times its size a spray grows to where they are few
+constexpr float kMost = 14000;     // to a draw, which may be of ten trees
+constexpr float kGrowing = 0.25f;  // of its share of them: over which a spray grows to its size
+constexpr float kSorted = 90;      // metres up to which the sprays go from back to front, for their edges
+constexpr uint32_t kMadeAtOnce = 4, kStale = 1200;  // trees, views since one was last seen
+constexpr size_t kShapes = 384;
 
-struct ViewLight {
-    Camera camera;
-    Vec3 light;
-    float strength;
+struct Kept {
+    std::future<tree_shape::Shape> made;  // on a thread of its own: a group of trees takes up to 20 ms
+    tree_shape::Shape shape;
+    uint32_t used = 0;
 };
-constexpr uint32_t kViewFloats = sizeof(ViewLight) / sizeof(float);
-
-struct Constants {
-    view::View view;
-    Vec3 light;
-    float max_distance;
-    Vec3 up;
-    float strength;
-    float size[2], shown, growing;
-    Anchor anchors[kBatch];
-};
-static_assert(sizeof(Anchor) == 32 && sizeof(Constants) <= gpu::kPassBytes);
-
+std::unordered_map<uint64_t, Kept> g_shapes;
+uint32_t g_views = 0, g_making = 0;
 uint32_t g_target = 0;
-ViewLight g_view{};
-struct Spray {
-    Anchor anchor;
-    float order;  // the share of them that must be shown for this one to be, at its distance
-};
-std::vector<Spray> g_sprays;
+Camera g_camera{};
+constexpr uint32_t kViewFloats = sizeof(Camera) / sizeof(float);
 
-const char* const kHlsl = VIEW_HLSL(
-    "float3 light; float far_; float3 eye_up; float strength; "
-    "float2 size; float shown; float growing; float4 anchors[960];") R"(
-Texture2D<float4> scene : register(t1);
-
-static const float WHOLE = 9;  // kWhole
-
-struct Leaf {
-    float4 pos : SV_Position;
-    float2 uv : LEAF_UV;
-    float ahead : AHEAD;
-    nointerpolation float4 tint : TINT;
-};
-
-float Kept(float distance) {
-    float share = min(1, WHOLE / distance);
-    return share * sqrt(share);
-}
-
-Leaf leaf(uint id : SV_VertexID) {
-    Leaf o = (Leaf)0;
-    o.pos = float4(2, 2, 0, 1);
-    uint anchor = id / 54 * 2;
-    float4 seed = anchors[anchor], plane = anchors[anchor + 1];
-    float3 root = seed.xyz;
-    float away_ = -root.z, distance = length(root);
-    // what is left of the sprays at this distance, and this one's place among them
-    float share = Kept(distance);
-    float grown = saturate((shown - seed.w / share) / growing);
-    uint material = uint(plane.w);
-    float breadth = ((material >> 16) & 31) / 31.0;
-    float fullness = (material >> 21) * 0.25;  // of its neighbours
-    float3 pigment = float3((material >> 11) & 31, (material >> 5) & 63, material & 31) / float3(31, 63, 31);
-    // The light of its place, off the cards around it. What stands well before or behind the spray is no part of its
-    // crown. The mean is one that bright texels weigh little in: the cards' edges have some of the sky in them
-    float2 pixel = Pixel(root), step_ = 0.16 * scale / float2(wide, high) / away_;
-    static const float2 AROUND[7] = {float2(0, 0), float2(1, 0.2), float2(-0.8, 0.7), float2(-0.3, -1),
-                                     float2(0.7, 1.1), float2(-1.3, -0.4), float2(1.1, -1)};
-    float3 colour = 0;
-    float weights = 0, near_ = 0;
-    for (int i = 0; i < 7; i++) {
-        float2 there = clamp(pixel + AROUND[i] * step_, first, last);
-        float same = smoothstep(1.3, 0.2, abs(Ahead(there) - away_));
-        float3 seen = scene.Load(int3(there, 0)).rgb;
-        float bright = 0.03 + max(seen.g, 0), weight = same / (bright * bright);
-        colour += seen * weight;
-        weights += weight;
-        near_ += same / 7;
-    }
-    grown *= smoothstep(0.3, 0.8, near_);
-    if (grown <= 0) return o;
-    colour /= weights;
-    float3 LUMA = float3(0.3, 0.59, 0.11);
-    colour = lerp(colour, pigment * dot(colour, LUMA) / max(dot(pigment, LUMA), 0.04), 0.85);
-    float3 normal = normalize(plane.xyz);
-    float3 side = normalize(cross(normal, abs(dot(normal, eye_up)) < 0.95 ? eye_up : float3(1, 0, 0)));
-    float3 other = normalize(cross(normal, side));
-    uint slot = id / 6 % 9;
-    if (dot(normal, root) > 0) slot = 8 - slot;
-    float3 own = frac((seed.w + float(slot) * 0.219) * float3(421.33, 137.91, 673.37));
-    float angle = float(slot) * 2.3999632 + seed.w * 6.2831853;
-    float height = (slot + 0.5) * (2.0 / 9) - 1;
-    float3 away = side * cos(angle) + other * sin(angle);
-    float3 shell = away * sqrt(1 - height * height);
-    float thickness = lerp(0.58, 1, fullness);
-    float3 centre = root + thickness * (shell * lerp(0.16, 0.37, breadth) + normal * (height * lerp(0.23, 0.59, breadth)));
-    float3 stem = normalize(away + (own.y - 0.5) * normal - 0.28 * eye_up);
-    float3 blade = normalize(cross(stem, normal) + normal * (2 * own.x - 1));
-    float3 face = normalize(cross(stem, blade));
-    uint corner = id % 6;
-    float2 p = float2(corner == 1 || corner == 2 || corner == 4 ? 1 : -1,
-                      corner == 2 || corner == 4 || corner == 5 ? 1 : -1);
-    // fewer cover as much when they are larger
-    float length_ = lerp(0.075, 0.14, own.y) * grown * min(1 / sqrt(share), 2.6);
-    float width_ = length_ * lerp(0.25, 0.62, breadth);
-    float3 at = centre + stem * p.y * length_ + blade * p.x * width_;
-    if (at.z > -0.25) return o;
-    float2 clip = Pixel(at) / size * float2(2, -2) + float2(-1, 1);
-    o.pos = float4(clip * -at.z, 0, -at.z);
-    o.uv = p;
-    o.ahead = -at.z;
-    float sunlit = abs(dot(face, light));
-    float light_ = lerp(0.72, 1.24, own.z) * (0.82 + 0.24 * dot(face, eye_up));
-    light_ += sunlit * strength * 0.55;
-    o.tint = float4(colour * light_, 1 - smoothstep(far_ * 0.7, far_, distance));
-    return o;
-}
-
-float4 surface(Leaf i) : SV_Target {
-    float hidden = saturate((i.ahead - Ahead(i.pos.xy)) / 0.08);
-    if (hidden >= 1) return 0;
-    float2 p = i.uv;
-    float edge = 1 - abs(p.y) - p.x * p.x + 0.035 * cos(24 * p.y) * abs(p.x);
-    float cover = saturate(edge / max(fwidth(edge), 0.025) + 0.5) * i.tint.a * (1 - hidden);
-    float vein = exp(-28 * abs(p.x + 0.12 * p.y * p.y));
-    float fold = 0.88 + 0.17 * p.x + 0.17 * vein;
-    return float4(i.tint.rgb * fold * cover, cover);
-}
-)";
-
-Vec3 Seen(const gpu::State& s, const Vec3& local, float w) {
-    const auto project = [&](size_t r) {
-        const auto& row = s.vsc[kProjectionRows + r];
-        return row[0] * local[0] + row[1] * local[1] + row[2] * local[2] + row[3] * w;
-    };
-    return {project(0) * g_view.camera.wide, project(1) * g_view.camera.high, -project(3)};
-}
+const tree_shape::Shape* g_drawn = nullptr;  // by the draw under way
+float g_share = 1, g_size = 1;
+std::vector<uint32_t> g_indices;
+std::vector<std::pair<float, uint32_t>> g_order;
 
 float Length(const Vec3& v) { return std::sqrt(Dot(v, v)); }
 
-// how much of the sprays there are at a distance; the same in HLSL
-float Share(float distance) { return std::pow(std::min(1.0f, kWhole / distance), 1.5f); }
-
-// whether a ball is anywhere in the picture
-bool InView(const Vec3& at, float radius) {
-    const Camera& c = g_view.camera;
-    const float beside = std::max(-at[2], 0.0f);
-    return at[2] - radius < -kNear && std::abs(at[0]) < beside * c.wide + radius * std::hypot(1.0f, c.wide) &&
-           std::abs(at[1]) < beside * c.high + radius * std::hypot(1.0f, c.high);
+Vec3 Seen(const gpu::State& s, const Vec3& local) {
+    const auto project = [&](size_t r) {
+        const auto& row = s.vsc[kProjectionRows + r];
+        return row[0] * local[0] + row[1] * local[1] + row[2] * local[2] + row[3];
+    };
+    return {project(0) * g_camera.wide, project(1) * g_camera.high, -project(3)};
 }
+
+void Forget() {
+    g_shapes.clear();
+    g_making = 0;
+}
+
+void TakeMade() {
+    if (!g_making) return;
+    for (auto& [_, kept] : g_shapes) {
+        if (!kept.made.valid() || kept.made.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+        kept.shape = kept.made.get();
+        g_making--;
+    }
+}
+
+const tree_shape::Shape* Find(const gpu::Assembled& geometry, const plants::Species& species) {
+    uint64_t key = ray_mesh::Key(geometry, nullptr);
+    if (!key) return nullptr;
+    key = gpu::Hash(&species.pigments[0], sizeof(species.pigments[0]), key);
+    auto at = g_shapes.find(key);
+    if (at == g_shapes.end()) {
+        ray_mesh::Mesh mesh;
+        if (g_making == kMadeAtOnce || !ray_mesh::Read(geometry, nullptr, mesh)) return nullptr;
+        if (g_shapes.size() >= kShapes)
+            std::erase_if(g_shapes,
+                          [](const auto& e) { return !e.second.made.valid() && g_views - e.second.used > kStale; });
+        if (g_shapes.size() >= kShapes) Forget();
+        const uint32_t seed = uint32_t(key ^ key >> 32) | 1;
+        at = g_shapes.emplace(key, Kept{}).first;
+        at->second.made = std::async(std::launch::async, [mesh = std::move(mesh), &species, seed] {
+            return tree_shape::Make(mesh, species, seed);
+        });
+        g_making++;
+    }
+    Kept& kept = at->second;
+    kept.used = g_views;
+    return kept.made.valid() ? nullptr : &kept.shape;
+}
+
+void Dress(const gpu::State& state, const tree_shape::Shape& shape, float nearest, gpu::Assembled& a) {
+    const size_t all = shape.sprays.size(), first = shape.vertices.size() - 4 * all;
+    g_share = std::max(std::pow(std::min(1.0f, kWhole / nearest), 1.1f), kFewest);
+    g_share = std::min(g_share, kMost / float(all));
+    g_size = std::min(1 / std::sqrt(g_share), kLargest);
+    const size_t count = std::min(all, size_t(std::ceil(float(all) * g_share)));
+    g_order.clear();
+    for (size_t i = 0; i < count; i++)
+        g_order.emplace_back(nearest < kSorted ? Seen(state, shape.sprays[i])[2] : 0.0f, uint32_t(first + 4 * i));
+    if (nearest < kSorted) std::ranges::sort(g_order);
+
+    g_indices = shape.bark;
+    for (const auto& [_, v] : g_order)
+        for (uint32_t corner : {0, 1, 2, 0, 2, 3}) g_indices.push_back(v + corner);
+
+    a.vertices.clear();
+    a.regs = kGameRegisters | 1u << kFrom;
+    a.vertex_count = uint32_t(first + 4 * count);
+    a.topology = gpu::Topology::Triangles;
+    a.strip = false;
+    a.decode = 0;
+    const auto element = [&](size_t reg, DXGI_FORMAT format, size_t offset) {
+        a.elements[reg] = {.format = uint8_t(format), .buffer = 0, .offset = uint16_t(offset)};
+    };
+    using tree_shape::Vertex;
+    element(kPlace, DXGI_FORMAT_R32G32B32_FLOAT, offsetof(Vertex, place));
+    element(kColour, DXGI_FORMAT_B8G8R8A8_UNORM, offsetof(Vertex, colour));
+    element(kCoordinates, DXGI_FORMAT_R32G32_FLOAT, offsetof(Vertex, uv));
+    element(kFrom, DXGI_FORMAT_R16G16B16A16_SNORM, offsetof(Vertex, from));
+    a.buffers[0] = {reinterpret_cast<const uint8_t*>(shape.vertices.data()), uint32_t(a.vertex_count * sizeof(Vertex)),
+                    sizeof(Vertex)};
+    a.buffer_count = 1;
+    a.index_src = g_indices.data();
+    a.index16 = false;
+    a.index_count = uint32_t(g_indices.size());
+    a.base_vertex = 0;
+    g_drawn = &shape;
+}
+
+bool Put(std::string& in, std::string_view what, std::string_view by) {
+    const size_t at = in.find(what);
+    if (at == std::string::npos) return false;
+    in.replace(at, what.size(), by);
+    return true;
+}
+
+bool Wanted() { return effects::g_foliage && !menus::InGarage() && !menus::InFrontEnd(); }
 
 }  // namespace
 
 namespace foliage {
 
-bool Wanted() { return effects::g_foliage && !menus::InGarage() && !menus::InFrontEnd(); }
 bool Watched() { return Wanted() || crowns::Wanted(); }
 
 void SendBegin(const Camera& camera) {
-    const sun_moon::Body sun = sun_moon::Now();
-    const ViewLight view{camera,
-                         {Dot(sun.lights, camera.right), Dot(sun.lights, camera.up), Dot(sun.lights, camera.back)},
-                         sun.moon ? sun.light * 0.35f : sun.light};
-    d3d::Post(scene::kFoliageBegin, reinterpret_cast<const float*>(&view), kViewFloats);
+    d3d::Post(scene::kFoliageBegin, reinterpret_cast<const float*>(&camera), kViewFloats);
 }
-
-void Send() { d3d::Post(scene::kFoliage); }
 
 void Begin(const gpu::State& state, const float* values, uint32_t count) {
     EndView();
+    crowns::Clear();
     if (count != kViewFloats) return;
-    std::memcpy(&g_view, values, sizeof(g_view));
+    TakeMade();
+    std::memcpy(&g_camera, values, sizeof(g_camera));
     g_target = state.rt.data;
 }
 
-void Collect(const gpu::State& state, const gpu::Assembled& geometry) {
-    if (!g_target || state.rt.data != g_target || ray_scene::Learning()) return;
-    const foliage_surface::Shape* shape = foliage_surface::Of(state, geometry);
-    if (!shape) return;
-    const Vec3 middle = Seen(state, shape->middle, 1);
-    crowns::Add(middle, shape->radius);
-    const float nearest = std::max(Length(middle) - shape->radius, kNear);
-    if (!Wanted() || nearest > kFar || !InView(middle, shape->radius)) return;
-    const float most = Share(nearest);
-    for (const Anchor& anchor : shape->anchors) {
-        if (anchor.variation > most || g_sprays.size() == kCandidates) break;  // they are in that order
-        const Vec3 at = Seen(state, anchor.place, 1);
-        const float distance = Length(at);
-        if (distance > kFar || !InView(at, 0.8f)) continue;
-        const float order = anchor.variation / Share(distance);
-        if (order < 1)
-            g_sprays.push_back({{at, anchor.variation, Seen(state, anchor.normal, 0), anchor.material}, order});
+void Draw(const gpu::State& state, gpu::Assembled& geometry) {
+    g_drawn = nullptr;
+    if (!g_target || state.rt.data != g_target || ray_scene::Learning() || (geometry.regs & ~kSpare) != kGameRegisters)
+        return;
+    const plants::Species* species = plants::Of(state);
+    if (!species) return;
+    const tree_shape::Shape* shape = Find(geometry, *species);
+    if (!shape || shape->crowns.empty()) return;
+    float nearest = 1e9f;
+    for (const auto& [middle, radius] : shape->crowns) {
+        const Vec3 at = Seen(state, middle);
+        crowns::Add(at, radius);
+        nearest = std::min(nearest, std::max(Length(at) - radius, 1.0f));
     }
-}
-
-void Draw(gpu::RenderContext& context, const gpu::State& state) {
-    g_target = 0;
-    if (g_sprays.empty()) return;
-    // More than can be drawn: all crowns alike lose those that come last, which are still small then
-    float shown = 1 + kGrowing;
-    if (g_sprays.size() > kMost) {
-        const auto last = g_sprays.begin() + kMost;
-        std::ranges::nth_element(g_sprays, last, {}, &Spray::order);
-        shown = last->order;
-        g_sprays.erase(last, g_sprays.end());
-    }
-    std::ranges::sort(g_sprays, {}, [](const Spray& s) { return s.anchor.place[2]; });  // the farthest first
-    gpu::TargetBase* picture = context.FindTarget(state.rt, false);
-    gpu::TargetBase* depth = context.FindTarget(state.zs, true);
-    if (!picture || !depth || picture->w != depth->w || picture->h != depth->h) return;
-
-    const Camera& camera = g_view.camera;
-    Constants c{.view = view::Of(camera),
-                .light = g_view.light,
-                .max_distance = kFar,
-                .up = {camera.right[1], camera.up[1], camera.back[1]},
-                .strength = std::clamp(g_view.strength, 0.0f, 1.0f),
-                .size = {float(picture->w), float(picture->h)},
-                .shown = shown,
-                .growing = kGrowing};
-    gpu::PassInfo pass{.hlsl = kHlsl,
-                       .vs = "leaf",
-                       .ps = "surface",
-                       .constants = &c,
-                       .blend = gpu::PassBlend::Over,
-                       .vertex_reads = true};
-    if (!view::Fit(c.view, *picture, pass.rect)) return;
-    pass.in[0] = context.ReadTarget(*depth);
-    pass.in[1] = context.CopyTarget(*picture);
-    if (!pass.in[0] || !pass.in[1]) return;
-    for (size_t at = 0; at < g_sprays.size(); at += kBatch) {
-        const size_t count = std::min(kBatch, g_sprays.size() - at);
-        for (size_t i = 0; i < count; i++) c.anchors[i] = g_sprays[at + i].anchor;
-        pass.bytes = offsetof(Constants, anchors) + count * sizeof(Anchor);
-        pass.vertices = uint32_t(count * kLeavesPerAnchor * 6);
-        if (!context.RunPass(pass, *picture)) break;
-    }
+    if (Wanted() && !shape->sprays.empty()) Dress(state, *shape, nearest, geometry);
 }
 
 void EndView() {
     g_target = 0;
-    g_sprays.clear();
-    crowns::Clear();
-    foliage_surface::EndView();
+    g_views++;
 }
 
 void Reset() {
     EndView();
-    foliage_surface::Reset();
+    crowns::Clear();
+    g_drawn = nullptr;
+    Forget();
+    plants::Reset();
+}
+
+uint32_t Variant() { return g_drawn ? kVariant : 0; }
+
+void Constants(float (*registers)[4]) {
+    if (!g_drawn) return;
+    const float shown[4] = {g_share, g_size, kGrowing, tree_shape::kReach};
+    std::memcpy(registers[kShown], shown, sizeof(shown));
+}
+
+std::string Vertex(std::string hlsl) {
+    Put(hlsl, "float4 ip = float4(i.v0.xyz, 1);",
+        "float4 ip = float4(i.v0.xyz, 1);\n"
+        "    ip.xyz += i.v10.xyz * c[0].w * (saturate((1 + c[0].z - i.v10.w / c[0].x) / c[0].z) * c[0].y - 1);");
+    return hlsl;
+}
+
+std::string Pixel(std::string hlsl) {
+    const std::string kept = hlsl;
+    const size_t at = hlsl.find("float4 t0 = ");
+    if (at == std::string::npos) return hlsl;
+    hlsl.insert(hlsl.find('\n', at) + 1, "if (tc0.x > 900) t0 = Spray(tc0.xy);\n");
+    return Put(hlsl, "float4 main(", std::string(kLeafHlsl) + "float4 main(") ? hlsl : kept;
 }
 
 }  // namespace foliage

@@ -52,18 +52,22 @@ constexpr uint32_t kDisplay = 1, kPainted = 1;
 class Shaders final : public gpu::ShaderHooks {
 public:
     uint32_t VertexVariant(const gpu::State& state) const override {
+        if (const uint32_t tree = foliage::Variant()) return tree;
         return car_paint::Variant(state) ? kPainted : window_rooms::Variant(state);
     }
     std::string Vertex(std::string hlsl, uint32_t variant) const override {
+        if (variant == foliage::kVariant) return foliage::Vertex(std::move(hlsl));
         return variant == kPainted ? car_paint::Vertex(std::move(hlsl)) : window_rooms::Vertex(std::move(hlsl));
     }
     uint32_t PixelVariant(const gpu::State& state) const override {
         if (display_shader::Wanted(state)) return kDisplay;
+        if (const uint32_t tree = foliage::Variant()) return tree;
         uint32_t paint = car_paint::Variant(state);
         return paint ? paint : window_rooms::Variant(state);
     }
     std::string Pixel(std::string hlsl, uint32_t variant) const override {
         if (variant == kDisplay) return display_shader::Pixel(std::move(hlsl));
+        if (variant == foliage::kVariant) return foliage::Pixel(std::move(hlsl));
         if (variant == window_rooms::kVariant) return window_rooms::Pixel(std::move(hlsl));
         return car_paint::Pixel(std::move(hlsl), variant);
     }
@@ -112,8 +116,8 @@ public:
     }
     bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
         if (city_shape::Take(state, geometry)) return false;
-        foliage::Collect(state, geometry);
         ray_scene::Draw(state, geometry);
+        foliage::Draw(state, geometry);
         return true;
     }
     void Drawn(gpu::RenderContext& context, const gpu::State& state, const gpu::PixelKey&) override {
@@ -131,6 +135,7 @@ public:
     }
     void Constants(float (*registers)[4], gpu::DrawConstants&, const gpu::TargetBase*, uint32_t) override {
         car_paint::Constants(registers);
+        foliage::Constants(registers);
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
@@ -191,9 +196,6 @@ public:
                 break;
             case scene::kFoliageBegin:
                 foliage::Begin(state, values, count);
-                break;
-            case scene::kFoliage:
-                foliage::Draw(context, state);
                 break;
             case scene::kLitter:
                 litter_pass::Draw(context, state, values, count);

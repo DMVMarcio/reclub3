@@ -39,8 +39,7 @@ enum Command : uint32_t {
     kLowMist,
     kNightSky,
     kGrass,
-    kFoliageBegin,
-    kFoliage
+    kFoliageBegin
 };
 
 using Vec3 = std::array<float, 3>;
