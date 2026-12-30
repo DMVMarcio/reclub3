@@ -1,7 +1,8 @@
 // The traffic of a city that several players drive in. The first of them to be there (party::Room::city_authority) runs
 // the game's own and sends where each car is; for the others the game's AI and its spawning stand still, and the same
 // cars are put where they come from. With nobody to send them, everyone has a traffic of its own. The pedestrians are
-// always each computer's own.
+// always each computer's own. A car that a player runs into is that player's until it lies still: the crash is felt where
+// it happens, and whoever runs the traffic is told of it (party_npcs::Knocks).
 #include "game/net_npcs.h"
 
 #include <algorithm>
@@ -37,34 +38,45 @@ constexpr uint32_t kSlotCount = 0x12C, kSlots0 = 0x130, kSlotSize = 0x21C;
 constexpr uint32_t kStopped = 0x144;
 
 // a traffic car's
-constexpr uint32_t kDrawn = 0x10;  // the part of it that is drawn
-constexpr uint32_t kSound = 0x2C;  // 0xFFFF for none
+constexpr uint32_t kDrawn = 0x10;    // the part of it that is drawn
+constexpr uint32_t kInLevel = 0x2C;  // uint16: its number in the physics' world, 0xFFFF for none
 constexpr uint32_t kPlace = 0x34, kPlaceBefore = 0x74;
 constexpr uint32_t kKeptA = 0xA8, kKeptB = 0xAD;  // what holds it from being taken away
 constexpr uint32_t kParked = 0xC4;
 constexpr uint32_t kRoadPos = 0xC8, kAhead = 0xD4, kSpeed = 0xE0;
 constexpr uint32_t kChassis = 0xEC;  // what leans on the springs
 constexpr uint32_t kLane = 0xFC;
-constexpr uint32_t kModel = 0x138, kHit = 0x13C;
-constexpr uint32_t kWheels = 0x140;      // uint16: how far round, 128 to a turn
+constexpr uint32_t kModel = 0x138, kHit = 0x13C;  // a phCollider while it is thrown about, 0 while it drives
+constexpr uint32_t kMotion = 0x10, kVelocity = 0x44, kSpin = 0x50;  // of a phCollider, and of that
+constexpr uint32_t kWheels = 0x140;                                 // uint16: how far round, 128 to a turn
 constexpr uint32_t kPool = 0x5C;         // of the model: its free cars, {array, uint16 count, uint16 room}
 constexpr uint32_t kWheelTurns = 0x278;  // of the model: those of them in a metre
 constexpr uint32_t kLamps = 0x146;
 constexpr uint32_t kColour = 0x16C, kPaint = 0x16E;
 
-constexpr uint32_t kSpawn = 0x6AE40;      // thiscall(slot or -1, model, lane, 0.0f along it, colour) on the manager
-constexpr uint32_t kSetDetail = 0x71BA0;  // thiscall() on a car
-constexpr uint32_t kDespawn = 0x79AB0;    // thiscall() on a car
-constexpr uint32_t kUpdateHit = 0x79BB0;  // thiscall(seconds) on a car
-constexpr uint32_t kLean = 0x76980;       // thiscall() on a car: its chassis after it has moved
+constexpr uint32_t kSpawn = 0x6AE40;         // thiscall(slot or -1, model, lane, 0.0f along it, colour) on the manager
+constexpr uint32_t kSetDetail = 0x71BA0;     // thiscall() on a car
+constexpr uint32_t kDespawn = 0x79AB0;       // thiscall() on a car
+constexpr uint32_t kUpdateHit = 0x79BB0;     // thiscall(seconds) on a car
+constexpr uint32_t kThrow = 0x734E0;         // thiscall() on a car: from now on it is thrown about
+constexpr uint32_t kSettle = 0x794D0;        // thiscall() on a car: no longer
+constexpr uint32_t kPutCollider = 0x2A35A0;  // thiscall(matrix) on a phCollider
+constexpr uint32_t kSetVelocity = 0x3432B0, kSetSpin = 0x343300;  // thiscall(vector) on a phInertialCS
+constexpr uint32_t kLevel = 0x5580F0,
+                   kMoved = 0x20;    // the physics' world; of its vtable, thiscall(number): it has moved
+constexpr uint32_t kLean = 0x76980;  // thiscall() on a car: its chassis after it has moved
 constexpr uint32_t kCells = 0x5587D8, kMoveCell = 0x2B74B0;  // thiscall(car): where in the city it is
 
 constexpr uint32_t kLanes = 0x3C, kLaneCount = 0x38, kLaneSize = 20, kLaneFlags = 0x12;  // of the roads
 
 constexpr unsigned kLanesTried = 4, kSpawnsAFrame = 6;
-constexpr double kGone = 0.25;  // seconds without a car in the snapshots
-constexpr double kSilence = 3;  // seconds without any, after which everyone goes on alone
-constexpr double kRetry = 0.5;  // seconds before a car that found no place is tried again
+constexpr double kGone = 0.25;      // seconds without a car in the snapshots
+constexpr double kSilence = 3;      // seconds without any, after which everyone goes on alone
+constexpr double kUntold = 0.6;     // seconds a car that somebody else hit goes its own way until word of it comes
+constexpr double kLeftThere = 1.5;  // seconds that one hit here waits to be known to lie where it does
+constexpr float kSamePlace = 1;     // metres
+constexpr float kHeed = 0.35f;      // how much of the way to what is told each time
+constexpr double kRetry = 0.5;      // seconds before a car that found no place is tried again
 
 enum class Role { Alone, Gives, Takes };
 Role g_role = Role::Alone;
@@ -88,6 +100,8 @@ struct Copy {  // of a car that somebody else runs
     int slot = -1;  // here, -1 for none
     uint8_t model = 0;
     float wheels = 0;
+    double hit = 0, rested = 0;  // when
+    bool mine = false;           // it was the player here who hit it
 };
 std::array<Copy, party_npcs::kMaxTrafficSlots> g_copies{};
 net_motion::Clock g_clock{0.065, 0.220};
@@ -113,7 +127,8 @@ bool There(uint32_t car) {
     if (!R32(car + kModel)) return false;
     const uint32_t drawn = car + kDrawn, list = R32(drawn + 0x10);
     if (list && (R32(drawn + 4) || R32(drawn + 8) || R32(list + 0x1C) == drawn)) return true;
-    return G<uint16_t>(car + kSound) != 0xFFFF && (R32(car + kLane) || R32(car + kParked) == 1 || R32(car + kChassis));
+    return G<uint16_t>(car + kInLevel) != 0xFFFF &&
+           (R32(car + kLane) || R32(car + kParked) == 1 || R32(car + kChassis));
 }
 
 void CountCars(uint32_t manager) {
@@ -162,6 +177,68 @@ void RemoveAll(X86Context& ctx, uint32_t manager) {
     for (uint32_t i = 0; i < Slots(manager); i++)
         if (There(CarAt(manager, i))) Remove(ctx, CarAt(manager, i));
     g_copies = {};
+}
+
+Sample Standing(uint32_t car) {
+    const net_motion::Pose place = ReadPose(car + kPlace);
+    Sample at{.pos = place.pos, .turn = Turn(place)};
+    if (const uint32_t body = R32(car + kHit))
+        if (const uint32_t motion = R32(body + kMotion)) {
+            at.vel = ReadVec(motion + kVelocity);
+            at.spin = ReadVec(motion + kSpin);
+        }
+    return at;
+}
+
+// What the game does at 0x78AB5 once it has moved one. Without it everyone drives through the car where it is seen, and
+// into it where it is not.
+void TellLevel(X86Context& ctx, uint32_t car) {
+    const uint32_t level = R32(kLevel), number = G<uint16_t>(car + kInLevel);
+    if (level && number != 0xFFFF) ThisCall(ctx, R32(R32(level) + kMoved), level, {number});
+    if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {car});
+}
+
+// Puts one that is thrown about, with its speed
+void PutBody(X86Context& ctx, uint32_t body, const Sample& at) {
+    GuestMatrix matrix(ctx, net_motion::At(at.pos, at.turn));
+    ThisCall(ctx, kPutCollider, body, {matrix.Address()});
+    if (const uint32_t motion = R32(body + kMotion)) {
+        GuestMatrix vectors(ctx, {.right = at.vel, .up = at.spin});
+        ThisCall(ctx, kSetVelocity, motion, {vectors.Address()});
+        ThisCall(ctx, kSetSpin, motion, {vectors.Address() + 12});
+    }
+}
+
+bool PlayerHereIsNearest(const Vec3& pos) {
+    unsigned nearest = kSlots;
+    float least = 1e30f;
+    for (unsigned i = 0; i < kSlots; i++) {
+        const uint32_t player = Player(i), matrix = player ? CarMatrix(player) : 0;
+        if (!matrix) continue;
+        if (const float far = DistanceSquared(ReadPose(matrix).pos, pos); far < least) least = far, nearest = i;
+    }
+    return nearest == LocalSlot();
+}
+
+// The crashes that others have had with the cars of this computer
+void Heed(X86Context& ctx, uint32_t manager, uint8_t city) {
+    for (const party_npcs::Knocks& knocks : party_npcs::TakeKnocks()) {
+        if (knocks.city != city || knocks.epoch != g_epoch) continue;
+        for (const party_npcs::Knocked& told : knocks.cars) {
+            const uint32_t car = told.slot < Slots(manager) ? CarAt(manager, told.slot) : 0;
+            if (!car || !There(car) || G<uint16_t>(car + kInLevel) == 0xFFFF) continue;
+            const Sample here = Standing(car);
+            const float off = DistanceSquared(here.pos, told.at.pos);
+            if (off > 50 * 50) continue;  // the slot has another car by now
+            if (!R32(car + kHit)) {
+                if ((told.at.flags & 1) && off < kSamePlace * kSamePlace) continue;  // it lies here as well
+                ThisCall(ctx, kThrow, car, {});
+                LOGI("net_npcs: car %u was hit by P%u", unsigned(told.slot), unsigned(knocks.from) + 1);
+            }
+            if (const uint32_t body = R32(car + kHit))
+                PutBody(ctx, body, off > 9 || (told.at.flags & 1) ? told.at : Toward(here, told.at, kHeed));
+        }
+    }
 }
 
 void Forget() {
@@ -275,12 +352,36 @@ void Listen(X86Context& ctx, uint32_t manager, uint8_t city, double now) {
     }
 }
 
-void Take(X86Context& ctx, uint32_t manager, double now) {
+// Whether the car is left to the game's physics for now, after a hit on this computer
+bool ThrownHere(Copy& copy, uint32_t car, const Sample& told, double now, std::vector<party_npcs::Knocked>& knocked) {
+    const bool body = R32(car + kHit) != 0;
+    Sample here = Standing(car);
+    if (body && !copy.hit) {
+        copy.hit = now;
+        copy.mine = PlayerHereIsNearest(here.pos);
+    } else if (!body && copy.hit) {
+        copy.hit = 0;
+        copy.rested = now;
+    }
+    const bool still = !body && copy.mine;
+    if (still && (now - copy.rested > kLeftThere || DistanceSquared(here.pos, told.pos) < kSamePlace * kSamePlace))
+        copy.mine = false;
+    if (copy.mine) {
+        here.flags = still ? 1 : 0;
+        knocked.push_back({copy.last.slot, here});
+    }
+    if (!copy.mine && !(body && !(told.flags & 1) && now - copy.hit < kUntold)) return false;
+    here.life = told.life;
+    copy.glide.Hold(here);
+    return true;
+}
+
+void Take(X86Context& ctx, uint32_t manager, uint8_t city, double now) {
     const double shown = g_playhead.Next(g_clock, now);
     const float passed = float(std::clamp(now - g_shown, 0.0, 0.1));
     g_shown = now;
     for (Copy& copy : g_copies) {
-        const bool gone = !copy.track.Empty() && now - copy.heard > kGone;
+        const bool gone = !copy.track.Empty() && g_heard - copy.heard > kGone;
         if (copy.slot >= 0 && (gone || copy.model != copy.last.model)) {
             Remove(ctx, CarAt(manager, uint32_t(copy.slot)));
             copy.slot = -1;
@@ -288,6 +389,7 @@ void Take(X86Context& ctx, uint32_t manager, double now) {
         if (gone) copy.track.Clear(), copy.glide.Reset();
     }
     unsigned spawns = 0;
+    std::vector<party_npcs::Knocked> knocked;
     for (uint32_t i = 0; i < g_copies.size(); i++) {
         Copy& copy = g_copies[i];
         if (copy.track.Empty()) continue;
@@ -298,11 +400,26 @@ void Take(X86Context& ctx, uint32_t manager, double now) {
             copy.model = copy.last.model;
             copy.retry = now + kRetry;
             if (copy.slot < 0) continue;
+            copy.hit = copy.rested = 0;
+            copy.mine = false;
         }
         const uint32_t car = CarAt(manager, uint32_t(copy.slot));
-        const Sample at = copy.glide.Next(copy.track.Shown(shown), passed);
-        // hit by the player here, and not there: the game throws it about until it lies still
-        if (R32(car + kHit) && !(at.flags & 1)) continue;
+        const Sample told = copy.track.Shown(shown);
+        if (ThrownHere(copy, car, told, now, knocked)) {
+            ThisCall(ctx, kSetDetail, car, {});
+            continue;
+        }
+        const Sample at = copy.glide.Next(told, passed);
+        if (R32(car + kHit)) {
+            if (at.flags & 1) {
+                PutBody(ctx, R32(car + kHit), at);
+                G<uint8_t>(car + kLamps) = copy.last.lamps;
+                ThisCall(ctx, kSetDetail, car, {});
+                continue;
+            }
+            ThisCall(ctx, kSettle, car, {});  // it drives on, or never was hit where it is run
+            copy.hit = 0;
+        }
         const net_motion::Pose place = net_motion::At(at.pos, at.turn);
         WritePose(car + kPlaceBefore, ReadPose(car + kPlace));
         WritePose(car + kPlace, place);
@@ -313,9 +430,10 @@ void Take(X86Context& ctx, uint32_t manager, double now) {
         G<uint16_t>(car + kWheels) = uint16_t(int(copy.wheels) & 127);
         G<uint8_t>(car + kLamps) = copy.last.lamps;
         if (R32(car + kChassis)) ThisCall(ctx, kLean, car, {});
-        if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {car});
+        TellLevel(ctx, car);
         ThisCall(ctx, kSetDetail, car, {});
     }
+    party_npcs::SendKnocks(g_epoch, city, knocked);
 }
 
 Role RoleIn(uint8_t city, double now) {
@@ -559,7 +677,7 @@ X86_FUNC(sub_0006CC90) {
     if (Wanted() && standing.authority != standing.local) Listen(ctx, manager, city, now);
     const Role role = RoleIn(city, now);
     if (role != g_role) {
-        LOGI("net_npcs: traffic role %d -> %d", int(g_role), int(role));
+        LOGR("net_npcs: traffic role %d -> %d", int(g_role), int(role));
         // those of somebody else stand where no AI has put them, and it could not go on from there
         if (g_role == Role::Takes) RemoveAll(ctx, manager);
         if (role == Role::Gives) g_epoch = 0;
@@ -574,8 +692,11 @@ X86_FUNC(sub_0006CC90) {
     if (session && role != Role::Takes) W32(session + kHostSlot, R32(session + kOwnSlot));
     __imp__sub_0006CC90(ctx, base);
     if (session) W32(session + kHostSlot, host);
-    if (role == Role::Gives) Give(manager, city);
-    if (role == Role::Takes) Take(ctx, manager, now);
+    if (role == Role::Gives) {
+        Heed(ctx, manager, city);
+        Give(manager, city);
+    }
+    if (role == Role::Takes) Take(ctx, manager, city, now);
 }
 
 namespace net_npcs {

@@ -26,6 +26,7 @@ constexpr Magic kHello{'M', 'C', 'N', 2};
 constexpr Magic kPlayer{'M', 'C', 'V', 2};
 constexpr Magic kBots{'M', 'C', 'B', 2};
 constexpr Magic kTraffic{'M', 'C', 'T', 3};
+constexpr Magic kKnocks{'M', 'C', 'K', 1};
 constexpr unsigned kCarsPerPacket = 28;  // to stay under what a network passes on in one piece
 constexpr uint64_t kPlayerEvery = 25, kBotsEvery = 25, kTrafficEvery = 33, kHelloEvery = 250;  // ms
 constexpr uint64_t kQuiet = 2000;  // ms without news after which a player's car is the game's own again
@@ -87,7 +88,11 @@ uint16_t g_bots_seq = 0, g_traffic_seq = 0;
 uint64_t g_bots_sent = 0, g_traffic_sent = 0, g_hello_sent = 0;
 std::vector<Bots> g_bots;
 std::vector<Traffic> g_traffic;
-Traffic g_partial;  // a snapshot whose packets have not all come
+std::vector<Knocks> g_knocks;
+uint16_t g_knocks_seq = 0;
+uint64_t g_knocks_sent = 0;
+std::array<uint16_t, party::kCapacity> g_knocks_from{};  // the last of each member
+Traffic g_partial;                                       // a snapshot whose packets have not all come
 uint8_t g_partial_parts = 0;
 
 uint64_t NowMs() { return uint64_t(net_motion::Now() * 1000); }
@@ -206,6 +211,21 @@ void ReadPlayer(const party::Room& room, const uint8_t* data, const sockaddr_in&
     if (room.state == party::State::Hosting) Share(room, data, sizeof(w), w.party_slot);
 }
 
+net_motion::Sample At(const WireBot& w, uint32_t sent_ms) {
+    return {.sent = sent_ms * 0.001,
+            .pos = w.pos,
+            .vel = w.vel,
+            .spin = w.spin,
+            .turn = w.turn,
+            .speed = w.speed,
+            .flags = w.flags,
+            .life = w.life};
+}
+
+WireBot Wire(uint8_t index, const net_motion::Sample& at) {
+    return {index, at.flags, at.life, at.pos, at.vel, at.spin, at.turn, at.speed};
+}
+
 void ReadBots(const party::Room& room, const uint8_t* data, size_t size, const sockaddr_in& source) {
     WireHeader header;
     const WireBot* items = Items<WireBot>(data, size, header, kMaxBots);
@@ -214,18 +234,33 @@ void ReadBots(const party::Room& room, const uint8_t* data, size_t size, const s
     static_cast<Packet&>(out) = About(header);
     for (unsigned i = 0; i < header.count; i++) {
         const WireBot& w = items[i];
-        Bot bot{.index = w.index,
-                .at = {.sent = header.sent_ms * 0.001,
-                       .pos = w.pos,
-                       .vel = w.vel,
-                       .spin = w.spin,
-                       .turn = w.turn,
-                       .speed = w.speed,
-                       .flags = w.flags,
-                       .life = w.life}};
+        const Bot bot{.index = w.index, .at = At(w, header.sent_ms)};
         if (w.index < kMaxBots && Finite(bot.at)) out.bots.push_back(bot);
     }
     Store(g_bots, std::move(out));
+}
+
+// To whoever runs the traffic. `part` is the member that it comes from
+void ReadKnocks(const party::Room& room, const uint8_t* data, size_t size, const sockaddr_in& source) {
+    WireHeader header;
+    const WireBot* items = Items<WireBot>(data, size, header, kMaxKnocked);
+    const unsigned giver = room.city_authority, from = header.part;
+    if (!items || giver >= party::kCapacity || from >= party::kCapacity || from == room.local) return;
+    if (!From(room, source, from)) return;
+    if (giver != room.local) {
+        if (room.state == party::State::Hosting && giver != from) Send(data, size, g_ends[giver]);
+        return;
+    }
+    if (int16_t(header.seq - g_knocks_from[from]) <= 0 && g_knocks_from[from]) return;
+    g_knocks_from[from] = header.seq;
+    Knocks out;
+    static_cast<Packet&>(out) = About(header);
+    out.from = uint8_t(from);
+    for (unsigned i = 0; i < header.count; i++) {
+        const Knocked car{.slot = items[i].index, .at = At(items[i], header.sent_ms)};
+        if (car.slot < kMaxTrafficSlots && Finite(car.at)) out.cars.push_back(car);
+    }
+    Store(g_knocks, std::move(out));
 }
 
 void ReadTraffic(const party::Room& room, const uint8_t* data, size_t size, const sockaddr_in& source) {
@@ -275,7 +310,8 @@ void Reset() {
 template <class Wire>
 void SendItems(const party::Room& room, WireHeader header, const Wire* items) {
     uint8_t packet[sizeof(WireHeader) + 1200];
-    static_assert(kCarsPerPacket * sizeof(WireTraffic) <= 1200 && kMaxBots * sizeof(WireBot) <= 1200);
+    static_assert(kCarsPerPacket * sizeof(WireTraffic) <= 1200 && kMaxBots * sizeof(WireBot) <= 1200 &&
+                  kMaxKnocked * sizeof(WireBot) <= 1200);
     std::memcpy(packet, &header, sizeof(header));
     std::memcpy(packet + sizeof(header), items, header.count * sizeof(Wire));
     Share(room, packet, sizeof(header) + header.count * sizeof(Wire));
@@ -311,6 +347,8 @@ void Pump() {
             ReadBots(room, data, size, source);
         } else if (size >= sizeof(WireHeader) && is(kTraffic)) {
             ReadTraffic(room, data, size, source);
+        } else if (size >= sizeof(WireHeader) && is(kKnocks)) {
+            ReadKnocks(room, data, size, source);
         }
     }
 }
@@ -328,11 +366,19 @@ void SendBots(uint32_t epoch, uint8_t city, const std::vector<Bot>& bots) {
     if (bots.empty() || g_socket == INVALID_SOCKET || !Every(g_bots_sent, kBotsEvery)) return;
     std::array<WireBot, kMaxBots> items;
     const size_t count = std::min(bots.size(), items.size());
-    for (size_t i = 0; i < count; i++) {
-        const net_motion::Sample& at = bots[i].at;
-        items[i] = {bots[i].index, at.flags, at.life, at.pos, at.vel, at.spin, at.turn, at.speed};
-    }
+    for (size_t i = 0; i < count; i++) items[i] = Wire(bots[i].index, bots[i].at);
     SendItems(party::Snapshot(), {kBots, epoch, ++g_bots_seq, uint32_t(NowMs()), city, uint8_t(count), 0, 1},
+              items.data());
+}
+
+void SendKnocks(uint32_t epoch, uint8_t city, const std::vector<Knocked>& cars) {
+    if (cars.empty() || g_socket == INVALID_SOCKET || !Every(g_knocks_sent, kTrafficEvery)) return;
+    std::array<WireBot, kMaxKnocked> items;
+    const size_t count = std::min(cars.size(), items.size());
+    for (size_t i = 0; i < count; i++) items[i] = Wire(cars[i].slot, cars[i].at);
+    if (!++g_knocks_seq) ++g_knocks_seq;  // 0 is for nothing yet
+    const party::Room room = party::Snapshot();
+    SendItems(room, {kKnocks, epoch, g_knocks_seq, uint32_t(NowMs()), city, uint8_t(count), uint8_t(room.local), 1},
               items.data());
 }
 
@@ -366,6 +412,7 @@ bool LatestPlayer(uint8_t game_slot, PlayerCar& out) {
 
 std::vector<Bots> TakeBots() { return std::exchange(g_bots, {}); }
 std::vector<Traffic> TakeTraffic() { return std::exchange(g_traffic, {}); }
+std::vector<Knocks> TakeKnocks() { return std::exchange(g_knocks, {}); }
 
 void ForgetRace() {
     g_players = {};
@@ -374,6 +421,8 @@ void ForgetRace() {
 
 void ForgetTraffic() {
     g_traffic.clear();
+    g_knocks.clear();
+    g_knocks_from = {};
     g_partial = {};
     g_partial_parts = 0;
 }

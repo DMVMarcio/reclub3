@@ -160,6 +160,12 @@ double Playhead::Next(const Clock& clock, double now) {
     return at_;
 }
 
+Sample Toward(const Sample& from, Sample to, float part) {
+    to.pos = Mix(from.pos, to.pos, part);
+    to.turn = Slerp(from.turn, to.turn, part);
+    return to;
+}
+
 Sample Glide::Next(Sample at, float seconds) {
     if (known_ && last_.life == at.life) {
         Vec3 off;

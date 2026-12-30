@@ -31,6 +31,7 @@ struct Sample {
 
 bool Finite(const Vec3& v);
 bool Finite(const Sample& s);
+Sample Toward(const Sample& from, Sample to, float part);  // its place and turn; all else is that of `to`
 float DistanceSquared(const Vec3& a, const Vec3& b);
 float Dot(const Vec3& a, const Vec3& b);
 Quat Turn(const Pose& pose);
@@ -90,6 +91,10 @@ private:
 class Glide {
 public:
     Sample Next(Sample at, float seconds);  // once a frame; seconds since the last
+    void Hold(const Sample& at) {  // it is here now, wherever the packets have it: the way back starts from there
+        known_ = true;
+        last_ = at;
+    }
     void Reset() { *this = {}; }
 
 private:
