@@ -14,12 +14,16 @@
 #include "core/log.h"
 #include "game/city_parts.h"
 #include "game/menus.h"
+#include "game/net_events.h"
 #include "game/net_menu.h"
 #include "game/net_rivals.h"
 #include "game/net_session.h"
 
 using namespace net_session;
 using menus::ThisCall;
+using net_events::KeyAt;
+using net_events::Save;
+using party::CareerEntry;
 using party::CareerProgress;
 
 namespace {
@@ -36,12 +40,10 @@ constexpr uint32_t kMovieSeen = 0x2772D0;     // thiscall(): the step goes on to
 
 // of the save
 constexpr uint32_t kCities = 0xC, kSteps = 0x10, kCash = 0xACC;
-constexpr uint32_t kLookForSteps = 0x27C110, kBeginStep = 0x279210;  // thiscall() on [save + kSteps]
-constexpr uint32_t kStepIdle = 0x2783D0, kGoOnWithStep = 0x279370;   // the same
-constexpr uint32_t kRacesFrom = 0xA5C, kRacesTo = 0xA60, kRaceSize = 0x4C;
-constexpr uint32_t kTournamentsFrom = 0xA6C, kTournamentsTo = 0xA70, kTournamentSize = 0x50, kTournamentState = 0x4C;
-constexpr uint32_t kEventId = 4, kEventRace = 6, kEventCity = 8, kEventFlags = 0x24, kEventCash = 0x28;  // of both
-constexpr uint32_t kCityOpen = 0x289CE0;               // thiscall(city) on [save + kCities]
+constexpr uint32_t kLookForSteps = 0x27C110, kBeginStep = 0x279210;      // thiscall() on [save + kSteps]
+constexpr uint32_t kStepIdle = 0x2783D0, kGoOnWithStep = 0x279370;       // the same
+constexpr uint32_t kEventId = 4, kEventFlags = 0x24, kEventCash = 0x28;  // of a race
+constexpr uint32_t kCityOpen = 0x289CE0;                                 // thiscall(city) on [save + kCities]
 constexpr uint32_t kEventRival = 9, kEventClub = 0xA;  // int8, of both: whose race it is, -1 for nobody's
 constexpr uint32_t kStepsDoneFrom = 0x88, kStepsDoneTo = 0x8C, kStepDoneSize = 8;  // of the steps: uint16 the kind
 constexpr uint32_t kTokyoStep = 103;
@@ -58,7 +60,6 @@ constexpr uint32_t kFindTournament = 0x27F0B0;  // thiscall(event): its index, -
 // thiscall(index): takes a tournament off its list and puts its next race with the others, whose index it tells. For one
 // that is about to start: 0x1D62D0 puts it back when it is called off
 constexpr uint32_t kTournamentRace = 0x283370;
-constexpr uint32_t kFindEvent = 0x2808A0;  // thiscall(event): of either list, or 0
 
 constexpr uint32_t kGarageCars = 0x53F80C;  // uint8: how many the save has
 constexpr uint32_t kSaveSoon = 0x557648;    // uint8
@@ -84,11 +85,12 @@ constexpr uint32_t kRace = 0x533E24;  // +4 the race underway, with a record for
 constexpr uint32_t kRacerSize = 0xB8, kRacerFirst = 0xF5;  // whether the player came first, as the result tells it
 
 constexpr double kLookEvery = 1, kAskEvery = 2.5;  // seconds
-constexpr double kAskAgain = 8;                    // for the same race, where the player stands on its start
+constexpr double kLeft = 1;                        // without a call from a race's start: the player is off it
 constexpr uint32_t kNone = 0xFFFFFFFF;
 
 double g_looked = 0, g_asked = 0;
 uint16_t g_asked_for = 0;
+double g_called = 0, g_put = 0;    // when that race was last wanted, and the car put back into the city
 uint16_t g_race = 0, g_event = 0;  // the race underway for the room, and its number in the save here if it has it
 uint8_t g_cities = 1;
 bool g_going = false;   // the career's own functions are being used by us
@@ -104,11 +106,6 @@ struct Going {
     Going() { g_going = true; }
     ~Going() { g_going = false; }
 };
-
-uint32_t Save() {
-    const uint32_t manager = R32(kCareerMgr);
-    return manager ? R32(manager + kSave) : 0;
-}
 
 std::string GameText(X86Context& ctx, const std::string& key) {
     const uint32_t esp = ctx.esp;
@@ -155,38 +152,9 @@ int32_t FirstPrize(X86Context& ctx, uint32_t save) {
     return race ? int32_t(std::clamp(G<float>(race + kEventCash), 0.0f, 1e7f)) : 0;
 }
 
-// Of a race or a tournament, which stands for its next race
-uint16_t KeyAt(uint32_t at) {
-    return city_parts::Filled(at) ? party::RaceKey(G<uint8_t>(at + kEventCity), G<int16_t>(at + kEventRace))
-                                  : uint16_t(0);
-}
 uint16_t KeyOf(X86Context& ctx, uint16_t event) {
     const uint32_t save = Save();
-    return save && event ? KeyAt(ThisCall(ctx, kFindEvent, save, {event})) : uint16_t(0);
-}
-
-// All that the save has open: found(where it is, party::SyncCareerEvent's flags)
-template <class Found>
-void EachOpen(X86Context& ctx, uint32_t save, Found found) {
-    const uint32_t race = R32(save + kRacesFrom), races_end = R32(save + kRacesTo);
-    for (uint32_t at = race; city_parts::Filled(race) && at + kRaceSize <= races_end && at < race + 64 * kRaceSize;
-         at += kRaceSize)
-        found(at, uint8_t(G<uint8_t>(at + kEventFlags) & 1 ? 2 : 0));
-    const uint32_t first = R32(save + kTournamentsFrom), last = R32(save + kTournamentsTo);
-    for (uint32_t i = 0; city_parts::Filled(first) && first + (i + 1) * kTournamentSize <= last && i < 32; i++)
-        if (const uint32_t at = first + i * kTournamentSize; G<uint8_t>(at + kTournamentState) == 2)  // and not won
-            found(at, uint8_t(1));
-    // those of a series are hidden among the tournaments
-    for (const uint16_t event : net_rivals::SeriesRaces())
-        if (const uint32_t at = ThisCall(ctx, kFindEvent, save, {event}); city_parts::Filled(at)) found(at, uint8_t(2));
-}
-
-uint16_t EventOfKey(X86Context& ctx, uint32_t save, uint16_t race) {
-    uint16_t event = 0;
-    EachOpen(ctx, save, [&](uint32_t at, uint8_t) {
-        if (!event && KeyAt(at) == race) event = G<uint16_t>(at + kEventId);
-    });
-    return event;
+    return save ? KeyAt(net_events::At(ctx, save, event)) : uint16_t(0);
 }
 
 uint8_t LineAt(uint32_t at) {
@@ -259,7 +227,12 @@ void Look(X86Context& ctx) {
     found.save.unlocked_cities_mask = g_cities;
     found.save.cash = uint32_t(std::max(G<int32_t>(save + kCash), 0));
     Measure(save, found.save);
-    EachOpen(ctx, save, [&](uint32_t at, uint8_t flags) { found.Add(ctx, at, flags); });
+    for (const net_events::Open& open : net_events::EachOpen(ctx, save)) {
+        // party::SyncCareerEvent's flags
+        const bool rival = open.kind == CareerEntry::Series || G<uint8_t>(open.at + kEventFlags) & 1;
+        found.Add(ctx, open.at, open.kind == CareerEntry::Tournament ? 1 : rival ? 2 : 0);
+    }
+    net_events::Tell(ctx, save);
 
     // names for as many as there is room to send, this city's first
     CareerProgress& out = found.save;
@@ -363,10 +336,18 @@ void Ask(X86Context& ctx, uint16_t event) {
     const uint8_t city = City();
     const double now = net_motion::Now();
     const uint16_t race = KeyOf(ctx, event);
-    if (!race || city >= 4 || now - g_asked < (event == g_asked_for ? kAskAgain : kAskEvery)) return;
-    g_asked = now;
-    g_asked_for = event;
+    if (!race || city >= 4) return;
+    // its start calls in every frame: one who still stands there after a no has not asked again
+    if (now - g_put < kLeft || (event == g_asked_for && now - g_called < kLeft)) {
+        g_asked_for = event;
+        g_called = now;
+        return;
+    }
+    if (now - g_asked < kAskEvery) return;
     const party::Room room = party::Snapshot();
+    if (room.proposal.Voting() && !Alone()) return;
+    g_asked = g_called = now;
+    g_asked_for = event;
     const party_career::Answer answer = MayStart(ctx, room, city, race);
     if (!answer.yes) {
         party::PostNotice(net_words::Get(net_words::RaceLocked),
@@ -377,18 +358,19 @@ void Ask(X86Context& ctx, uint16_t event) {
         return;
     }
     if (Alone()) {
-        net_career::Launch(ctx, city, race);
-    } else if (!room.proposal.active || room.proposal.committed) {
+        net_career::Launch(ctx, city, race, {});
+    } else {
         party::ProposeActivity(party::ActivityKind::CareerRace, city, race, RaceName(ctx, race));
     }
 }
 
-bool Launch(X86Context& ctx, uint8_t city, uint16_t race) {
+bool Launch(X86Context& ctx, uint8_t city, uint16_t race, const CareerEntry& lent) {
     const uint32_t manager = R32(kCareerMgr), save = Save(), next = R32(kGameConfigNext);
     if (!save || !next || !race || city >= 4) return false;
 
     // the event in the save here: a tournament stands for its next race
-    const uint16_t event = EventOfKey(ctx, save, race);
+    const uint16_t own_event = net_events::EventOf(ctx, save, race);
+    const uint16_t event = own_event ? own_event : net_events::Borrow(ctx, lent);
     uint32_t index = event ? ThisCall(ctx, kFindTournament, save, {event}) : kNone;
     if (index != kNone)
         index = ThisCall(ctx, kTournamentRace, save, {index});
@@ -397,8 +379,9 @@ bool Launch(X86Context& ctx, uint8_t city, uint16_t race) {
     const uint32_t entry = index == kNone ? 0 : ThisCall(ctx, kRaceAt, save, {index});
 
     g_race = race;
-    g_event = city_parts::Filled(entry) ? event : uint16_t(0);
-    g_counts = city_parts::Filled(entry);
+    // one that is lent is run as in the save that has it, for that save
+    g_event = city_parts::Filled(entry) ? own_event : uint16_t(0);
+    g_counts = g_event != 0;
     g_paid = 0;
     const Session session = Keep();
     const Going going;
@@ -414,7 +397,8 @@ bool Launch(X86Context& ctx, uint8_t city, uint16_t race) {
         // which has set how many again
         if (!net_rivals::PrepareSeries(ctx, next, event) && Hosting()) net_rivals::Balance(ctx, next, entry);
         W32(config + kMaxPlayers, players);
-        W32(manager + kState, kRacing);
+        W32(manager + kState, g_counts ? kRacing : kCruising);
+        if (!g_counts) net_events::Undraw(ctx, uint16_t(own));  // the config has its rivals' cars now
     } else {
         // not among those of this save: the same track without the career behind it
         ThisCall(ctx, kSetUpRace, next, {city, uint32_t(party::RaceIndex(race))});
@@ -427,7 +411,9 @@ bool Launch(X86Context& ctx, uint8_t city, uint16_t race) {
     net_menu::SetPendingCareerRace(race, uint8_t(RivalsOf(next, city, race)));
     TellHosts(next, race);
     LOGR("net_career: race %d of city %u, %s", party::RaceIndex(race), unsigned(city),
-         event ? ("event " + std::to_string(event) + " here").c_str() : "helping");
+         own_event ? ("event " + std::to_string(own_event) + " here").c_str()
+         : event   ? "lent"
+                   : "without its event");
     LoadNextCity(ctx);
     return true;
 }
@@ -466,13 +452,24 @@ void AskReturn(X86Context& ctx) {
         GoToCity(ctx, city);
 }
 
+// The race that the room is in, from its start
+void AskAgain(X86Context& ctx) {
+    const uint16_t race = net_menu::ActiveCareerRace();
+    if (!race) return AskReturn(ctx);
+    if (party::Active())
+        party::IssueCareerCommand(party::CareerCmdKind::LaunchEvent, City(), race, {});
+    else
+        Launch(ctx, City(), race, {});
+}
+
 void CatchUp(X86Context& ctx, uint8_t city) {
     const uint32_t manager = R32(kCareerMgr), save = Save(), next = R32(kGameConfigNext);
     const uint32_t steps = save ? R32(save + kSteps) : 0;
     if (!steps || !next || city >= 4) return;
+    net_events::GiveBack(ctx);  // the city that loads borrows what it needs
     std::array<uint8_t, kConfigSize> kept;
     std::memcpy(kept.data(), HostPtr(next), kept.size());
-    const uint32_t rules = R32(kGameRules), was = (R32(save + kRacesTo) - R32(save + kRacesFrom)) / kRaceSize;
+    const uint32_t rules = R32(kGameRules), was = net_events::CountRaces(save);
     {
         const Going going;
         W32(kGameRules, 2);
@@ -485,7 +482,7 @@ void CatchUp(X86Context& ctx, uint8_t city) {
         W32(kGameRules, rules);
     }
     std::memcpy(HostPtr(next), kept.data(), kept.size());
-    const uint32_t now = (R32(save + kRacesTo) - R32(save + kRacesFrom)) / kRaceSize;
+    const uint32_t now = net_events::CountRaces(save);
     if (now != was) G<uint8_t>(manager + kToSave) = G<uint8_t>(kSaveSoon) = 1;
     LookAgain();
     LOGR("net_career: city %u with %u cars, races open %u -> %u", unsigned(city), unsigned(G<uint8_t>(kGarageCars)),
@@ -498,6 +495,7 @@ bool Prize(X86Context& ctx, uint16_t race, bool already, int32_t& cash) {
     const uint16_t event = race == g_race ? g_event : uint16_t(0);
     const uint32_t manager = R32(kCareerMgr), save = Save();
     if (!save) return false;
+    const net_events::OwnAlone own(ctx);
     if (!already) {
         const Going going;
         const uint32_t rules = R32(kGameRules);
@@ -545,6 +543,7 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
         g_return.away = true;
     } else if (net_motion::Pose car; g_return.away && !screen && LocalCar(car)) {
         if (City() == g_return.city) PutLocalCar(ctx, g_return.pose);
+        g_put = net_motion::Now();
         g_return = {};
     }
 }
@@ -615,19 +614,11 @@ void EventWay(X86Context& ctx, uint8_t* base, Imp imp, uint32_t arguments) {
 
 }  // namespace
 
-// driving up to one: thiscall(slot), and what it calls for a race, thiscall(event), or a tournament, thiscall(event, club)
+// one who races on the spot: thiscall(slot), and driving up to a sign, thiscall(event, club)
 X86_EXTERN_FUNC(__imp__sub_001D8A10);
 X86_FUNC(sub_001D8A10) { SlotWay(ctx, base, __imp__sub_001D8A10); }
-X86_EXTERN_FUNC(__imp__sub_001D65C0);
-X86_FUNC(sub_001D65C0) { EventWay(ctx, base, __imp__sub_001D65C0, 1); }
 X86_EXTERN_FUNC(__imp__sub_001D6680);
 X86_FUNC(sub_001D6680) { EventWay(ctx, base, __imp__sub_001D6680, 2); }
-
-// flashing the lights at a rival, who drives ahead to the start: thiscall(slot)
-X86_EXTERN_FUNC(__imp__sub_001D8740);
-X86_FUNC(sub_001D8740) { SlotWay(ctx, base, __imp__sub_001D8740); }
-X86_EXTERN_FUNC(__imp__sub_001D88A0);
-X86_FUNC(sub_001D88A0) { SlotWay(ctx, base, __imp__sub_001D88A0); }
 
 // whether a rival takes the challenge: thiscall(4 arguments), with the race in ebx where 0x1D9124 calls it
 X86_EXTERN_FUNC(__imp__sub_001D1550);
@@ -677,6 +668,21 @@ X86_EXTERN_FUNC(__imp__sub_001E42D0);
 X86_FUNC(sub_001E42D0) {
     if (Online()) return Return(ctx, 0, 0);
     __imp__sub_001E42D0(ctx, base);
+}
+
+// "Next race" and "Restart race" after one or in its pause: thiscall(which way) and thiscall(). They begin a race of the
+// arcade, or that of the config without its event, and the room would be out of the career
+X86_EXTERN_FUNC(__imp__sub_0016A9F0);
+X86_FUNC(sub_0016A9F0) {
+    if (!Online() || !net_menu::IsCareerSession()) return __imp__sub_0016A9F0(ctx, base);
+    net_career::AskReturn(ctx);
+    Return(ctx, 0, 1);
+}
+X86_EXTERN_FUNC(__imp__sub_0016A810);
+X86_FUNC(sub_0016A810) {
+    if (!Online() || !net_menu::IsCareerSession() || OpenCity()) return __imp__sub_0016A810(ctx, base);
+    net_career::AskAgain(ctx);
+    Return(ctx, 0, 0);
 }
 
 // "Continue" after a race: thiscall()

@@ -23,6 +23,8 @@ void Draw(X86Context& ctx, uint32_t config, uint32_t count, int32_t car = kAnyCa
 // room. The save keeps those it had
 void Balance(X86Context& ctx, uint32_t config, uint32_t entry);
 
+uint32_t FlashOf(uint32_t player);  // where it says that the car's lights flash, 0 without a car
+
 // Of the races against one who stands in the city, which are run one after the other for points
 std::vector<uint16_t> SeriesRaces();                                 // the next one of each that is open
 bool PrepareSeries(X86Context& ctx, uint32_t next, uint16_t event);  // before a race; false for any other

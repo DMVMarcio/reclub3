@@ -39,6 +39,13 @@ bool Hosting();  // of the game's session, whatever the room says
 
 uint32_t Player(uint32_t slot);  // 0 for none
 uint32_t LocalPlayer();
+
+// The computer's cars of a race or of the career's city: a racer, as a player is, with its driver before it
+constexpr uint32_t kRivalManager = 0x534074;  // +0 how many, +8 the first
+constexpr uint32_t kRivalSize = 0x43C, kRivalRacer = 0xC, kRivalDriver = 0x5C;
+uint32_t RivalCount();
+uint32_t Rival(uint32_t index);  // 0 for none
+void ShowRival(uint32_t index);
 uint32_t CarMatrix(uint32_t player);  // 0 while it has no car
 bool LocalCar(net_motion::Pose& out);
 void PutLocalCar(X86Context& ctx, const net_motion::Pose& pose);  // standing still

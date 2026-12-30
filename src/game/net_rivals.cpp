@@ -1,6 +1,6 @@
-// The rivals of the career who drive about the city or stand in it take a challenge by themselves when they are flashed
-// at: one drives ahead to the start, another begins the race on the spot. In a room they first look whether everybody's
-// save has come that far, and a race on the spot is put to the vote as any other.
+// Which cars a room's rivals drive, and those of the career who stand in the city. They take a challenge by themselves
+// when they are flashed at and begin the race on the spot. In a room they first look whether everybody's save has come
+// that far, and it is put to the vote as any other.
 #include "game/net_rivals.h"
 
 #include <algorithm>
@@ -13,7 +13,6 @@
 #include "game/city_parts.h"
 #include "game/menus.h"
 #include "game/net_career.h"
-#include "game/net_first_player.h"
 #include "game/net_session.h"
 
 using namespace net_session;
@@ -21,13 +20,7 @@ using menus::ThisCall;
 
 namespace {
 
-constexpr uint32_t kRivalManager = 0x534074, kRivalSize = 0x43C, kDriver = 0x5C;  // +0 how many, +8 the first
-constexpr uint32_t kRace = 0x533E24, kSlotEvents = 0x12E0;  // [+4]: the city, with 12 bytes for each rival it shows
-
-constexpr uint32_t kDriverState = 0x1C0;     // of a driver: 0 until it is challenged
-constexpr uint32_t kDriverPlace = 0x1E9340;  // thiscall(): its place
-constexpr uint32_t kReach = 0x4B2ABC;        // float: metres from which the lights are seen
-constexpr uint32_t kFlashArmed = 0x5341A0;   // uint8: the lights have been off since the last time they were taken
+constexpr uint32_t kRace = 0x533E24;  // [+4]: the city
 
 constexpr uint32_t kCar = 0x14, kCarModel = 0xC, kFlashing = 0x132;  // of a player: uint8 of its car's model
 
@@ -66,21 +59,9 @@ constexpr uint32_t kEntryToConfig = 0x28D580;  // thiscall(entry, config) on the
 int g_level = -1;
 uint32_t g_measure = 0;
 
-uint32_t FlashOf(uint32_t player) {
-    const uint32_t car = player ? R32(player + kCar) : 0, model = car ? R32(car + kCarModel) : 0;
-    return city_parts::Filled(model) ? model + kFlashing : 0;
-}
-
 uint32_t TheCity() {
     const uint32_t race = R32(kRace);
     return race ? R32(race + 4) : 0;
-}
-
-uint16_t EventOf(uint32_t driver) {
-    const uint32_t manager = R32(kRivalManager), first = manager ? R32(manager + 8) : 0, city = TheCity();
-    for (uint32_t i = 0; first && city && i < R32(manager) && i < 8; i++)
-        if (R32(first + i * kRivalSize + kDriver) == driver) return G<uint16_t>(city + kSlotEvents + i * 12);
-    return 0;
 }
 
 uint32_t Item(uint32_t him, uint32_t index) { return R32(him + kListItems) + index * kItemSize; }
@@ -143,6 +124,11 @@ public:
 }  // namespace
 
 namespace net_rivals {
+
+uint32_t FlashOf(uint32_t player) {
+    const uint32_t car = player ? R32(player + kCar) : 0, model = city_parts::Filled(car) ? R32(car + kCarModel) : 0;
+    return city_parts::Filled(model) ? model + kFlashing : 0;
+}
 
 void TellLevel(X86Context& ctx) {
     static double looked = 0;
@@ -270,31 +256,13 @@ X86_FUNC(sub_0028CC30) {
     __imp__sub_0028CC30(ctx, base);
 }
 
-// One who drives about, each frame: thiscall()
-X86_EXTERN_FUNC(__imp__sub_001E5570);
-X86_FUNC(sub_001E5570) {
-    const uint32_t driver = ctx.ecx;
-    if (!net_career::Ours() || !OpenCity()) return __imp__sub_001E5570(ctx, base);
-    const FirstPlayer here;
-    const uint32_t flash = FlashOf(LocalPlayer());
-    const uint16_t event = flash && G<uint8_t>(flash) && !R32(driver + kDriverState) ? EventOf(driver) : uint16_t(0);
-    if (!event || net_career::Allowed(ctx, event)) return __imp__sub_001E5570(ctx, base);
-    const LightsOff lights(flash);
-    __imp__sub_001E5570(ctx, base);
-    const uint32_t place = ThisCall(ctx, kDriverPlace, driver, {});
-    net_motion::Pose car;
-    const float reach = G<float>(kReach);
-    if (place && LocalCar(car) && net_motion::DistanceSquared(car.pos, ReadVec(place)) < reach * reach)
-        net_career::Ask(ctx, event);
-}
-
 // One who stands in the city, each frame: thiscall(). He looks for the lights last of all, and notes that they are off
 X86_EXTERN_FUNC(__imp__sub_00266660);
 X86_FUNC(sub_00266660) {
     const uint32_t him = ctx.ecx;
     if (!net_career::Ours() || !OpenCity()) return __imp__sub_00266660(ctx, base);
     const uint8_t begun = G<uint8_t>(him + kBegun);
-    const LightsOff lights(FlashOf(LocalPlayer()));
+    const LightsOff lights(net_rivals::FlashOf(LocalPlayer()));
     G<uint8_t>(him + kBegun) = G<uint8_t>(him + kSeen) = 0;
     __imp__sub_00266660(ctx, base);
     G<uint8_t>(him + kBegun) = begun;

@@ -16,7 +16,8 @@ namespace net_session {
 
 namespace {
 
-constexpr uint32_t kPlayerCar = 0x14, kCarSim = 8, kCarBody = 0x1C, kBodyMatrix = 0x10;
+constexpr uint32_t kPlayerCar = 0x14, kCarSim = 8, kCarModel = 0xC, kCarBody = 0x1C, kBodyMatrix = 0x10;
+constexpr uint32_t kModelShown = 0x12D;  // uint8 of a car's model
 constexpr uint32_t kSimCollider = 0x68, kColliderBody = 4, kColliderMotion = 0x10;
 constexpr uint32_t kSetMatrix = 0x2A35A0;                         // thiscall(matrix) on a phCollider
 constexpr uint32_t kSetVelocity = 0x3432B0, kSetSpin = 0x343300;  // thiscall(vector) on its phInertialCS
@@ -54,6 +55,19 @@ uint32_t Player(uint32_t slot) {
 uint32_t LocalPlayer() {
     const uint32_t player = Player(LocalSlot());
     return player ? player : Player(0);
+}
+
+uint32_t RivalCount() {
+    const uint32_t manager = R32(kRivalManager);
+    return manager && R32(manager + 8) ? std::min(R32(manager), kSlots) : 0;
+}
+
+uint32_t Rival(uint32_t index) { return index < RivalCount() ? R32(R32(kRivalManager) + 8) + index * kRivalSize : 0; }
+
+void ShowRival(uint32_t index) {
+    const uint32_t rival = Rival(index), car = rival ? R32(rival + kRivalRacer + kPlayerCar) : 0;
+    const uint32_t model = city_parts::Filled(car) ? R32(car + kCarModel) : 0;
+    if (model) G<uint8_t>(model + kModelShown) = 1;
 }
 
 uint32_t CarMatrix(uint32_t player) {

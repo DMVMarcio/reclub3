@@ -23,7 +23,6 @@ constexpr uint32_t kSetState = 0x1C3B70;                    // thiscall(state) o
 constexpr uint32_t kClock = 0x20E150;                       // cdecl(): milliseconds
 constexpr uint32_t kShowDisplays = 0x2BDB10;                // thiscall(shown, takes input) on [kPlayers]
 constexpr uint32_t kDisplay = 0x58, kDisplayHidden = 0x60;  // of a player
-constexpr uint32_t kRivalManager = 0x534074;                // +4 how many race
 constexpr uint32_t kRivalsOver = 0x1254;                    // of a race: how many of them are at the finish
 
 constexpr double kLongest = 26;        // seconds: whoever is not there by then starts later
@@ -129,7 +128,7 @@ bool RoomTellsOfRace(X86Context&, uint8_t*) { return party::Active(); }
 // Hook at 0xD8980: the rivals count in the player's place, which the game only knows among people
 void IncludeMultiplayerBotsInPos(X86Context& ctx, uint8_t*) {
     constexpr uint32_t kRacers = 0x8C;
-    const uint32_t manager = R32(kRivalManager), rivals = manager ? R32(manager + 4) : 0;
+    const uint32_t manager = R32(kRivalManager), rivals = manager ? R32(manager + 4) : 0;  // how many race
     if (InRace() && ctx.esi && rivals <= 8) W32(ctx.esi + kRacers, R32(ctx.esi + kRacers) + rivals);
 }
 

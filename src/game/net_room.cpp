@@ -10,7 +10,9 @@
 #include "game/net_activities.h"
 #include "game/net_career.h"
 #include "game/net_cars.h"
+#include "game/net_events.h"
 #include "game/net_garage.h"
+#include "game/net_leads.h"
 #include "game/net_menu.h"
 #include "game/net_new_cars.h"
 #include "game/net_npcs.h"
@@ -79,6 +81,8 @@ void Tick(X86Context& ctx, uint32_t stage, uint32_t screen) {
     net_new_cars::Tick(ctx, screen);
     net_npcs::Tick(stage);
     net_career::Tick(ctx, stage, screen);
+    net_events::Tick(ctx, stage, screen);
+    net_leads::Tick(ctx, stage);
     net_activities::Tick(ctx, stage);
     net_start::Tick(ctx, stage);
     net_cars::Tick(ctx, stage);

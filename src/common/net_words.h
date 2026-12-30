@@ -21,6 +21,8 @@ enum Word {
     TeamWonLocked,
     NewCar,
     NewCarText,
+    NewRivals,
+    NewRivalsText,
     FirstCar,
     FirstCarText,
     ConnectByIp,

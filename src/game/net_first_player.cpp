@@ -49,13 +49,6 @@ X86_FUNC(sub_002CAAD0) {
     __imp__sub_002CAAD0(ctx, base);
 }
 
-// The career's city, each frame: thiscall(). It looks at 0x1D9350 which race or rival the first player is near
-X86_EXTERN_FUNC(__imp__sub_001D9330);
-X86_FUNC(sub_001D9330) {
-    FirstPlayer here;
-    __imp__sub_001D9330(ctx, base);
-}
-
 // What the career's events do each frame and what they draw: thiscall() each, on the list of them
 X86_EXTERN_FUNC(__imp__sub_00279310);
 X86_FUNC(sub_00279310) {

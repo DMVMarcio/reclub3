@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -81,6 +82,51 @@ struct CareerProgress {
     std::array<SyncCareerEvent, kMaxSyncEventDetails> event_details{};
 };
 
+// A race of the career as a save keeps it: the game's own record after the pointer it begins with, the same in all of
+// them but for the number it goes by. With it a computer starts the race of another one's save as that one would.
+struct CareerEntry {
+    enum Kind : uint8_t { Race, Tournament, Series };  // the last: one of a list that is run in order
+    uint16_t race = 0;                                 // 0 for none
+    Kind kind = Race;
+    uint8_t reserved = 0;
+    std::array<uint8_t, 0x48> data{};
+    int Rival() const { return int8_t(data[5]); }                        // his number in the city, or below 0
+    int Route() const { return int16_t(data[0x18] | data[0x19] << 8); }  // that he drives about on, or -1
+};
+constexpr unsigned kMaxEntries = 64, kMaxShared = 8, kMaxCityRivals = 3;
+struct CareerEntries {
+    uint32_t count = 0;
+    uint32_t level = 0;  // that the save has come to, by which the rivals' cars are tuned
+    std::array<CareerEntry, kMaxEntries> list{};
+    bool operator==(const CareerEntries& other) const { return !std::memcmp(this, &other, sizeof(*this)); }
+};
+
+// What the host has all of the room put into each city, in this order: up to kMaxCityRivals who drive about, and then
+// races that somebody does not have
+struct SharedCareer {
+    struct City {
+        uint32_t rivals = 0, count = 0;
+        std::array<CareerEntry, kMaxShared> list{};
+    };
+    std::array<City, 4> cities{};
+    uint32_t level = 0;
+    bool operator==(const SharedCareer& other) const { return !std::memcmp(this, &other, sizeof(*this)); }
+};
+
+// A rival who drives ahead to the start of his race, once somebody has flashed the lights at him
+struct Lead {
+    enum Phase : uint8_t { None, Leading, Arrived, Lost };
+    uint32_t seq = 0;
+    uint16_t race = 0;
+    uint8_t by = kNoSlot, game_slot = 0;  // of the room and of the game: whom he waits for
+    Phase phase = None;
+};
+struct Flash {
+    uint32_t seq = 0;
+    uint16_t race = 0;
+    uint8_t by = kNoSlot, game_slot = 0;
+};
+
 // Replicated local vehicle configuration (0x108-byte mcVehicleConfig) broadcast on Garage exit so remote peers
 // visually update a player's newly purchased, swapped, or customized car without restarting the session.
 struct VehicleSync {
@@ -104,7 +150,9 @@ struct Proposal {
     std::array<char, 48> event_name{};
     std::array<Vote, kCapacity> votes{};
     bool active = false;
-    bool committed = false;
+    bool committed = false;  // it stays as it was accepted until the next one
+
+    bool Voting() const { return active && !committed; }
 };
 
 struct ActiveActivity {
@@ -165,6 +213,7 @@ struct CareerCommand {
     uint16_t race = 0;
     uint8_t proposer = kNoSlot;
     std::array<char, 48> event_name{};
+    CareerEntry entry{};  // of the race, from the save that has it
 };
 
 struct Room {
@@ -184,6 +233,8 @@ struct Room {
     RaceSettings race_settings{};
     BarrierState barrier{};
     CareerCommand career_cmd{};
+    Lead lead{};
+    Flash flash{};  // the last that came to the host, for it alone
 };
 
 // "--party-host" or "--party-join=<address>" on the command line, as in scripted runs
@@ -212,6 +263,7 @@ void Seen(Presence presence);
 void UpdateLocal(Presence presence, uint8_t city, const std::array<float, 3>& pos);
 void UpdateLocalCar(uint8_t level);
 void UpdateLocalCareerProgress(const CareerProgress& progress);
+void UpdateLocalCareerEntries(const CareerEntries& entries);
 void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car, const uint8_t* vehicle_data);
 
 // Garage handoff: yields city authority before leaving the city so driving peers keep NPC ownership.
@@ -229,6 +281,16 @@ void ReturnToLobby();
 void SetRaceSettings(RaceSettings settings);
 RaceSettings GetRaceSettings();
 void IssueCareerCommand(CareerCmdKind kind, uint8_t city, uint16_t race, std::string_view event_name);
+
+// The career's races, of all saves. Each is sent when it changes and not with the room, of which it is not small a part.
+std::array<CareerEntries, kCapacity> Entries();  // the host has everybody's
+void SetShared(const SharedCareer& shared);      // by the host
+SharedCareer Shared();
+uint32_t SharedRevision();  // another number with each change, 0 before the first
+
+// The lights flashed at a rival whom the host drives, and what comes of it, told by the host
+void FlashAt(uint16_t race, uint8_t game_slot);
+void SetLead(Lead lead);
 
 // Two-phase synchronized race start barrier API.
 void BeginRaceBarrier(uint32_t epoch);

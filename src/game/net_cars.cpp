@@ -15,6 +15,7 @@
 #include "core/log.h"
 #include "game/city_parts.h"
 #include "game/menus.h"
+#include "game/net_events.h"
 #include "game/net_session.h"
 
 using namespace net_session;
@@ -28,14 +29,12 @@ using net_motion::Vec3;
 
 namespace {
 
-// a rival is a racer, as a player is, with its driver before it
-constexpr uint32_t kRivalManager = 0x534074;  // +0 how many, +8 the first
-constexpr uint32_t kRivalSize = 0x43C, kRacer = 0xC;
+constexpr uint32_t kRacer = kRivalRacer;
 constexpr uint32_t kRace = 0x533E24, kRaceRivals = 0x18;  // [+4]: the race's own record, and how many it asks for
 
 constexpr uint32_t kCar = 0x14;  // of a racer
-constexpr uint32_t kSim = 8, kModel = 0xC, kBody = 0x1C;
-constexpr uint32_t kMatrix = 0x10, kModelShown = 0x12D;
+constexpr uint32_t kSim = 8, kBody = 0x1C;
+constexpr uint32_t kMatrix = 0x10;
 constexpr uint32_t kCollider = 0x68, kSpeed = 0xB0, kWheels = 0xD8, kHolds = 0x15C;  // of the car's physics
 constexpr uint32_t kColliderBody = 4, kColliderMotion = 0x10, kVelocity = 0x44, kSpin = 0x50;
 constexpr uint32_t kWheelRadius = 0x100, kWheelAngle = 0x17C;
@@ -166,12 +165,12 @@ void SendRivals(uint32_t first, uint8_t city) {
         at.life = seen.life;
         bots.push_back({uint8_t(i), at});
     }
-    party_npcs::SendBots(g_epoch, city, bots);
+    party_npcs::SendBots(g_epoch, city, net_events::Set(), bots);
 }
 
 void ListenRivals(uint8_t city, double now) {
     for (const party_npcs::Bots& snapshot : party_npcs::TakeBots()) {
-        if (snapshot.city != city) continue;
+        if (snapshot.city != city || snapshot.set != net_events::Set()) continue;  // others than those here
         if (snapshot.epoch != g_epoch) {
             g_rivals = {};
             g_clock.Reset();
@@ -268,15 +267,14 @@ X86_FUNC(sub_001E43C0) {
     }
     __imp__sub_001E43C0(ctx, base);
     if (!online || !manager) return;
-    const uint32_t made = std::min(R32(manager), party_npcs::kMaxBots), first = R32(manager + 8);
+    const uint32_t made = std::min(R32(manager), party_npcs::kMaxBots);
     LOGR("net_cars: %u of %u rivals", made, wanted);
-    for (uint32_t i = 0; first && i < made; i++) {
-        const uint32_t car = R32(first + i * kRivalSize + kRacer + kCar), model = car ? R32(car + kModel) : 0;
-        if (model) G<uint8_t>(model + kModelShown) = 1;
-    }
+    for (uint32_t i = 0; i < made; i++) ShowRival(i);
 }
 
 namespace net_cars {
+
+bool DrivenHere() { return party::Now().state != party::State::Joined || g_own; }
 
 void Tick(X86Context& ctx, uint32_t stage) {
     if (!Online() || stage != kCityStage) {

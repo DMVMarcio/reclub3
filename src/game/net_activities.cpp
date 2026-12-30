@@ -47,7 +47,7 @@ bool Obey(X86Context& ctx, const party::Room& room) {
     switch (order.kind) {
         case party::CareerCmdKind::LaunchEvent:
             return party_career::CanStart(room, order.city, order.race).yes &&
-                   net_career::Launch(ctx, order.city, order.race);
+                   net_career::Launch(ctx, order.city, order.race, order.entry);
         case party::CareerCmdKind::ReturnToCity:
             party::PostNotice(net_words::Get(net_words::ToCity), net_words::Get(net_words::ToCityText));
             return net_career::GoToCity(ctx, order.city);

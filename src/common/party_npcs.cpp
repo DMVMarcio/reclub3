@@ -24,9 +24,9 @@ using Magic = std::array<uint8_t, 4>;
 
 constexpr Magic kHello{'M', 'C', 'N', 2};
 constexpr Magic kPlayer{'M', 'C', 'V', 2};
-constexpr Magic kBots{'M', 'C', 'B', 2};
-constexpr Magic kTraffic{'M', 'C', 'T', 3};
-constexpr Magic kKnocks{'M', 'C', 'K', 1};
+constexpr Magic kBots{'M', 'C', 'B', 3};
+constexpr Magic kTraffic{'M', 'C', 'T', 4};
+constexpr Magic kKnocks{'M', 'C', 'K', 2};
 constexpr unsigned kCarsPerPacket = 28;  // to stay under what a network passes on in one piece
 constexpr uint64_t kPlayerEvery = 25, kBotsEvery = 25, kTrafficEvery = 33, kHelloEvery = 250;  // ms
 constexpr uint64_t kQuiet = 2000;  // ms without news after which a player's car is the game's own again
@@ -55,6 +55,7 @@ struct WireHeader {
     uint8_t count;
     uint8_t part;
     uint8_t parts;
+    uint16_t set;
 };
 struct WireBot {
     uint8_t index;
@@ -232,6 +233,7 @@ void ReadBots(const party::Room& room, const uint8_t* data, size_t size, const s
     if (!items || room.state != party::State::Joined || !From(room, source, 0)) return;
     Bots out;
     static_cast<Packet&>(out) = About(header);
+    out.set = header.set;
     for (unsigned i = 0; i < header.count; i++) {
         const WireBot& w = items[i];
         const Bot bot{.index = w.index, .at = At(w, header.sent_ms)};
@@ -362,12 +364,12 @@ void SendPlayer(uint8_t game_slot, const net_motion::Pose& pose, const Vec3& vel
     Share(room, &w, sizeof(w));
 }
 
-void SendBots(uint32_t epoch, uint8_t city, const std::vector<Bot>& bots) {
+void SendBots(uint32_t epoch, uint8_t city, uint16_t set, const std::vector<Bot>& bots) {
     if (bots.empty() || g_socket == INVALID_SOCKET || !Every(g_bots_sent, kBotsEvery)) return;
     std::array<WireBot, kMaxBots> items;
     const size_t count = std::min(bots.size(), items.size());
     for (size_t i = 0; i < count; i++) items[i] = Wire(bots[i].index, bots[i].at);
-    SendItems(party::Snapshot(), {kBots, epoch, ++g_bots_seq, uint32_t(NowMs()), city, uint8_t(count), 0, 1},
+    SendItems(party::Snapshot(), {kBots, epoch, ++g_bots_seq, uint32_t(NowMs()), city, uint8_t(count), 0, 1, set},
               items.data());
 }
 
@@ -378,7 +380,7 @@ void SendKnocks(uint32_t epoch, uint8_t city, const std::vector<Knocked>& cars) 
     for (size_t i = 0; i < count; i++) items[i] = Wire(cars[i].slot, cars[i].at);
     if (!++g_knocks_seq) ++g_knocks_seq;  // 0 is for nothing yet
     const party::Room room = party::Snapshot();
-    SendItems(room, {kKnocks, epoch, g_knocks_seq, uint32_t(NowMs()), city, uint8_t(count), uint8_t(room.local), 1},
+    SendItems(room, {kKnocks, epoch, g_knocks_seq, uint32_t(NowMs()), city, uint8_t(count), uint8_t(room.local), 1, 0},
               items.data());
 }
 
@@ -396,7 +398,7 @@ void SendTraffic(uint32_t epoch, uint8_t city, const std::vector<TrafficCar>& ca
         w.speed_cm = Packed(c.at.speed, 100);
     }
     const uint8_t parts = uint8_t(std::max<size_t>((count + kCarsPerPacket - 1) / kCarsPerPacket, 1));
-    WireHeader header{kTraffic, epoch, ++g_traffic_seq, uint32_t(NowMs()), city, 0, 0, parts};
+    WireHeader header{kTraffic, epoch, ++g_traffic_seq, uint32_t(NowMs()), city, 0, 0, parts, 0};
     for (; header.part < parts; header.part++) {
         const size_t first = size_t(header.part) * kCarsPerPacket;
         header.count = uint8_t(std::min<size_t>(count - first, kCarsPerPacket));

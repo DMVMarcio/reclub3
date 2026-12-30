@@ -28,7 +28,7 @@ constexpr auto kUpdate = 150ms;
 constexpr auto kPingInterval = 1s;
 constexpr auto kTimeout = 15s;
 constexpr auto kBarrierSafetyTimeout = 25s;
-constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 6};  // the last one is the version of all that is sent
+constexpr std::array<uint8_t, 4> kMagic{'M', 'C', 'P', 7};  // the last one is the version of all that is sent
 
 enum class MsgType : uint8_t {
     ClientState = 1,
@@ -47,6 +47,9 @@ enum class MsgType : uint8_t {
     Ping = 15,
     Pong = 16,
     VehicleUpdate = 17,
+    Entries = 18,
+    Shared = 19,
+    Flash = 20,
 };
 
 #pragma pack(push, 1)
@@ -111,6 +114,11 @@ struct VehicleUpdatePayload {
     uint8_t data[kVehicleConfigSize];
 };
 
+struct FlashPayload {
+    uint16_t race;
+    uint8_t game_slot;
+};
+
 struct PingPayload {
     uint32_t stamp_ms;
 };
@@ -130,6 +138,7 @@ struct RoomStatePayload {
     RaceSettings race_settings;
     BarrierState barrier;
     CareerCommand career_cmd;
+    Lead lead;
 };
 #pragma pack(pop)
 
@@ -252,6 +261,12 @@ bool g_local_state_dirty = false;
 RaceSettings g_host_race_settings{};
 bool g_host_settings_dirty = false;
 std::vector<QueuedMsg> g_outbound;
+std::array<CareerEntries, kCapacity> g_entries{};  // the first is what is here
+bool g_entries_dirty = false;
+SharedCareer g_shared{};
+std::atomic<uint32_t> g_shared_revision = 0;
+Lead g_host_lead{};
+bool g_host_lead_dirty = false;
 uint32_t g_host_ipv4 = 0;
 uint32_t g_bind_ipv4 = 0;
 Notice g_notice{};
@@ -305,6 +320,10 @@ void Forget(Room& room, unsigned slot, const char* why) {
     room.members[slot] = {};
     room.career[slot] = {};
     room.vehicles[slot] = {};
+    {
+        std::lock_guard lock(g_lock);
+        g_entries[slot] = {};
+    }
     room.players[slot] = Presence::Empty;
     room.membership_rev++;
     CancelPendingProposal(room, why);
@@ -369,6 +388,17 @@ uint8_t ActiveMemberMask(const Room& room) {
     return mask;
 }
 
+// The race as a save has it, that of who is least far on first
+CareerEntry EntryOf(const Room& room, uint16_t race) {
+    std::lock_guard lock(g_lock);
+    for (unsigned n = 0; race && n < kCapacity; n++) {
+        const CareerEntries& save = g_entries[(room.career_guide_slot + n) % kCapacity];
+        for (uint32_t i = 0; i < save.count; i++)
+            if (save.list[i].race == race) return save.list[i];
+    }
+    return {};
+}
+
 void CancelPendingProposal(Room& room, const char* reason) {
     if (!room.proposal.active || room.proposal.committed) return;
     LOGI("party: proposal %u cancelled (%s)", room.proposal.id, reason);
@@ -403,6 +433,7 @@ void CheckUnanimous(Room& room, uint32_t& next_activity_id, uint32_t& next_caree
         room.career_cmd.race = room.proposal.race;
         room.career_cmd.proposer = room.proposal.proposer;
         room.career_cmd.event_name = room.proposal.event_name;
+        room.career_cmd.entry = EntryOf(room, room.proposal.race);
     } else if (room.proposal.kind == ActivityKind::ChangeCity) {
         room.career_cmd.seq = ++next_career_cmd_seq;
         room.career_cmd.kind = CareerCmdKind::ChangeCity;
@@ -555,7 +586,9 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             room.career_cmd.proposer = uint8_t(slot);
             std::memcpy(room.career_cmd.event_name.data(), c.event_name, sizeof(c.event_name));
             room.career_cmd.event_name.back() = '\0';
+            room.career_cmd.entry = {};
             if (room.career_cmd.kind == CareerCmdKind::LaunchEvent) {
+                room.career_cmd.entry = EntryOf(room, c.race);
                 room.activity = {};
                 room.activity.id = ++next_activity_id;
                 room.activity.kind = ActivityKind::CareerRace;
@@ -615,6 +648,22 @@ bool HandleHostCommand(Room& room, unsigned slot, const QueuedMsg& msg, uint32_t
             }
             return false;
         }
+        case MsgType::Entries: {
+            if (msg.payload.size() != sizeof(CareerEntries)) return false;
+            std::lock_guard lock(g_lock);
+            CareerEntries& entries = g_entries[slot];
+            std::memcpy(&entries, msg.payload.data(), sizeof(entries));
+            entries.count = std::min(entries.count, uint32_t(kMaxEntries));
+            return false;
+        }
+        case MsgType::Flash: {
+            if (msg.payload.size() != sizeof(FlashPayload)) return false;
+            FlashPayload f{};
+            std::memcpy(&f, msg.payload.data(), sizeof(f));
+            room.flash = {room.flash.seq + 1, f.race, uint8_t(slot), f.game_slot};
+            LOGI("party: player %u flashed at the rival of race %u", slot + 1, unsigned(f.race));
+            return true;
+        }
         default:
             return false;
     }
@@ -649,6 +698,14 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
     uint32_t next_career_cmd_seq = 0;
     Clock::time_point barrier_armed_at{};
     std::vector<QueuedMsg> incoming;
+    std::array<uint32_t, kCapacity - 1> told_shared{};  // which of them each has
+    {
+        std::lock_guard lock(g_lock);
+        g_host_lead = {};
+        for (unsigned i = 1; i < kCapacity; ++i) g_entries[i] = {};
+        g_shared = {};
+        g_shared_revision++;
+    }
 
     while (!stop.stop_requested()) {
         const auto now = Clock::now();
@@ -660,6 +717,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
             auto slot = std::ranges::find_if(peers, [](const auto& peer) { return !peer.socket; });
             if (slot != peers.end()) {
                 *slot = {.socket = std::move(inbound), .peer_ipv4 = peer_addr.sin_addr.s_addr};
+                told_shared[size_t(slot - peers.begin())] = 0;
                 room.membership_rev++;
                 CancelPendingProposal(room, "member joined");
                 dirty = true;
@@ -682,6 +740,8 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 dirty = true;
             }
             room.race_settings = g_host_race_settings;
+            dirty |= std::exchange(g_host_lead_dirty, false);
+            room.lead = g_host_lead;
         }
         for (const auto& cmd : incoming) {
             if (HandleHostCommand(room, 0, cmd, next_proposal_id, next_activity_id, next_career_cmd_seq, peers,
@@ -768,6 +828,11 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
         for (unsigned i = 1; i < kCapacity; ++i) {
             auto& peer = peers[i - 1];
             if (!peer.socket || !Valid(room.members[i].presence)) continue;
+            if (told_shared[i - 1] != SharedRevision()) {
+                const SharedCareer shared = Shared();
+                told_shared[i - 1] = SharedRevision();
+                peer.Enqueue(MsgType::Shared, &shared, sizeof(shared));
+            }
             peer.stale |= dirty;
             // One at a time: on a line slower than they are made, they would queue up and each come later than the last
             if (peer.tx.empty() && (peer.stale || now >= peer.next_state_at)) {
@@ -787,6 +852,7 @@ State Serve(std::stop_token stop, const sockaddr_in& addr) {
                 payload.race_settings = room.race_settings;
                 payload.barrier = room.barrier;
                 payload.career_cmd = room.career_cmd;
+                payload.lead = room.lead;
                 peer.Enqueue(MsgType::RoomState, &payload, sizeof(payload));
                 peer.next_state_at = now + kUpdate;
             }
@@ -822,6 +888,12 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
     Connection peer{.socket = std::move(socket), .peer_ipv4 = addr.sin_addr.s_addr};
     Room room{State::Joined};
     std::vector<QueuedMsg> incoming, pending;
+    {
+        std::lock_guard lock(g_lock);
+        g_entries_dirty = true;  // to a host who has not heard of them
+        g_shared = {};
+        g_shared_revision++;
+    }
 
     while (!stop.stop_requested()) {
         const auto now = Clock::now();
@@ -839,6 +911,11 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
             const ClientStatePayload cp = LocalPayload();
             peer.Enqueue(MsgType::ClientState, &cp, sizeof(cp));
             peer.next_state_at = now + kUpdate;
+        }
+        {
+            std::lock_guard lock(g_lock);
+            if (std::exchange(g_entries_dirty, false))
+                peer.Enqueue(MsgType::Entries, &g_entries[0], sizeof(g_entries[0]));
         }
         for (const auto& cmd : pending) peer.Enqueue(cmd.type, cmd.payload.data(), cmd.payload.size());
         pending.clear();
@@ -864,6 +941,16 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
                 room.barrier.go_at_local_ms = SteadyMs() + go.delay_ms;
                 LOGI("party: guest received BarrierGo epoch=%u delay=%u ms", go.epoch, go.delay_ms);
                 Publish(room);
+                continue;
+            }
+            if (msg.type == MsgType::Shared && msg.payload.size() == sizeof(SharedCareer)) {
+                std::lock_guard lock(g_lock);
+                std::memcpy(&g_shared, msg.payload.data(), sizeof(g_shared));
+                for (SharedCareer::City& city : g_shared.cities) {
+                    city.count = std::min(city.count, uint32_t(kMaxShared));
+                    city.rivals = std::min({city.rivals, city.count, uint32_t(kMaxCityRivals)});
+                }
+                g_shared_revision++;
                 continue;
             }
             if (msg.type != MsgType::RoomState || msg.payload.size() != sizeof(RoomStatePayload)) continue;
@@ -892,6 +979,7 @@ State FollowHost(std::stop_token stop, const sockaddr_in& addr) {
             room.race_settings = rp.race_settings;
             room.barrier = rp.barrier;
             room.career_cmd = rp.career_cmd;
+            room.lead = rp.lead;
 
             // Preserve guest-local monotonic go_at_local_ms (host's steady_clock epoch differs from guest's!)
             // and never let an older/cleared RoomState wipe a BarrierGo that the guest hasn't consumed yet.
@@ -1003,6 +1091,44 @@ void UpdateLocalCareerProgress(const CareerProgress& progress) {
         g_local_career = progress;
         g_local_state_dirty = true;
     }
+}
+
+void UpdateLocalCareerEntries(const CareerEntries& entries) {
+    std::lock_guard lock(g_lock);
+    if (g_entries[0] == entries) return;
+    g_entries[0] = entries;
+    g_entries_dirty = true;
+}
+
+std::array<CareerEntries, kCapacity> Entries() {
+    std::lock_guard lock(g_lock);
+    return g_entries;
+}
+
+void SetShared(const SharedCareer& shared) {
+    std::lock_guard lock(g_lock);
+    if (g_shared == shared) return;
+    g_shared = shared;
+    g_shared_revision++;
+}
+
+SharedCareer Shared() {
+    std::lock_guard lock(g_lock);
+    return g_shared;
+}
+
+uint32_t SharedRevision() { return g_shared_revision; }
+
+void FlashAt(uint16_t race, uint8_t game_slot) {
+    const FlashPayload f{race, game_slot};
+    QueueCommand(MsgType::Flash, &f, sizeof(f));
+}
+
+void SetLead(Lead lead) {
+    std::lock_guard lock(g_lock);
+    lead.seq = g_host_lead.seq + 1;
+    g_host_lead = lead;
+    g_host_lead_dirty = true;
 }
 
 void PublishLocalVehicle(uint8_t game_slot, uint8_t use_arcade, int16_t sel_car, const uint8_t* vehicle_data) {

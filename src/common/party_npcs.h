@@ -33,9 +33,10 @@ struct PlayerCar {
 
 struct Bot {
     uint8_t index = 0;
-    net_motion::Sample at{};  // flags, bit 0: held on the start line
+    net_motion::Sample at{};  // flags, bit 0: held on the start line, bit 1: not shown yet
 };
 struct Bots : Packet {
+    uint16_t set = 0;  // which rivals they are, in the career's city
     std::vector<Bot> bots;
 };
 
@@ -64,7 +65,7 @@ struct Knocks : Packet {  // the epoch is that of the traffic
 void Pump();  // each frame: takes in what came, and passes on what is for others
 
 void SendPlayer(uint8_t game_slot, const net_motion::Pose& pose, const net_motion::Vec3& vel);
-void SendBots(uint32_t epoch, uint8_t city, const std::vector<Bot>& bots);
+void SendBots(uint32_t epoch, uint8_t city, uint16_t set, const std::vector<Bot>& bots);
 void SendTraffic(uint32_t epoch, uint8_t city, const std::vector<TrafficCar>& cars);
 void SendKnocks(uint32_t epoch, uint8_t city, const std::vector<Knocked>& cars);
 
