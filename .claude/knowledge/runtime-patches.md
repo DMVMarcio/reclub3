@@ -43,6 +43,13 @@ Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (
 | `xdk/xnet.cpp`, `app/app.h`, `app/settings.cpp`, `app/panel.cpp` | Optional `bind_ip` sets the socket's local IPv4 address and the advertised System Link address at startup | A VPN adapter can be used even when it does not carry Windows' default route |
 | `xdk/xnet.cpp` | The local address is looked up every 3 s at most, and is the one of the way to the other player when that is known | Looking it up took part of every frame that asked, and with a VPN the wrong network's address was told |
 | `gpu/render_hooks.h`, `gpu/backend_common.{h,cpp}`, `gpu/pass_hlsl.h`, the three backends | `g_hdr_taste` (peak, white, highlights) over what Windows tells of an HDR display, by `Hdr10Constants` | Many displays report no peak or a wrong one, and players want the white level of their own |
+| `kernel/memory.{h,cpp}` | `kPhysicalSize` is 128 MB, as in a development kit; the ranges are compared without running over 32 bits | Mods, HD packs and the game's own reload of its texts ran out of 64. With 256 the game's textures break |
+| `app/game_code.cpp`, `app/app.h` | `NeedsGameCodeBuild`, `StartGameCodeBuild`, `CancelGameCodeBuild`, `GameCodeBuildStatus`: the build on a thread of its own | The launcher shows its progress; without the launcher the SDK's own window stays |
+| `app/main.cpp`, `core/log.{h,cpp}` | Faults of the host's code are logged with module and offset; the log's folder may have any letters (`InitW`) | Reports of players; user folders with accents |
+| `app/main.cpp`, `app/game_code.cpp` | Functions for the monitor's scale are looked up at run time | Windows 10 before 1703 has none of them |
+| `cpu/dispatch.cpp` | More functions of the C runtime are exported to the game's DLL | Builds for x86-64 without SSE4.1 call them for rounding |
+| `gpu/d3d12.cpp`, `gpu/d3d11.cpp`, `gpu/vulkan.cpp` (`Sync`), `xdk/d3d8.cpp` | A target is written back to guest memory only as far as the texture there now goes | The address may have gone to a smaller texture, and the heap was overrun as a city loaded again |
+| `app/app.h` (`Settings::save_pack`), `app/main.cpp` | The folder that stands for the console's hard disk may be a pack's | The launcher's saves |
 
 Keep this table complete: every change under `sdk/` adds or updates a row here.
 

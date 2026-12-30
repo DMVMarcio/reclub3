@@ -41,10 +41,10 @@
 
 ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuning, modding, compatibility, and visual upgrades — while keeping every enhancement toggleable so you can restore the exact original Xbox experience anytime (even mid-drive with **F8**).
 
-### Co-op Career & Multiplayer Party
-- **PC Party System (`F10 > Party` / `LB + RB`):** Host or join a room of up to 4 players over LAN, direct IP, or virtual LAN (Radmin / Hamachi). Membership stays active across menus, loading screens, driving, and the garage.
-- **Live Party Consent Overlay:** Propose Career races, Arcade events, or city changes and vote on the road (**`LB + A` / `F1`** to accept, **`LB + B` / `F2`** to decline) without pausing.
-- **Shared Traffic & Pedestrians:** Automatic **City Authority** election and handoff replicates traffic and pedestrians between peers (UDP `31031`) with configurable population caps.
+### Co-op Career & Multiplayer Room
+- **Room (`F10 > Multiplayer`):** Host or join a room of up to 4 players over LAN, direct IP, or virtual LAN (Radmin / Hamachi). Membership stays active across menus, loading screens, driving, and the garage.
+- **Votes on the Road:** Propose Career races, Arcade events, or city changes and vote on the road (**`LB + A` / `F1`** to accept, **`LB + B` / `F2`** to decline) without pausing.
+- **Shared Traffic:** One player's computer leads the traffic of the city and sends it to the others (UDP `31031`), with a limit to choose. Pedestrians are each player's own.
 - **40 Hz Hermite/Slerp Smoothing:** Smooth remote vehicle interpolation during free roam and races.
 - **Multiplayer Street Garages:** Drive up to native street garages (`six-one-nine customs`, etc.) to open doors, customize or swap vehicles from your career garage, and return directly outside with your party intact.
 - **Per-Save Career Progression:** Each player keeps their own save cars, money, unlocks, and reward eligibility — higher-progress players can help friends in earlier races.
@@ -62,7 +62,7 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 - **Mod Manager & Automatic PS2 Mesh Converter:** Enable, disable, and reorder mods with VFS archive overrides, **PS2 data mod support**, and an automatic **PS2 `.mesh.pck` → Xbox `.mesh.xbck` converter**.
 - **Texture Packs (Native & PCSX2):** Drag-and-drop `.zip` or folder texture packs (over ~4,900 compatible PCSX2 textures supported out of the box), plus built-in texture dumping (`F10`) to PNG/DDS (BC7).
 - **Custom Music Library:** Add MP3, OGG (Vorbis), WAV, or FLAC files and folders as standalone in-game radio categories or mixed with the original soundtrack.
-- **F10 Sandbox & Debug Tools:** Expanded F10 panel with Sandbox tools, Party manager, live graphics sliders, and **F9** performance profiler.
+- **F10 Sandbox & Debug Tools:** Every option of the launcher, the multiplayer room and tools for tests, over the running game, and the **F9** performance overlay.
 
 ### Engine, Performance & Compatibility
 - **128 MB DevKit RAM Pool:** Expanded Xbox physical memory pool from 64 MB to **128 MB** to prevent out-of-memory crashes with heavy mods, HD packs, and multiplayer.
@@ -87,14 +87,14 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 
 | Shortcut | Function |
 | --- | --- |
-| **F10** / **LB + RB** | Open ReClub 3 in-game panel (Settings, Party, Sandbox) |
+| **F10** / **LB + RB** in a menu | Open ReClub 3 in-game panel (options, multiplayer, tools) |
 | **F11** / **Alt + Enter** | Toggle fullscreen / windowed |
-| **F9** | Cycle performance overlay (FPS → detailed profiler → off) |
+| **F9** | Cycle performance overlay (FPS → detailed → profiler → off) |
 | **F8** | Instant console-original comparison toggle |
 | **F7** | Toggle **Photo Free Cam** (WASD move, E/Space up, Q/Ctrl down, Mouse/Arrows/R-Stick look, Shift fast, Alt slow) |
 | **H** | Hide / show 100% of in-game HUD while in Photo Free Cam |
-| **F1** / **LB + A** | Accept Party activity proposal |
-| **F2** / **LB + B** | Decline Party activity proposal |
+| **F1** / **LB + A** | Accept what a player proposes |
+| **F2** / **LB + B** | Decline it |
 | **Shift** (at launch) | Force open the launcher when disabled |
 
 ### Default Keyboard Mapping
@@ -115,7 +115,7 @@ Mouse also works directly inside menus, the garage, and the city map (scroll whe
 ## Command-Line Options & Environment Variables
 
 - `--play`: Skip the ReClub 3 launcher and start straight into the game (builds `ReClub3.dll` automatically on first run if needed).
-- `--party-host` / `--party-join=<IP>`: Automatically host or join a PC Party at launch.
+- `--party-host` / `--party-join=<IP>`: Host or join a room at launch.
 - `--instance N`: Run a second isolated instance (`hddN`, `logs/mc3-N.log`) for local multiplayer testing.
 - `MC3_VOLUME=<0-100>`: Override master volume percentage.
 - `XBE_VERBOSE=1`: Enable verbose debug logging in `logs/mc3.log`.
@@ -142,7 +142,7 @@ Requires **Visual Studio 2022 Build Tools** (Desktop development with C++ & CMak
 
 ## Documentation
 
-- [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) — System Link, PC Party, VPN (`bind_ip` / `join_ip`), and Co-op Career guide
+- [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) — System Link, the room, VPN (`bind_ip` / `join_ip`), and Co-op Career guide
 - [docs/STATUS.md](docs/STATUS.md) — Detailed technical status and SDK patches
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Planned improvements
 - [THIRD_PARTY.md](THIRD_PARTY.md) — Third-party libraries, fonts, and optional upscalers (FSR 3 / DLSS)
