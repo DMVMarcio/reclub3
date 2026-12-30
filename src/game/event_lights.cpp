@@ -86,6 +86,7 @@ void Gather(std::vector<Spot>& spots, const Vec3& place, float weight) {
 void Shine(const std::vector<Spot>& spots, const Flame& like, std::vector<Light>& out) {
     for (const Spot& spot : spots) {
         Vec3 place = spot.sum * (1 / spot.weight);
+        // They are at a car's body, and by rays would shine or not as they come out of it from one frame to the next
         place[1] += kRaised;  // or a flame that lies on the road would only graze it
         out.push_back({.place = place,
                        .reach = like.reach,
@@ -93,7 +94,8 @@ void Shine(const std::vector<Spot>& spots, const Flame& like, std::vector<Light>
                        .city = 1,
                        .cone = light_sources::kAllAround,
                        .ground = 1,
-                       .core = 1.4f});
+                       .core = 1.4f,
+                       .casts = light_sources::kThrough});
     }
 }
 

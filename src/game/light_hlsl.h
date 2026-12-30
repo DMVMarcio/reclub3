@@ -19,8 +19,11 @@ bool Hangs(Light l, float3 up) { return dot(l.direction, up) < -0.9; }
 // one of sixteen points of it for each of 4 x 4 pixels
 float3 Shining(Light l, float3 up, float2 pixel) {
     bool hangs = Hangs(l, up);
-    float3 across = normalize(cross(l.direction, hangs ? float3(0, 0, 1) : up));
-    return l.lamp + across * (Turn(pixel) * 2 - 0.94) * (hangs ? LAMP : WIDTH);
+    // one that shines all around has no direction, and is taken for as wide as a street lamp
+    float3 across = cross(l.direction, hangs ? float3(0, 0, 1) : up);
+    float long_ = length(across);
+    across = long_ > 0.01 ? across / long_ : float3(1, 0, 0);
+    return l.lamp + across * (Turn(pixel) * 2 - 0.94) * (hangs || l.cone <= -1 ? LAMP : WIDTH);
 }
 
 // what is left of a light where something is in its way. A street lamp's is painted on the city too: what is taken from

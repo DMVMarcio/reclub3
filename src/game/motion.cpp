@@ -67,13 +67,6 @@ Pose ReadPose(uint32_t va) {
 
 std::array<Vec3, 3> Axes(const Camera& c) { return {c.right, c.up, c.back}; }
 
-bool Cut(const Camera& now, const Camera& before) {
-    Vec3 way = now.place - before.place;
-    float zoom = now.high / before.high;
-    return Dot(way, way) > kFarCut * kFarCut || Dot(now.back, before.back) < kTurnCut || zoom > kZoomCut ||
-           zoom < 1 / kZoomCut;
-}
-
 // The game's cameras also jump a little, the race's introduction to the lens of play and to its next shot: where all was
 // is known, but nothing moved there on the way, and a film would not show it
 bool Jumps(const Camera& now, const Camera& before, float step) {
@@ -177,6 +170,13 @@ static_assert(sizeof(Constants) <= gpu::kPassBytes);
 }  // namespace
 
 namespace motion {
+
+bool Cut(const Camera& now, const Camera& before) {
+    Vec3 way = now.place - before.place;
+    float zoom = now.high / before.high;
+    return Dot(way, way) > kFarCut * kFarCut || Dot(now.back, before.back) < kTurnCut || zoom > kZoomCut ||
+           zoom < 1 / kZoomCut;
+}
 
 std::vector<float> Of(const Camera& now) {
     const int where = int(now.middle[0]) * 4096 + int(now.middle[1]);

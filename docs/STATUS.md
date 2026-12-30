@@ -174,6 +174,10 @@ first, which on 2026-12-25 was San Diego.
   MSAA 4x; from the picture on D3D11 and Vulkan and without HDR lighting; ray traced with all other ray tracing and DLSS. The rows are read
   in Portuguese, in the game and in the launcher. In Tokyo with 200% resolution at 1080p, where the card is the limit, one copy at a time in
   turns: 12.1 ms a frame without, 14.0 from the picture, 14.1 to 14.3 ray traced on an RTX 5070.
+- Bounced light gathered over frames: the light alone, filmed in a slow drive through San Diego, Atlanta and Tokyo at midnight, jumps from
+  picture to picture two thirds less than before, and its blotches are gone; whole pictures in the three cities with all ray tracing, and in
+  Tokyo on D3D12, D3D11 and Vulkan from the picture.
+- Ray traced shadows with lamps that shine all around, which were dark before: walls, water and a ship in San Diego beside the same without.
 - Light beams: with and without them in San Diego, in rain and on a clear night, a race, with dynamic lights off, on D3D12, D3D11
   and Vulkan with MSAA 4x, and with ray tracing and DLSS. The rows are read in Portuguese, in the game and in the launcher. In rain at
   1080p with MSAA 4x and 133% resolution, one copy at a time in turns: a frame takes 6.7 to 7.3 ms without and 7.4 to 7.5 ms with them

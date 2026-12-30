@@ -27,6 +27,8 @@ Living changelog maintained continuously across chats and AI agents.
 - **Car parts from the PlayStation 2 version** came out twice as large and with torn surfaces. They now match the Xbox's.
 - A .zip of a mod or of saves can no longer write outside its own folder, and saves of other games in it are left out.
 - Saves and packs that are deleted or replaced go to the **Recycle Bin** instead of being lost.
+- **Lights flickering with ray tracing**: bounced light is now gathered over several frames, so its blotches no longer crawl over walls and the road, and the light of sparks and flames no longer comes and goes through the car's body.
+- With **ray traced shadows**, lamps that shine all around (wall lamps, signs, lights on the water) gave no light at all.
 - The **neon under cars** hardly showed: each tube now lights the road, the skirts and the wheels, on lowered cars and with ray traced shadows too.
 - Career races in multiplayer had **no rivals**.
 - Whoever won a career race in multiplayer got **no money and no unlocks**. Now everybody whose save has the race open gets the first prize, once.

@@ -4,13 +4,19 @@
 #include "game/materials.h"
 #include "game/ray_look_hlsl.h"
 #include "game/ray_scene.h"
+#include "game/steady_light.h"
 
 namespace {
 
-const std::string kHlsl = RAY_VIEW_HLSL("") FACES_HLSL BOUNCE_HLSL R"(
+struct Constants {
+    ray_scene::Eye eye;
+    float frame, unused[3];
+};
+
+const std::string kHlsl = RAY_VIEW_HLSL("float frame; float3 un4;") FACES_HLSL BOUNCE_HLSL R"(
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> faces : register(t2);
-)" RAY_LOOK_HLSL R"(
+)" STEADY_HLSL RAY_LOOK_HLSL R"(
 static const float FAR = 160, REACH = 40;  // metres ahead, and that a ray goes
 static const int RAYS = 4;
 static const float PI = 3.14159265;
@@ -23,7 +29,7 @@ void find(float4 p : SV_Position) {
         float3 at = Place(Whole(p.xy)), normal = Unpacked(face.xy);
         float3 side = normalize(cross(normal, abs(normal.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
         float3 other = cross(normal, side), from = Above(at, normal);
-        float turn = Turn(p.xy), begin = Begin(p.xy);
+        float turn = Other(Turn(p.xy), frame), begin = Other(Begin(p.xy), frame);
         // as many towards each part of the half sphere as a surface takes light from there
         for (int i = 0; i < RAYS; i++) {
             float angle = (i + turn) / RAYS * 2 * PI, out_ = frac(begin + (i + turn) * 0.618034);
@@ -42,12 +48,12 @@ void find(float4 p : SV_Position) {
 namespace ray_bounce {
 
 bool Find(gpu::RenderContext& context, const gpu::TargetBase& target, gpu::Picture* depth, gpu::Picture* scene,
-          gpu::Picture* faces, gpu::Picture& out) {
+          gpu::Picture* faces, float frame, gpu::Picture& out) {
     const ray_scene::Eye* eye = ray_scene::View();
     if (!eye) return false;
-    ray_scene::Eye c = *eye;
+    Constants c{*eye, frame, {}};
     int32_t rect[4];
-    if (!view::Fit(c.view, target, rect)) return false;
+    if (!view::Fit(c.eye.view, target, rect)) return false;
     for (int i = 0; i < 4; i++) rect[i] = (rect[i] + i / 2) / 2;
     return ray_scene::Run(context, {.hlsl = &kHlsl,
                                     .ps = "find",

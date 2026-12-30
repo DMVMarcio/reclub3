@@ -4,7 +4,8 @@
 // lines from its pixel, whatever rises over the surface sends it light by how much of the sky over it that takes up
 // (after Jimenez et al., "Practical Realtime Strategies for Accurate Indirect Occlusion", 2016). With ray tracing the
 // city itself tells (ray_bounce.cpp). Either is found at half the size of the picture, in sixteen ways in each 4 x 4
-// pixels, evened out along each surface and laid on it in the surface's own colour.
+// pixels and in others in each frame, gathered over the last ones (steady_light.h), evened out along each surface and
+// laid on it in the surface's own colour.
 #include "game/bounced_light.h"
 
 #include <cmath>
@@ -16,6 +17,7 @@
 #include "game/light_hlsl.h"
 #include "game/materials.h"
 #include "game/ray_bounce.h"
+#include "game/steady_light.h"
 #include "game/view.h"
 #include "xdk/d3d8.h"
 
@@ -25,12 +27,17 @@ struct Constants {
     view::View view;
     float up[3];  // the world's, as the camera sees it
     float strength;
-    float pixels_per_slope, unused[3];
+    float pixels_per_slope, frame, unused[2];
 };
-constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
+// what is sent for a frame
+struct Sent {
+    Constants constants;
+    steady_light::Past past;
+};
+constexpr uint32_t kFloats = sizeof(Sent) / sizeof(float);
 
-const char* const kHlsl =
-    VIEW_HLSL("float3 up; float strength; float pixels_per_slope; float3 unused;") LIGHT_HLSL FACES_HLSL BOUNCE_HLSL R"(
+const char* const kHlsl = VIEW_HLSL("float3 up; float strength; float pixels_per_slope; float frame; float2 unused;")
+    LIGHT_HLSL FACES_HLSL BOUNCE_HLSL STEADY_HLSL R"(
 Texture2D<float4> faces : register(t1);
 Texture2D<float4> second_picture : register(t2);
 Texture2D<float4> third_picture : register(t3);
@@ -85,7 +92,7 @@ float4 find(float4 p : SV_Position) : SV_Target {
     if (mine.z > FAR) return 0;
     float2 pixel = Whole(p.xy);
     float3 at = There(int2(p.xy), mine.z), normal = Unpacked(mine.xy);
-    float turn = Turn(p.xy), begin = Begin(p.xy);
+    float turn = Other(Turn(p.xy), frame), begin = Other(Begin(p.xy), frame);
     float reach = min(RADIUS * pixels_per_slope / mine.z, WIDEST * (last.y - first.y));
     float3 sum = 0;
     for (int i = 0; i < SLICES * 2; i++) {
@@ -172,6 +179,7 @@ constexpr float kStrength = 5;  // at 100%
 
 gpu::Picture *g_faces = nullptr, *g_found = nullptr, *g_even = nullptr;  // half the picture's size
 gpu::Picture *g_quarter = nullptr, *g_again = nullptr;
+steady_light::Kept g_kept;
 
 bool Make(gpu::RenderContext& context, uint32_t w, uint32_t h) {
     constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
@@ -188,9 +196,10 @@ namespace bounced_light {
 bool Wanted() { return effects::g_bounced_light || ray_tracing::Bounce(); }
 
 void Send(const scene::Camera& c) {
-    Constants values{.view = view::Of(c),
-                     .up = {c.right[1], c.up[1], c.back[1]},
-                     .strength = kStrength * float(effects::g_bounced_light_percent) / 100};
+    Sent values{.constants = {.view = view::Of(c),
+                              .up = {c.right[1], c.up[1], c.back[1]},
+                              .strength = kStrength * float(effects::g_bounced_light_percent) / 100},
+                .past = steady_light::Of(c)};
     d3d::Post(scene::kBouncedLight, reinterpret_cast<const float*>(&values), kFloats);
 }
 
@@ -202,8 +211,10 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::Picture* seen = context.CopyTarget(*picture);
     if (!read || !seen || !Make(context, picture->w, picture->h)) return;
 
-    Constants c;
-    std::memcpy(&c, values, sizeof(c));
+    Sent sent;
+    std::memcpy(&sent, values, sizeof(sent));
+    Constants& c = sent.constants;
+    c.frame = sent.past.frame;
     int32_t whole[4];
     if (!view::Fit(c.view, *picture, whole)) return;
     c.pixels_per_slope = std::abs(c.view.scale[1]) / c.view.high;
@@ -213,12 +224,14 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
         return context.RunPass(pass, out);
     };
     if (!run("face", *g_faces, {})) return;
-    if (!ray_tracing::Bounce() || !ray_bounce::Find(context, *picture, read, seen, g_faces, *g_found)) {
+    if (!ray_tracing::Bounce() || !ray_bounce::Find(context, *picture, read, seen, g_faces, c.frame, *g_found)) {
         if (!run("quarter", *g_quarter, {seen}) || !run("again", *g_again, {g_quarter}) ||
             !run("find", *g_found, {g_faces, g_quarter, g_again}))
             return;
     }
-    if (!run("even", *g_even, {g_faces, g_found}) || !run("evener", *g_found, {g_faces, g_even})) return;
+    gpu::Picture* gathered = steady_light::Gather(context, g_kept, c.view, sent.past, *g_faces, *g_found);
+    if (!gathered) return;
+    if (!run("even", *g_even, {g_faces, gathered}) || !run("evener", *g_found, {g_faces, g_even})) return;
     gpu::PassInfo pass{.hlsl = kHlsl,
                        .ps = "lay",
                        .in = {read, g_faces, g_found, seen},
@@ -229,6 +242,9 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     context.RunPass(pass, *picture);
 }
 
-void Reset() { g_faces = g_found = g_even = g_quarter = g_again = nullptr; }
+void Reset() {
+    g_faces = g_found = g_even = g_quarter = g_again = nullptr;
+    g_kept = {};
+}
 
 }  // namespace bounced_light

@@ -36,6 +36,9 @@ inline size_t Floats(const Movement& m) {
     return kMovementFloats + size_t(m.bodies) * kBodyFloats + size_t(m.wheels) * (sizeof(Wheel) / 4);
 }
 
+// a camera so far from the last frame's, or turned so much, shows something else
+bool Cut(const scene::Camera& now, const scene::Camera& before);
+
 // game thread: the movement since the last call, its bodies and wheels after it
 std::vector<float> Of(const scene::Camera& camera);
 
