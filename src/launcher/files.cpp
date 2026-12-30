@@ -84,6 +84,13 @@ std::string NameOf(const std::filesystem::path& path) {
     return paths::Utf8(std::filesystem::is_directory(path, ec) ? path.filename() : path.stem());
 }
 
+std::wstring Plain(const std::wstring& name) {
+    const int from = int(name.size());
+    std::string plain(size_t(WideCharToMultiByte(CP_ACP, 0, name.data(), from, nullptr, 0, "_", nullptr)), '\0');
+    WideCharToMultiByte(CP_ACP, 0, name.data(), from, plain.data(), int(plain.size()), "_", nullptr);
+    return std::filesystem::path(plain).wstring();
+}
+
 std::filesystem::path Free(const std::filesystem::path& folder, const std::wstring& wanted,
                            const std::wstring& ending) {
     std::wstring name;

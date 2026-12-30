@@ -1,25 +1,13 @@
 #include "common/mods.h"
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
-#include <miniz.h>
 #include <toml++/toml.hpp>
 
 #include <algorithm>
-#include <atomic>
-#include <cctype>
-#include <deque>
+#include <array>
+#include <cwctype>
 #include <fstream>
-#include <mutex>
 #include <set>
-#include <thread>
-#include <unordered_set>
+#include <string_view>
 
 #include "app/app.h"
 #include "common/paths.h"
@@ -31,403 +19,201 @@
 namespace fs = std::filesystem;
 
 namespace mods {
+
 namespace {
+
+// the folders of the disc, and the endings of files that only the Xbox version has
+constexpr std::array<std::wstring_view, 9> kDiscFolders = {L"resources", L"audio", L"flash", L"media",  L"video",
+                                                           L"anim",      L"tune",  L"city",  L"vehicle"};
+constexpr std::array<std::wstring_view, 15> kXbox = {L".xbpf", L".xbpmap", L".xbck", L".xsb",  L".xwb",
+                                                     L".dat",  L".bik",    L".csv",  L".tune", L".race",
+                                                     L".veh",  L".cfg",    L".xml",  L".skel", L".anim"};
+constexpr std::array<std::wstring_view, 4> kPs2 = {L".pck", L".bnk", L".td", L".pnach"};
+constexpr std::array<std::wstring_view, 3> kPictureFolders = {L"textures", L"replacements", L"replacement"};
+constexpr std::wstring_view kPs2Model = L".mesh.pck", kAssets = L"assets";
+constexpr const wchar_t* kConverted = L".converted";  // in mods, beside them
 
 std::vector<Mod> g_all;
 
-struct Installer {
-    std::mutex lock;
-    std::deque<fs::path> queue;
-    InstallProgress prog;
-    bool cancel = false;
-    bool has_completed = false;
-    std::string completed_folder;
-    std::thread worker;
-};
-Installer g_inst;
-
-std::string Lower(std::string s) {
-    for (char& c : s) c = char(std::tolower(uint8_t(c)));
-    return s;
+std::wstring Lower(const fs::path& path) {
+    std::wstring text = path.wstring();
+    std::ranges::transform(text, text.begin(), [](wchar_t c) { return wchar_t(std::towlower(c)); });
+    return text;
 }
 
-bool IsAssetDirName(const std::string& low) {
-    return low == "resources" || low == "audio" || low == "flash" || low == "media" || low == "video" ||
-           low == "anim" || low == "tune" || low == "city" || low == "vehicle";
+template <size_t N>
+bool In(const std::array<std::wstring_view, N>& all, const std::wstring& one) {
+    return std::ranges::find(all, one) != all.end();
 }
 
-bool IsXboxAssetExt(const std::string& ext) {
-    return ext == ".xbpf" || ext == ".xbpmap" || ext == ".xbck" || ext == ".xsb" || ext == ".xwb" || ext == ".dat" ||
-           ext == ".bik" || ext == ".csv" || ext == ".tune" || ext == ".race" || ext == ".veh" || ext == ".cfg" ||
-           ext == ".xml" || ext == ".skel" || ext == ".anim";
+bool Known(const std::wstring& folder) {
+    return folder == kAssets || In(kDiscFolders, folder) || In(kPictureFolders, folder);
 }
 
-bool IsPs2OnlyExt(const std::string& ext) { return ext == ".pck" || ext == ".bnk" || ext == ".td" || ext == ".pnach"; }
-
-bool IsTextureExt(const std::string& ext) { return ext == ".png" || ext == ".dds"; }
-
-void InspectMod(Mod& m) {
-    const fs::path root = Of(m);
+// those of a folder's files, and how many bytes they have
+std::vector<fs::path> Files(const fs::path& root, uint64_t& bytes) {
+    std::vector<fs::path> out;
     std::error_code ec;
-    m.there = fs::exists(root, ec) && fs::is_directory(root, ec);
-    m.name = paths::Utf8(root.filename());
-    m.author.clear();
-    m.version.clear();
-    m.text.clear();
-    m.bytes = 0;
-    m.file_count = 0;
-    m.has_assets = false;
-    m.has_textures = false;
-    m.has_ps2_meshes = false;
-    m.has_ps2_only = false;
-    m.ps2_mesh_count = 0;
-    m.assets_rel.clear();
-    m.textures_rel.clear();
-    if (!m.there) return;
-
-    // Optional mod.toml metadata
-    const fs::path toml_path = root / L"mod.toml";
-    if (fs::exists(toml_path, ec)) {
-        try {
-            toml::table t = toml::parse_file(toml_path.string());
-            if (auto v = t["name"].value<std::string>()) m.name = *v;
-            if (auto v = t["author"].value<std::string>()) m.author = *v;
-            if (auto v = t["version"].value<std::string>()) m.version = *v;
-            if (auto v = t["description"].value<std::string>()) m.text = *v;
-        } catch (...) {}
-    }
-
-    // Detect assets subfolder ("assets" / "ASSETS") vs direct game subfolders at root
-    for (const auto& entry : fs::directory_iterator(root, ec)) {
-        if (!entry.is_directory(ec)) continue;
-        const std::string low = Lower(paths::Utf8(entry.path().filename()));
-        if (low == ".xbox_cache") continue;
-        if (low == "assets") m.assets_rel = paths::Utf8(entry.path().filename());
-        if (low == "textures" || low == "replacements" || low == "replacement")
-            m.textures_rel = paths::Utf8(entry.path().filename());
-    }
-
-    bool root_has_tex = false;
-    bool any_xbox_ext = false;
-    for (const auto& entry : fs::recursive_directory_iterator(root, ec)) {
-        if (!entry.is_regular_file(ec)) continue;
-        const fs::path rel = entry.path().lexically_relative(root);
-        const std::string first = rel.empty() ? "" : Lower(paths::Utf8(rel.begin()->filename()));
-        if (first == ".xbox_cache") continue;
-
-        m.file_count++;
-        m.bytes += entry.file_size(ec);
-        const std::string fname = Lower(paths::Utf8(entry.path().filename()));
-        const std::string ext = Lower(paths::Utf8(entry.path().extension()));
-
-        if (IsTextureExt(ext)) {
-            if (!m.textures_rel.empty() && Lower(m.textures_rel) == first) {
-                m.has_textures = true;
-            } else if (first != "assets") {
-                root_has_tex = true;
-            }
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code no;
+        const std::wstring name = Lower(it->path().filename());
+        if (it->is_directory(no) && name.starts_with(L'.')) {
+            it.disable_recursion_pending();
+        } else if (it->is_regular_file(no)) {
+            out.push_back(it->path().lexically_relative(root));
+            bytes += it->file_size(no);
         }
-        const bool is_mesh_pck = fname.size() > 9 && fname.compare(fname.size() - 9, 9, ".mesh.pck") == 0;
-        if (is_mesh_pck) {
-            m.has_ps2_meshes = true;
-            m.ps2_mesh_count++;
-        } else if (IsPs2OnlyExt(ext)) {
-            m.has_ps2_only = true;
-        }
-        if (IsXboxAssetExt(ext)) any_xbox_ext = true;
-        if (IsXboxAssetExt(ext) || IsAssetDirName(first) || first == "assets") m.has_assets = true;
     }
-    if (!m.has_textures && root_has_tex && m.textures_rel.empty()) {
-        m.has_textures = true;
-        m.textures_rel = ".";
-    }
-    // If the mod has only PS2 files and no native Xbox asset extensions, mark has_assets accurately.
-    if ((m.has_ps2_only || m.has_ps2_meshes) && !any_xbox_ext) m.has_assets = false;
-}
-
-std::string FreeModFolder(const std::string& wanted) {
-    std::string clean;
-    for (char c : wanted) {
-        if (uint8_t(c) < 32 || std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos)
-            clean += '_';
-        else
-            clean += c;
-    }
-    while (!clean.empty() && (clean.back() == '.' || clean.back() == ' ')) clean.pop_back();
-    while (!clean.empty() && (clean.front() == '.' || clean.front() == ' ')) clean.erase(clean.begin());
-    if (clean.size() > 64) clean.resize(64);
-    if (clean.empty()) clean = "Mod";
-    std::error_code ec;
-    fs::create_directories(Into(), ec);
-    std::string out = clean;
-    for (int i = 2; fs::exists(Into() / paths::From(out), ec); ++i) out = clean + " " + std::to_string(i);
     return out;
 }
 
-bool InstallOne(const fs::path& src, std::string& out_folder, std::string& out_err) {
-    std::error_code ec;
-    fs::create_directories(Into(), ec);
-    const std::string base_name = paths::Utf8(fs::is_directory(src, ec) ? src.filename() : src.stem());
-    const std::string folder = FreeModFolder(base_name);
-    const fs::path dst = Into() / paths::From(folder);
+fs::path Converted(const fs::path& folder) { return Into() / kConverted / folder.filename(); }
 
-    {
-        std::lock_guard lock(g_inst.lock);
-        g_inst.prog.name = base_name;
-        g_inst.prog.done = 0;
-        g_inst.prog.total = 0;
-    }
-
-    if (fs::is_directory(src, ec)) {
-        uint64_t total = 0;
-        for (const auto& e : fs::recursive_directory_iterator(src, ec))
-            if (e.is_regular_file(ec)) total += e.file_size(ec);
-        {
-            std::lock_guard lock(g_inst.lock);
-            g_inst.prog.total = total;
-        }
-        fs::create_directories(dst, ec);
-        for (const auto& e : fs::recursive_directory_iterator(src, ec)) {
-            {
-                std::lock_guard lock(g_inst.lock);
-                if (g_inst.cancel) {
-                    fs::remove_all(dst, ec);
-                    return false;
-                }
-            }
-            if (!e.is_regular_file(ec)) continue;
-            const fs::path rel = e.path().lexically_relative(src);
-            const fs::path target = dst / rel;
-            fs::create_directories(target.parent_path(), ec);
-            fs::copy_file(e.path(), target, fs::copy_options::overwrite_existing, ec);
-            if (ec) {
-                out_err = "Failed to copy files";
-                fs::remove_all(dst, ec);
-                return false;
-            }
-            std::lock_guard lock(g_inst.lock);
-            g_inst.prog.done += e.file_size(ec);
-        }
-        out_folder = folder;
-        return true;
-    }
-
-    // ZIP extraction using miniz (streaming via FILE* so large 4 GB zips work without loading into RAM).
-    mz_zip_archive zip{};
-    mz_zip_zero_struct(&zip);
-    FILE* fp = _wfopen(src.c_str(), L"rb");
-    if (!fp) {
-        out_err = "Could not open ZIP file";
-        return false;
-    }
-    if (!mz_zip_reader_init_cfile(&zip, fp, 0, 0)) {
-        std::fclose(fp);
-        out_err = "Invalid or unsupported ZIP archive";
-        return false;
-    }
-
-    const mz_uint count = mz_zip_reader_get_num_files(&zip);
-    uint64_t total = 0;
-    std::set<std::string> top_segments;
-    for (mz_uint i = 0; i < count; ++i) {
-        mz_zip_archive_file_stat st{};
-        if (!mz_zip_reader_file_stat(&zip, i, &st) || st.m_is_directory) continue;
-        total += st.m_uncomp_size;
-        std::string n = st.m_filename;
-        std::replace(n.begin(), n.end(), '\\', '/');
-        while (!n.empty() && n.front() == '/') n.erase(n.begin());
-        const auto slash = n.find('/');
-        if (slash != std::string::npos)
-            top_segments.insert(n.substr(0, slash));
-        else if (!n.empty())
-            top_segments.insert("");
-    }
-    // Unwrap a single non-standard top-level wrapper folder (e.g. "SLF450X/" -> strip prefix).
-    std::string strip_prefix;
-    if (top_segments.size() == 1 && !top_segments.begin()->empty()) {
-        const std::string seg_low = Lower(*top_segments.begin());
-        if (seg_low != "assets" && seg_low != "textures" && !IsAssetDirName(seg_low))
-            strip_prefix = *top_segments.begin() + "/";
-    }
-
-    {
-        std::lock_guard lock(g_inst.lock);
-        g_inst.prog.total = total;
-    }
-
-    fs::create_directories(dst, ec);
-    bool ok = true;
-    for (mz_uint i = 0; i < count; ++i) {
-        {
-            std::lock_guard lock(g_inst.lock);
-            if (g_inst.cancel) {
-                ok = false;
-                break;
-            }
-        }
-        mz_zip_archive_file_stat st{};
-        if (!mz_zip_reader_file_stat(&zip, i, &st) || st.m_is_directory) continue;
-        std::string rel = st.m_filename;
-        std::replace(rel.begin(), rel.end(), '\\', '/');
-        while (!rel.empty() && rel.front() == '/') rel.erase(rel.begin());
-        if (!strip_prefix.empty() && rel.rfind(strip_prefix, 0) == 0) rel.erase(0, strip_prefix.size());
-        if (rel.empty() || rel.find("..") != std::string::npos) continue;
-
-        const fs::path target = dst / paths::From(rel);
-        fs::create_directories(target.parent_path(), ec);
-        FILE* out = _wfopen(target.c_str(), L"wb");
-        if (!out) {
-            out_err = "Failed to write extracted file";
-            ok = false;
-            break;
-        }
-        const bool extracted = mz_zip_reader_extract_to_cfile(&zip, i, out, 0) != 0;
-        std::fclose(out);
-        if (!extracted) {
-            out_err = "Failed to extract entry from ZIP";
-            ok = false;
-            break;
-        }
-        std::lock_guard lock(g_inst.lock);
-        g_inst.prog.done += st.m_uncomp_size;
-    }
-
-    mz_zip_reader_end(&zip);
-    std::fclose(fp);
-    if (!ok) {
-        fs::remove_all(dst, ec);
-        return false;
-    }
-    out_folder = folder;
-    return true;
+uint32_t Convert(const fs::path& folder, const fs::path& around) {
+    return ps2_mesh_conv::ConvertModFolder(folder / around, Converted(folder)).failed;
 }
 
-void WorkerLoop() {
-    for (;;) {
-        fs::path next;
-        {
-            std::lock_guard lock(g_inst.lock);
-            if (g_inst.queue.empty()) {
-                g_inst.prog.running = false;
-                g_inst.cancel = false;
-                return;
+void Read(Mod& mod) {
+    const fs::path root = Of(mod);
+    std::error_code ec;
+    Mod fresh{.folder = mod.folder, .on = mod.on, .linked = mod.linked, .there = fs::is_directory(root, ec)};
+    fresh.name = paths::Utf8(root.filename());
+    if (fresh.there) {
+        if (std::ifstream file(root / L"mod.toml"); file) try {
+                const toml::table about = toml::parse(file);
+                fresh.name = about["name"].value_or(fresh.name);
+                fresh.author = about["author"].value_or(fresh.author);
+                fresh.version = about["version"].value_or(fresh.version);
+                fresh.text = about["description"].value_or(fresh.text);
+            } catch (const toml::parse_error& e) {
+                LOGW("mods: %s has a mod.toml that cannot be read: %s", mod.folder.c_str(),
+                     std::string(e.description()).c_str());
             }
-            next = std::move(g_inst.queue.front());
-            g_inst.queue.pop_front();
-            g_inst.prog.running = true;
-            g_inst.prog.last_error.clear();
-        }
-        std::string folder, err;
-        const bool ok = InstallOne(next, folder, err);
-        std::lock_guard lock(g_inst.lock);
-        if (ok) {
-            g_inst.prog.last_installed = folder;
-            g_inst.completed_folder = folder;
-            g_inst.has_completed = true;
-        } else if (!g_inst.cancel && !err.empty()) {
-            g_inst.prog.last_error = err;
+        std::vector<fs::path> files = Files(root, fresh.bytes);
+        fresh.count = uint32_t(files.size());
+        const fs::path around = Wrapping(files);  // one unpacked by hand may still have it
+        if (!around.empty())
+            for (fs::path& file : files) file = file.lexically_relative(around);
+        fresh.has = Judge(files);
+        fresh.has.root = around / fresh.has.root;
+        fresh.has.pictures = around / fresh.has.pictures;
+        if (fresh.has.ps2_models) {
+            fresh.failed = Convert(root, around);
+            if (fresh.failed < fresh.has.ps2_models) fresh.converted = Converted(root);
         }
     }
+    mod = std::move(fresh);
 }
 
 }  // namespace
+
+fs::path Wrapping(const std::vector<fs::path>& files) {
+    fs::path out;
+    for (;;) {
+        std::set<std::wstring> folders;
+        fs::path next;
+        for (const fs::path& file : files) {
+            const fs::path rel = out.empty() ? file : file.lexically_relative(out);
+            // a file beside the folder, or a car's folder of models: this is the mod
+            if (!rel.has_parent_path()) return out;
+            if (!rel.parent_path().has_parent_path() && Lower(rel).ends_with(kPs2Model)) return out;
+            next = *rel.begin();
+            folders.insert(Lower(next));
+        }
+        if (folders.size() != 1 || Known(*folders.begin())) return out;
+        out /= next;
+    }
+}
+
+Contents Judge(const std::vector<fs::path>& files) {
+    Contents out;
+    bool loose = false;  // pictures in no folder of theirs
+    for (const fs::path& file : files) {
+        const std::wstring first = file.has_parent_path() ? Lower(*file.begin()) : L"";
+        const std::wstring name = Lower(file.filename()), ending = Lower(file.extension());
+        if (first == kAssets) out.root = *file.begin();
+        if (ending == L".png" || ending == L".dds") {
+            if (In(kPictureFolders, first)) {
+                out.textures = true;
+                out.pictures = *file.begin();
+            } else if (first != kAssets && !In(kDiscFolders, first) && name != L"cover.png") {
+                loose = true;
+            }
+        } else if (name.ends_with(kPs2Model)) {
+            out.ps2_models++;
+        } else if (In(kPs2, ending)) {
+            out.ps2_files = true;
+        } else if (In(kXbox, ending) || ((first == kAssets || In(kDiscFolders, first)) && ending != L".txt")) {
+            out.files = true;
+        }
+    }
+    if (!out.textures && loose) out.textures = true;  // from the mod's own folder on
+    return out;
+}
 
 std::vector<Mod>& All() { return g_all; }
 
 fs::path Into() { return app::ExeDir() / L"mods"; }
 
-fs::path Of(const Mod& mod) {
-    if (mod.linked) return paths::From(mod.folder);
-    return Into() / paths::From(mod.folder);
-}
+fs::path Of(const Mod& mod) { return mod.linked ? paths::From(mod.folder) : Into() / paths::From(mod.folder); }
 
 void Load(const void* settings) {
     g_all.clear();
-    const auto* root = static_cast<const toml::table*>(settings);
-    if (!root) return;
-    const auto* arr = (*root)["mods"].as_array();
-    if (!arr) return;
-    for (const toml::node& n : *arr) {
-        const auto* t = n.as_table();
+    const auto* list = (*static_cast<const toml::table*>(settings))["mods"].as_array();
+    if (!list) return;
+    for (const toml::node& node : *list) {
+        const toml::table* t = node.as_table();
         if (!t) continue;
-        Mod m;
-        m.folder = (*t)["folder"].value_or(std::string{});
-        m.on = (*t)["on"].value_or(true);
-        m.linked = (*t)["linked"].value_or(false);
-        if (!m.folder.empty()) g_all.push_back(std::move(m));
+        Mod mod{.folder = (*t)["folder"].value_or(std::string{}),
+                .on = (*t)["on"].value_or(true),
+                .linked = (*t)["linked"].value_or(false)};
+        if (!mod.folder.empty()) g_all.push_back(std::move(mod));
     }
 }
 
 void Save(void* settings) {
-    auto* root = static_cast<toml::table*>(settings);
-    if (!root) return;
-    toml::array arr;
-    for (const Mod& m : g_all) {
-        toml::table t;
-        t.insert("folder", m.folder);
-        t.insert("on", m.on);
-        if (m.linked) t.insert("linked", true);
-        arr.push_back(std::move(t));
+    toml::array list;
+    for (const Mod& mod : g_all) {
+        toml::table t{{"folder", mod.folder}, {"on", mod.on}};
+        if (mod.linked) t.insert("linked", true);
+        list.push_back(std::move(t));
     }
-    root->insert_or_assign("mods", std::move(arr));
+    static_cast<toml::table*>(settings)->insert_or_assign("mods", std::move(list));
 }
 
 void Look() {
-    std::error_code ec;
-    const fs::path root = Into();
-    fs::create_directories(root, ec);
-
-    // Refresh existing entries; drop deleted non-linked entries.
-    std::unordered_set<std::string> known;
-    std::vector<Mod> kept;
-    for (Mod& m : g_all) {
-        InspectMod(m);
-        if (!m.linked && !m.there) continue;
-        known.insert(Lower(m.folder));
-        kept.push_back(std::move(m));
-    }
-    g_all = std::move(kept);
-
-    // Discover newly added folders in mods\.
+    std::ranges::for_each(g_all, Read);
+    std::erase_if(g_all, [](const Mod& mod) { return !mod.linked && !mod.there; });
     std::vector<Mod> added;
-    for (const auto& entry : fs::directory_iterator(root, ec)) {
-        if (!entry.is_directory(ec)) continue;
-        const std::string folder = paths::Utf8(entry.path().filename());
-        if (known.count(Lower(folder))) continue;
-        Mod m;
-        m.folder = folder;
-        m.on = true;
-        InspectMod(m);
-        added.push_back(std::move(m));
+    std::error_code ec;
+    for (fs::directory_iterator it(Into(), ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code no;
+        const std::wstring name = Lower(it->path().filename());
+        if (!it->is_directory(no) || name.starts_with(L'.')) continue;
+        if (std::ranges::any_of(g_all, [&](const Mod& m) { return !m.linked && Lower(paths::From(m.folder)) == name; }))
+            continue;
+        Mod mod{.folder = paths::Utf8(it->path().filename())};
+        Read(mod);
+        added.push_back(std::move(mod));
     }
-    if (!added.empty()) g_all.insert(g_all.begin(), added.begin(), added.end());
+    g_all.insert(g_all.begin(), added.begin(), added.end());
 }
 
-std::vector<fs::path> EnabledTextureFolders() {
+std::vector<fs::path> TextureFolders() {
     std::vector<fs::path> out;
-    for (const Mod& m : g_all) {
-        if (!m.on || !m.there || !m.has_textures || m.textures_rel.empty()) continue;
-        const fs::path base = Of(m);
-        out.push_back(m.textures_rel == "." ? base : (base / paths::From(m.textures_rel)));
-    }
+    for (const Mod& mod : g_all)
+        if (mod.on && mod.has.textures) out.push_back(Of(mod) / mod.has.pictures);
     return out;
 }
 
 void Apply() {
-    std::vector<std::string> overlays;
-    for (const Mod& m : g_all) {
-        if (!m.on || !m.there) continue;
-        const fs::path base = Of(m);
-        if (m.has_ps2_meshes) {
-            const auto rep = ps2_mesh_conv::ConvertModFolder(base);
-            if (!rep.cache_root.empty()) overlays.push_back(rep.cache_root.string());
-        }
-        if (m.has_assets) {
-            const fs::path asset_root = m.assets_rel.empty() ? base : (base / paths::From(m.assets_rel));
-            overlays.push_back(asset_root.string());
-        }
+    std::vector<fs::path> roots;
+    for (const Mod& mod : g_all) {
+        if (!mod.on) continue;
+        if (mod.has.files) roots.push_back(Of(mod) / mod.has.root);
+        if (!mod.converted.empty()) roots.push_back(mod.converted);
     }
-    kernel::SetModOverlays(std::move(overlays));
+    kernel::SetOverlays(roots);
     texture_packs::Apply();
 }
 
@@ -436,48 +222,14 @@ void Changed() {
     Apply();
 }
 
-std::string Link(const fs::path& folder) {
-    const std::string utf8 = paths::Utf8(folder);
-    for (const Mod& m : g_all)
-        if (m.linked && paths::Same(paths::From(m.folder), folder)) return m.folder;
-    Mod m;
-    m.folder = utf8;
-    m.linked = true;
-    m.on = true;
-    InspectMod(m);
-    g_all.insert(g_all.begin(), std::move(m));
-    Changed();
-    return utf8;
+uint32_t Convert(const fs::path& folder) {
+    uint64_t bytes = 0;
+    return Convert(folder, Wrapping(Files(folder, bytes)));
 }
 
-void Install(const fs::path& src) {
-    std::lock_guard lock(g_inst.lock);
-    g_inst.queue.push_back(src);
-    if (!g_inst.prog.running) {
-        if (g_inst.worker.joinable()) g_inst.worker.join();
-        g_inst.prog.running = true;
-        g_inst.cancel = false;
-        g_inst.worker = std::thread(WorkerLoop);
-    }
-}
-
-void CancelInstall() {
-    std::lock_guard lock(g_inst.lock);
-    g_inst.cancel = true;
-    g_inst.queue.clear();
-}
-
-InstallProgress Progress() {
-    std::lock_guard lock(g_inst.lock);
-    return g_inst.prog;
-}
-
-bool TakeInstalled(std::string& out_folder) {
-    std::lock_guard lock(g_inst.lock);
-    if (!g_inst.has_completed) return false;
-    out_folder = std::move(g_inst.completed_folder);
-    g_inst.has_completed = false;
-    return true;
+void Forget(const Mod& mod) {
+    std::error_code ec;
+    fs::remove_all(Converted(Of(mod)), ec);
 }
 
 }  // namespace mods

@@ -191,9 +191,11 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 ## 8. Mods
 
+**Done**: loose files, textures and car parts of the PS2 version; see [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md). What was planned:
+
 - The files are in the `assets_x.dat*` archives, "Dave" format (`tools/dave.py`, documented in
-  [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md)). A `mods/` folder should enter at the game's own file
-  layer: a loose file with the same path wins over the archive. That layer is not mapped yet.
+  [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md)). A `mods/` folder enters at the game's own file
+  layer: a loose file with the same path wins over the archive.
 - This is also the base for `.hostfs` mods, which are loose files. Mods made for PS2 or PSP only work when the format is the
   same as on the Xbox; models and textures usually are not.
 - Memory: idea for later, untested. The runtime gives the game the console's 64 MB (`kPhysicalSize` in
@@ -243,7 +245,7 @@ Asked for by the user.
 - Done: the Add-ons tab, a section for each kind (`src/launcher/addons/page.cpp`), texture packs the first.
 - Done: the music library (`src/common/music/`, `src/game/player_songs.cpp`, `src/game/radio.cpp`; `music_mixed`). The player's folders take the
   place of the console's own soundtracks, which the game already knew how to list and play.
-- Next there: car mods, once the file layer of section 8 is mapped.
+- Next there: car mods.
 
 ## Beyond the List: Mouse in the Menus, Full Screen, Overlay
 

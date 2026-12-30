@@ -40,7 +40,13 @@ Entries of `assets_x.dat` that matter for the roadmap:
 - In `music` each folder is a station with all songs under it, and the songs beside them are one more, `.` in the settings. A station takes 500 songs, the list of every kind 1000: the game keeps each name in its memory. Settings: `[[music]]` with `folder`, `on`, `linked`, `left_out`.
 - `.installing` in either is a copy under way, cleaned at the launcher's start.
 
-## 5. Mods (planned, roadmap item 8)
-- Goal: a `mods/` folder where a loose file with the same path wins over the archive, which is also the basis for `.hostfs`-style mods.
-- The place to intercept is the game's own file layer, above the kernel's file calls: compressed entries never reach the kernel by name. That layer is **not mapped yet**.
-- Models and textures made for the PS2 or PSP versions use other formats; only format-neutral files can be shared.
+## 5. Mods
+- `src/common/mods.cpp`: a folder each in `mods/`, with an order and an optional `mod.toml`. Zips and folders are judged by the names in them (`Judge`): files for the Xbox version, pictures for the texture packs, models of the PS2 version. The launcher installs them (`src/launcher/addons/mod_install.cpp`); no name in a zip may leave the mod's folder (`Inside` in `source.cpp`).
+- `sdk/runtime/kernel/files.cpp` keeps an index of the mods' files by name (`SetOverlays`, built once at start). `src/game/mod_vfs.cpp` makes the game ask for them on the disc instead of in its archives: `0x1A2280` and `0x2B3BD0` (see game-internals).
+- With `XBE_VERBOSE=1` the log has `mods: D:\...` for every file taken from a mod.
+
+### Models of the PS2 version
+`src/common/ps2_mesh_conv.cpp` turns the parts of a car (`*.mesh.pck`) into `.mesh.xbck`, kept in `mods/.converted/<mod>`. Bodies (`<car>.pck`, `_g`, `_o`) and textures are not converted. Compared with the 105 parts that the Skyline has on both consoles: same vertices, texture coordinates and triangles.
+- A packet is a list of commands for the PS2's VIF, in batches of up to 42 vertices that end with `MSCAL` (`0x14`). `0x6C`: size of a step of the positions (2^-13 or 2^-14, by the part), then the bounds. `0x69` positions, `0x6A` normals, `0x6E` colors, `0x65` texture coordinates in 1/4096.
+- The lowest bit of a normal's x cuts the strip: no triangle ends in that vertex.
+- Texture coordinates may be written as steps from the one before (`0x66`, 8 bits, after `STROW` with the first and `STMOD 2`), mixed with whole ones in the same batch.

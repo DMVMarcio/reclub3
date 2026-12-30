@@ -295,6 +295,13 @@ first, which on 2026-12-25 was San Diego.
   requested the visible cursor, and closing them requested the hidden cursor again. The same states were recorded with mouse look and menu
   mouse input disabled.
 
+### Mods and save packs
+- Mods replace the game's files: one with all of `tune/` (15,848 files) starts a career, 662 of them read from the mod; a car's body and parts are read too.
+- The Skyline with its six stock parts from the PS2 version, on San Diego's street, looks the same as with the Xbox's. The 105 parts that both consoles have
+  match by vertices, texture coordinates and triangles; 106 convert in under 0.3 s.
+- In the launcher, in English and Portuguese: hostile zips (drive letters, `..`, roots) write nothing outside, broken and empty ones say so, names with accents work, a pack
+  of saves with another game's in it imports ours only, copies ask before they replace, and what is deleted or replaced goes to the Recycle Bin.
+
 ## Performance
 
 | Situation | FPS | Work per frame (median) | 99% |
@@ -330,6 +337,8 @@ profile loads with three copies of the game running at once.
 
 ## Not Verified
 
+- Exporting saves and choosing files for a mod or a pack: Windows' own dialogs. The mods and saves pages in Spanish, French, German and Italian.
+- Mods made by others for the Xbox version, and a modded car in the garage, in damage, and in multiplayer with players who do not have it.
 - A real mouse in the game's menus: how it feels, the map of the other cities, long lists that scroll, the car lists and shops of the garage, the race editor, the online
   menus, and the menus of Atlanta, Detroit and Tokyo.
 - Full screen on a second monitor, and with HDR.
@@ -408,6 +417,7 @@ profile loads with three copies of the game running at once.
 - Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
+- Mods of the PS2 version: only parts of cars (`*.mesh.pck`) are converted, not whole bodies, textures or sounds. A mod whose game files are replaced is read as the port starts: changing it needs a restart.
 - Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
   the light. Of street lamps, the six nearest do, up to 45 m, and only those with a cone of light: the game does not tell round and
   wall lamps from those of signs. Signs and tail lamps cast none. Dynamic lights reach what is on the screen,

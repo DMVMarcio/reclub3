@@ -38,7 +38,9 @@
 #include "launcher/addons/folder_question.h"
 #include "launcher/addons/music_install.h"
 #include "launcher/addons/music_section.h"
+#include "launcher/addons/mod_install.h"
 #include "launcher/addons/pack_install.h"
+#include "launcher/addons/save_packs.h"
 #include "launcher/addons/packs_section.h"
 #include "launcher/pad_setup_dialog.h"
 #include "launcher/profile_editor.h"
@@ -426,6 +428,8 @@ bool Run() {
     hardware::Start();
     update_panel::Start();
     game_check::Look();
+    mod_install::CleanUp();
+    save_packs::CleanUp();
     pack_install::CleanUp();
     music_install::CleanUp();
     scene::Start();
@@ -451,6 +455,7 @@ bool Run() {
             app::CancelGameCodeBuild();
             download::Cancel();
             update_panel::Cancel();
+            mod_install::Cancel();
             pack_install::Cancel();
             music_install::Cancel();
         }

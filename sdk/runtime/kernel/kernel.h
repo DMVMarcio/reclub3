@@ -202,8 +202,9 @@ bool DeleteSymbolicLink(const std::string& link);
 std::string QuerySymbolicLink(const std::string& link);
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle);  // host path or empty
 bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out);  // from a host folder or the disc image
-void SetModOverlays(std::vector<std::string> roots);  // priority-ordered host directories overlaid over D:
-bool HasModOverlay(const std::string& path);          // true if any enabled mod overlay contains this relative file
+// files of these folders stand for those of the same name under D:, of the first folder that has one
+void SetOverlays(const std::vector<std::filesystem::path>& roots);
+bool HasOverlay(const std::string& path);  // of a file, with D: or without
 
 // boot
 bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::string& game_dir, const std::string& data_dir);

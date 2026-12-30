@@ -19,7 +19,7 @@ namespace {
 std::mutex g_links_lock;
 std::map<std::string, std::string> g_links;    // upper case "\??\D:" -> "\Device\CdRom0"
 std::map<std::string, fs::path> g_devices;     // upper case device -> host directory
-std::vector<fs::path> g_mod_overlays;          // priority-ordered mod asset roots overlaid over D:
+std::unordered_map<std::string, std::string> g_overlay;  // under g_links_lock: name under D: in capitals, host file
 constexpr char kCdRom[] = "\\DEVICE\\CDROM0";
 
 std::string Upper(std::string s) {
@@ -232,6 +232,24 @@ struct Target {
     const Disc::Entry* entry = nullptr;  // there: the file or folder, null when missing
 };
 
+// the host file that stands for one of D:, by its name there in capitals; null for none. Under g_links_lock
+const std::string* Overlay(const std::string& upper) {
+    if (g_overlay.empty()) return nullptr;
+    size_t from = upper.find_first_not_of('\\');
+    if (from == std::string::npos) return nullptr;
+    auto found = g_overlay.find(upper.substr(from));
+    return found == g_overlay.end() ? nullptr : &found->second;
+}
+
+// as the runtime holds host paths, in the system's code page; empty for one that has no name there
+std::string HostName(const fs::path& p) {
+    try {
+        return p.string();
+    } catch (const std::system_error&) {
+        return {};
+    }
+}
+
 Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     std::string p = Normalize(xbox_path);
     if (root_handle) {
@@ -257,23 +275,7 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
         if (up.compare(0, e.first.size(), e.first) == 0 && (up.size() == e.first.size() || up[e.first.size()] == '\\'))
             if (!best || e.first.size() > best->first.size()) best = &e;
     if (!best) {
-        if (!p.empty() && p[0] != '\\' && p.find(':') == std::string::npos && !g_mod_overlays.empty()) {
-            std::vector<std::string> rel_parts;
-            size_t s = 0;
-            while (s < p.size()) {
-                size_t e = p.find('\\', s);
-                if (e == std::string::npos) e = p.size();
-                if (e > s) rel_parts.push_back(p.substr(s, e - s));
-                s = e + 1;
-            }
-            if (!rel_parts.empty()) {
-                std::error_code ec;
-                for (const fs::path& mod_root : g_mod_overlays) {
-                    fs::path candidate = MatchCase(mod_root, rel_parts);
-                    if (fs::exists(candidate, ec) && !fs::is_directory(candidate, ec)) return {candidate.string()};
-                }
-            }
-        }
+        if (const std::string* mod = Overlay(up)) return {*mod};
         return {};
     }
     std::vector<std::string> parts;
@@ -289,13 +291,7 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     for (auto& part : parts)
         if (part.find(':') != std::string::npos) return {};
     if (best->first == kCdRom) {
-        if (!parts.empty() && !g_mod_overlays.empty()) {
-            std::error_code ec;
-            for (const fs::path& mod_root : g_mod_overlays) {
-                fs::path candidate = MatchCase(mod_root, parts);
-                if (fs::exists(candidate, ec) && !fs::is_directory(candidate, ec)) return {candidate.string()};
-            }
-        }
+        if (const std::string* mod = Overlay(up.substr(best->first.size()))) return {*mod};
         if (const Disc* disc = MountedDisc()) return {{}, true, disc->Find(parts)};
     }
     return {MatchCase(best->second, parts).string()};
@@ -336,37 +332,30 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
 
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle) { return Resolve(xbox_path, root_handle).host; }
 
-void SetModOverlays(std::vector<std::string> roots) {
-    std::lock_guard<std::mutex> lock(g_links_lock);
-    g_mod_overlays.clear();
-    for (const std::string& r : roots) {
-        if (!r.empty()) g_mod_overlays.emplace_back(r);
+void SetOverlays(const std::vector<fs::path>& roots) {
+    std::unordered_map<std::string, std::string> files;
+    for (const fs::path& root : roots) {
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code no;
+            if (!it->is_regular_file(no)) continue;
+            std::string host = HostName(it->path()), name = HostName(it->path().lexically_relative(root));
+            if (host.empty() || name.empty())
+                LOG_FIRST(20, "files: a mod has a name that cannot be used here, in %s", HostName(root).c_str());
+            else
+                files.emplace(Upper(Normalize(name)), std::move(host));  // the first stays
+        }
     }
-    if (!g_mod_overlays.empty()) LOGI("files: %zu mod overlay(s) active over D:", g_mod_overlays.size());
+    std::lock_guard<std::mutex> lock(g_links_lock);
+    g_overlay = std::move(files);
+    if (!g_overlay.empty()) LOGR("files: %zu files stand for those of D:", g_overlay.size());
 }
 
-bool HasModOverlay(const std::string& path) {
-    std::lock_guard<std::mutex> lock(g_links_lock);
-    if (g_mod_overlays.empty() || path.empty()) return false;
-    std::string p = Normalize(path);
+bool HasOverlay(const std::string& path) {
+    std::string p = Upper(Normalize(path));
     if (p.size() >= 2 && p[1] == ':') p = p.substr(2);
-    while (!p.empty() && p.front() == '\\') p.erase(p.begin());
-    if (p.empty()) return false;
-    std::vector<std::string> parts;
-    size_t s = 0;
-    while (s < p.size()) {
-        size_t e = p.find('\\', s);
-        if (e == std::string::npos) e = p.size();
-        if (e > s) parts.push_back(p.substr(s, e - s));
-        s = e + 1;
-    }
-    if (parts.empty()) return false;
-    std::error_code ec;
-    for (const fs::path& mod_root : g_mod_overlays) {
-        fs::path candidate = MatchCase(mod_root, parts);
-        if (fs::exists(candidate, ec) && !fs::is_directory(candidate, ec)) return true;
-    }
-    return false;
+    std::lock_guard<std::mutex> lock(g_links_lock);
+    return Overlay(p) != nullptr;
 }
 
 bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out) {

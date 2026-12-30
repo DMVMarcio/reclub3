@@ -62,111 +62,143 @@ struct DecodedPacket {
     std::vector<uint16_t> indices;  // local indices into `verts`
 };
 
-// Decode a PS2 VIF packet (one or more MSCAL batches) into Xbox vertices and a stitched triangle strip.
-bool DecodeVifPacket(const uint8_t* pay, size_t pay_len, size_t start_off, size_t end_off, DecodedPacket& out) {
-    if (start_off >= pay_len) return false;
-    end_off = std::min(end_off, pay_len);
+// What the VIF, the unit that feeds the PS2's vector processor, is told to do. Only what the game's models use.
+constexpr uint8_t kVifAdd = 0x05;        // STMOD: how the numbers that follow are added to the row registers
+constexpr uint8_t kVifStart = 0x14;      // MSCAL: a batch is complete
+constexpr uint8_t kVifMask = 0x20;       // STMASK, one word of data
+constexpr uint8_t kVifRow = 0x30;        // STROW, four words
+constexpr uint8_t kVifColumn = 0x31;     // STCOL, four words
+constexpr uint8_t kVifUnpack = 0x60;     // and above: data, in the format of the low four bits
+constexpr uint32_t kAddDifferences = 2;  // STMOD: every number is the step from the one before
 
-    std::vector<int16_t> raw_pos;
-    std::vector<int16_t> raw_uv;
-    std::vector<uint8_t> raw_col;
-    std::vector<int8_t> raw_nrm;
+constexpr uint8_t kStep = 0x6C;       // V4-32: size of one step of the positions, then the batch's bounds
+constexpr uint8_t kPositions = 0x69;  // V3-16
+constexpr uint8_t kNormals = 0x6A;    // V3-8; the lowest bit of x says that no triangle ends in this vertex
+constexpr uint8_t kColors = 0x6E;     // V4-8
+constexpr uint8_t kUv32 = 0x64;       // V2-32, V2-16 and V2-8, one after the other in the same batch
+constexpr uint8_t kUv16 = 0x65;
+constexpr uint8_t kUv8 = 0x66;
 
-    auto flush_batch = [&]() {
-        const size_t n = raw_pos.size() / 3;
-        if (n < 3) {
-            raw_pos.clear();
-            raw_uv.clear();
-            raw_col.clear();
-            raw_nrm.clear();
-            return;
-        }
-        const uint16_t base_idx = uint16_t(out.verts.size());
-        for (size_t i = 0; i < n; ++i) {
-            XboxVertex v{};
-            v.x = float(raw_pos[i * 3 + 0]) / 8192.0f;
-            v.y = float(raw_pos[i * 3 + 1]) / 8192.0f;
-            v.z = float(raw_pos[i * 3 + 2]) / 8192.0f;
-            if (i * 2 + 1 < raw_uv.size()) {
-                v.u = float(raw_uv[i * 2 + 0]) / 4096.0f;
-                v.v = float(raw_uv[i * 2 + 1]) / 4096.0f;
-            }
-            if (i * 4 + 3 < raw_col.size()) {
-                const uint32_t r = raw_col[i * 4 + 0];
-                const uint32_t g = raw_col[i * 4 + 1];
-                const uint32_t b = raw_col[i * 4 + 2];
-                const uint32_t a = raw_col[i * 4 + 3];
-                v.color = (a << 24) | (r << 16) | (g << 8) | b;
-            } else {
-                v.color = 0x00808080;
-            }
-            if (i * 3 + 2 < raw_nrm.size()) {
-                v.normal_packed = PackNormalXbox(raw_nrm[i * 3 + 0], raw_nrm[i * 3 + 1], raw_nrm[i * 3 + 2]);
-            } else {
-                v.normal_packed = PackNormalXbox(0, 127, 0);
-            }
-            out.verts.push_back(v);
-        }
+struct Batch {
+    float step = 1.0f / 8192.0f;
+    std::vector<int16_t> positions;
+    std::vector<int32_t> uvs;
+    std::vector<uint8_t> colors;
+    std::vector<int8_t> normals;
+};
 
-        // Stitch to previous batch with degenerate triangles, preserving strip winding parity.
-        if (!out.indices.empty()) {
-            out.indices.push_back(out.indices.back());
-            if ((out.indices.size() & 1u) != 0) out.indices.push_back(out.indices.back());
-            out.indices.push_back(base_idx);
-        }
-        for (size_t i = 0; i < n; ++i) out.indices.push_back(uint16_t(base_idx + i));
+// Joins a batch to the packet's strip. Where the PS2 leaves a triangle out, the vertex before is repeated twice: the
+// triangles in between have no area, and the ones after keep the side they face.
+void AddBatch(const Batch& batch, DecodedPacket& out) {
+    const size_t count = batch.positions.size() / 3;
+    if (count < 3) return;
 
-        raw_pos.clear();
-        raw_uv.clear();
-        raw_col.clear();
-        raw_nrm.clear();
-    };
-
-    size_t o = start_off;
-    while (o + 4 <= end_off) {
-        const uint32_t w = ReadU32(pay, o);
-        if (w == 0xCDCDCDCDu) break;
-        const uint8_t cmd = uint8_t((w >> 24) & 0x7Fu);
-        const uint8_t num = uint8_t((w >> 16) & 0xFFu);
-
-        if (cmd == 0x00 || cmd == 0x01 || cmd == 0x02 || cmd == 0x03 || cmd == 0x04 || cmd == 0x05 || cmd == 0x06 ||
-            cmd == 0x07 || cmd == 0x10 || cmd == 0x11 || cmd == 0x13 || cmd == 0x15 || cmd == 0x17) {
-            o += 4;
-            continue;
-        }
-        if (cmd == 0x14) {  // MSCAL -> flush current vertex batch
-            flush_batch();
-            o += 4;
-            continue;
-        }
-        if (cmd >= 0x60) {
-            const uint32_t vn = (cmd >> 2) & 3u;
-            const uint32_t vl = cmd & 3u;
-            static constexpr uint32_t kBits[4] = {32, 16, 8, 16};
-            const uint32_t comps = vn + 1;
-            const uint32_t n = num ? uint32_t(num) : 256u;
-            const size_t byte_len = ((comps * kBits[vl] * n) + 31u) / 32u * 4u;
-            if (o + 4 + byte_len > end_off) break;
-
-            const size_t data_off = o + 4;
-            if (cmd == 0x69) {  // V3-16 positions
-                raw_pos.resize(n * 3);
-                for (size_t i = 0; i < n * 3; ++i) raw_pos[i] = ReadI16(pay, data_off + i * 2);
-            } else if (cmd == 0x65) {  // V2-16 UVs
-                raw_uv.resize(n * 2);
-                for (size_t i = 0; i < n * 2; ++i) raw_uv[i] = ReadI16(pay, data_off + i * 2);
-            } else if (cmd == 0x6E) {  // V4-8 colors
-                raw_col.assign(pay + data_off, pay + data_off + n * 4);
-            } else if (cmd == 0x6A) {  // V3-8 normals
-                raw_nrm.resize(n * 3);
-                for (size_t i = 0; i < n * 3; ++i) raw_nrm[i] = int8_t(pay[data_off + i]);
-            }
-            o += 4 + byte_len;
-            continue;
-        }
-        o += 4;
+    const uint16_t first = uint16_t(out.verts.size());
+    if (!out.indices.empty()) {
+        out.indices.push_back(out.indices.back());
+        out.indices.push_back(first);
+        if (out.indices.size() & 1u) out.indices.push_back(first);
     }
-    flush_batch();
+    for (size_t i = 0; i < count; ++i) {
+        XboxVertex v{};
+        v.x = float(batch.positions[i * 3 + 0]) * batch.step;
+        v.y = float(batch.positions[i * 3 + 1]) * batch.step;
+        v.z = float(batch.positions[i * 3 + 2]) * batch.step;
+        if (i * 2 + 1 < batch.uvs.size()) {
+            v.u = float(batch.uvs[i * 2 + 0]) / 4096.0f;
+            v.v = float(batch.uvs[i * 2 + 1]) / 4096.0f;
+        }
+        v.color = 0x00808080;
+        if (i * 4 + 3 < batch.colors.size()) {
+            const uint8_t* c = &batch.colors[i * 4];
+            v.color = (uint32_t(c[3]) << 24) | (uint32_t(c[0]) << 16) | (uint32_t(c[1]) << 8) | c[2];
+        }
+        bool cut = false;
+        v.normal_packed = PackNormalXbox(0, 127, 0);
+        if (i * 3 + 2 < batch.normals.size()) {
+            const int8_t* n = &batch.normals[i * 3];
+            v.normal_packed = PackNormalXbox(n[0], n[1], n[2]);
+            cut = (n[0] & 1) != 0;
+        }
+        out.verts.push_back(v);
+
+        if (cut && i >= 2) out.indices.insert(out.indices.end(), 2, uint16_t(first + i - 1));
+        out.indices.push_back(uint16_t(first + i));
+    }
+}
+
+// Decodes a VIF packet (one or more batches) into vertices and one triangle strip.
+bool DecodeVifPacket(const uint8_t* pay, size_t pay_len, size_t at, size_t end, DecodedPacket& out) {
+    end = std::min(end, pay_len);
+    Batch batch;
+    int32_t row[2] = {};
+    uint32_t add = 0;
+
+    while (at + 4 <= end) {
+        const uint32_t word = ReadU32(pay, at);
+        if (word == 0xCDCDCDCDu) break;
+        at += 4;
+        const uint8_t command = uint8_t((word >> 24) & 0x7Fu);
+
+        if (command < kVifUnpack) {
+            if (command == kVifStart) {
+                AddBatch(batch, out);
+                batch = Batch{};
+            } else if (command == kVifAdd) {
+                add = word & 3u;
+            } else if (command == kVifMask) {
+                at += 4;
+            } else if (command == kVifRow || command == kVifColumn) {
+                if (at + 16 > end) break;
+                if (command == kVifRow) std::memcpy(row, pay + at, sizeof(row));
+                at += 16;
+            }
+            continue;
+        }
+
+        static constexpr uint32_t kBits[4] = {32, 16, 8, 16};
+        const uint32_t named = (word >> 16) & 0xFFu;
+        const uint32_t n = named ? named : 256u;
+        const uint32_t numbers = (((command >> 2) & 3u) + 1) * n;
+        const size_t bytes = (numbers * kBits[command & 3u] + 31u) / 32u * 4u;
+        if (at + bytes > end) break;
+        const uint8_t* data = pay + at;
+        at += bytes;
+
+        // Bit 4 only says that a mask applies.
+        switch (command & ~0x10u) {
+            case kStep: {
+                float step;
+                std::memcpy(&step, data, 4);
+                if (step > 0.0f && step < 1.0f) batch.step = step;
+                break;
+            }
+            case kPositions:
+                for (size_t i = 0; i < numbers; ++i) batch.positions.push_back(ReadI16(data, i * 2));
+                break;
+            case kNormals:
+                for (size_t i = 0; i < numbers; ++i) batch.normals.push_back(int8_t(data[i]));
+                break;
+            case kColors:
+                batch.colors.insert(batch.colors.end(), data, data + numbers);
+                break;
+            case kUv32:
+            case kUv16:
+            case kUv8:
+                for (size_t i = 0; i < numbers; ++i) {
+                    int32_t value = command == kUv8    ? int8_t(data[i])
+                                    : command == kUv16 ? ReadI16(data, i * 2)
+                                                       : int32_t(ReadU32(data, i * 4));
+                    if (add) value += row[i & 1];
+                    if (add == kAddDifferences) row[i & 1] = value;
+                    batch.uvs.push_back(value);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    AddBatch(batch, out);
     return !out.verts.empty() && !out.indices.empty();
 }
 
@@ -311,12 +343,11 @@ bool ConvertMeshPckToXbck(const std::vector<uint8_t>& ps2_data, std::vector<uint
     return true;
 }
 
-Report ConvertModFolder(const fs::path& mod_root) {
+Report ConvertModFolder(const fs::path& mod_root, const fs::path& to) {
     Report rep;
     std::error_code ec;
     if (!fs::exists(mod_root, ec) || !fs::is_directory(mod_root, ec)) return rep;
 
-    const fs::path cache_dir = mod_root / L".xbox_cache";
     for (const auto& entry : fs::recursive_directory_iterator(mod_root, ec)) {
         if (!entry.is_regular_file(ec)) continue;
         const fs::path p = entry.path();
@@ -340,7 +371,7 @@ Report ConvertModFolder(const fs::path& mod_root) {
         // Replace .pck -> .xbck
         target_rel.replace(target_rel.size() - 4, 4, ".xbck");
 
-        const fs::path dst = cache_dir / paths::From(target_rel);
+        const fs::path dst = to / paths::From(target_rel);
         if (fs::exists(dst, ec) && fs::last_write_time(dst, ec) >= fs::last_write_time(p, ec)) {
             rep.cached++;
             continue;
@@ -362,13 +393,9 @@ Report ConvertModFolder(const fs::path& mod_root) {
         }
     }
 
-    if (rep.converted + rep.cached > 0) {
-        rep.cache_root = cache_dir;
-        if (rep.converted > 0) {
-            LOGI("ps2_mesh_conv: %s -> converted %u, cached %u, failed %u", paths::Utf8(mod_root.filename()).c_str(),
-                 rep.converted, rep.cached, rep.failed);
-        }
-    }
+    if (rep.converted + rep.failed)
+        LOGR("ps2_mesh_conv: %s: %u models converted, %u already were, %u could not be",
+             paths::Utf8(mod_root.filename()).c_str(), rep.converted, rep.cached, rep.failed);
     return rep;
 }
 

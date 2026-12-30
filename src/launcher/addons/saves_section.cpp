@@ -1,383 +1,280 @@
 #include "launcher/addons/saves_section.h"
 
 #include <algorithm>
-#include <cstdio>
-#include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "common/language.h"
 #include "common/paths.h"
-#include "common/save_packs.h"
+#include "launcher/addons/save_packs.h"
+#include "launcher/addons/source.h"
 #include "launcher/files.h"
+#include "launcher/words.h"
 #include "menu/ui.h"
 
 using namespace ui;
+using launcher::save_packs::Pack;
+using launcher::save_packs::Save;
 
 namespace launcher::saves_section {
+
 namespace {
 
-constexpr float kRow = 60, kGap = 6;
+constexpr float kRow = 60, kGap = 6, kPacksWidth = 540;
+
+enum class Sure { No, RemovePack, RemoveSave, Replace };  // what was asked about once
 
 struct State {
-    bool dirty = true;
-    std::vector<save_packs::Pack> packs;
-    std::string selected_pack;
-    std::string selected_save;
-    char new_name[64]{};
-    bool clone_active = false;
-    bool confirm_del_pack = false;
-    bool confirm_del_save = false;
+    bool looked = false;
+    std::vector<Pack> packs;
+    std::string pack, save;  // the chosen ones
+    char name[64]{};         // of a new pack
+    bool copy = false;       // the saves in use into it
+    Sure sure = Sure::No;
     std::string notice;
-    bool notice_ok = true;
-    double notice_until = 0.0;
+    bool fault = false;
+    double until = 0;  // the clock's seconds the notice is there
 };
 State g;
 
-bool Pt() { return language::g_setting == 9; }
-
-void Notify(const std::string& msg, bool ok = true) {
-    g.notice = msg;
-    g.notice_ok = ok;
-    g.notice_until = ImGui::GetTime() + 5.0;
+void Tell(const std::string& text, bool fault = false) {
+    g.notice = text;
+    g.fault = fault;
+    g.until = ImGui::GetTime() + 8;
 }
 
-void Refresh() {
+void Tell(const save_packs::Result& result) {
+    g.looked = false;
+    if (result.fault != save_packs::Fault::None)
+        Tell(words::Get(result.fault == save_packs::Fault::NoSaves ? words::SavesFaultNone : words::SavesFaultWrite),
+             true);
+    else if (result.replaced)
+        Tell(words::With(words::SavesReplaced, std::to_string(result.replaced)));
+    else
+        Tell(words::With(words::SavesCame, std::to_string(result.saves)));
+}
+
+const Pack& Chosen() {
+    const auto found = std::ranges::find(g.packs, g.pack, &Pack::id);
+    return found == g.packs.end() ? g.packs.front() : *found;
+}
+
+const Save* ChosenSave(const Pack& pack) {
+    const auto found = std::ranges::find(pack.saves, g.save, &Save::id);
+    return found == pack.saves.end() ? nullptr : &*found;
+}
+
+void Look() {
     g.packs = save_packs::List();
-    g.dirty = false;
-    const std::string active = save_packs::ActiveId();
-    auto find_pack = [&](const std::string& id) {
-        return std::find_if(g.packs.begin(), g.packs.end(), [&](const auto& p) { return p.id == id; });
-    };
-    if (find_pack(g.selected_pack) == g.packs.end()) g.selected_pack = active;
-    if (auto it = find_pack(g.selected_pack); it != g.packs.end()) {
-        auto sit =
-            std::find_if(it->saves.begin(), it->saves.end(), [&](const auto& s) { return s.id == g.selected_save; });
-        if (sit == it->saves.end()) g.selected_save = it->saves.empty() ? "" : it->saves.front().id;
-    } else {
-        g.selected_save.clear();
-    }
+    if (std::ranges::find(g.packs, g.pack, &Pack::id) == g.packs.end()) g.pack = save_packs::InUse();
+    const Pack& pack = Chosen();
+    if (!ChosenSave(pack)) g.save = pack.saves.empty() ? "" : pack.saves.front().id;
 }
 
-const save_packs::Pack* SelectedPack() {
-    for (const auto& p : g.packs)
-        if (p.id == g.selected_pack) return &p;
-    return g.packs.empty() ? nullptr : &g.packs.front();
+std::string NameOf(const Pack& pack) { return pack.id.empty() ? words::Get(words::SavesDefault) : pack.id; }
+
+// true on the second press; the button asks in between
+bool Twice(const char* id, ImVec2 from, ImVec2 size, words::Word name, words::Word asks, Sure what, bool can) {
+    const bool sure = g.sure == what;
+    if (!Button(id, from, size, words::Get(sure ? asks : name), sure ? Look::Main : Look::Plain, can)) return false;
+    g.sure = sure ? Sure::No : what;
+    return sure;
 }
 
-const save_packs::SaveEntry* SelectedSave(const save_packs::Pack* pack) {
-    if (!pack) return nullptr;
-    for (const auto& s : pack->saves)
-        if (s.id == g.selected_save) return &s;
-    return nullptr;
-}
-
-void DrawPacksList(ImVec2 from, ImVec2 size) {
+// a row with a name and what is known about it
+Area Line(const char* id, ImVec2 from, float width, bool chosen, const std::string& name, const std::string& facts,
+          float side) {
     ImDrawList* list = ImGui::GetWindowDrawList();
-    const std::string active = save_packs::ActiveId();
+    ImGui::SetNextItemAllowOverlap();
+    Area a = Touch(id, from, {width, S(kRow)});
+    const float lit = Ease(a.id, a.Lit() ? 1.0f : chosen ? 0.55f : 0.0f, 16), y = (a.from.y + a.to.y) / 2;
+    list->AddRectFilled(a.from, a.to, Paint(Mix(kPanel, kPanelHover, lit)), S(8));
+    if (chosen) list->AddRectFilled({a.from.x, y - S(15)}, {a.from.x + S(3), y + S(15)}, Paint(kAmber), S(2));
+    WriteLine(list, kStrong, {a.from.x + S(18), y - S(10)}, Paint(kText), name, width - S(36) - side);
+    WriteLine(list, kSmall, {a.from.x + S(18), y + S(12)}, Paint(kDim), facts, width - S(36) - side);
+    Focus(list, a, S(8));
+    return a;
+}
 
-    Write(list, kTab, {from.x + S(4), from.y}, Paint(kText), Pt() ? "Pacotes de Saves" : "Save Packs");
-    const float list_top = from.y + S(32);
-    const float create_h = S(96);
-    const float foot_h = S(96);
-    const float list_h = std::max(S(120), size.y - S(32) - create_h - foot_h - S(16));
-
-    ImGui::SetCursorScreenPos({from.x, list_top});
+// rows of this many in a window that scrolls; one draws the row at a place, of a width
+template <class One>
+void Scrolled(const char* id, ImVec2 from, ImVec2 size, size_t count, One one) {
+    ImGui::SetCursorScreenPos(from);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::BeginChild(
-        "##save_packs", {size.x, list_h}, ImGuiChildFlags_NavFlattened,
+        id, size, ImGuiChildFlags_NavFlattened,
         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    const float whole = float(g.packs.size()) * S(kRow + kGap) + S(4);
-    Scroll(std::max(whole - list_h, 0.0f));
+    const float whole = float(count) * S(kRow + kGap) + S(4);
+    Scroll(std::max(whole - size.y, 0.0f));
     const float top = ImGui::GetWindowPos().y - ImGui::GetScrollY() + S(2);
-
-    for (size_t i = 0; i < g.packs.size(); ++i) {
-        const auto& p = g.packs[i];
+    for (size_t i = 0; i < count; i++) {
         ImGui::PushID(int(i));
-        ImGui::SetNextItemAllowOverlap();
-        const ImVec2 pos{from.x, top + float(i) * S(kRow + kGap)};
-        Area a = Touch("##pk", pos, {size.x, S(kRow)});
-        const bool sel = (p.id == g.selected_pack);
-        const bool is_active = (p.id == active);
-        const float lit = Ease(a.id, a.Lit() ? 1.0f : sel ? 0.55f : 0.0f, 16);
-        const float y = (a.from.y + a.to.y) / 2;
-        list->AddRectFilled(a.from, a.to, Paint(Mix(kPanel, kPanelHover, lit)), S(8));
-        if (sel) list->AddRectFilled({a.from.x, y - S(15)}, {a.from.x + S(3), y + S(15)}, Paint(kAmber), S(2));
-
-        const std::string title = p.id.empty() ? (Pt() ? "Padrão (hdd)" : "Default (hdd)") : p.name;
-        const std::string sub = std::to_string(p.saves.size()) +
-                                (p.saves.size() == 1 ? " save  \xC2\xB7  " : " saves  \xC2\xB7  ") +
-                                Bytes(p.total_bytes);
-        WriteLine(list, kStrong, {a.from.x + S(18), y - S(10)}, Paint(kText), title, size.x - S(130));
-        WriteLine(list, kSmall, {a.from.x + S(18), y + S(11)}, Paint(kDim), sub, size.x - S(130));
-        Focus(list, a, S(8));
-        if (a.clicked || a.focused) {
-            if (g.selected_pack != p.id) {
-                g.selected_pack = p.id;
-                g.selected_save = p.saves.empty() ? "" : p.saves.front().id;
-                g.confirm_del_pack = false;
-                g.confirm_del_save = false;
-            }
-        }
-
-        // Active radio button on the right
-        Area r = Touch("##act", {a.to.x - S(108), y - S(16)}, S(96, 32));
-        const float on = Ease(r.id + 1, is_active ? 1.0f : 0.0f);
-        const ImVec2 dot{r.to.x - S(12), y};
-        list->AddCircle(dot, S(8), Paint(is_active ? kAmber : kFaint), 24, S(2));
-        if (on > 0.02f) list->AddCircleFilled(dot, S(4.5f) * on, Paint(kAmber), 24);
-        const std::string act_lbl = is_active ? (Pt() ? "Ativo" : "Active") : (Pt() ? "Usar" : "Use");
-        WriteLine(list, kSmall, {r.from.x + S(6), y}, Paint(is_active ? kAmber : kDim), act_lbl, S(68));
-        Focus(list, r, S(6));
-        if (r.clicked && !is_active) {
-            save_packs::SetActive(p.id);
-            Notify(Pt() ? "Pacote ativo alterado para: " + title : "Active pack set to: " + title);
-        }
+        one(i, ImVec2{from.x + S(2), top + S(kRow + kGap) * float(i)}, size.x - S(14));
         ImGui::PopID();
     }
-    ImGui::SetCursorScreenPos({from.x, top + whole});
+    ImGui::SetCursorScreenPos({from.x, top + whole - S(4)});
     ImGui::Dummy({1, 1});
+    ScrollBar(from, size, whole);
     ImGui::EndChild();
     ImGui::PopStyleVar();
+}
 
-    // New pack box
-    const float create_y = list_top + list_h + S(8);
-    Panel(list, {from.x, create_y}, {size.x, create_h});
-    Write(list, kSmall, {from.x + S(14), create_y + S(10)}, Paint(kDim),
-          Pt() ? "Novo pacote de saves" : "Create new save pack");
-
-    ImGui::SetCursorScreenPos({from.x + S(14), create_y + S(32)});
-    ImGui::PushItemWidth(size.x - S(148));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, Paint({0.07f, 0.07f, 0.09f, 1.0f}));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, S(6));
-    ImGui::InputTextWithHint("##new_pack_name", Pt() ? "Nome do pacote..." : "Pack name...", g.new_name,
-                             sizeof(g.new_name));
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-    ImGui::PopItemWidth();
-
-    if (Button("##create_pack", {from.x + size.x - S(124), create_y + S(29)}, {S(110), S(32)},
-               Pt() ? "Criar" : "Create", Look::Main)) {
-        std::string created;
-        const std::string nm = g.new_name[0] ? std::string(g.new_name) : (Pt() ? "Novo Pacote" : "New Pack");
-        if (save_packs::CreatePack(nm, g.clone_active, created)) {
-            g.new_name[0] = '\0';
-            g.selected_pack = created;
-            g.dirty = true;
-            Notify(Pt() ? "Pacote criado: " + created : "Created pack: " + created);
-        } else {
-            Notify(Pt() ? "Falha ao criar pacote." : "Failed to create pack.", false);
-        }
+void PackRow(const Pack& pack, ImVec2 from, float width, const std::string& in_use) {
+    const std::string facts =
+        words::With(words::SavesCount, std::to_string(pack.saves.size())) + "  \xC2\xB7  " + Bytes(pack.bytes);
+    Area a = Line("##pack", from, width, pack.id == g.pack, NameOf(pack), facts, S(110));
+    if ((a.clicked || a.focused) && g.pack != pack.id) {
+        g.pack = pack.id;
+        g.save = pack.saves.empty() ? "" : pack.saves.front().id;
+        g.sure = Sure::No;
     }
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const float y = (a.from.y + a.to.y) / 2;
+    const bool used = pack.id == in_use;
+    const std::string label = words::Get(used ? words::SavesInUse : words::SavesUse);
+    Area use = Touch("##use", {a.to.x - S(124), y - S(17)}, S(116, 34));
+    const float lit = Ease(use.id, use.Lit() ? 1.0f : 0.0f), on = Ease(use.id + 1, used ? 1.0f : 0.0f);
+    const ImVec2 dot{use.to.x - S(16), y};
+    list->AddCircle(dot, S(8), Paint(Mix(kFaint, kAmber, std::max(lit, on))), 24, S(2));
+    if (on > 0.02f) list->AddCircleFilled(dot, S(4.5f) * on, Paint(kAmber), 24);
+    const float wide = std::min(Measure(kSmall, label).x, S(80));
+    WriteLine(list, kSmall, {dot.x - S(16) - wide, y}, Paint(Mix(kDim, kAmber, std::max(lit, on))), label, S(80));
+    Focus(list, use, S(6));
+    if (use.clicked && !used) save_packs::Use(pack.id);
+}
 
-    ImGui::SetCursorScreenPos({from.x + S(14), create_y + S(66)});
-    ImGui::Checkbox(Pt() ? "Clonar saves do pacote ativo" : "Clone saves from active pack", &g.clone_active);
+void NewPack(ImVec2 from, float width) {
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    Panel(list, from, {width, S(136)});
+    const float x = from.x + S(18), wide = width - S(36);
+    Write(list, kSmall, {x, from.y + S(12)}, Paint(kDim), words::Get(words::SavesNew));
+    bool make = TextField("##name", {x, from.y + S(36)}, {wide - S(130), S(40)}, g.name, sizeof(g.name));
+    make |= Button("##create", {x + wide - S(120), from.y + S(37)}, S(120, 38), words::Get(words::SavesCreate),
+                   Look::Main, g.name[0] != 0);
+    Area a = Touch("##copy", {x, from.y + S(86)}, {wide, S(40)});
+    const float lit = Ease(a.id, a.Lit() ? 1.0f : 0.0f);
+    WriteLine(list, kSmall, {x, from.y + S(106)}, Paint(Mix(kDim, kText, lit)), words::Get(words::SavesCopyInUse),
+              wide - S(70));
+    Toggle(list, a.id, {a.to.x, from.y + S(106)}, g.copy, lit);
+    Focus(list, a, S(6));
+    if (a.clicked) g.copy = !g.copy;
+    if (!make || !g.name[0]) return;
+    if (const std::string id = save_packs::Create(g.name, g.copy); !id.empty()) {
+        g.name[0] = 0;
+        g.pack = id;
+    } else {
+        Tell(words::Get(words::SavesFaultWrite), true);
+    }
+    g.looked = false;
+}
 
-    // Pack import / export / open / delete buttons
-    const float by = create_y + create_h + S(8);
-    const float half = (size.x - S(10)) / 2;
-    const auto* sp = SelectedPack();
-    if (Button("##imp_pack", {from.x, by}, {half, S(38)}, Pt() ? "Importar pacote (.zip)" : "Import pack (.zip)",
-               Look::Plain)) {
-        for (const auto& zp : files::Choose(files::Kind::Zip)) {
-            std::string created;
-            if (save_packs::ImportPackZip(zp, "", created)) {
-                g.selected_pack = created;
-                g.dirty = true;
-                Notify(Pt() ? "Pacote importado: " + created : "Imported pack: " + created);
-            } else {
-                Notify(Pt() ? "ZIP não contém saves de MC3 válidos." : "ZIP has no valid MC3 saves.", false);
-            }
+void ExportTo(const Pack& pack, const std::string& save, const std::string& name) {
+    const std::filesystem::path to = files::SaveZip(paths::From(name + ".zip").wstring());
+    if (to.empty()) return;
+    const bool good = save_packs::Export(pack.id, save, to);
+    Tell(good ? words::With(words::SavesWent, paths::Utf8(to.filename())) : words::Get(words::SavesFaultWrite), !good);
+}
+
+void Packs(ImVec2 from, ImVec2 size) {
+    constexpr float kFoot = 136 + 12 + 40 + 8 + 40;
+    const float list = size.y - S(kFoot + 12);
+    const std::string in_use = save_packs::InUse();
+    Scrolled("##packs", from, {size.x, list}, g.packs.size(),
+             [&](size_t i, ImVec2 at, float width) { PackRow(g.packs[i], at, width, in_use); });
+    const float width = size.x - S(12), half = (width - S(10)) / 2, right = from.x + half + S(10);
+    float y = from.y + list + S(12);
+    NewPack({from.x, y}, width);
+    y += S(136 + 12);
+    const Pack& pack = Chosen();
+    if (Button("##import", {from.x, y}, {half, S(40)}, words::Get(words::SavesImportPack), Look::Plain))
+        for (const std::filesystem::path& path : files::Choose(files::Kind::Zip)) {
+            Tell(save_packs::ImportPack(path, g.pack));
         }
-    }
-    if (Button("##exp_pack", {from.x + half + S(10), by}, {half, S(38)},
-               Pt() ? "Exportar pacote (.zip)" : "Export pack (.zip)", Look::Plain, sp && !sp->saves.empty())) {
-        const std::wstring def_name = paths::From((sp->id.empty() ? "ReClub3_Saves" : sp->id) + ".zip").wstring();
-        if (auto out = files::SaveZip(def_name); !out.empty()) {
-            if (save_packs::ExportPackZip(sp->id, out))
-                Notify(Pt() ? "Pacote exportado com sucesso!" : "Pack exported successfully!");
-            else
-                Notify(Pt() ? "Erro ao exportar pacote." : "Failed to export pack.", false);
-        }
-    }
-    const float by2 = by + S(46);
-    if (Button("##open_pack", {from.x, by2}, {half, S(38)}, Pt() ? "Abrir pasta" : "Open folder", Look::Plain,
-               sp != nullptr)) {
-        files::Show(sp->root);
-    }
-    const bool can_del = sp && !sp->id.empty();
-    if (Button("##del_pack", {from.x + half + S(10), by2}, {half, S(38)},
-               g.confirm_del_pack ? (Pt() ? "Confirmar exclusão?" : "Confirm delete?")
-                                  : (Pt() ? "Excluir pacote" : "Delete pack"),
-               g.confirm_del_pack ? Look::Main : Look::Plain, can_del)) {
-        if (!g.confirm_del_pack) {
-            g.confirm_del_pack = true;
-        } else {
-            const std::string id = sp->id;
-            g.confirm_del_pack = false;
-            if (save_packs::DeletePack(id)) {
-                g.selected_pack.clear();
-                g.dirty = true;
-                Notify(Pt() ? "Pacote excluído." : "Pack deleted.");
-            }
-        }
+    if (Button("##export", {right, y}, {half, S(40)}, words::Get(words::SavesExportPack), Look::Plain,
+               !pack.saves.empty()))
+        ExportTo(pack, "", pack.id.empty() ? "ReClub 3" : pack.id);
+    y += S(48);
+    if (Button("##show", {from.x, y}, {half, S(40)}, words::Get(words::PackShow), Look::Plain))
+        files::Show(save_packs::Of(pack.id));
+    if (Twice("##remove", {right, y}, {half, S(40)}, words::SavesRemovePack, words::DeleteSure, Sure::RemovePack,
+              !pack.id.empty())) {
+        const bool gone = save_packs::Remove(pack.id);
+        Tell(words::Get(gone ? words::SavesBinned : words::SavesFaultWrite), !gone);
+        g.looked = false;
     }
 }
 
-void DrawIndividualSaves(ImVec2 from, ImVec2 size) {
+void Saves(ImVec2 from, ImVec2 size) {
     ImDrawList* list = ImGui::GetWindowDrawList();
     Panel(list, from, size);
-    const auto* sp = SelectedPack();
-    const float x = from.x + S(20), wide = size.x - S(40);
-    const std::string pack_title = !sp ? "" : (sp->id.empty() ? (Pt() ? "Padrão (hdd)" : "Default (hdd)") : sp->name);
-    Write(list, kTab, {x, from.y + S(18)}, Paint(kText),
-          (Pt() ? "Saves individuais — " : "Individual Saves — ") + pack_title, wide);
-
-    const float list_top = from.y + S(52);
-    const float foot_h = S(128);
-    const float list_h = std::max(S(100), size.y - S(64) - foot_h);
-
-    if (!sp || sp->saves.empty()) {
-        Write(list, kBody, {x, list_top + S(12)}, Paint(kDim),
-              Pt() ? "Nenhum save neste pacote ainda. Importe um save (.zip ou pasta) ou jogue com este pacote ativo."
-                   : "No saves in this pack yet. Import a save (.zip or folder) or play with this pack active.",
-              wide);
-    } else {
-        ImGui::SetCursorScreenPos({x, list_top});
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::BeginChild(
-            "##ind_saves", {wide, list_h}, ImGuiChildFlags_NavFlattened,
-            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-        const float whole = float(sp->saves.size()) * S(56 + kGap) + S(4);
-        Scroll(std::max(whole - list_h, 0.0f));
-        const float top = ImGui::GetWindowPos().y - ImGui::GetScrollY() + S(2);
-
-        for (size_t i = 0; i < sp->saves.size(); ++i) {
-            const auto& s = sp->saves[i];
-            ImGui::PushID(s.id.c_str());
-            const ImVec2 pos{x, top + float(i) * S(56 + kGap)};
-            Area a = Touch("##sv", pos, {wide, S(56)});
-            const bool sel = (s.id == g.selected_save);
-            const float lit = Ease(a.id, a.Lit() ? 1.0f : sel ? 0.55f : 0.0f, 16);
-            const float y = (a.from.y + a.to.y) / 2;
-            list->AddRectFilled(a.from, a.to, Paint(Mix({0.09f, 0.09f, 0.11f, 0.9f}, kPanelHover, lit)), S(7));
-            if (sel) list->AddRectFilled({a.from.x, y - S(14)}, {a.from.x + S(3), y + S(14)}, Paint(kAmber), S(2));
-
-            WriteLine(list, kStrong, {a.from.x + S(14), y - S(9)}, Paint(kText), s.name, wide - S(28));
-            const std::string meta =
-                s.id + "  \xC2\xB7  " + Bytes(s.bytes) + (s.modified.empty() ? "" : ("  \xC2\xB7  " + s.modified));
-            WriteLine(list, kSmall, {a.from.x + S(14), y + S(11)}, Paint(kDim), meta, wide - S(28));
-            Focus(list, a, S(7));
-            if (a.clicked || a.focused) {
-                if (g.selected_save != s.id) g.confirm_del_save = false;
-                g.selected_save = s.id;
-            }
-            ImGui::PopID();
-        }
-        ImGui::SetCursorScreenPos({x, top + whole});
-        ImGui::Dummy({1, 1});
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
+    const Pack& pack = Chosen();
+    const float x = from.x + S(20), wide = size.x - S(40), foot = from.y + size.y - S(142), top = from.y + S(58);
+    WriteLine(list, kTab, {x, from.y + S(30)}, Paint(kText), NameOf(pack), wide);
+    if (pack.saves.empty())
+        Write(list, kBody, {x, top + S(6)}, Paint(kDim), words::Get(words::SavesNone), wide);
+    else
+        Scrolled("##saves", {x, top}, {wide + S(12), foot - top - S(12)}, pack.saves.size(),
+                 [&](size_t i, ImVec2 at, float width) {
+                     const Save& save = pack.saves[i];
+                     Area a = Line("##save", at, width, save.id == g.save, save.name,
+                                   Bytes(save.bytes) + "  \xC2\xB7  " + save.modified, 0);
+                     if ((a.clicked || a.focused) && g.save != save.id) {
+                         g.save = save.id;
+                         g.sure = Sure::No;
+                     }
+                 });
+    const Save* save = ChosenSave(pack);
+    const float half = (wide - S(10)) / 2, right = x + half + S(10), second = foot + S(48);
+    std::vector<std::filesystem::path> chosen;
+    if (Button("##zip", {x, foot}, {half, S(40)}, words::Get(words::SavesFromZip), Look::Plain))
+        chosen = files::Choose(files::Kind::Zip);
+    if (Button("##folder", {right, foot}, {half, S(40)}, words::Get(words::SavesFromFolder), Look::Plain))
+        chosen = files::Choose(files::Kind::Folder);
+    save_packs::Result all;
+    for (const std::filesystem::path& path : chosen) {
+        const save_packs::Result one = save_packs::Import(path, pack.id);
+        all = {std::max(all.fault, one.fault), all.saves + one.saves, all.replaced + one.replaced};
     }
+    if (!chosen.empty()) Tell(all);
 
-    const auto* ss = SelectedSave(sp);
-    const float by = from.y + size.y - foot_h + S(4);
-    const float half = (wide - S(10)) / 2;
-
-    if (Button("##imp_save_zip", {x, by}, {half, S(36)}, Pt() ? "Importar save (.zip)" : "Import save (.zip)",
-               Look::Plain, sp != nullptr)) {
-        int total = 0;
-        for (const auto& p : files::Choose(files::Kind::Zip)) {
-            int n = 0;
-            if (save_packs::ImportSaveIntoPack(sp->id, p, n)) total += n;
-        }
-        if (total > 0) {
-            g.dirty = true;
-            Notify(Pt() ? std::to_string(total) + " save(s) importado(s)!"
-                        : std::to_string(total) + " save(s) imported!");
-        } else {
-            Notify(Pt() ? "Nenhum save válido encontrado." : "No valid saves found.", false);
-        }
+    const float third = (wide - S(20)) / 3, middle = x + third + S(10), last = middle + third + S(10);
+    if (Button("##export", {x, second}, {third, S(40)}, words::Get(words::SavesExport), Look::Plain, save != nullptr))
+        ExportTo(pack, save->id, save->name);
+    const std::string in_use = save_packs::InUse();
+    const auto used = std::ranges::find(g.packs, in_use, &Pack::id);
+    const bool there = save && used != g.packs.end() && std::ranges::count(used->saves, save->id, &Save::id);
+    const bool can = save && pack.id != in_use, asked = g.sure == Sure::Replace;
+    const bool pressed =
+        there ? Twice("##copy", {middle, second}, {third, S(40)}, words::SavesCopy, words::SavesReplaceSure,
+                      Sure::Replace, can)
+              : Button("##copy", {middle, second}, {third, S(40)}, words::Get(words::SavesCopy), Look::Plain, can);
+    if (pressed && (!there || asked)) Tell(save_packs::Copy(pack.id, save->id, in_use));
+    if (Twice("##remove", {last, second}, {third, S(40)}, words::Delete, words::DeleteSure, Sure::RemoveSave,
+              save != nullptr)) {
+        const bool gone = save_packs::Remove(pack.id, save->id);
+        Tell(words::Get(gone ? words::SavesBinned : words::SavesFaultWrite), !gone);
+        g.looked = false;
     }
-    if (Button("##exp_save_zip", {x + half + S(10), by}, {half, S(36)},
-               Pt() ? "Exportar save (.zip)" : "Export save (.zip)", Look::Plain, sp && ss)) {
-        const std::wstring def_name = paths::From(ss->name + ".zip").wstring();
-        if (auto out = files::SaveZip(def_name); !out.empty()) {
-            if (save_packs::ExportSaveZip(sp->id, ss->id, out))
-                Notify(Pt() ? "Save exportado: " + ss->name : "Exported save: " + ss->name);
-            else
-                Notify(Pt() ? "Falha ao exportar save." : "Failed to export save.", false);
-        }
-    }
-
-    const float by2 = by + S(44);
-    const std::string active = save_packs::ActiveId();
-    const bool can_copy_active = sp && ss && sp->id != active;
-    if (Button("##copy_to_act", {x, by2}, {half, S(36)},
-               can_copy_active ? (Pt() ? "Copiar p/ ativo" : "Copy to active")
-                               : (Pt() ? "Importar pasta" : "Import folder"),
-               Look::Plain, sp != nullptr)) {
-        if (can_copy_active) {
-            if (save_packs::CopySaveToPack(sp->id, ss->id, active)) {
-                g.dirty = true;
-                Notify(Pt() ? "Save copiado para o pacote ativo!" : "Save copied to active pack!");
-            }
-        } else {
-            int total = 0;
-            for (const auto& dir : files::Choose(files::Kind::Folder)) {
-                int n = 0;
-                if (save_packs::ImportSaveIntoPack(sp->id, dir, n)) total += n;
-            }
-            if (total > 0) {
-                g.dirty = true;
-                Notify(Pt() ? std::to_string(total) + " save(s) importado(s)!"
-                            : std::to_string(total) + " save(s) imported!");
-            }
-        }
-    }
-    if (Button("##del_save", {x + half + S(10), by2}, {half, S(36)},
-               g.confirm_del_save ? (Pt() ? "Confirmar?" : "Confirm?") : (Pt() ? "Excluir save" : "Delete save"),
-               g.confirm_del_save ? Look::Main : Look::Plain, sp && ss)) {
-        if (!g.confirm_del_save) {
-            g.confirm_del_save = true;
-        } else {
-            const std::string sid = ss->id;
-            g.confirm_del_save = false;
-            if (save_packs::DeleteSave(sp->id, sid)) {
-                g.selected_save.clear();
-                g.dirty = true;
-                Notify(Pt() ? "Save excluído." : "Save deleted.");
-            }
-        }
-    }
-
-    if (!g.notice.empty() && ImGui::GetTime() < g.notice_until) {
-        const ImVec4 col = g.notice_ok ? ImVec4{0.35f, 0.85f, 0.48f, 1.0f} : kRed;
-        WriteLine(list, kSmall, {x, from.y + size.y - S(16)}, Paint(col), g.notice, wide);
-    }
+    if (ImGui::GetTime() < g.until)
+        WriteLine(list, kSmall, {x, from.y + size.y - S(26)}, Paint(g.fault ? kRed : kAmber), g.notice, wide);
 }
 
 }  // namespace
 
 void Draw(ImVec2 from, ImVec2 size) {
-    if (g.dirty) Refresh();
-    const float left_w = std::min(S(560), size.x * 0.48f);
-    DrawPacksList(from, {left_w, size.y});
-    DrawIndividualSaves({from.x + left_w + S(18), from.y}, {size.x - left_w - S(18), size.y});
+    if (!std::exchange(g.looked, true)) Look();
+    ImGui::PushID("##left");  // both sides have a button of the same name
+    Packs(from, {S(kPacksWidth), size.y});
+    ImGui::PopID();
+    Saves({from.x + S(kPacksWidth + 8), from.y}, {size.x - S(kPacksWidth + 8), size.y});
 }
 
 bool Take(const std::filesystem::path& dropped) {
-    std::string ext = paths::Utf8(dropped.extension());
-    for (char& c : ext) c = char(std::tolower(uint8_t(c)));
-    if (ext != ".zip" || !save_packs::LooksLikeSaveZip(dropped)) return false;
-    std::string created;
-    if (save_packs::ImportPackZip(dropped, "", created)) {
-        g.selected_pack = created;
-        g.dirty = true;
-        Notify(Pt() ? "Pacote de saves importado: " + created : "Save pack imported: " + created);
-        return true;
-    }
-    return false;
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dropped, ec) && !source::IsZip(dropped)) return false;
+    if (!save_packs::Holds(dropped)) return false;
+    Tell(save_packs::ImportPack(dropped, g.pack));
+    return true;
 }
 
 }  // namespace launcher::saves_section

@@ -4,54 +4,50 @@
 #include <string>
 #include <vector>
 
-// Full Mod Manager: priority-ordered, toggleable, non-destructive VFS overlays over D:\ plus automatic texture
-// replacement mounting. Mods live in <ExeDir>/mods/<folder>/ (or linked external folders) and are persisted in
-// settings.toml under [mods].
+// The player's mods, a folder each in mods: files that stand for the game's own, which stay as they are, and pictures
+// that stand for its textures. Of two mods with the same file, the first in the list goes before.
 namespace mods {
 
-struct Mod {
-    std::string folder;  // UTF-8: folder name under mods\ or absolute path if linked
-    bool on = true;
-    bool linked = false;
-    bool there = true;
-    std::string name, author, version, text;
-    uint64_t bytes = 0;
-    uint32_t file_count = 0;
-    bool has_assets = false;
-    bool has_textures = false;
-    bool has_ps2_meshes = false;
-    bool has_ps2_only = false;
-    uint32_t ps2_mesh_count = 0;
-    std::string assets_rel;    // relative subpath overlaid onto D:\ (e.g. "" or "assets")
-    std::string textures_rel;  // relative subpath containing replacement .png/.dds textures
-};
+// what a mod holds, told by the names of its files
+struct Contents {
+    bool files = false;          // of the game's Xbox version
+    std::filesystem::path root;  // the folder in it that stands for the disc
+    bool textures = false;
+    std::filesystem::path pictures;  // the folder in it that has them
+    uint32_t ps2_models = 0;         // 3D models of the PlayStation 2 version, which ps2_mesh_conv.cpp makes the Xbox's
+    bool ps2_files = false;          // others of that version, of no use here
 
-struct InstallProgress {
-    bool running = false;
-    std::string name;
-    uint64_t done = 0;
-    uint64_t total = 0;
-    std::string last_error;
-    std::string last_installed;
+    bool Any() const { return files || textures || ps2_models; }
+};
+Contents Judge(const std::vector<std::filesystem::path>& files);  // by their paths in the mod
+// folders around a whole mod, as archives have, that are no part of it
+std::filesystem::path Wrapping(const std::vector<std::filesystem::path>& files);
+
+struct Mod {
+    std::string folder;  // UTF-8: its name in mods, or its path when linked
+    bool on = true;
+    bool linked = false;  // used from where it is, as only the settings can tell: never deleted
+    bool there = true;
+    std::string name, author, version, text;  // its mod.toml's, the name else the folder's
+    uint32_t count = 0;                       // of files
+    uint64_t bytes = 0;
+    Contents has;
+    std::filesystem::path converted;  // where its models are, made the Xbox's; empty for none
+    uint32_t failed = 0;              // models that could not be
 };
 
 std::vector<Mod>& All();
-std::filesystem::path Into();
+std::filesystem::path Into();  // where new ones are put
 std::filesystem::path Of(const Mod& mod);
 
 void Load(const void* settings);  // toml::table
 void Save(void* settings);
-void Look();
-void Apply();
-void Changed();
+void Look();     // at the folder: new ones go first, those gone leave the list; converts models not converted yet
+void Apply();    // the list to the game and the renderer
+void Changed();  // the list was changed: keeps it and applies it
+uint32_t Convert(const std::filesystem::path& folder);  // a mod's models; how many could not be
+void Forget(const Mod& mod);                            // what was made out of it
 
-std::vector<std::filesystem::path> EnabledTextureFolders();
-std::string Link(const std::filesystem::path& folder);
-
-// Background installation from .zip or folder (unwraps single wrapper folders automatically).
-void Install(const std::filesystem::path& src);
-void CancelInstall();
-InstallProgress Progress();
-bool TakeInstalled(std::string& out_folder);
+std::vector<std::filesystem::path> TextureFolders();  // of those that are on, by their order
 
 }  // namespace mods

@@ -1,21 +1,8 @@
 #include "launcher/addons/pack_install.h"
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
-#include <miniz.h>
-
 #include <algorithm>
-#include <cstdio>
 #include <cwctype>
 #include <deque>
-#include <fstream>
-#include <memory>
 #include <mutex>
 #include <thread>
 #include <unordered_set>
@@ -27,6 +14,7 @@
 #include "common/texture_packs.h"
 #include "core/log.h"
 #include "gpu/texturedumper.h"
+#include "launcher/addons/source.h"
 #include "launcher/files.h"
 
 namespace fs = std::filesystem;
@@ -34,6 +22,8 @@ namespace fs = std::filesystem;
 namespace launcher::pack_install {
 
 namespace {
+
+using File = source::Source::File;
 
 struct Job {
     fs::path from, root;  // root: the folder of packs it goes into
@@ -54,90 +44,6 @@ bool Went(uint64_t bytes) {  // false once the player gave up
     return !g.cancel;
 }
 
-// what a pack is read from: a folder or a .zip
-class Source {
-public:
-    struct File {
-        fs::path name;  // with its folders
-        uint64_t size = 0;
-        uint32_t index = 0;
-    };
-    virtual ~Source() = default;
-    virtual std::vector<File> List() = 0;
-    virtual bool Copy(const File& file, const fs::path& to) = 0;
-};
-
-// the pieces of a file as they come, into another
-struct Output {
-    std::ofstream file;
-    bool Put(const void* data, size_t size) {
-        file.write(static_cast<const char*>(data), std::streamsize(size));
-        return file && Went(size);
-    }
-};
-
-class FolderSource : public Source {
-public:
-    explicit FolderSource(fs::path root) : root_(std::move(root)) {}
-    std::vector<File> List() override {
-        std::vector<File> out;
-        std::error_code ec;
-        for (fs::recursive_directory_iterator it(root_, ec); !ec && it != fs::recursive_directory_iterator();
-             it.increment(ec))
-            if (it->is_regular_file(ec)) out.push_back({it->path().lexically_relative(root_), it->file_size(ec)});
-        return out;
-    }
-    bool Copy(const File& file, const fs::path& to) override {
-        std::ifstream in(root_ / file.name, std::ios::binary);
-        Output out{std::ofstream(to, std::ios::binary)};
-        std::vector<char> piece(1 << 18);
-        while (in.read(piece.data(), std::streamsize(piece.size())) || in.gcount())
-            if (!out.Put(piece.data(), size_t(in.gcount()))) return false;
-        return in.eof();
-    }
-
-private:
-    fs::path root_;
-};
-
-class ZipSource : public Source {
-public:
-    explicit ZipSource(const fs::path& path) : file_(_wfopen(path.c_str(), L"rb")) {
-        open_ = file_ && mz_zip_reader_init_cfile(&zip_, file_, 0, 0);
-    }
-    ~ZipSource() override {
-        if (open_) mz_zip_reader_end(&zip_);
-        if (file_) std::fclose(file_);
-    }
-    ZipSource(const ZipSource&) = delete;
-    ZipSource& operator=(const ZipSource&) = delete;
-    std::vector<File> List() override {
-        std::vector<File> out;
-        if (!open_) return out;
-        for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&zip_); i++) {
-            mz_zip_archive_file_stat stat;
-            if (!mz_zip_reader_file_stat(&zip_, i, &stat) || stat.m_is_directory || !stat.m_is_supported) continue;
-            // a name in another code page than UTF-8 loses only letters that no key has
-            std::u8string name;
-            for (const char* c = stat.m_filename; *c; c++) name += char8_t(static_cast<signed char>(*c) < 0 ? '_' : *c);
-            out.push_back({fs::path(name), stat.m_uncomp_size, i});
-        }
-        return out;
-    }
-    bool Copy(const File& file, const fs::path& to) override {
-        Output out{std::ofstream(to, std::ios::binary)};
-        auto put = [](void* to_file, mz_uint64, const void* data, size_t size) {
-            return static_cast<Output*>(to_file)->Put(data, size) ? size : 0;
-        };
-        return mz_zip_reader_extract_to_callback(&zip_, file.index, put, &out, 0);
-    }
-
-private:
-    FILE* file_;
-    mz_zip_archive zip_{};
-    bool open_ = false;
-};
-
 std::wstring Lower(std::wstring text) {
     std::ranges::transform(text, text.begin(), [](wchar_t c) { return wchar_t(std::towlower(c)); });
     return text;
@@ -154,18 +60,18 @@ std::wstring Keeps(const fs::path& file) {
     return ending == L".txt" || ending == L".md" ? file.filename().wstring() : L"";  // credits, a licence
 }
 
-Fault Install(Source& source, const fs::path& part) {
-    std::vector<Source::File> files = source.List();
+Fault Install(source::Source& from, const fs::path& part) {
+    std::vector<File> files = from.List();
     if (files.empty()) return Fault::Unreadable;
     // PCSX2's packs keep other choices beside this folder, under the same names: the first one is taken
-    std::ranges::stable_partition(files, [](const Source::File& f) {
+    std::ranges::stable_partition(files, [](const File& f) {
         return std::ranges::any_of(f.name, [](const auto& part) { return Lower(part.wstring()) == L"replacements"; });
     });
-    std::vector<std::pair<Source::File, std::wstring>> taken;
+    std::vector<std::pair<File, std::wstring>> taken;
     std::unordered_set<std::wstring> names;
     uint64_t whole = 0;
     bool pictures = false;
-    for (Source::File& file : files) {
+    for (File& file : files) {
         std::wstring name = Keeps(file.name);
         if (name.empty() || !names.insert(Lower(name)).second) continue;
         pictures |= IsPicture(file.name);
@@ -184,7 +90,7 @@ Fault Install(Source& source, const fs::path& part) {
         g.state.phase = Phase::Copying;
     }
     for (const auto& [file, name] : taken)
-        if (!source.Copy(file, part / name)) return Fault::Unreadable;
+        if (!from.Copy(file, part / name, Went)) return Fault::Unreadable;
     return Fault::None;
 }
 
@@ -203,14 +109,8 @@ constexpr const wchar_t* kPart = L".installing";
 Fault Copy(const Job& job, fs::path& to) {
     const fs::path part = job.root / kPart, &from = job.from;
     std::error_code ec;
-    std::unique_ptr<Source> source;
     const bool folder = fs::is_directory(from, ec);
-    if (folder)
-        source = std::make_unique<FolderSource>(from);
-    else
-        source = std::make_unique<ZipSource>(from);
-    Fault fault = Install(*source, part);
-    source.reset();
+    Fault fault = Install(*source::Open(from), part);
     to = files::Free(job.root, folder ? texture_packs::NameOf(from) : from.stem().wstring());
     if (fault == Fault::None && Went(0)) {
         fs::rename(part, to, ec);

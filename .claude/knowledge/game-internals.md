@@ -55,6 +55,11 @@ The title inlines render state writes, so state must be read from guest memory a
 | `0x3638D7` | Movie step: spins on `BinkWait` (`0x3ACDF0`), then `BinkNextFrame` (`0x3AD8D0`) |
 | `0x4085C0` | XACT engine clock: reads the APU sample counter, a hardware register |
 | `0x17A60` | `XGetFilePhysicalSortKey`: disc position used to order streaming reads |
+| `0x1A2280` | `fiStream::Open` cdecl(name, read only), on the device of `[0x4B26E8]`: the archives (`0x4B3B18`) once they are open |
+| `0x1A2320` | The same on a device: cdecl(name, device, read only). The game opens only the archives themselves this way |
+| `0x4B26A0` | The disc's device; `[0x5587D4]` the one of the saves |
+| `0x2B3BD0` | Archives' device, `+0x24`: cdecl(name, place, archive), al = found. `0x2B3B80` is its open |
+| `0x130E60` | Open for streaming: asks `+0x24`, then falls back to `0x1A2280` |
 
 ### Music
 - **The console's soundtracks** (discs the owner copied to it) are supported by the game itself, each as a choice of Options > Audio > Music. `0x1D3C0`, once at start, lists them with `0x325046` XFindFirstSoundtrack, `0x325027` XFindNextSoundtrack and `0x324EAF` XFindClose (shared with saves: a block marked `0x4E49434B` is only freed). Names go to the array at `0x4CB6B8`, playlists to `0x4CB6B0`; `0x4CB6A8` is the mode (0 the game's kinds, 1 soundtracks, 2 downloaded songs), `0x4AD81C` the choice in it.

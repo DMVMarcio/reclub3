@@ -15,6 +15,7 @@ Living changelog maintained continuously across chats and AI agents.
 ### Added
 - **Players in purple** on the small map and on the city's map in multiplayer, so that they are not mistaken for rivals (Multiplayer > Players in Purple).
 - The **F10 panel** has every option of the launcher, with the same look, help texts and six languages, and separate Multiplayer and Tools pages.
+- Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
 ### Changed
 - **Trees**: fuller crowns whose leaves no longer pop in and out or flicker, reaching farther away, and lit as round shapes by the sun, the moon, lamps and headlights instead of in hard wedges.
@@ -22,6 +23,10 @@ Living changelog maintained continuously across chats and AI agents.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- **Mods now really replace the game's files.** Until now they were listed, but the game went on reading its own.
+- **Car parts from the PlayStation 2 version** came out twice as large and with torn surfaces. They now match the Xbox's.
+- A .zip of a mod or of saves can no longer write outside its own folder, and saves of other games in it are left out.
+- Saves and packs that are deleted or replaced go to the **Recycle Bin** instead of being lost.
 - The **neon under cars** hardly showed: each tube now lights the road, the skirts and the wheels, on lowered cars and with ray traced shadows too.
 - Career races in multiplayer had **no rivals**.
 - Whoever won a career race in multiplayer got **no money and no unlocks**. Now everybody whose save has the race open gets the first prize, once.

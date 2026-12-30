@@ -121,7 +121,7 @@ std::string Link(const fs::path& folder) {
 }
 
 void Apply() {
-    std::vector<fs::path> folders = mods::EnabledTextureFolders();
+    std::vector<fs::path> folders = mods::TextureFolders();
     for (const Pack& pack : g_all)
         if (pack.on && pack.there) folders.push_back(Of(pack));
     gpu::texturedumper::SetPacks(std::move(folders));
