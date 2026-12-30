@@ -1,5 +1,6 @@
 #pragma once
-#include <span>
+#include <cstdint>
+#include <vector>
 
 #include "game/scene.h"
 #include "gpu/vertex.h"
@@ -13,8 +14,16 @@ struct Anchor {
     float material;  // packed colour, breadth and neighbouring leaf coverage, exact in 24 float bits
 };
 
-// Positions on the opaque green parts of a foliage card, in the draw's local coordinates.
-std::span<const Anchor> Of(const gpu::State& state, const gpu::Assembled& geometry);
+// What the foliage cards of a draw hold, in its local coordinates
+struct Shape {
+    std::vector<Anchor> anchors;  // on the opaque green parts, by their variation
+    scene::Vec3 middle{};
+    float radius = 0;
+    uint32_t used = 0;
+};
+
+const Shape* Of(const gpu::State& state, const gpu::Assembled& geometry);  // null when it has none
+void EndView();
 void Reset();
 
 }  // namespace foliage_surface

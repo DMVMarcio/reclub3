@@ -12,6 +12,7 @@
 
 #include "common/effects.h"
 #include "common/ray_tracing.h"
+#include "game/crowns.h"
 #include "game/light_hlsl.h"
 #include "game/light_sources.h"
 #include "game/materials.h"
@@ -33,9 +34,13 @@ struct Constants {
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 constexpr uint32_t kLightFloats = sizeof(Light) / sizeof(float);
 constexpr uint32_t kHeadFloats = kFloats - kLightFloats;
-static_assert(sizeof(Constants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
+struct SurfaceConstants : Constants {
+    crowns::List crowns;
+};
+static_assert(sizeof(SurfaceConstants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
 
-const char* const kHlsl = VIEW_HLSL("float3 up; float shadows; float4 light_[4];") LIGHT_HLSL FACES_HLSL R"(
+const char* const kHlsl =
+    VIEW_HLSL("float3 up; float shadows; float4 light_[4];" CROWNS) LIGHT_HLSL FACES_HLSL CROWNS_HLSL R"(
 Light Sent() {
     Light l = {light_[0].xyz, light_[0].w, light_[1].xyz, light_[1].w, light_[2].xyz, light_[2].w,
                light_[3].x, light_[3].y, light_[3].z, light_[3].w};
@@ -69,7 +74,11 @@ float4 surface(float4 p : SV_Position) : SV_Target {
     bool same = abs(before + at.z) < 0.03 + 0.01 * -at.z;
     // in this pass alone, which has no light: whether the city's relief is known
     float4 face = same && light_[0].x > 0 ? second_picture.Load(int3(p.xy, 0)) : 0;
-    return float4((face.z > 0 ? Unpacked(face.xy) : normalize(sum)) * 0.5 + 0.5, same ? 0.5 : 1);
+    float3 normal = face.z > 0 ? Unpacked(face.xy) : normalize(sum);
+    float radius;
+    float4 crown = Crown(at, radius);
+    normal = normalize(lerp(normal, crown.xyz + 1e-3, crown.w));
+    return float4(normal * 0.5 + 0.5, same ? 0.5 : 1);
 }
 
 float4 none(float4 p : SV_Position) : SV_Target { return 0; }
@@ -243,9 +252,14 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::Picture* faces = materials::Faces();
     if (faces && (faces->w != w || faces->h != h)) faces = nullptr;
     c.light.place[0] = faces ? 1.0f : 0.0f;
-    gpu::PassInfo pass{
-        .hlsl = kHlsl, .ps = "surface", .in = {depth, g_city, faces}, .constants = &c, .bytes = sizeof(c)};
-    if (!view::Fit(c.view, *t.picture, pass.rect) || !context.RunPass(pass, *g_surface)) return;
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "surface", .in = {depth, g_city, faces}};
+    if (!view::Fit(c.view, *t.picture, pass.rect)) return;
+    const SurfaceConstants surface{c, crowns::Shown()};
+    pass.constants = &surface;
+    pass.bytes = sizeof(surface);
+    if (!context.RunPass(pass, *g_surface)) return;
+    pass.constants = &c;
+    pass.bytes = sizeof(c);
     pass.in[2] = nullptr;
     pass.ps = "none";
     if (!context.RunPass(pass, *g_light)) return;

@@ -14,6 +14,7 @@
 #include "common/effects.h"
 #include "common/ray_tracing.h"
 #include "game/city_shade.h"
+#include "game/crowns.h"
 #include "game/light_hlsl.h"
 #include "game/materials.h"
 #include "game/menus.h"
@@ -41,8 +42,11 @@ struct Constants {
     city_shade::Land land;
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
+struct LightConstants : Constants {
+    crowns::List crowns;
+};
 
-#define SKY_CONSTANTS "float3 sun; float thick; float3 colour; float traced;" SHADE_LAND
+#define SKY_CONSTANTS "float3 sun; float thick; float3 colour; float traced;" SHADE_LAND CROWNS
 
 const std::string kHlsl = VIEW_HLSL(
     "float3 eye_right; float un0; float3 eye_up; float un1; float3 eye_back; float un2; "
@@ -58,7 +62,7 @@ static const int STEPS = 20;
 
 float3 World(float3 v) { return eye_right * v.x + eye_up * v.y + eye_back * v.z; }
 float3 Seen(float3 v) { return float3(dot(v, eye_right), dot(v, eye_up), dot(v, eye_back)); }
-)" SHADE_HLSL R"(
+)" SHADE_HLSL CROWNS_HLSL R"(
 // over a few pixels, for the flat faces of cars to blend
 float3 Facing(float2 pixel, float3 at) {
     float3 sum = Normal(pixel, at);
@@ -89,7 +93,11 @@ float4 light(float4 p : SV_Position) : SV_Target {
     if (depth.Load(int3(p.xy, 0)).r <= 0) return 0;
     float3 at = Place(p.xy), way = Seen(sun), up = Seen(float3(0, 1, 0));
     float3 normal = Facing(p.xy, at);
-    float faces = dot(normal, way);
+    float radius;
+    float4 crown = Crown(at, radius);
+    normal = normalize(lerp(normal, crown.xyz + 1e-3, crown.w));
+    // some of it comes through the leaves to the crown's other side
+    float faces = lerp(dot(normal, way), 0.3 + 0.7 * dot(crown.xyz, way), crown.w);
     if (faces <= 0) return 0;
     // light that only grazes a wall comes and goes with its flat faces
     faces *= smoothstep(0, 0.10, faces);
@@ -133,7 +141,7 @@ const std::string kRays = RAY_VIEW_HLSL(SKY_CONSTANTS) R"(
 Texture2D<float4> shade : register(t1);
 
 SamplerState clamped : register(s0);
-)" SHADE_HLSL R"(
+)" SHADE_HLSL CROWNS_HLSL R"(
 static const float REACH = 220;  // metres around the camera whose shapes are known
 static const float SUN = 0.009;  // how far from its middle light comes from, twice the sun's
 
@@ -141,8 +149,17 @@ void shadow(float4 p : SV_Position) {
     float comes = 0;
     if (depth.Load(int3(p.xy, 0)).r > 0) {
         float3 at = Place(p.xy), normal = Normal(p.xy, at);
-        if (dot(normal, Seen(sun)) > 0) {
+        float3 to = Seen(sun);
+        float radius;
+        float4 crown = Crown(at, radius);
+        if (dot(normal, to) > 0 || crown.w > 0.5) {
             float3 from = Above(at, normal);
+            // from where the crown ends: its own cards would throw their straight shadows on each other
+            if (crown.w > 0.5) {
+                float along = dot(crown.xyz, to);
+                float out_ = sqrt(max(along * along + 1.08 - dot(crown.xyz, crown.xyz), 0)) - along;
+                from = eye_place + World(at) + sun * out_ * radius;
+            }
             float3 side = normalize(cross(sun, float3(0, 1, 0))), over = cross(side, sun);
             float turn = (Turn(p.xy) * 15 + Begin(p.xy)) * 0.3927, far = sqrt(Turn(p.xy + 1) + 0.03);
             float3 way = normalize(sun + (side * cos(turn) + over * sin(turn)) * far * SUN);
@@ -208,7 +225,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     std::memcpy(&g_sent, values, sizeof(g_sent));
     g_known = g_sent.colour[1] > 0;
     if (!g_known || !Wanted()) return;
-    Constants c = g_sent;
+    LightConstants c{g_sent, crowns::Shown()};
     // no light before its shadows: walls in the dark would flash up as a city begins
     gpu::Picture* shade = city_shade::Find(context, {c.way[0], c.way[1], c.way[2]}, c.land);
     if (!shade) return Prepare(context, "light", *picture, g_light_ready);

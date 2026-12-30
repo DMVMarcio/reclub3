@@ -94,7 +94,7 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 // the next
 void BeginScene(X86Context& ctx, uint8_t*) {
     lightning::Step(CameraToCome());
-    const bool detail = foliage::Wanted();
+    const bool detail = foliage::Watched();
     if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted() && !detail) return;
     SendDrawing(ctx);
     scene::Camera camera = CameraToCome();
@@ -152,12 +152,13 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (bounced_light::Wanted()) bounced_light::Send(camera);
     if (streets) street_air::Step(camera.place);
     if (grass::Wanted()) grass::Send(camera);
-    if (detail) foliage::Send();
     if (lightning::Wanted()) lightning::Send(camera);
     if (clouds::Wanted()) clouds::Send(camera);
     if (sun_moon::Wanted()) sun_moon::Send(camera);
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (night_sky::Wanted()) night_sky::Send(ctx, camera);
+    // after all of the sky, which goes wherever the depth has nothing, as it does behind these leaves
+    if (detail) foliage::Send();
     if (low_mist::Wanted()) low_mist::Send(camera, seen);
     if (steam::Wanted()) steam::Step(camera.place);
     if (litter_pass::Wanted()) litter_pass::Send(camera, seen);
@@ -187,20 +188,6 @@ void AfterParticles(X86Context& ctx, uint8_t*) {
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
     if (ctx.ebp != kCarPhase) return;
-    {
-        static uint32_t last_sig = 0xFFFFFFFFu;
-        const uint32_t cfg = R32(0x53F2E0u);
-        const uint32_t city = (cfg && !(cfg & 3u)) ? R32(cfg) : 0xFFu;
-        const uint32_t mode = (cfg && !(cfg & 3u)) ? R32(cfg + 0x18u) : 0xFFu;
-        const uint32_t rules = R32(0x53F2D4u);
-        const uint32_t sig = (city & 0xFFu) | ((mode & 0xFFu) << 8) | ((rules & 0xFFu) << 16);
-        if (sig != last_sig) {
-            last_sig = sig;
-            const uint32_t garage_count = G<uint8_t>(0x53F80Cu);
-            LOGI("scene: entering city render (city=%u, mode=%u, rules=%u, garage_cars=%u)", city, mode, rules,
-                 garage_count);
-        }
-    }
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
         city_shape::Gather(ctx);
     if (ray_tracing::Any()) ray_blocks::Teach(ctx, ReadCamera());

@@ -5,6 +5,7 @@
 namespace foliage {
 
 bool Wanted();
+bool Watched();  // whether leafy cards are to be found: for the leaves or for lights to see crowns by
 void SendBegin(const scene::Camera& camera);
 void Send();
 

@@ -16,16 +16,19 @@ using namespace scene;
 namespace {
 
 using foliage_surface::Anchor;
+using foliage_surface::Shape;
 
 constexpr uint32_t kSourceAlpha = 0x302, kInverseSourceAlpha = 0x303;
 constexpr uint32_t kTextureCoordinates = 1u << 9;  // D3DVSDE_TEXCOORD0
-constexpr size_t kTextures = 512, kShapes = 256, kAnchors = 1024;
-constexpr float kDensity = 11;  // candidates per square metre of the card
+constexpr size_t kTextures = 512, kShapes = 512, kAnchors = 4096;
+constexpr uint32_t kStale = 600;  // views since a kept one was last used
+constexpr float kDensity = 11;    // candidates per square metre of the card
 
 struct Mask {
     std::vector<uint16_t> leaves;
     uint32_t width = 0, height = 0;
     uint32_t breadth = 0;
+    uint32_t used = 0;
 
     uint16_t At(float u, float v) const {
         if (!std::isfinite(u) || !std::isfinite(v)) return 0;
@@ -36,7 +39,21 @@ struct Mask {
 };
 
 std::unordered_map<uint64_t, Mask> g_masks;
-std::unordered_map<uint64_t, std::vector<Anchor>> g_shapes;
+std::unordered_map<uint64_t, Shape> g_shapes;
+uint32_t g_view = 0;
+
+// the kept one of that key, made when there is none; what no view has used lately goes first
+template <typename T, typename Make>
+T& Kept(std::unordered_map<uint64_t, T>& all, size_t most, uint64_t key, Make make) {
+    auto found = all.find(key);
+    if (found == all.end()) {
+        if (all.size() >= most) std::erase_if(all, [](const auto& e) { return g_view - e.second.used > kStale; });
+        if (all.size() >= most) all.clear();
+        found = all.emplace(key, make()).first;
+    }
+    found->second.used = g_view;
+    return found->second;
+}
 
 DXGI_FORMAT Compressed(gpu::Host host) {
     switch (host) {
@@ -68,7 +85,8 @@ Mask FindLeaves(const gpu::TextureDesc& desc, DXGI_FORMAT format, const uint8_t*
         covered++;
         const auto [blue, green, red] = std::array{pixel[0], pixel[1], pixel[2]};
         const bool leafy = green > 17 && green * 25 > red * 23 && green * 25 > blue * 30;
-        if (leafy) mask.leaves[at] = uint16_t((red >> 3) << 11 | (green >> 2) << 5 | (blue >> 3));
+        // where a card is thin the picture shows more of what is behind it
+        if (leafy && pixel[3] > 170) mask.leaves[at] = uint16_t((red >> 3) << 11 | (green >> 2) << 5 | (blue >> 3));
         leaves += leafy;
         const auto [low, high] = std::minmax({blue, green, red});
         saturated_non_leaf += !leafy && high > 80 && high - low > 50;
@@ -97,10 +115,11 @@ float Random(uint32_t n) {
     return float((n ^ (n >> 16)) & 0xFFFFFF) / 16777216;
 }
 
-std::vector<Anchor> Scatter(const gpu::Assembled& geometry, const Mask& mask) {
+Shape Scatter(const gpu::Assembled& geometry, const Mask& mask) {
     static ray_mesh::Mesh mesh;
     if (!ray_mesh::Read(geometry, nullptr, mesh)) return {};
-    std::vector<Anchor> anchors;
+    Shape shape;
+    auto& anchors = shape.anchors;
     for (size_t i = 0; i < mesh.triangles.size() && anchors.size() < kAnchors; i += 3) {
         const auto& a = mesh.vertices[mesh.triangles[i]];
         const auto& b = mesh.vertices[mesh.triangles[i + 1]];
@@ -123,48 +142,60 @@ std::vector<Anchor> Scatter(const gpu::Assembled& geometry, const Mask& mask) {
             const float du = 2.0f / mask.width, dv = 2.0f / mask.height;
             const uint32_t neighbours = (mask.At(u - du, v) != 0) + (mask.At(u + du, v) != 0) +
                                         (mask.At(u, v - dv) != 0) + (mask.At(u, v + dv) != 0);
+            if (neighbours < 2) continue;
             const float material = float(colour | mask.breadth << 16 | neighbours << 21);
             anchors.push_back({Vec3{a.place[0], a.place[1], a.place[2]} + first * s + second * t, Random(id + 2),
                                normal * (1 / area), material});
         }
     }
-    return anchors;
+    if (anchors.empty()) return shape;
+    std::ranges::sort(anchors, {}, &Anchor::variation);
+    Vec3 low = anchors[0].place, high = low;
+    for (const Anchor& anchor : anchors) {
+        for (size_t k = 0; k < 3; k++) {
+            low[k] = std::min(low[k], anchor.place[k]);
+            high[k] = std::max(high[k], anchor.place[k]);
+        }
+    }
+    shape.middle = (low + high) * 0.5f;
+    for (const Anchor& anchor : anchors) {
+        const Vec3 off = anchor.place - shape.middle;
+        shape.radius = std::max(shape.radius, std::sqrt(Dot(off, off)));
+    }
+    return shape;
 }
 
 }  // namespace
 
 namespace foliage_surface {
 
-std::span<const Anchor> Of(const gpu::State& state, const gpu::Assembled& geometry) {
+const Shape* Of(const gpu::State& state, const gpu::Assembled& geometry) {
     const auto simple = [&](uint32_t method) { return state.simple[method >> 2]; };
     if (state.ps || !(state.vs_handle & 1) || !(geometry.regs & kTextureCoordinates) || !state.rs[gpu::kRsZEnable] ||
         !simple(gpu::kMZWriteEnable) || !simple(gpu::kMColorWriteEnable) || !simple(gpu::kMAlphaTestEnable) ||
         !simple(gpu::kMBlendEnable) || simple(gpu::kMSrcBlend) != kSourceAlpha ||
         simple(gpu::kMDestBlend) != kInverseSourceAlpha)
-        return {};
+        return nullptr;
 
     gpu::TextureDesc desc;
     if (!gpu::DescribeStage(state, 0, desc) || desc.cube || desc.depth != 1 || desc.width < 32 || desc.height < 32 ||
         desc.width > 512 || desc.height > 512)
-        return {};
+        return nullptr;
     const DXGI_FORMAT format = Compressed(gpu::Format(desc.format).host);
-    if (format == DXGI_FORMAT_UNKNOWN) return {};
+    if (format == DXGI_FORMAT_UNKNOWN) return nullptr;
     const auto* data = static_cast<const uint8_t*>(kernel::HostPtr(desc.data));
     uint64_t key = TextureKey(desc, data);
-    if (g_masks.size() >= kTextures) g_masks.clear();
-    auto [entry, made] = g_masks.try_emplace(key);
-    if (made) entry->second = FindLeaves(desc, format, data);
-    const Mask& mask = entry->second;
-    if (mask.leaves.empty()) return {};
+    const Mask& mask = Kept(g_masks, kTextures, key, [&] { return FindLeaves(desc, format, data); });
+    if (mask.leaves.empty()) return nullptr;
 
     const uint64_t mesh = ray_mesh::Key(geometry, nullptr);
-    if (!mesh) return {};
+    if (!mesh) return nullptr;
     key = gpu::Hash(&mesh, sizeof(mesh), key);
-    if (g_shapes.size() >= kShapes) g_shapes.clear();
-    auto [shape, added] = g_shapes.try_emplace(key);
-    if (added) shape->second = Scatter(geometry, mask);
-    return shape->second;
+    const Shape& shape = Kept(g_shapes, kShapes, key, [&] { return Scatter(geometry, mask); });
+    return shape.anchors.empty() ? nullptr : &shape;
 }
+
+void EndView() { g_view++; }
 
 void Reset() {
     g_masks.clear();
