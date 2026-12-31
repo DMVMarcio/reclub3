@@ -27,7 +27,7 @@ namespace ps2 {
 
 namespace {
 
-constexpr int kVersion = 5;  // of what is made here: another one makes it all again
+constexpr int kVersion = 6;  // of what is made here: another one makes it all again
 constexpr const wchar_t* kVersionFile = L".version";
 constexpr std::wstring_view kPart = L".mesh.pck", kPack = L".pck", kXboxPack = L".xbck";
 constexpr const wchar_t* kOriginalsFile = L".originals";
@@ -38,7 +38,8 @@ constexpr const wchar_t *kSoundList = L".td", *kXboxSounds = L"audio/xbanks";
 constexpr const char* kAnyVehicle = "_vp_350z_04.xbck";
 
 // The files of the PS2 version's own disc by their fingerprints, in order: a whole game as a mod repeats almost all of
-// them, and for those the Xbox's disc has better ones already.
+// them, and for those the Xbox's disc has better ones already. Their places count too, for a mod may have one car of the
+// game in the place of another.
 constexpr uint32_t kOriginalFiles[] = {
 #include "common/ps2/original_files.inc"
 };
@@ -187,13 +188,19 @@ struct Job {
     enum { ToDo, Original, Made, Failed } state = ToDo;
 };
 
+uint32_t PrintOf(const fs::path& target, const std::vector<uint8_t>& file) {
+    const std::string place = paths::Utf8(fs::path(Lower(target.generic_wstring())));
+    Print print;
+    print.Add(reinterpret_cast<const uint8_t*>(place.data()), place.size());
+    print.Add(file);
+    return print.value;
+}
+
 // Any number of these at once.
 void Make(Job& job, const fs::path& to, const GameDisc& disc) {
     try {
         const std::vector<uint8_t> file = Load(job.from);
-        Print print;
-        print.Add(file);
-        if (std::ranges::binary_search(kOriginalFiles, print.value)) {
+        if (std::ranges::binary_search(kOriginalFiles, PrintOf(job.target.to, file))) {
             job.state = Job::Original;
             return;
         }
