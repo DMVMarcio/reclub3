@@ -11,6 +11,7 @@
 #include "common/paths.h"
 #include "common/ps2/image.h"
 #include "common/ps2/mesh.h"
+#include "common/ps2/shared.h"
 #include "common/ps2/vehicle.h"
 #include "core/log.h"
 
@@ -20,7 +21,7 @@ namespace ps2 {
 
 namespace {
 
-constexpr int kVersion = 2;  // of what is made here: another one makes it all again
+constexpr int kVersion = 3;  // of what is made here: another one makes it all again
 constexpr const wchar_t* kVersionFile = L".version";
 constexpr std::wstring_view kPart = L".mesh.pck", kPack = L".pck", kXboxPack = L".xbck";
 constexpr std::wstring_view kResources = L"resources", kVehicles = L"vehicle";
@@ -31,6 +32,44 @@ std::wstring Lower(std::wstring text) {
 }
 
 bool IsCar(const std::wstring& name) { return Lower(name).starts_with(L"vp_"); }
+
+// The parts that all vehicles share: catalogs, and the pages that they list.
+constexpr std::wstring_view kCatalog = L"decal.pck", kGarageCatalog = L"decal_g.pck", kPages = L".ppf";
+bool IsShared(const fs::path& file) {
+    const std::wstring name = Lower(file.filename().wstring());
+    return Lower(file.parent_path().filename().wstring()) == kVehicles &&
+           (name == kCatalog || name == kGarageCatalog || name.ends_with(kPages));
+}
+
+// All of them at once, for they refer to each other.
+void ConvertShared(const std::vector<fs::path>& files, const fs::path& to, Report& report) {
+    if (files.empty()) return;
+    const fs::path from = files[0].parent_path(), target = to / kResources / kVehicles;
+    std::error_code ec;
+    if (!fs::exists(from / kCatalog, ec)) {
+        report.failed += uint32_t(files.size());
+        LOGW("mods: %s has parts of vehicles without the catalog that tells which they are",
+             paths::Utf8(from.filename()).c_str());
+        return;
+    }
+    const auto made = fs::last_write_time(target / kList, ec);
+    const bool newest = !ec && std::ranges::all_of(files, [&](const fs::path& file) {
+        std::error_code no;
+        return fs::last_write_time(file, no) <= made;
+    });
+    if (newest) {
+        report.kept += uint32_t(files.size());
+        return;
+    }
+    try {
+        const SharedReport shared = ps2::ConvertShared(from, target);
+        report.made += uint32_t(files.size());
+        LOGR("mods: %u parts that all vehicles may have made the Xbox's, %u could not be", shared.made, shared.failed);
+    } catch (const std::exception& e) {
+        report.failed += uint32_t(files.size());
+        LOGW("mods: the parts of all vehicles cannot be made the Xbox's: %s", e.what());
+    }
+}
 
 // where it goes on the disc; empty for one of no use
 fs::path Target(const fs::path& file) {
@@ -79,10 +118,11 @@ void Renew(const fs::path& to) {
 
 }  // namespace
 
-bool Convertible(const fs::path& file) { return !Target(file).empty(); }
+bool Convertible(const fs::path& file) { return IsShared(file) || !Target(file).empty(); }
 
 Report ConvertFolder(const fs::path& mod, const fs::path& to) {
     Report report;
+    std::vector<fs::path> shared;
     std::error_code ec;
     try {
         Renew(to);
@@ -93,6 +133,10 @@ Report ConvertFolder(const fs::path& mod, const fs::path& to) {
         std::error_code no;
         if (it->path().filename().wstring().starts_with(L'.')) it.disable_recursion_pending();
         if (!it->is_regular_file(no)) continue;
+        if (IsShared(it->path())) {
+            shared.push_back(it->path());
+            continue;
+        }
         const fs::path target = Target(it->path().lexically_relative(mod));
         if (target.empty()) continue;
         const auto made = fs::last_write_time(to / target, no);
@@ -108,6 +152,7 @@ Report ConvertFolder(const fs::path& mod, const fs::path& to) {
             LOGW("mods: %s cannot be made the Xbox's: %s", paths::Utf8(it->path().filename()).c_str(), e.what());
         }
     }
+    ConvertShared(shared, to, report);
     if (report.made + report.failed)
         LOGR("mods: %s: %u files made the Xbox's, %u already were, %u could not be",
              paths::Utf8(mod.filename()).c_str(), report.made, report.kept, report.failed);

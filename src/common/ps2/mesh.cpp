@@ -1,6 +1,7 @@
 #include "common/ps2/mesh.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -16,17 +17,30 @@ constexpr uint32_t kVersion = 22;            // of a file with one mesh, on both
 constexpr uint32_t kXboxClass = 0x005DB670;  // the game writes its own over it
 constexpr uint32_t kXboxBase = 0x829E9A00;
 constexpr uint32_t kMostPackets = 1024;
-constexpr uint32_t kXboxVertexStride = 28;
+constexpr uint32_t kSkinned = 0x02;  // in a mesh's flags: it bends with the bones of a rider
 
-#pragma pack(push, 1)
-struct XboxVertex {
+// All that a vertex may have. The buffers hold a part of it, by the layout.
+struct Vertex {
     float x, y, z;
+    float weights[2];        // of the two bones
+    uint32_t bones;          // where their matrices are, in bits 16 to 23 and 8 to 15
     uint32_t normal_packed;  // D3DVSDT_NORMPACKED3 (11-bit X, 11-bit Y, 10-bit Z)
     uint32_t color;          // ARGB
     float u, v;
+    float u2, v2;
 };
-#pragma pack(pop)
-static_assert(sizeof(XboxVertex) == kXboxVertexStride);
+static_assert(sizeof(Vertex) == 48);  // no gaps, for they are compared as bytes
+
+// The Xbox's kinds of vertices: the size, the words in each packet that tell them to the game, and the numbers of 32
+// bits of a Vertex that they hold.
+struct Layout {
+    uint32_t stride, words[4];
+    std::array<uint8_t, 11> from;
+};
+constexpr Layout kPlain = {0x1C, {0x00805EC1, 0x001C0059, 0x00044A02, 0}, {0, 1, 2, 6, 7, 8, 9}};
+constexpr Layout kBent = {0x24, {0x008071F1, 0x0024004F, 0x00040B0A, 0x01000000}, {0, 1, 2, 3, 4, 5, 6, 8, 9}};
+constexpr Layout kBentTwice = {
+    0x2C, {0x008075B1, 0x002C00CF, 0x00240B0A, 0x01000000}, {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11}};
 
 uint32_t ReadU32(const uint8_t* p, size_t off) {
     uint32_t v;
@@ -46,9 +60,18 @@ uint32_t PackNormalXbox(int8_t nx, int8_t ny, int8_t nz) {
     return (uint32_t(iz & 0x3FF) << 22) | (uint32_t(iy & 0x7FF) << 11) | uint32_t(ix & 0x7FF);
 }
 
+// A bone's matrix takes four places in the PS2's vector unit and three among the constants of the Xbox's vertex
+// shaders, which skip two stretches that hold something else.
+uint32_t MatrixOf(int32_t place) {
+    const uint32_t bone = uint32_t(place) / 4;
+    if (place < 0 || bone > 33) throw Broken("a mesh with an unknown bone");
+    return bone * 3 + (bone > 30 ? 57 : bone > 18 ? 3 : 0);
+}
+
 struct DecodedPacket {
-    std::vector<XboxVertex> verts;
+    std::vector<Vertex> verts;
     std::vector<uint16_t> indices;  // local indices into `verts`
+    bool twice = false;             // has a second place on its textures
 };
 
 // What the VIF, the unit that feeds the PS2's vector processor, is told to do. Only what the game's models use.
@@ -70,6 +93,10 @@ constexpr uint8_t kColors = 0x6E;     // V4-8
 constexpr uint8_t kUv32 = 0x64;       // V2-32, V2-16 and V2-8, one after the other in the same batch
 constexpr uint8_t kUv16 = 0x65;
 constexpr uint8_t kUv8 = 0x66;
+// A mesh with bones: what the numbers are is told by where they go, from the place of the step on, which is one of two
+// in turns. The positions have the first bone's matrix with them; the weights, of 128, that of the second.
+constexpr uint32_t kPlaceBits = 0x3FF, kStepPlaces[] = {0x98, 0x1C5};
+constexpr uint32_t kNormalsFrom = 0x02, kUvsFrom = 0x2C, kPositionsFrom = 0x56, kWeightsFrom = 0x80;
 
 struct Batch {
     float step = 1.0f / 8192.0f;
@@ -77,6 +104,9 @@ struct Batch {
     std::vector<int32_t> uvs;
     std::vector<uint8_t> colors;
     std::vector<int8_t> normals;
+    // with bones
+    uint32_t uv_width = 2;
+    std::vector<int32_t> first_bones, weights;  // of the latter four each: both weights, the second's matrix, nothing
 };
 
 // Joins a batch to the packet's strip. Where the PS2 leaves a triangle out, the vertex before is repeated twice: the
@@ -85,6 +115,7 @@ void AddBatch(const Batch& batch, DecodedPacket& out) {
     const size_t count = batch.positions.size() / 3;
     if (count < 3) return;
 
+    out.twice |= batch.uv_width == 4;
     const uint16_t first = uint16_t(out.verts.size());
     if (!out.indices.empty()) {
         out.indices.push_back(out.indices.back());
@@ -92,13 +123,28 @@ void AddBatch(const Batch& batch, DecodedPacket& out) {
         if (out.indices.size() & 1u) out.indices.push_back(first);
     }
     for (size_t i = 0; i < count; ++i) {
-        XboxVertex v{};
+        Vertex v{};
         v.x = float(batch.positions[i * 3 + 0]) * batch.step;
         v.y = float(batch.positions[i * 3 + 1]) * batch.step;
         v.z = float(batch.positions[i * 3 + 2]) * batch.step;
-        if (i * 2 + 1 < batch.uvs.size()) {
-            v.u = float(batch.uvs[i * 2 + 0]) / 4096.0f;
-            v.v = float(batch.uvs[i * 2 + 1]) / 4096.0f;
+        if (const size_t uv = i * batch.uv_width; uv + batch.uv_width <= batch.uvs.size()) {
+            v.u = float(batch.uvs[uv + 0]) / 4096.0f;
+            v.v = float(batch.uvs[uv + 1]) / 4096.0f;
+            if (batch.uv_width == 4) {
+                v.u2 = float(batch.uvs[uv + 2]) / 4096.0f;
+                v.v2 = float(batch.uvs[uv + 3]) / 4096.0f;
+            }
+        }
+        if (i < batch.first_bones.size()) {
+            v.weights[0] = 1.0f;
+            uint32_t second = 0;
+            if (i * 4 + 2 < batch.weights.size()) {
+                const int32_t* w = &batch.weights[i * 4];
+                v.weights[0] = float(uint8_t(w[0])) / 128.0f;
+                v.weights[1] = float(uint8_t(w[1])) / 128.0f;
+                second = MatrixOf(uint8_t(w[2]));
+            }
+            v.bones = 0xFF000000u | MatrixOf(batch.first_bones[i]) << 16 | second << 8;
         }
         v.color = 0x00808080;
         if (i * 4 + 3 < batch.colors.size()) {
@@ -154,13 +200,31 @@ struct Vif {
     }
 };
 
+// The numbers of a mesh with bones, by where they go.
+void AddBent(Batch& batch, uint32_t place, const std::vector<int32_t>& all, uint32_t width) {
+    if (place >= kWeightsFrom) {
+        batch.weights.insert(batch.weights.end(), all.begin(), all.end());
+    } else if (place >= kPositionsFrom) {
+        for (size_t i = 0; i + width <= all.size(); i += width) {
+            for (size_t k = 0; k < 3; ++k) batch.positions.push_back(int16_t(all[i + k]));
+            batch.first_bones.push_back(width > 3 ? all[i + 3] : 0);
+        }
+    } else if (place >= kUvsFrom) {
+        batch.uv_width = width;
+        batch.uvs.insert(batch.uvs.end(), all.begin(), all.end());
+    } else if (place >= kNormalsFrom) {
+        for (const int32_t value : all) batch.normals.push_back(int8_t(value));
+    }
+}
+
 // Decodes a VIF packet (one or more batches) into vertices and one triangle strip.
-bool DecodeVifPacket(std::span<const uint8_t> packet, DecodedPacket& out) {
+bool DecodeVifPacket(std::span<const uint8_t> packet, bool skinned, DecodedPacket& out) {
     const uint8_t* pay = packet.data();
     size_t at = 0;
     const size_t end = packet.size();
     Batch batch;
     Vif vif;
+    uint32_t base = 0;  // of the batch in the unit's memory
 
     while (at + 4 <= end) {
         const uint32_t word = ReadU32(pay, at);
@@ -196,6 +260,14 @@ bool DecodeVifPacket(std::span<const uint8_t> packet, DecodedPacket& out) {
         if (at + bytes > end) break;
         const std::vector<int32_t> all = vif.Unpack(pay + at, count, width, bits, (command & kVifMasked) != 0);
         at += bytes;
+        if (skinned) {
+            const uint32_t place = word & kPlaceBits;
+            if (std::ranges::find(kStepPlaces, place) == std::end(kStepPlaces)) {
+                AddBent(batch, place - base, all, width);
+                continue;
+            }
+            base = place;
+        }
 
         switch (command & ~kVifMasked) {
             case kStep: {
@@ -235,15 +307,16 @@ struct Mesh {
     uint32_t flags = 0;
     std::vector<uint16_t> materials;
     std::vector<Slice> slices;
-    std::vector<XboxVertex> vertices;
+    std::vector<Vertex> vertices;
     std::vector<uint16_t> indices;
+    const Layout* layout = &kPlain;
 };
 
 // The PS2 repeats a vertex wherever two of its batches meet; here it is kept once.
 class Vertices {
 public:
-    explicit Vertices(std::vector<XboxVertex>& all) : all_(all) {}
-    uint16_t Of(const XboxVertex& vertex) {
+    explicit Vertices(std::vector<Vertex>& all) : all_(all) {}
+    uint16_t Of(const Vertex& vertex) {
         const std::string_view bytes(reinterpret_cast<const char*>(&vertex), sizeof(vertex));
         const auto [it, fresh] = known_.try_emplace(std::string(bytes), uint16_t(all_.size()));
         if (fresh) {
@@ -254,7 +327,7 @@ public:
     }
 
 private:
-    std::vector<XboxVertex>& all_;
+    std::vector<Vertex>& all_;
     std::unordered_map<std::string, uint16_t> known_;
 };
 
@@ -265,6 +338,8 @@ Mesh Read(const Image& image, uint32_t at, std::vector<std::pair<uint32_t, uint3
     const uint32_t packets = image.Get(at + 8);
     if (!packets || packets > kMostPackets) throw Broken("a mesh of no known kind");
     const uint32_t materials = image.Follow(at + 0xC), table = image.Follow(at + 0x10);
+    const bool skinned = (out.flags & kSkinned) != 0;
+    if (skinned) out.layout = &kBent;
     Vertices vertices(out.vertices);
     for (uint32_t i = 0; i < packets; ++i) {
         out.materials.push_back(image.Get<uint16_t>(materials + i * 2));
@@ -274,7 +349,8 @@ Mesh Read(const Image& image, uint32_t at, std::vector<std::pair<uint32_t, uint3
 
         DecodedPacket decoded;
         // some hold nothing to draw, and stay as a triangle without area
-        if (!DecodeVifPacket({image.At(commands, size), size}, decoded)) decoded = {{XboxVertex{}}, {0, 0, 0}};
+        if (!DecodeVifPacket({image.At(commands, size), size}, skinned, decoded)) decoded = {{Vertex{}}, {0, 0, 0}};
+        if (decoded.twice) out.layout = &kBentTwice;
         const size_t start = out.indices.size();
         if (start + decoded.indices.size() > 0xFFFF) throw Broken("a mesh with too many triangles");
         out.slices.push_back({uint16_t(start), uint16_t(decoded.indices.size())});
@@ -289,14 +365,15 @@ uint32_t Write(Image& image, const Mesh& mesh) {
     const uint32_t packets = uint32_t(mesh.materials.size());
     const uint32_t materials = 0x20, packets_at = materials + ((packets * 2 + 3) & ~3u) + 4;
     const uint32_t slices = packets_at + packets * 0x18 + 4;
-    const uint32_t vertex_bytes = uint32_t(mesh.vertices.size()) * kXboxVertexStride;
+    const Layout& layout = *mesh.layout;
+    const uint32_t vertex_bytes = uint32_t(mesh.vertices.size()) * layout.stride;
     const uint32_t index_bytes = uint32_t(mesh.indices.size()) * 2;
     const uint32_t at = image.Add(slices + packets * 0xC);
     const uint32_t buffer = image.Add(20), vertices = image.AddPlain(vertex_bytes);
     const uint32_t indices = image.AddPlain(index_bytes);
 
     image.Set(at, kXboxClass);
-    image.Set(at + 0x04, (kXboxVertexStride << 24) | (mesh.flags & 0x00FFFFFFu));
+    image.Set(at + 0x04, (layout.stride << 24) | (mesh.flags & 0x00FFFFFFu));
     image.Set(at + 0x08, packets);
     image.SetPointer(at + 0x0C, at + materials);
     image.SetPointer(at + 0x10, at + packets_at);
@@ -308,25 +385,34 @@ uint32_t Write(Image& image, const Mesh& mesh) {
         image.Set(at + materials + i * 2, mesh.materials[i]);
         const uint32_t packet = at + packets_at + i * 0x18, slice = at + slices + i * 0xC;
         image.SetPointer(packet, slice);
-        image.Set(packet + 0x04, 0x00805EC1u);
-        image.Set(packet + 0x08, 0x001C0059u);  // what a vertex holds, and its size
-        image.Set(packet + 0x0C, 0x00044A02u);
+        std::memcpy(image.At(packet + 0x04, sizeof(layout.words)), layout.words, sizeof(layout.words));
         image.Set(packet + 0x14, 0xCDCD0001u);
         image.Set(slice, mesh.slices[i]);
         image.Set(slice + 8, 1u);
     }
     image.Set(buffer, 1u);
     image.Set(buffer + 4, (image.Base() + vertices) & 0x0FFFFFFFu);  // by its place in the console's memory
-    std::memcpy(image.At(vertices, vertex_bytes), mesh.vertices.data(), vertex_bytes);
+    uint8_t* to = image.At(vertices, vertex_bytes);
+    for (const Vertex& vertex : mesh.vertices)
+        for (uint32_t i = 0; i < layout.stride / 4; ++i, to += 4)
+            std::memcpy(to, reinterpret_cast<const uint8_t*>(&vertex) + layout.from[i] * 4, 4);
     std::memcpy(image.At(indices, index_bytes), mesh.indices.data(), index_bytes);
     return at;
 }
 
+Vertex Scaled(Vertex vertex, float scale) {
+    vertex.x *= scale;
+    vertex.y *= scale;
+    vertex.z *= scale;
+    return vertex;
+}
+
 }  // namespace
 
-void ConvertMesh(Image& image, uint32_t at) {
+void ConvertMesh(Image& image, uint32_t at, float scale) {
     std::vector<std::pair<uint32_t, uint32_t>> used;
-    const Mesh mesh = Read(image, at, &used);
+    Mesh mesh = Read(image, at, &used);
+    for (Vertex& vertex : mesh.vertices) vertex = Scaled(vertex, scale);
     for (const auto& [from, size] : used) image.Free(from, size);
     image.Replace(at, Write(image, mesh));
 }

@@ -8,8 +8,8 @@
 // the Xbox one.
 namespace ps2 {
 
-// Puts one of the Xbox's in the place of the one at `at`.
-void ConvertMesh(Image& image, uint32_t at);
+// Puts one of the Xbox's in the place of the one at `at`, made `scale` times as large.
+void ConvertMesh(Image& image, uint32_t at, float scale = 1.0f);
 
 // A file with one mesh: a part of a car (.mesh.pck to .mesh.xbck).
 std::vector<uint8_t> ConvertPart(const std::vector<uint8_t>& file);

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "common/ps2/image.h"
@@ -13,6 +14,15 @@ struct Picture {
     std::vector<uint32_t> pixels;  // ARGB
 };
 
+// The same, still with its palette.
+struct Indexed {
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> indices;
+    std::vector<uint32_t> palette;  // ARGB
+
+    Picture Coloured() const;
+};
+
 // Whether a texture object with its own picture is at `at`.
 bool IsTexture(const Image& image, uint32_t at);
 
@@ -21,5 +31,23 @@ Picture ReadTexture(const Image& image, uint32_t at);
 
 // Makes the texture object at `at` the Xbox's, with its picture as 32-bit pixels.
 void ConvertTexture(Image& image, uint32_t at);
+
+// Where a piece of a page file is: the file's number in the upper 9 bits of the page.
+struct Place {
+    uint32_t offset = 0, page = 0;
+    auto operator<=>(const Place&) const = default;
+};
+
+// A texture object whose pixels are in a page file. By its form alone, for most of what it does not use holds garbage:
+// the caller knows whether the place exists.
+bool IsPagedTexture(const Image& image, uint32_t at);
+// Of a level, each half as large as the one before. The palette is with the last.
+Place PlaceOf(const Image& image, uint32_t at, uint32_t level = 0);
+uint32_t LevelsOf(const Image& image, uint32_t at);
+// `first` and `last`: the pieces that are there, of the largest level and of the smallest, their headers included.
+Indexed ReadPagedTexture(const Image& image, uint32_t at, std::span<const uint8_t> first,
+                         std::span<const uint8_t> last);
+// Makes it the Xbox's, of these sides and with its pixels at `place`.
+void ConvertPagedTexture(Image& image, uint32_t at, uint32_t width, uint32_t height, Place place);
 
 }  // namespace ps2

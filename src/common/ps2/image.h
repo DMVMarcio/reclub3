@@ -31,6 +31,9 @@ public:
         bytes_.assign(file.begin() + kHeaderSize, file.begin() + kHeaderSize + head[3]);
     }
 
+    // One without a header, as the page files hold them.
+    Image(uint32_t base, std::vector<uint8_t> bytes) : base_(base), count_(1), bytes_(std::move(bytes)) {}
+
     // An empty one of the Xbox's.
     explicit Image(uint32_t base) : base_(base), count_(1) {}
 
@@ -91,6 +94,11 @@ public:
         return at;
     }
 
+    // What it is by now, without a header.
+    const std::vector<uint8_t>& Bytes() {
+        LeaveOut();
+        return bytes_;
+    }
     std::vector<uint8_t> File(uint32_t version) {
         LeaveOut();
         const uint32_t size = (Size() + 15u) & ~15u, head[4] = {base_, version, count_, size};

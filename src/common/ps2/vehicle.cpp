@@ -4,7 +4,6 @@
 #include <cstring>
 #include <set>
 
-#include "common/ps2/image.h"
 #include "common/ps2/material.h"
 #include "common/ps2/mesh.h"
 #include "common/ps2/picture.h"
@@ -69,7 +68,9 @@ void ConvertWheels(Image& image, uint32_t at, uint32_t sets) {
     }
 }
 
-void ConvertModel(Image& image, uint32_t at) {
+}  // namespace
+
+void ConvertModel(Image& image, uint32_t at, float scale) {
     ConvertMaterials(image, image.Follow(at + kMaterials));
 
     std::set<uint32_t> meshes;
@@ -83,10 +84,8 @@ void ConvertModel(Image& image, uint32_t at) {
         for (uint32_t k = 0; k < parts >> 16; ++k)
             if (image.Get(first + k * 4)) meshes.insert(image.Follow(first + k * 4));
     }
-    for (const uint32_t mesh : meshes) ConvertMesh(image, mesh);
+    for (const uint32_t mesh : meshes) ConvertMesh(image, mesh, scale);
 }
-
-}  // namespace
 
 std::vector<uint8_t> ConvertVehicle(const std::vector<uint8_t>& file) {
     Image image(file);
