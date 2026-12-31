@@ -9,7 +9,9 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <mutex>
 #include <optional>
@@ -141,11 +143,26 @@ bool IsMouse(int vk) { return vk >= VK_LBUTTON && vk <= VK_XBUTTON2 && vk != VK_
 
 std::atomic<void*> g_window = nullptr;
 
+// Windows' answer, asked at most once a millisecond: the game reads the controller many times a frame, each time with
+// every key, and each question goes through the system
+bool Pressed(int vk) {
+    using Clock = std::chrono::steady_clock;
+    struct Answer {
+        Clock::time_point at{};
+        bool down = false;
+    };
+    static thread_local std::array<Answer, 256> answers;
+    Answer& a = answers[size_t(vk) & 0xFF];
+    const auto now = Clock::now();
+    if (now - a.at >= std::chrono::milliseconds(1)) a = {now, (GetAsyncKeyState(vk) & 0x8000) != 0};
+    return a.down;
+}
+
 bool KeyDown(int vk) {
     if (script::KeyDown(vk)) return true;
     void* followed = g_window;
     HWND window = static_cast<HWND>(followed ? followed : app::Window());
-    if (!(GetAsyncKeyState(vk) & 0x8000) || GetForegroundWindow() != window) return false;
+    if (!Pressed(vk) || GetForegroundWindow() != window) return false;
     if (!IsMouse(vk)) return true;
     // a click beside the window goes to another one, and one on its frame moves it
     POINT at;
