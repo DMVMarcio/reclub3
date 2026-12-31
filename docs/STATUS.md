@@ -126,6 +126,10 @@ first, which on 2026-12-25 was San Diego.
 - Window depth: along the shops and offices of downtown San Diego, at a race's start by a liquor store, and in a street of Tokyo, beside the console's
   look, and downtown on the three renderers; frames, doors and posters pass before what is inside. At 200% resolution at 1080p on an RTX 5070, standing
   downtown, a frame takes 12.9 to 13.7 ms without and 12.6 to 13.8 with it: too little to tell. Row read in Portuguese and English.
+- Worn asphalt: standing in San Diego at dawn, midnight and in rain, from the street and from above, beside the picture without; in Atlanta, Detroit and
+  Tokyo; driving off with the game's camera. Direct3D 11 and Vulkan show the same cracks in the same places, Direct3D 12 with DLSS too. Looking along a
+  street at 1080p with DLSS on an RTX 5070 a frame takes 8.0 to 8.3 ms with it and 8.4 to 9.4 without, at 200% resolution 23.0 and 23.4: too little to
+  tell. Row read in Portuguese and English.
 - Clouds: standing in San Diego at dawn, midnight and dusk, clear and cloudy, and in rain, looking four ways; in Tokyo at midnight, and in a race; Direct3D 11
   and Vulkan as Direct3D 12. At 3840x2160 with MSAA 4x on an RTX 5070, looking up at a cloudy sky, a frame takes 5.9 ms without and 6.55 with them.
 - Sun, moon, their light and beams: standing in San Diego at dawn, midnight and dusk, clear, cloudy and in rain, in its downtown and from above, and in Tokyo

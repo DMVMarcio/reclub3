@@ -172,7 +172,7 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
 
 Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that order.
 
-1. **Worn asphalt**: patches, cracks, oil stains, old tyre marks and faded lines, as the road fills much of the picture and repeats itself.
+1. **Worn asphalt** (done): patches, cracks, oil stains, old tyre marks and faded lines, each in its place in the city (`src/game/worn_road.cpp`).
 2. **Grass with volume** (done): tufts near the camera that move with the wind and with cars (`src/game/grass.cpp`, `src/game/grass_land.cpp`).
 3. **Living signs**: neon with a glow of its own, some that blink or fail, seen in the street.
 4. **Low mist** (done): banks of it near water and in low streets, lit by lamps and headlights (`src/game/low_mist.cpp`, `src/game/low_land.cpp`).
@@ -181,6 +181,25 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 **Volumetric foliage** (done): the crowns of trees and bushes are made anew, with boughs and leaves, in the game's own draws. The
 `effect_foliage` setting is independent of **Swaying Trees** (`src/game/foliage.cpp`, `src/game/tree_shape.cpp`). Lights see each crown as round (`src/game/crowns.cpp`).
+
+### Open Points and Ideas
+
+Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt**, then **rain that comes and goes**, which can use the
+same patches, then **details of cars**, then **living signs**.
+
+Limits of what exists, worth another look:
+- Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
+- Without ray tracing: the city in the paint is made up, and cars and trees cast no shadow of the sun or the moon.
+- DLSS and FSR 3 do not know how people, smoke and rain move, which may leave a faint trail.
+- Smoke casts no shadow. The garage and the menus do not have Light and Colour.
+
+Ideas, none of them looked into yet:
+- **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.
+- **The real city reflected in cars on every card**, without ray tracing.
+- **Frame generation** (DLSS, FSR): smoother, at the price of some delay.
+- **Quality by the card**: the launcher finds the graphics card and proposes the options.
+- Mods: whole cars of the PS2 version, and the vinyls as textures. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
+  controller's buttons, see 1.
 
 ## 7. Multiplayer
 
