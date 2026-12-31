@@ -14,7 +14,7 @@ struct Contents {
     std::filesystem::path root;  // the folder in it that stands for the disc
     bool textures = false;
     std::filesystem::path pictures;  // the folder in it that has them
-    uint32_t ps2_models = 0;         // 3D models of the PlayStation 2 version, which ps2_mesh_conv.cpp makes the Xbox's
+    uint32_t ps2_models = 0;         // 3D models of the PlayStation 2 version, which ps2/convert.h makes the Xbox's
     bool ps2_files = false;          // others of that version, of no use here
 
     bool Any() const { return files || textures || ps2_models; }

@@ -360,6 +360,8 @@ first, which on 2026-12-25 was San Diego.
 - Mods replace the game's files: one with all of `tune/` (15,848 files) starts a career, 662 of them read from the mod; a car's body and parts are read too.
 - The Skyline with its six stock parts from the PS2 version, on San Diego's street, looks the same as with the Xbox's. The 105 parts that both consoles have
   match by vertices, texture coordinates and triangles; 106 convert in under 0.3 s.
+- Whole cars of the PS2 version: all 282 files of the disc convert, with the same textures and 99% of the vertices of the Xbox's; the Eclipse looks the same in
+  the city and in the garage, and rivals race and crash with them. All 7,915 car files of three mods convert; three of those cars were driven in a race (SLF450X, 400R, M8).
 - In the launcher, in English and Portuguese: hostile zips (drive letters, `..`, roots) write nothing outside, broken and empty ones say so, names with accents work, a pack
   of saves with another game's in it imports ours only, copies ask before they replace, and what is deleted or replaced goes to the Recycle Bin.
 
@@ -486,7 +488,7 @@ profile loads with three copies of the game running at once.
 - Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
-- Mods of the PS2 version: only parts of cars (`*.mesh.pck`) are converted, not whole bodies, textures or sounds. A mod whose game files are replaced is read as the port starts: changing it needs a restart.
+- Mods of the PS2 version: cars are converted, not yet rims, decals, menu pictures or sounds. A mod whose game files are replaced is read as the port starts: changing it needs a restart.
 - Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
   the light. Of street lamps, the six nearest do, up to 45 m, and only those with a cone of light: the game does not tell round and
   wall lamps from those of signs. Signs and tail lamps cast none. Dynamic lights reach what is on the screen,

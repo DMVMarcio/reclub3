@@ -11,7 +11,7 @@
 
 #include "app/app.h"
 #include "common/paths.h"
-#include "common/ps2_mesh_conv.h"
+#include "common/ps2/convert.h"
 #include "common/texture_packs.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -70,7 +70,7 @@ std::vector<fs::path> Files(const fs::path& root, uint64_t& bytes) {
 fs::path Converted(const fs::path& folder) { return Into() / kConverted / folder.filename(); }
 
 uint32_t Convert(const fs::path& folder, const fs::path& around) {
-    return ps2_mesh_conv::ConvertModFolder(folder / around, Converted(folder)).failed;
+    return ps2::ConvertFolder(folder / around, Converted(folder)).failed;
 }
 
 void Read(Mod& mod) {
@@ -139,7 +139,7 @@ Contents Judge(const std::vector<fs::path>& files) {
             } else if (first != kAssets && !In(kDiscFolders, first) && name != L"cover.png") {
                 loose = true;
             }
-        } else if (name.ends_with(kPs2Model)) {
+        } else if (ps2::Convertible(file)) {
             out.ps2_models++;
         } else if (In(kPs2, ending)) {
             out.ps2_files = true;
