@@ -1,7 +1,7 @@
 // Sunlight and moonlight. On the console the city has the light of its hour painted on: walls that face the sun are
 // warmer at dusk, whatever stands before them, and no building throws a shadow. Here what faces the sun or the moon gets
 // their light on top of that where nothing is in its way: city_shade.cpp knows it for the whole city, sun_casters.cpp for
-// the cars and trees near the camera, and with ray tracing all that is near it, people too, throws a shadow of its own.
+// the cars, people and trees near the camera, and with ray tracing all that is near it throws a shadow of its own.
 //
 // The air between the buildings shows the same light as beams.
 #include "game/sky_light.h"
@@ -19,6 +19,7 @@
 #include "game/materials.h"
 #include "game/menus.h"
 #include "game/ray_scene.h"
+#include "game/smoke_shade.h"
 #include "game/sun_casters.h"
 #include "game/sun_moon.h"
 #include "game/view.h"
@@ -45,18 +46,20 @@ struct Constants {
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 struct LightConstants : Constants {
     sun_casters::Map casters;
+    smoke_shade::Map smoke;
     crowns::List crowns;
 };
 
-#define SKY_CONSTANTS "float3 sun; float thick; float3 colour; float traced;" SHADE_LAND CASTERS_MAP CROWNS
+#define SKY_CONSTANTS "float3 sun; float thick; float3 colour; float traced;" SHADE_LAND CASTERS_MAP SMOKE_MAP CROWNS
 
 const std::string kHlsl = VIEW_HLSL(
     "float3 eye_right; float un0; float3 eye_up; float un1; float3 eye_back; float un2; "
     "float3 eye_place; float un3;" SKY_CONSTANTS) FACES_HLSL LIGHT_HLSL R"(
-Texture2D<float4> picture : register(t1);
+Texture2D<float4> picture : register(t1);  // for `light`, its alpha is how much comes through smoke
 Texture2D<float4> shade : register(t2);
 Texture2D<float4> lit : register(t3);
 #define casters lit  // without rays, the picture of sun_casters.cpp is there instead
+#define smoke lit    // for `smoked`, that of smoke_shade.cpp
 SamplerState clamped : register(s0);
 
 static const float MOST = 0.75;
@@ -65,7 +68,12 @@ static const int STEPS = 20;
 
 float3 World(float3 v) { return eye_right * v.x + eye_up * v.y + eye_back * v.z; }
 float3 Seen(float3 v) { return float3(dot(v, eye_right), dot(v, eye_up), dot(v, eye_back)); }
-)" SHADE_HLSL CASTERS_HLSL CROWNS_HLSL R"(
+)" SHADE_HLSL CASTERS_HLSL SMOKE_HLSL CROWNS_HLSL R"(
+float4 smoked(float4 p : SV_Position) : SV_Target {
+    float3 seen = picture.Load(int3(p.xy, 0)).rgb, at = Place(p.xy);
+    return float4(seen, PastSmoke(eye_place + World(at), sun, 60, (Turn(p.xy) * 15 + Begin(p.xy)) / 16));
+}
+
 // over a few pixels, for the flat faces of cars to blend
 float3 Facing(float2 pixel, float3 at) {
     float3 sum = Normal(pixel, at);
@@ -118,8 +126,10 @@ float4 light(float4 p : SV_Position) : SV_Target {
             comes *= PastCasters(from, sun, Turn(p.xy));
         }
     }
+    float4 seen4 = picture.Load(int3(p.xy, 0));
+    if (smoke_on > 0) comes *= seen4.a;
     if (comes <= 0.003) return 0;
-    float3 seen = picture.Load(int3(p.xy, 0)).rgb;
+    float3 seen = seen4.rgb;
     float3 more = Own(seen, dot(normal, up)) * colour * faces * comes * land_known;
     more /= 1 + max(more.r, max(more.g, more.b)) / MOST;
     return float4((1 - seen) * more, 0);
@@ -184,7 +194,7 @@ void shadow(float4 p : SV_Position) {
 }
 )";
 
-gpu::Picture* g_lit = nullptr;
+gpu::Picture *g_lit = nullptr, *g_smoked = nullptr;
 Constants g_sent{};
 bool g_known = false;  // g_sent is of the view being drawn
 bool g_light_ready = false, g_air_ready = false;
@@ -235,7 +245,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     std::memcpy(&g_sent, values, sizeof(g_sent));
     g_known = g_sent.colour[1] > 0;
     if (!g_known || !Wanted()) return;
-    LightConstants c{g_sent, {}, crowns::Shown()};
+    LightConstants c{g_sent, {}, {}, crowns::Shown()};
     // no light before its shadows: walls in the dark would flash up as a city begins
     gpu::Picture* shade = city_shade::Find(context, {c.way[0], c.way[1], c.way[2]}, c.land);
     if (!shade) return Prepare(context, "light", *picture, g_light_ready);
@@ -252,6 +262,18 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
                                             .constants = &c,
                                             .bytes = sizeof(c),
                                             .rect = rect});
+    }
+    if (gpu::Picture* smoke = smoke_shade::Find(context, c.smoke)) {
+        gpu::PassInfo pass{.hlsl = kHlsl.c_str(),
+                           .ps = "smoked",
+                           .in = {read, seen, nullptr, smoke},
+                           .constants = &c,
+                           .bytes = sizeof(c),
+                           .rect = {rect[0], rect[1], rect[2], rect[3]}};
+        const bool made = view::Ensure(context, g_smoked, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT) &&
+                          context.RunPass(pass, *g_smoked);
+        if (made) seen = g_smoked;
+        c.smoke.on = made;
     }
     gpu::Picture* way = c.traced > 0 ? g_lit : nullptr;
     if (!way && sun_casters::Wanted()) way = sun_casters::Find(context, {c.way[0], c.way[1], c.way[2]}, c.casters);
@@ -282,7 +304,7 @@ void AddAir(gpu::RenderContext& context, const gpu::TargetBase& picture, gpu::Pi
 }
 
 void Reset() {
-    g_lit = nullptr;
+    g_lit = g_smoked = nullptr;
     g_known = g_light_ready = g_air_ready = false;
     city_shade::Reset();
 }

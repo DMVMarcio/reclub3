@@ -18,6 +18,7 @@
 #include "game/light_sources.h"
 #include "game/materials.h"
 #include "game/ray_shadows.h"
+#include "game/smoke_shade.h"
 #include "game/view.h"
 #include "xdk/d3d8.h"
 
@@ -30,18 +31,23 @@ struct Constants {
     view::View view;
     float up[3];    // of the world, as the camera sees it
     float shadows;  // 1 when any light casts them
-    Light light;    // places and directions as the camera sees them: right, up and back
+    float right[3], unused0, over[3], unused1, back[3], unused2, place[3], unused3;  // the camera in the world
+    Light light;  // places and directions as the camera sees them: right, up and back
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 constexpr uint32_t kLightFloats = sizeof(Light) / sizeof(float);
 constexpr uint32_t kHeadFloats = kFloats - kLightFloats;
-struct SurfaceConstants : Constants {
+struct LightConstants : Constants {
+    smoke_shade::Map smoke;
+};
+struct SurfaceConstants : LightConstants {
     crowns::List crowns;
 };
-static_assert(sizeof(SurfaceConstants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 16);
+static_assert(sizeof(SurfaceConstants) <= gpu::kPassBytes && kLightFloats == 16 && kHeadFloats == 32);
 
-const char* const kHlsl =
-    VIEW_HLSL("float3 up; float shadows; float4 light_[4];" CROWNS) LIGHT_HLSL FACES_HLSL CROWNS_HLSL R"(
+const char* const kHlsl = VIEW_HLSL(
+    "float3 up; float shadows; float3 eye_right; float un0; float3 eye_up; float un1; float3 eye_back; float un2; "
+    "float3 eye_place; float un3; float4 light_[4];" SMOKE_MAP CROWNS) LIGHT_HLSL FACES_HLSL CROWNS_HLSL R"(
 Light Sent() {
     Light l = {light_[0].xyz, light_[0].w, light_[1].xyz, light_[1].w, light_[2].xyz, light_[2].w,
                light_[3].x, light_[3].y, light_[3].z, light_[3].w};
@@ -51,6 +57,9 @@ Light Sent() {
 Texture2D<float4> first_picture : register(t1);
 Texture2D<float4> second_picture : register(t2);
 Texture2D<float4> third_picture : register(t3);
+#define smoke second_picture  // for `light`, that of smoke_shade.cpp
+)" SMOKE_HLSL R"(
+float3 World(float3 v) { return eye_right * v.x + eye_up * v.y + eye_back * v.z; }
 
 static const float FAR = 150;
 static const int STEPS = 18;
@@ -123,6 +132,10 @@ float4 light(float4 p : SV_Position) : SV_Target {
             if (Hidden(l, p.xy, at, normalize(kept.xyz * 2 - 1))) amount *= Shaded(l, up, kept);
         }
     }
+    [branch] if (smoke_on > 0 && abs(amount) > 0.01) {
+        float3 to = l.lamp - at;
+        amount *= PastSmoke(eye_place + World(at), World(normalize(to)), length(to), (Turn(p.xy) * 15 + Begin(p.xy)) / 16);
+    }
     return float4(l.colour * amount, 0);
 }
 
@@ -186,14 +199,21 @@ void PutHead(const scene::Camera& c, std::vector<float>& out) {
         .view = view::Of(c),
         .up = {c.right[1], c.up[1], c.back[1]},
         .shadows = float(effects::g_headlight_shadows || effects::g_lamp_shadows || ray_tracing::Shadows())};
+    std::ranges::copy(c.right, values.right);
+    std::ranges::copy(c.up, values.over);
+    std::ranges::copy(c.back, values.back);
+    std::ranges::copy(c.place, values.place);
     const float* floats = reinterpret_cast<const float*>(&values);
     out.assign(floats, floats + kHeadFloats);
 }
 
-void AddLights(gpu::RenderContext& context, gpu::PassInfo pass, Constants c, std::span<const float> lights) {
+void AddLights(gpu::RenderContext& context, gpu::PassInfo pass, const Constants& head, std::span<const float> lights) {
+    LightConstants c{head, {}};
     pass.ps = "light";
     pass.in[1] = g_surface;
+    pass.in[2] = smoke_shade::Find(context, c.smoke);
     pass.constants = &c;
+    pass.bytes = sizeof(c);
     pass.blend = gpu::PassBlend::Add;
     int32_t whole[4];
     std::copy(pass.rect, pass.rect + 4, whole);
@@ -255,7 +275,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     c.light.place[0] = faces ? 1.0f : 0.0f;
     gpu::PassInfo pass{.hlsl = kHlsl, .ps = "surface", .in = {depth, g_city, faces}};
     if (!view::Fit(c.view, *t.picture, pass.rect)) return;
-    const SurfaceConstants surface{c, crowns::Shown()};
+    const SurfaceConstants surface{{c, {}}, crowns::Shown()};
     pass.constants = &surface;
     pass.bytes = sizeof(surface);
     if (!context.RunPass(pass, *g_surface)) return;

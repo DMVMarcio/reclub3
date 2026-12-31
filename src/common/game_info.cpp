@@ -236,6 +236,7 @@ const app::GameInfo app::kGame = {
                 {"effect_distance_fog", &effects::g_distance_fog, nullptr},
                 {"effect_light_beams", &effects::g_light_beams, nullptr},
                 {"effect_real_smoke", &effects::g_real_smoke, nullptr},
+                {"effect_smoke_shadows", &effects::g_smoke_shadows, nullptr},
                 {"effect_changing_rain", &effects::g_changing_rain, nullptr},
                 {"effect_rain_drops", &effects::g_rain_drops, nullptr},
                 {"effect_rain_splashes", &effects::g_rain_splashes, nullptr},

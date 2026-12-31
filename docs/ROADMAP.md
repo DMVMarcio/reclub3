@@ -130,7 +130,7 @@ With every effect on, what ages the picture is what they are laid on: grey and d
 Left from step 7: motion blur knows what FSR 3 and DLSS know, so people, and smoke and rain by themselves, are not blurred, and a car in front leaves no
 blur past its outline on what it uncovers but a guess.
 
-Left from step 6: smoke and spray cast no shadow and nothing stands in the way of the light on them; the wind of a car does not push the water
+Left from step 6: nothing but other smoke stands in the way of the light on smoke; the wind of a car does not push the water
 on it; it rains into places with a roof, as on the console; the night of Detroit keeps its snow as it was.
 
 Left from step 5: light bounces once, and without ray tracing a sign out of the picture lights nothing, so its light goes as it leaves the
@@ -194,7 +194,6 @@ Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
 - Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars.
 - DLSS and FSR 3 do not know how people, smoke and rain move, which may leave a faint trail.
-- Smoke casts no shadow.
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.

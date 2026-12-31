@@ -17,6 +17,7 @@
 #include "game/air.h"
 #include "game/frame_time.h"
 #include "game/light_hlsl.h"
+#include "game/smoke_shade.h"
 #include "game/steam.h"
 #include "game/tyre_smoke.h"
 #include "game/weather.h"
@@ -69,9 +70,14 @@ struct Puff {
 constexpr size_t kFloats = sizeof(Puff) / sizeof(float), kAirFloats = sizeof(air::Air) / sizeof(float);
 constexpr size_t kMost = 300;                    // in one pass
 constexpr float kLeast = 0.004f, kNear = -0.3f;  // strength that shows, and how far ahead of the camera one has to be
-static_assert(sizeof(air::Air) + kMost * sizeof(Puff) <= gpu::kPassBytes);
+struct Head {
+    air::Air air;
+    smoke_shade::Map smoke;
+};
+static_assert(sizeof(Head) + kMost * sizeof(Puff) <= gpu::kPassBytes);
 
-const char* const kHlsl = AIR_HLSL("float4 puffs[900];") R"(
+const char* const kHlsl =
+    AIR_HLSL(SMOKE_MAP "float4 puffs[900];") "Texture2D<float4> smoke : register(t1);" SMOKE_HLSL R"(
 struct Out {
     float4 at : SV_Position;
     float2 part : PART;  // of the ball, -1 to 1
@@ -100,7 +106,9 @@ Out place_puff(uint id : SV_VertexID) {
         return o;
     }
     o.at = Corner(Pixel(at));
-    float3 sum = SKY, one = 0, side = 0;
+    float3 sum = SKY, one = 0, side = 0, here = place + World(a.xyz);
+    // the ways that lead out of a cloud: what is deep in it gets less of the sky's light, and of a lamp's behind it
+    sum *= lerp(1, PastSmoke(here, float3(0, 1, 0), 6, 0.5), 0.55);
     for (uint i = 0; i < uint(lights); i++) {
         Light l = Sent(i);
         float3 to = l.lamp - a.xyz;
@@ -108,6 +116,7 @@ Out place_puff(uint id : SV_VertexID) {
         to /= max(away, 1e-3);
         // within a cloud light goes everywhere: a lamp right beside it is no brighter than one a little off
         float3 light = l.colour * InAir(l, to, max(away, 0.7));
+        if (max(light.r, max(light.g, light.b)) > 0.01) light *= lerp(1, PastSmoke(here, World(to), away, 0.5), 0.8);
         // smoke sends on more of the light that comes from behind it
         light *= 0.75 + 0.6 * saturate(dot(to, normalize(a.xyz)));
         sum += light * 0.7;
@@ -256,8 +265,16 @@ Followed* Before(const Puff& puff, Vec3 place, float passed, size_t many) {
     return best;
 }
 
-// what is drawn of the puffs the game has now, and of those it dropped
-void Follow(const Camera& camera, std::vector<Puff>& puffs) {
+// Its thickness is that of the shader, evened out over its curls, and twice as much: light goes through far more of the
+// cloud than a look does, and a true shadow would hardly be seen
+void Shade(const Vec3& place, const Puff& p, std::vector<smoke_shade::Ball>& out) {
+    constexpr float kShare = 1.5f, kWider = 1.4f;
+    const float radius = std::min(p.wide, std::hypot(p.along[0], p.along[1])) * kWider;
+    if (p.colour[3] > kLeast) out.push_back({{place[0], place[1], place[2]}, radius, p.colour[3] * kShare});
+}
+
+// what is drawn of the puffs the game has now, and of those it dropped; `shade`, all of them, behind the camera too
+void Follow(const Camera& camera, std::vector<Puff>& puffs, std::vector<smoke_shade::Ball>& shade) {
     const float now = weather::Seconds(), passed = now - g_seconds;
     g_seconds = now;
     if (passed < 0 || passed > kGap) {
@@ -314,6 +331,7 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
         puff.own = float(f.own) + std::min(f.age / kAges, 0.99f);
         float risen = std::min(f.age / kRise, 1.0f);
         puff.colour[3] *= risen * risen * (3 - 2 * risen) * f.left;
+        Shade(f.place, puff, shade);
         if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
     }
     auto add = [&](const auto& cloud, const Vec3& colour, float half, float strength) {
@@ -324,6 +342,7 @@ void Follow(const Camera& camera, std::vector<Puff>& puffs) {
                   .along = {0, half},
                   .kind = kSmoke,
                   .own = float(cloud.own) + cloud.age / kAges};
+        Shade(cloud.place, puff, shade);
         if (puff.colour[3] > kLeast && puff.place[2] < kNear) puffs.push_back(puff);
     };
     if (RealSmoke()) {
@@ -384,7 +403,11 @@ void Send() {
     if (!g_now.open) return;
     g_now.open = false;
     std::vector<Puff>& all = g_now.puffs;
-    Follow(g_now.camera, all);
+    static std::vector<smoke_shade::Ball> shade;
+    shade.clear();
+    Follow(g_now.camera, all, shade);
+    if (!smoke_shade::Wanted()) shade.clear();
+    smoke_shade::Send(g_now.camera, shade);
     frame_parts::g_counts[frame_parts::kPuffs] = uint32_t(all.size());
     if (all.empty()) return;
     std::ranges::sort(all, {}, [](const Puff& p) { return p.place[2]; });  // the farthest first
@@ -396,20 +419,22 @@ void Send() {
 
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
     if (count <= kAirFloats) return;
-    air::Air air;
-    std::memcpy(&air, values, sizeof(air));
+    Head head;
+    std::memcpy(&head.air, values, sizeof(head.air));
     gpu::TargetBase* picture = nullptr;
     gpu::PassInfo pass{.hlsl = kHlsl, .vs = "place_puff", .ps = "puff", .blend = gpu::PassBlend::Over};
-    pass.in[0] = air::Fit(context, state, air, picture, pass.rect);
+    pass.in[0] = air::Fit(context, state, head.air, picture, pass.rect);
+    pass.in[1] = smoke_shade::Find(context, head.smoke);
+    pass.vertex_reads = true;
     if (!pass.in[0]) return;
     size_t all = (count - kAirFloats) / kFloats;
     std::vector<uint8_t> bytes(gpu::kPassBytes);
-    std::memcpy(bytes.data(), &air, sizeof(air));
+    std::memcpy(bytes.data(), &head, sizeof(head));
     pass.constants = bytes.data();
     for (size_t i = 0; i < all; i += kMost) {
         size_t some = std::min(all - i, kMost);
-        std::memcpy(bytes.data() + sizeof(air), values + kAirFloats + i * kFloats, some * sizeof(Puff));
-        pass.bytes = sizeof(air) + some * sizeof(Puff);
+        std::memcpy(bytes.data() + sizeof(head), values + kAirFloats + i * kFloats, some * sizeof(Puff));
+        pass.bytes = sizeof(head) + some * sizeof(Puff);
         pass.vertices = uint32_t(some * 6);
         context.RunPass(pass, *picture);
     }

@@ -41,6 +41,7 @@
 #include "game/scene.h"
 #include "game/scene_pass.h"
 #include "game/sky_light.h"
+#include "game/smoke_shade.h"
 #include "game/sun_casters.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
@@ -115,6 +116,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kLightBeams:
             return kLightBeams;
         case scene::kPuffs:
+        case scene::kSmokeShade:
         case scene::kHotAir:
             return kSmoke;
         case scene::kRain:
@@ -167,6 +169,7 @@ public:
         city_shape::Reset();
         sky_light::Reset();
         sun_casters::Reset();
+        smoke_shade::Reset();
         low_mist::Reset();
         grass::Reset();
         foliage::Reset();
@@ -268,6 +271,9 @@ public:
                 break;
             case scene::kPuffs:
                 puffs::Draw(context, state, values, count);
+                break;
+            case scene::kSmokeShade:
+                smoke_shade::Make(context, values, count);
                 break;
             case scene::kRain:
                 rain::Draw(context, state, values, count);
