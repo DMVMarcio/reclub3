@@ -62,7 +62,7 @@ bool g_started = false;
 
 std::unordered_map<uint64_t, Thing> g_things;
 std::unordered_map<uint32_t, Learned> g_learned;
-std::unordered_set<uint64_t> g_places;  // the cells of what the game drew in this view
+std::unordered_set<uint64_t> g_places;  // the cells of what the game drew in this view, and those with each shape
 uint32_t g_learning = 0;                // the block being learned
 uint32_t g_left = 0;                    // its draws that did not end
 Thing* g_drawing = nullptr;             // of the draw going on; the map keeps its things in place
@@ -111,12 +111,16 @@ uint64_t Cell(const Vec3& place) {
     return uint64_t(at[0] & 0x1FFFFF) << 42 | uint64_t(at[1] & 0x1FFFFF) << 21 | uint64_t(at[2] & 0x1FFFFF);
 }
 
-bool IsShown(const Vec3& place) {
+uint64_t Shaped(uint64_t cell, uint64_t mesh) { return gpu::Hash(&cell, sizeof(cell), mesh); }
+
+// anything there, or only that shape
+bool IsShown(const Vec3& place, uint64_t mesh = 0) {
     constexpr float kOff = 0.06f;
     for (int i = 0; i < 8; i++) {
         Vec3 at = place;
         for (size_t k = 0; k < 3; k++) at[k] += i >> k & 1 ? kOff : -kOff;
-        if (g_places.contains(Cell(at))) return true;
+        const uint64_t cell = Cell(at);
+        if (g_places.contains(mesh ? Shaped(cell, mesh) : cell)) return true;
     }
     return false;
 }
@@ -149,7 +153,8 @@ void Collect(std::vector<rays::Instance>& out) {
         out.back().texture = &t.texture;
         ++it;
     }
-    // What the game draws itself is as detailed as it is seen, and leans in the wind: that goes first
+    // What the game draws itself is as detailed as it is seen, and leans in the wind: that goes first. A block may be a
+    // whole quarter, of which it draws only what is in the picture: a square without the building beside it
     for (auto it = g_learned.begin(); it != g_learned.end();) {
         const Learned& l = it->second;
         if (std::ranges::any_of(l.things, [](const Thing& t) { return !g_world.Has(t.instance.mesh); })) {
@@ -158,8 +163,17 @@ void Collect(std::vector<rays::Instance>& out) {
             continue;
         }
         const bool shown = IsShown(l.place);
-        for (const Thing& t : l.things) {
-            if (shown) {
+        static std::vector<bool> drawn;
+        drawn.assign(l.things.size(), false);
+        bool alike = false;  // it is drawn with the shapes that were learned
+        for (size_t i = 0; shown && i < l.things.size(); i++) {
+            const rays::Instance& own = l.things[i].instance;
+            drawn[i] = IsShown({own.world[3], own.world[7], own.world[11]}, own.mesh);
+            alike = alike || drawn[i];
+        }
+        for (size_t i = 0; i < l.things.size(); i++) {
+            const Thing& t = l.things[i];
+            if (shown && (drawn[i] || !alike)) {
                 g_world.Keep(t.instance.mesh);
             } else {
                 out.push_back(t.instance);
@@ -240,7 +254,11 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     rays::Instance instance{.mesh = mesh, .flags = flags, .bright = 1, .hole = hole};
     bool stays;
     Place(s, instance.world, stays);
-    if (!g_learning) g_places.insert(Cell({instance.world[3], instance.world[7], instance.world[11]}));
+    if (!g_learning) {
+        const uint64_t cell = Cell({instance.world[3], instance.world[7], instance.world[11]});
+        g_places.insert(cell);
+        g_places.insert(Shaped(cell, mesh));
+    }
     uint64_t key = gpu::Hash(instance.world, sizeof(instance.world), mesh);
     g_left += g_learning != 0;
     if (!g_world.Has(mesh)) {

@@ -233,7 +233,8 @@ void Do(Job&& job) {
 
 // of the game thread: the city being taken
 struct City {
-    uint32_t list = 0, count = 0, first = 0, known = 0;
+    city_blocks::List list;
+    uint32_t first = 0, known = 0;
     std::vector<uint32_t> left;  // blocks still to take
     size_t next = 0;
     uint32_t idle = 0;
@@ -252,17 +253,17 @@ void Post(Order order, const float* rows = nullptr) {
     d3d::Post(scene::kCityShape, reinterpret_cast<const float*>(&s), sizeof(s) / sizeof(float));
 }
 
-uint32_t Known(uint32_t list, uint32_t count) {
+uint32_t Known(const city_blocks::List& list) {
     uint32_t known = 0;
-    for (uint32_t i = 0; i < count; i++) known += city_blocks::Is(R32(list + i * 4));
+    for (uint32_t i = 0; i < list.Count(); i++) known += city_blocks::Is(list[i]);
     return known;
 }
 
-void Begin(uint32_t list, uint32_t count, uint32_t known) {
-    g_city = {.list = list, .count = count, .first = R32(list), .known = known};
+void Begin(const city_blocks::List& list, uint32_t known) {
+    g_city = {.list = list, .first = list[0], .known = known};
     float least[2] = {1e9f, 1e9f}, most[2] = {-1e9f, -1e9f};
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t block = R32(list + i * 4);
+    for (uint32_t i = 0; i < list.Count(); i++) {
+        const uint32_t block = list[i];
         if (!city_blocks::Is(block)) continue;
         if (G<uint8_t>(block + city_blocks::kPhases) & (kSolidPhases[0] | kSolidPhases[1]))
             g_city.left.push_back(block);
@@ -293,11 +294,10 @@ city_shape::Land g_land{};
 namespace city_shape {
 
 void Gather(X86Context& ctx) {
-    auto [list, count] = city_blocks::All();
-    if (!list || !count) return;
-    uint32_t known = Known(list, count);
-    if (list != g_city.list || count != g_city.count || R32(list) != g_city.first || known != g_city.known)
-        Begin(list, count, known);
+    const city_blocks::List list = city_blocks::All();
+    if (!list) return;
+    const uint32_t known = Known(list);
+    if (list != g_city.list || list[0] != g_city.first || known != g_city.known) Begin(list, known);
     if (g_city.done || g_city.left.empty()) return;
 
     // some of the game's drawing is written as commands, which must come before and after ours in their order
@@ -421,7 +421,7 @@ gpu::Picture* LowLand(gpu::RenderContext& context, Land& land) {
 
 bool Covered(const scene::Vec3& at) {
     std::lock_guard lock(g_lock);
-    if (g_tops.empty() || g_city.list != city_blocks::All().at || !g_city.done) return false;
+    if (g_tops.empty() || g_city.list != city_blocks::All() || !g_city.done) return false;
     const float x = (at[0] - g_finished.middle[0]) / g_finished.size + 0.5f,
                 z = (at[2] - g_finished.middle[1]) / g_finished.size + 0.5f;
     if (!(x >= 0 && z >= 0 && x < 1 && z < 1)) return false;

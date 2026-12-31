@@ -108,8 +108,8 @@ void Look(const Vec3& from, float blocks, float props) {
     };
     const city_blocks::List list = city_blocks::All();
     if (g_blocks.empty()) {
-        for (uint32_t i = 0; i < list.count; i++) {
-            uint32_t at = R32(list.at + i * 4);
+        for (uint32_t i = 0; i < list.Count(); i++) {
+            const uint32_t at = list[i];
             if (city_blocks::Is(at) && city_blocks::Loaded(at)) g_blocks.push_back(Read(at));
         }
     }
@@ -149,14 +149,14 @@ namespace ray_blocks {
 
 void Teach(X86Context& ctx, const scene::Camera& camera, float blocks, float props) {
     const city_blocks::List list = city_blocks::All();
-    const uint32_t first = list.at ? R32(list.at) : 0;
-    if (list.at != g_list.at || list.count != g_list.count || first != g_first) {
+    const uint32_t first = list ? list[0] : 0;
+    if (list != g_list || first != g_first) {
         ForgetCity();
         g_list = list;
         g_first = first;
     }
     if (g_gone.exchange(false)) ForgetCity();
-    if (!list.at) return;
+    if (!list) return;
     {
         std::lock_guard lock(g_lock);
         for (auto [block, known] : g_answers) {
