@@ -78,6 +78,7 @@ Run from the repository root in PowerShell.
 | `./tools/scenarios.ps1 -Inputs @{name="12:start ..."} -Shots 42,50` | Several scripted runs at once in `out/test/<name>` |
 | `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$rain`, `$race`, `$tokyo`), in the city after about 15 s |
 | `./tools/renderers.ps1 -Shots 60,64` | The same scripted input on D3D12, D3D11 and Vulkan |
+| `./tools/shader_pack.ps1` | Compiled shaders of our own passes for the package, `shaders.bin` (seven minutes) |
 | `python tools/sheet.py out.png <name>...` | Contact sheet of the pictures in `out/shots/<name>` |
 | `python tools/xdis.py dis\|calls\|refs\|str <arg>` | Disassemble and search `default.xbe` |
 | `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |

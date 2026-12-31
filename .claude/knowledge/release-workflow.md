@@ -51,7 +51,11 @@ The release version string lives in exactly **two** source files (both must matc
    ./dev.ps1 -Target ReClub3
    ```
 5. Run the relevant validation from the impact matrix in `.claude/rules/agent-persistence.md` (and note clearly in the release notes / `docs/STATUS.md` anything that still requires live user testing, e.g. cross-PC VPN multiplayer or physical input).
-6. For breaking multiplayer protocol changes, note in `### Notes` that host and guests must run the same version.
+6. Write the compiled shaders of our own passes for the package, about seven minutes; needed again whenever a shader or the compiler changed, and harmless when old (they are found by their source):
+   ```powershell
+   ./tools/shader_pack.ps1
+   ```
+7. For breaking multiplayer protocol changes, note in `### Notes` that host and guests must run the same version.
 
 ---
 
@@ -77,7 +81,7 @@ Verify the archive contents contain **no game data or local files**:
 ```powershell
 7z l ReClub3-vX.Y.Z-Windows-x64.zip
 ```
-Must **include**: `ReClub3.exe`, empty `assets/` folder, `compiler/` (without `work/`), `dxcompiler.dll`, `dxil.dll`, `d3dcompiler_47.dll`, VC++ runtime DLLs, `recomplauncher.json`, `README.md`, `THIRD_PARTY.md`, `OFL-Barlow.txt`, SDK `THIRD_PARTY.txt`, and optional `amd_fidelityfx_dx12.dll`.
+Must **include**: `ReClub3.exe`, empty `assets/` folder, `compiler/` (without `work/`), `dxcompiler.dll`, `dxil.dll`, `d3dcompiler_47.dll`, VC++ runtime DLLs, `recomplauncher.json`, `README.md`, `THIRD_PARTY.md`, `OFL-Barlow.txt`, SDK `THIRD_PARTY.txt`, and optional `amd_fidelityfx_dx12.dll` and `shaders.bin` (only our own passes, never shaders made of the game's programs).
 Must **never include**: `default.xbe`, `.iso`, extracted game files, `generated/`, `ReClub3.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `sl.*.dll`, `hdd/`, `settings.toml`, `logs/`, `CrashDumps/`, or `compiler/work/`.
 
 > Note: `*.zip` is `.gitignore`d and must never be committed to Git.

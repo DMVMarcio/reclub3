@@ -63,7 +63,7 @@ Living changelog maintained continuously across chats and AI agents.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
-- **Freezes as the menu appears and in the first seconds of driving**: the shaders of DirectX 12 and 11 were compiled anew at every start. They are now kept between runs, and textures arrive without stopping the picture.
+- **Freezes as the menu appears and in the first seconds of driving**: the shaders of DirectX 12 and 11 were compiled anew at every start. They are now kept between runs, the port's own come ready in the package, and textures arrive without stopping the picture.
 - **DLSS and FSR 3** no longer pull a faint trail behind people, rain, spray, sparks and smoke. Motion Blur follows people too, limb by limb.
 - **Crash in the career, also when playing alone**, some time after two tournaments were open at once: a list was read past its end.
 - **Crash of the guest** when somebody went back to the menus during multiplayer.

@@ -395,7 +395,8 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 - The game's glow went from 0.36 to 0.02 ms of the GPU with the same picture: its sum differs from the original's in no pixel down and in
   0.06% of them across, by one level. A race beside the build before: means within 1 level of 255 everywhere.
 - Hitches with the Complete profile, from the second start on: the first frame of the menus went from 3.3 s to 0.1 s, the first of the city
-  from 1.8 s to less than 22 ms. Of the first start alone some remain, as the shaders of the game's own programs are compiled. Ultra at 60
+  from 1.8 s to less than 22 ms. Of the first start alone some remain, as the shaders of the game's own programs are compiled: with `shaders.bin` beside the executable
+  the longest went from 3.3 to 1.3 s in the menus and from 1.7 to 0.8 s as the city opens. Ultra at 60
   fps in San Diego for 40 s: no frame above 22 ms after the city's first ones.
 - Frame generation with FSR 3, Direct3D 12 at 1920x1080, by the times its pictures are shown: 40 fps become 80, one every 12.5 ms with a
   spread of 1 ms; 60 become 120 for a minute with a spread of 1 ms; Ultra with no limit goes from 150 to 289. With the graphics card

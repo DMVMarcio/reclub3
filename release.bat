@@ -33,5 +33,8 @@ for %%f in (msvcp140 vcruntime140) do copy /y "%VCRUNTIME%\%%f.dll" "%OUT%\compi
 rem AMD's FSR 3 may go along; NVIDIA's DLSS stays out, the launcher downloads it for the player (see THIRD_PARTY.md)
 set "UPSCALER="
 if exist "%OUT%\amd_fidelityfx_dx12.dll" set "UPSCALER=".\%OUT%\amd_fidelityfx_dx12.dll""
+rem the compiled shaders of our own passes, which spare a player's first run from compiling them
+set "SHADERS="
+if exist "%OUT%\shaders.bin" (set "SHADERS=".\%OUT%\shaders.bin"") else echo without shaders.bin: tools\shader_pack.ps1 makes it
 rem the compiler folder without its work folder: no game code goes in the zip, the first start builds it
-"%SEVENZIP%" a "%RELEASE_NAME%.zip" ".\%OUT%\%GAME_EXE%.exe" ".\%OUT%\release\assets" ".\%OUT%\compiler" ".\%OUT%\dxcompiler.dll" ".\%OUT%\dxil.dll" .\recomplauncher.json .\README.md .\THIRD_PARTY.md .\src\menu\fonts\OFL-Barlow.txt %UPSCALER% "%SDK%\THIRD_PARTY.txt" "%D3DCOMPILER%" "%VCRUNTIME%\msvcp140.dll" "%VCRUNTIME%\msvcp140_atomic_wait.dll" "%VCRUNTIME%\msvcp140_2.dll" "%VCRUNTIME%\vcruntime140.dll" "%VCRUNTIME%\vcruntime140_1.dll" -xr!work
+"%SEVENZIP%" a "%RELEASE_NAME%.zip" ".\%OUT%\%GAME_EXE%.exe" ".\%OUT%\release\assets" ".\%OUT%\compiler" ".\%OUT%\dxcompiler.dll" ".\%OUT%\dxil.dll" .\recomplauncher.json .\README.md .\THIRD_PARTY.md .\src\menu\fonts\OFL-Barlow.txt %UPSCALER% %SHADERS% "%SDK%\THIRD_PARTY.txt" "%D3DCOMPILER%" "%VCRUNTIME%\msvcp140.dll" "%VCRUNTIME%\msvcp140_atomic_wait.dll" "%VCRUNTIME%\msvcp140_2.dll" "%VCRUNTIME%\vcruntime140.dll" "%VCRUNTIME%\vcruntime140_1.dll" -xr!work
