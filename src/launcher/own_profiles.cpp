@@ -85,7 +85,7 @@ void ReadPacked(const toml::table& t) {
     own.values["upscaling"] = rest >> 12 & 0xF;
     own.values["upscaling_quality"] = rest >> 16 & 0xF;
     own.values[kRenderer] = rest >> 20 & 0xF;
-    own.values["console_frame_rate"] = rest >> 30 & 1;
+    own.values["console_timing"] = rest >> 30 & 1;
     g_all.push_back(std::move(own));
 }
 

@@ -168,7 +168,7 @@ const app::GameInfo app::kGame = {
     .splash = L"splash",          // optional splash.png or splash.bmp beside the exe
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
     .images = {{"default.xbe", "ReClub3"}},  // each recompiled xbe and its exe, for title launches
-    .options = {{"console_frame_rate", &frame_rate::g_console, nullptr},
+    .options = {{"console_timing", &frame_rate::g_console, nullptr},
                 {"ultrawide", &picture_shape::g_ultrawide, nullptr},
                 {"fill_window", &picture_shape::g_fill, nullptr},
                 {"notice_at_edge", &hud::g_notice_at_edge, nullptr},

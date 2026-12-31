@@ -152,7 +152,6 @@ bool Fits(Profile p) {
     bool original = p == kOriginal;
     return std::ranges::all_of(kFlags, [&](const Flag& f) { return *f.flag == bool(f.on & bit); }) &&
            std::ranges::all_of(Numbers(), [&](const Number& n) { return *n.value == n.at[p]; }) && UpscalingFits(p) &&
-           frame_rate::g_console == original &&
            (!original || std::ranges::none_of(kScreen, [](bool* on) { return *on; })) &&
            (p != kUltra || ray_tracing::g_available);
 }
@@ -255,8 +254,8 @@ void Choose(int id) {
     own_profiles::SetActive(-1);
     Profile p = Profile(id);
     Show(p);
-    frame_rate::g_console = p == kOriginal;
-    if (p == kUltra) {  // it needs what only this renderer has
+    frame_rate::g_console = false;  // a choice of its own: every profile runs at the player's frame rate
+    if (p == kUltra) {              // it needs what only this renderer has
         app::Get().renderer = app::Renderer::D3D12;
         hardware::Offer();
         upscaling::g_method = BestUpscaling();

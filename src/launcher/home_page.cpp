@@ -49,7 +49,7 @@ std::string Summary(const own_profiles::Values& values) {
     if (uint32_t method = of("upscaling"); method && method < std::size(kUpscaling))
         parts.push_back(kUpscaling[method]);
     if (uint32_t msaa = of("msaa")) parts.push_back("MSAA " + std::to_string(msaa) + "x");
-    uint32_t cap = of("console_frame_rate") ? 30 : of("fps_cap");
+    uint32_t cap = of("console_timing") ? 30 : of("fps_cap");
     if (cap > app::kFpsCapRefresh) parts.push_back(std::to_string(cap) + " fps");
     std::string text;
     for (const std::string& part : parts) text += (text.empty() ? "" : " \xC2\xB7 ") + part;

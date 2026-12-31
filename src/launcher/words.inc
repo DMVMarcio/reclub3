@@ -9,7 +9,7 @@
 {ChooseProfile, {"Graphics profiles", "Perfiles gráficos", "Profils graphiques", "Grafikprofile", "Profili grafici", "Perfis gráficos"}},
 {Recommended, {"RECOMMENDED", "RECOMENDADO", "RECOMMANDÉ", "EMPFOHLEN", "CONSIGLIATO", "RECOMENDADO"}},
 {Original, {"ORIGINAL", "ORIGINAL", "ORIGINAL", "ORIGINAL", "ORIGINALE", "ORIGINAL"}},
-{OriginalText, {"Original console graphics, 30 fps.", "Gráficos originales de la consola, 30 fps.", "Graphismes d'origine de la console, 30 ips.", "Originale Konsolengrafik, 30 fps.", "Grafica originale della console, 30 fps.", "Gráficos originais do console, 30 fps."}},
+{OriginalText, {"Original console graphics, 60 fps.", "Gráficos originales de la consola, 60 fps.", "Graphismes d'origine de la console, 60 ips.", "Originale Konsolengrafik, 60 fps.", "Grafica originale della console, 60 fps.", "Gráficos originais do console, 60 fps."}},
 {Light, {"LIGHT", "LIGERO", "LÉGER", "LEICHT", "LEGGERO", "LEVE"}},
 {LightText, {"High performance on entry-level computers.", "Alto rendimiento en equipos básicos.", "Hautes performances sur les PC d'entrée de gamme.", "Hohe Leistung auf Einsteiger-PCs.", "Prestazioni elevate sui PC di fascia bassa.", "Alto desempenho em computadores básicos."}},
 {Balanced, {"BALANCED", "EQUILIBRADO", "ÉQUILIBRÉ", "AUSGEWOGEN", "BILANCIATO", "EQUILIBRADO"}},

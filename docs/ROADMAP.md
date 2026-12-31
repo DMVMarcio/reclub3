@@ -42,7 +42,7 @@ What is missing is in [STATUS.md](STATUS.md).
 ## 3. 60+ FPS
 
 - Done: `src/game/frame_rate.cpp`. The game's step is the real length of each frame, so MAX FRAME RATE (F10, `fps_cap`) sets the
-  rate: 30, 60, the monitor's, or more. `console_frame_rate = true` in `settings.toml` brings the console's timing back.
+  rate: 30, 60, the monitor's, or more. `console_timing = true` in `settings.toml` brings the console's timing back.
 - Interpolation was planned and is not needed: the engine was built for 30 and 60 fps, and the car covers the same distance at 30,
   60, 75 and 120. The few values it counts in frames are scaled by hooks in `config/game.toml`.
 - Replays are the race driven again from its buttons, so each frame gets the length it had (`src/game/replay.cpp`).
