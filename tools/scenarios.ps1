@@ -16,7 +16,7 @@ $Inputs.GetEnumerator() | ForEach-Object -ThrottleLimit 4 -Parallel {
     $disk = if ($instance -gt 1) { "hdd$instance" } else { 'hdd' }
     New-Item -ItemType Directory -Force "$to\$disk" | Out-Null
     Copy-Item "$from\ReClub3.exe", "$from\ReClub3.dll", "$from\dxcompiler.dll", "$from\dxil.dll", "$from\settings.toml" $to -Force
-    Copy-Item "$from\amd_fidelityfx_dx12.dll", "$from\nvngx_dlss.dll" $to -Force -ErrorAction SilentlyContinue
+    Copy-Item "$from\amd_fidelityfx_dx12.dll", "$from\nvngx_dlss*.dll", "$from\sl.*.dll" $to -Force -ErrorAction SilentlyContinue
     Copy-Item "$from\hdd\*" "$to\$disk" -Recurse -Force
     foreach ($line in ($using:Settings)[$n]) {
         $key = ($line -split "=")[0].Trim()

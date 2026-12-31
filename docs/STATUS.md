@@ -403,6 +403,12 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
   the city at speed, keep the display and number plates sharp; what comes into view at the edges is blurred. With DLSS, FSR 3 and none. On,
   off, a change of renderer, of resolution and of the window's size while driving, under Direct3D's validation without errors. Automatic
   rests at the monitor's 75 Hz with the same frame times as with the option off.
+- Frame generation with DLSS, Direct3D 12 at 1920x1080 on an RTX 5070: 60 fps become 120 with NVIDIA's released libraries, and with their
+  development build, which works without the window's focus, 40 become 80 and 60 become 240 at 4X. Its pictures looked at alone in the city:
+  the display and number plates sharp. With DLSS upscaling and without; off, on, to FSR 3 and back, a change of renderer and of the window's
+  size while driving, without errors of Direct3D's validation; coming back to Direct3D 12 from another renderer it takes 4 to 5 s to start
+  again. Automatic rests at the monitor's 75 Hz. The launcher gets the six libraries, 6 MB, equal to those of NVIDIA's archive; its rows
+  read in Spanish, there and in the game. Not checked: an RTX 40, how the delay feels, split screen, replays and the garage.
 - Not measured: integrated graphics cards and cards of AMD and Intel, a monitor with HDR on, and how the delay feels.
 
 - Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the

@@ -33,6 +33,14 @@ std::string State(const download::Progress& p) {
     return text;
 }
 
+// a text with the size of the download in it
+std::string Sized(words::Word word) {
+    std::string text = words::Get(word);
+    if (const size_t at = text.find("{}"); at != std::string::npos)
+        text.replace(at, 2, std::to_string(download::Megabytes()));
+    return text;
+}
+
 float Part(const download::Progress& p) {
     if (p.phase == Phase::Checking) return 1;
     return p.whole ? float(double(p.done) / double(p.whole)) : 0;
@@ -94,6 +102,12 @@ void Card(ImVec2 from, ImVec2 size) {
         Write(list, kSmall, text, Paint(kDim), state);
         Progress(list, {x, from.y + S(70)}, {wrap, S(8)}, Ease("##part", Part(p), 8));
         if (Button("##cancel", button, wide, words::Get(words::Cancel), Look::Plain)) download::Cancel();
+    } else if (download::Installed() && !download::Complete()) {
+        const bool failed = p.phase == Phase::Failed;
+        Write(list, kSmall, text, Paint(failed ? kRed : kDim),
+              failed ? std::string(words::Get(words::Failed)) : Sized(words::FramesOfferText), wrap);
+        if (Button("##frames", button, wide, words::Get(failed ? words::TryAgain : words::FramesGet), Look::Main))
+            Ask();
     } else if (download::Installed()) {
         Write(list, kSmall, text, Paint(kDim), words::Get(words::DlssReady), wrap);
         if (InUse()) {
@@ -105,7 +119,7 @@ void Card(ImVec2 from, ImVec2 size) {
     } else {
         bool failed = p.phase == Phase::Failed;
         Write(list, kSmall, text, Paint(failed ? kRed : kDim),
-              words::Get(failed ? words::Failed : words::DlssOfferText), wrap);
+              failed ? std::string(words::Get(words::Failed)) : Sized(words::DlssOfferText), wrap);
         if (Button("##get", button, wide, words::Get(failed ? words::TryAgain : words::DlssGet), Look::Main)) Ask();
     }
 }
@@ -148,7 +162,7 @@ void Dialog() {
           words::Get(g_telling ? words::DlssFound : words::DlssTitle));
     float wrap = size.x - S(64), terms = from.y + S(76);
     if (g_telling) {
-        std::string found = words::Get(words::DlssFoundText);
+        std::string found = Sized(words::DlssFoundText);
         Write(list, kBody, {x, terms}, Paint(kText), found, wrap);
         terms += Measure(kBody, found, wrap).y + S(16);
     }

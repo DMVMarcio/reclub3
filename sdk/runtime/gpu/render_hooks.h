@@ -193,7 +193,7 @@ public:
     virtual Picture* Frame(RenderContext&, TargetBase&) { return nullptr; }
 
     // while g_frame_pairs asks for them, on Direct3D 12: the picture halfway between the last frame shown and this one,
-    // of the same size; null when there is none to make
+    // of the same size; null when there is none to make. With g_frame_presenter: its last chance to be told of the frame
     virtual Picture* Between(RenderContext&, Picture& /*shown*/) { return nullptr; }
 
     // on the title's thread, as it calls Direct3D
@@ -210,6 +210,19 @@ public:
 inline std::unique_ptr<RenderHooks> g_render_hooks;
 
 inline std::atomic<bool> g_frame_pairs{false};       // the title: show Between's pictures
+
+// A library that shows the frames itself, with pictures of its own between them, on Direct3D 12. Render thread
+class FramePresenter {
+public:
+    virtual bool Begin(void** factory) = 0;  // an IDXGIFactory4, for one of its own to make the swap chain; false: not now
+    virtual void End() = 0;                  // that swap chain is gone
+    virtual void Pause() = 0;                // the window is about to change: the next frames alone
+    virtual void Presenting(bool begins) = 0;
+
+protected:
+    ~FramePresenter() = default;
+};
+inline FramePresenter* g_frame_presenter = nullptr;  // from RenderHooks::Settings: goes before g_frame_pairs
 inline std::atomic<uint32_t> g_frames_shown{0};      // since the start, while there are pairs
 inline std::atomic<float> g_frame_pairs_busy{0.0f};  // milliseconds a frame takes the GPU, while there are pairs
 

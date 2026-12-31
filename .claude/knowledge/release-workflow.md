@@ -78,7 +78,7 @@ Verify the archive contents contain **no game data or local files**:
 7z l ReClub3-vX.Y.Z-Windows-x64.zip
 ```
 Must **include**: `ReClub3.exe`, empty `assets/` folder, `compiler/` (without `work/`), `dxcompiler.dll`, `dxil.dll`, `d3dcompiler_47.dll`, VC++ runtime DLLs, `recomplauncher.json`, `README.md`, `THIRD_PARTY.md`, `OFL-Barlow.txt`, SDK `THIRD_PARTY.txt`, and optional `amd_fidelityfx_dx12.dll`.
-Must **never include**: `default.xbe`, `.iso`, extracted game files, `generated/`, `ReClub3.dll`, `nvngx_dlss.dll`, `hdd/`, `settings.toml`, `logs/`, `CrashDumps/`, or `compiler/work/`.
+Must **never include**: `default.xbe`, `.iso`, extracted game files, `generated/`, `ReClub3.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `sl.*.dll`, `hdd/`, `settings.toml`, `logs/`, `CrashDumps/`, or `compiler/work/`.
 
 > Note: `*.zip` is `.gitignore`d and must never be committed to Git.
 
@@ -131,7 +131,7 @@ Once authorized:
 - [ ] `release.bat` (`RELEASE_NAME`) bumped to `ReClub3-vX.Y.Z-Windows-x64`
 - [ ] Build (`./dev.ps1 -Target ReClub3`) and relevant checks passed
 - [ ] `.\release.bat` built `ReClub3-vX.Y.Z-Windows-x64.zip`
-- [ ] `7z l` confirmed zero game files / `ReClub3.dll` / `nvngx_dlss.dll` / `compiler/work`
+- [ ] `7z l` confirmed zero game files / `ReClub3.dll` / `nvngx_dlss*.dll` / `sl.*.dll` / `compiler/work`
 - [ ] `docs/RELEASE_NOTES.md` rolled (`## vX.Y.Z — YYYY-MM-DD` + fresh `## [Unreleased]`)
 - [ ] `git diff --cached --check` and `gitleaks` clean
 - [ ] Release commit & annotated tag `vX.Y.Z` created

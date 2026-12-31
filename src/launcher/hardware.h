@@ -11,6 +11,7 @@ struct Card {
     bool rays = false;  // ray tracing as src/raytracing needs it
     bool fsr3 = false;  // the library is there too
     bool dlss = false;  // a card made for it, with its library or not
+    int frames = 0;     // pictures DLSS can make between two frames on it, likewise
 };
 
 void Start();

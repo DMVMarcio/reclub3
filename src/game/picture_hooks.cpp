@@ -262,6 +262,9 @@ public:
             case scene::kPart:
                 frame_time::Turned(context, values, count);
                 break;
+            case scene::kFrameNumber:
+                frame_between::Drawing(values);
+                break;
             case scene::kAmbientOcclusion:
                 ambient_occlusion::Draw(context, state, values, count);
                 break;

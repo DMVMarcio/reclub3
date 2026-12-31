@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "game/frame_between.h"
 #include "game/net_start.h"
 #include "game/replay.h"
 #include "input/script.h"
@@ -131,6 +132,7 @@ float frame_rate::MovieLead() { return g_console ? 0 : std::max(g_console_step -
 // the game's clock, once a frame
 X86_EXTERN_FUNC(__imp__sub_0020B6F0);
 X86_FUNC(sub_0020B6F0) {
+    frame_between::GameFrame();
     static Stepper stepper;
     static bool was_console = frame_rate::g_console;
     float step = stepper.Next();

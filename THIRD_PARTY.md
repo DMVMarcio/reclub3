@@ -29,6 +29,13 @@ package: a player who wants DLSS lets the launcher download that file, which it 
 (`lib/Windows_x86_64/rel/`) once the player has accepted NVIDIA's licence, or puts it beside `MC3.exe` by hand. Without it the option
 does not appear. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it.
 
+## NVIDIA Streamline
+
+DLSS's frame generation goes through Streamline 2.14.16, https://github.com/NVIDIA-RTX/Streamline. The build downloads its headers, which are
+under the MIT licence. Its libraries (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`) and
+`nvngx_dlssg.dll`, the latter under the same licence of NVIDIA's as DLSS, are neither in this repository nor in the package: on an RTX 40 or 50
+card the launcher gets them, once the player has accepted, from that release's own archive, and checks each by its SHA-256.
+
 ## miniz and stb_dxt
 
 Built into `MC3.exe` for texture packs: miniz 3.1.0 (https://github.com/richgel999/miniz) reads `.zip` files, and stb_dxt 1.13 by Sean Barrett and

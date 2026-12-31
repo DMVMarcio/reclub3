@@ -622,7 +622,8 @@ private:
     ComPtr<ID3D12Resource> pair_[2 * FramePacer::kImages];
     uint32_t pair_next_ = 0;
     uint64_t pair_free_ = 0;  // the pacer is done with the pictures of the next pair
-    void SwitchPairs(bool on);
+    FramePresenter* presenter_ = nullptr;  // the swap chain is its own
+    void SwitchPairs(bool on, FramePresenter* presenter);
     bool EnsurePairs();
     void PresentPair(Pic* between, Pic* shown);
     ComPtr<ID3D12Resource> bb_[kFrames];
@@ -803,6 +804,11 @@ D3D12Backend::~D3D12Backend() {
         std::lock_guard lock(app::UiLock());
         ImGui_ImplDX12_Shutdown();
     }
+    if (presenter_) {
+        for (auto& b : bb_) b.Reset();
+        swap_.Reset();
+        presenter_->End();
+    }
     if (event_) CloseHandle(event_);
 }
 
@@ -851,9 +857,15 @@ bool D3D12Backend::CreateSwapChain(HWND hwnd) {
     sd.BufferCount = kFrames;
     sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     sd.Flags = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+    ComPtr<IDXGIFactory4> factory = factory_;
+    if (presenter_) {
+        IDXGIFactory4* its = factory.Detach();
+        if (!presenter_->Begin(reinterpret_cast<void**>(&its))) presenter_ = nullptr;
+        factory.Attach(its);
+    }
     ComPtr<IDXGISwapChain1> sc1;
     ID3D12CommandQueue* shows = pair_queue_ ? pair_queue_.Get() : queue_.Get();
-    if (FAILED(factory_->CreateSwapChainForHwnd(shows, hwnd, &sd, nullptr, nullptr, &sc1))) {
+    if (FAILED(factory->CreateSwapChainForHwnd(shows, hwnd, &sd, nullptr, nullptr, &sc1))) {
         LOGE("d3d12: no swap chain");
         return false;
     }
@@ -3022,18 +3034,20 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count, 
 }
 
 // a swap chain belongs to a queue, and a window has one swap chain at a time
-void D3D12Backend::SwitchPairs(bool on) {
+void D3D12Backend::SwitchPairs(bool on, FramePresenter* presenter) {
     pacer_.reset();
     swap_.Reset();
     // the old one goes with the context's last reference
     Flush();
+    if (presenter_) presenter_->End();
+    presenter_ = presenter;
     pair_next_ = 0;
     pair_free_ = 0;  // of the next pacer's fence
     pair_queue_ = on ? FramePacer::MakeQueue(dev_.Get()) : nullptr;
     if (on && !pair_queue_) g_frame_pairs = false;
     if (!CreateSwapChain(static_cast<HWND>(app::Window()))) return;
     if (pair_queue_) pacer_ = std::make_unique<FramePacer>(dev_.Get(), pair_queue_.Get(), swap_.Get());
-    LOGR("d3d12: frames are shown %s", pacer_ ? "in pairs" : "one by one");
+    LOGR("d3d12: frames are shown %s", pacer_ ? "in pairs" : presenter_ ? "by a library" : "one by one");
 }
 
 bool D3D12Backend::EnsurePairs() {
@@ -3060,8 +3074,15 @@ void D3D12Backend::ResizeSwap() {
     uint32_t w = std::max<LONG>(rc.right - rc.left, 1);
     uint32_t h = std::max<LONG>(rc.bottom - rc.top, 1);
     bool hdr = hdr_.on && app::Get().hdr_output;
-    const bool pairs = g_frame_pairs;
-    if (w == bb_w_ && h == bb_h_ && hdr == hdr_want_ && pairs == !!pacer_) return;
+    static FramePresenter* refused = nullptr;  // it would not begin
+    FramePresenter* presenter = g_frame_presenter == refused ? nullptr : g_frame_presenter;
+    const bool pairs = g_frame_pairs && !presenter;
+    const bool other = pairs != !!pacer_ || presenter != presenter_;
+    if (w == bb_w_ && h == bb_h_ && hdr == hdr_want_ && !other) return;
+    if (presenter_) {
+        presenter_->Pause();
+        swap_->Present(0, 0);
+    }
     if (pacer_) pacer_->Drain();
     Flush();
     for (auto& f : frames_) {
@@ -3069,7 +3090,10 @@ void D3D12Backend::ResizeSwap() {
     }
     for (auto& b : bb_) b.Reset();
     for (auto& p : pair_) p.Reset();
-    if (pairs != !!pacer_) SwitchPairs(pairs);
+    if (other) {
+        SwitchPairs(pairs, presenter);
+        if (presenter != presenter_) refused = presenter;
+    }
     hdr_want_ = hdr;
     hdr_out_ = hdr && ResizeBackBuffers(w, h, kHdr10Format, DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
     if (!hdr_out_) ResizeBackBuffers(w, h, kBgra, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
@@ -3319,7 +3343,7 @@ void D3D12Backend::Present(const Surface& front) {
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
     const bool pairs = pacer_ && EnsurePairs();
-    Pic* between = pairs && shown && hooks_ ? static_cast<Pic*>(hooks_->Between(*this, *shown)) : nullptr;
+    Pic* between = (pairs || presenter_) && shown && hooks_ ? static_cast<Pic*>(hooks_->Between(*this, *shown)) : nullptr;
     clock_.Mark(cost::kShown);
     if (pairs) {
         queue_->Wait(pacer_->Done(), pair_free_);
@@ -3346,7 +3370,9 @@ void D3D12Backend::Present(const Surface& front) {
                                        fence_.Get(), fence_value_, interval, flags});
             pair_next_ = (pair_next_ + 2) % uint32_t(std::size(pair_));
         } else if (!pacer_) {
+            if (presenter_) presenter_->Presenting(true);
             swap_->Present(interval, flags);
+            if (presenter_) presenter_->Presenting(false);
         }
         g_perf.swap += PerfMs(perf_swap);
         shown_t_ = now;

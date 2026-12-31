@@ -132,7 +132,8 @@ Rows Details() {
         add("RENDER RESOLUTION", Format("%.0f%%", part * 100));
     }
     if (frame_generation::Usable() != frame_generation::kOff)
-        add("FRAME GENERATION", Word(frame_generation::g_working ? "ON" : "RESTING"));
+        add("FRAME GENERATION", std::string(frame_generation::kMethodNames[frame_generation::UsableMethod()]) + " " +
+                                    Word(frame_generation::g_working ? "ON" : "RESTING"));
     add("RENDERER", app::RendererName(app::Get().renderer));
     const usage::Reading u = usage::Get();
     if (!u.card.empty()) add("GRAPHICS CARD", u.card);

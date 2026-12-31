@@ -20,6 +20,7 @@
 #include "common/utf8.h"
 #include "core/log.h"
 #include "launcher/download.h"
+#include "upscale/dlss_frames.h"
 #include "raytracing/d3d12_card.h"
 
 using Microsoft::WRL::ComPtr;
@@ -36,6 +37,18 @@ std::atomic<bool> g_known = false;
 bool There(const wchar_t* file) {
     std::error_code ec;
     return std::filesystem::exists(library::Folder() / file, ec);
+}
+
+// NVIDIA's RTX 40 series makes one picture between two frames and the 50 series up to five; the cards for workstations
+// go by the name of their generation. Only a guess at what to offer: the library itself has the last word
+int PicturesMade(const std::wstring& name) {
+    const size_t at = name.find(L"RTX ");
+    if (at == std::wstring::npos) return 0;
+    const int number = _wtoi(name.c_str() + at + 4);
+    if (number >= 5000 && number < 10000 && name.find(L"GeForce") != std::wstring::npos) return 5;
+    if (number >= 4000 && number < 5000 && name.find(L"GeForce") != std::wstring::npos) return 1;
+    if (name.find(L"RTX PRO") != std::wstring::npos) return 5;
+    return name.find(L"Ada") != std::wstring::npos ? 1 : 0;
 }
 
 // the card the renderer takes, the dedicated one on a laptop with two
@@ -71,6 +84,9 @@ void Ask() {
 #ifdef MC3_DLSS
     // NVIDIA's cards with this kind of ray tracing are the RTX ones, which are those with DLSS
     g_card.dlss = g_card.rays && desc.VendorId == kNvidia;
+#ifdef MC3_DLSS_FRAMES
+    if (g_card.dlss) g_card.frames = PicturesMade(desc.Description);
+#endif
 #endif
     app::panel::SettingsRows();  // it asks for the renderers at its first call, too long for a frame
     LOGR("launcher: %s, %.1f GB, Direct3D 12 %d, rays %d, DLSS %d", g_card.name.c_str(), g_card.memory, g_card.d3d12,
@@ -96,13 +112,15 @@ void Offer() {
     bool d3d12 = app::Get().renderer == app::Renderer::D3D12;
     upscaling::g_available[upscaling::kFsr3] = d3d12 && card.fsr3;
     frame_generation::g_available = d3d12 && card.fsr3;  // of the same library
+    frame_generation::g_dlss = d3d12 && card.frames && dlss_frames::Installed();
+    if (card.frames) frame_generation::g_most = uint32_t(card.frames);
     upscaling::g_available[upscaling::kDlss] = d3d12 && card.dlss && download::Installed();
     ray_tracing::g_available = (d3d12 || app::Get().renderer == app::Renderer::Vulkan) && card.rays;
 }
 
 void TakeBack() {
     upscaling::g_available[upscaling::kFsr3] = false;
-    frame_generation::g_available = false;
+    frame_generation::g_available = frame_generation::g_dlss = false;
     upscaling::g_available[upscaling::kDlss] = false;
     ray_tracing::g_available = false;
 }

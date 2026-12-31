@@ -141,6 +141,24 @@ Option FrameGeneration() {
             false, true};
 }
 
+Option FrameMethod() {
+    using namespace frame_generation;
+    return {"FRAME GENERATION METHOD", kMethodNames[UsableMethod()], [](int step) {
+                g_method = uint32_t(app::panel::Wrap(int(UsableMethod()), step, int(kMethods)));
+                app::Save();
+            }};
+}
+
+// as NVIDIA names it: what the game's own rate becomes
+Option FramePictures() {
+    using namespace frame_generation;
+    const uint32_t most = std::max(g_most.load(), 1u), now = std::clamp(g_pictures, 1u, most);
+    return {"FRAME MULTIPLIER", std::to_string(now + 1) + "X", [most, now](int step) {
+                g_pictures = 1 + uint32_t(app::panel::Wrap(int(now) - 1, step, int(most)));
+                app::Save();
+            }};
+}
+
 Option Overlay() {
     constexpr const char* kNames[overlay::kLevels] = {"OFF", "FPS", "DETAILED", "PROFILER"};
     uint32_t at = std::min(overlay::g_level, uint32_t(overlay::kLevels) - 1);
@@ -245,6 +263,11 @@ std::vector<Option> List(Page page) {
             out.push_back(Upscaling());
             if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQuality());
             if (frame_generation::g_available) out.push_back(FrameGeneration());
+            if (frame_generation::Usable() != frame_generation::kOff && frame_generation::g_dlss) {
+                out.push_back(FrameMethod());
+                if (frame_generation::UsableMethod() == frame_generation::kDlss && frame_generation::g_most > 1)
+                    out.push_back(FramePictures());
+            }
             out.push_back(Percent("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
             out.push_back(Percent("CAR DETAIL", draw_distance::g_car_percent, draw_distance::kChoices));
             out.push_back(Percent("PEOPLE DISTANCE", draw_distance::g_people_percent, draw_distance::kChoices));

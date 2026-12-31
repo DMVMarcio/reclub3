@@ -41,7 +41,7 @@ const Item* g_opened = nullptr;  // the row of the first page that the player co
 // what could run when the rows were made
 uint32_t g_upscaling = 0;
 bool g_rays = false;
-bool g_frames = false;
+int g_frames = 0;  // kinds of frame generation
 
 struct Entry {
     Row row;
@@ -87,7 +87,7 @@ std::u16string Title() { return Translate(g_page ? g_page->title : "PC OPTIONS")
 std::vector<Row> Rows() {
     g_upscaling = upscaling::Usable();
     g_rays = ray_tracing::g_available;
-    g_frames = frame_generation::g_available;
+    g_frames = frame_generation::g_available + frame_generation::g_dlss;
     std::vector<Row> out;
     for (const Entry& e : Entries()) out.push_back(e.row);
     return out;
@@ -96,7 +96,7 @@ std::vector<Row> Rows() {
 // a new renderer starts some frames after it is chosen, and only then it is known what it can run
 bool Stale() {
     return g_upscaling != upscaling::Usable() || g_rays != ray_tracing::g_available ||
-           g_frames != frame_generation::g_available;
+           g_frames != frame_generation::g_available + frame_generation::g_dlss;
 }
 
 Then Pick(size_t row) {

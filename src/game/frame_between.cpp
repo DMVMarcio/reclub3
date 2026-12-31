@@ -1,14 +1,24 @@
 #include "game/frame_between.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <utility>
 
 #include "app/app.h"
 #include "common/frame_generation.h"
 #include "game/frame_time.h"
+#include "gpu/backend_common.h"
+#include "upscale/dlss_frames.h"
 #include "upscale/fsr3_frames.h"
+#include "xdk/d3d8.h"
 
 namespace {
 
@@ -34,12 +44,19 @@ float4 smaller(float4 p : SV_Position) : SV_Target {
             sum += picture.SampleLevel(smooth, (floor(p.xy) + (float2(x, y) + 0.5) / n) * part, 0).rgb;
     return float4(saturate(sum / (n.x * n.y)), 1);
 }
+Texture2D<float4> scene : register(t1);
+// where the display is: the picture is no longer the scene's
+float display(float4 p : SV_Position) : SV_Target {
+    float3 other = abs(picture.Load(int3(p.xy, 0)).rgb - scene.Load(int3(p.xy, 0)).rgb);
+    return any(other > 1.5 / 255);
+}
 )";
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;
 
-gpu::Picture *g_depth = nullptr, *g_scene = nullptr, *g_shown = nullptr, *g_between = nullptr;
+gpu::Picture *g_depth = nullptr, *g_scene = nullptr, *g_shown = nullptr, *g_between = nullptr, *g_display = nullptr;
 temporal::Frame g_frame{};  // told by Take
 bool g_told = false;        // for the present to come
+bool g_library = false;     // DLSS shows the frames, not the renderer
 uint64_t g_last = 0;        // the present the last scene was for
 std::chrono::steady_clock::time_point g_time;
 
@@ -87,8 +104,23 @@ ID3D12Resource* Resource(gpu::RenderContext& context, gpu::Picture& p, bool writ
     return static_cast<ID3D12Resource*>(context.NativePicture(p, write));
 }
 
+// Where the renderer puts the picture in the window, which DLSS takes whole
+struct Placed {
+    temporal::Size size;
+    dlss_frames::Place at;
+};
+Placed InWindow() {
+    RECT rc{};
+    GetClientRect(static_cast<HWND>(app::Window()), &rc);
+    const float w = float(std::max(rc.right, 1L)), h = float(std::max(rc.bottom, 1L)), aspect = app::FrameAspect();
+    const float wide = std::min(w, h * aspect), high = wide / aspect;
+    return {{uint32_t(std::lround(wide)), uint32_t(std::lround(high))},
+            {uint32_t(std::lround((w - wide) / 2)), uint32_t(std::lround((h - high) / 2))}};
+}
+
 // The size of the picture on the screen where more is drawn than fits there: a picture made is not to cost four times
 temporal::Size Shown(uint32_t w, uint32_t h) {
+    if (g_library) return InWindow().size;
     const app::Mode out = app::CachedOutput();
     const float part = out.height ? std::min(1.0f, float(out.height) / float(h)) : 1.0f;
     return {uint32_t(std::lround(float(w) * part)), uint32_t(std::lround(float(h) * part))};
@@ -104,9 +136,69 @@ bool Copy(gpu::RenderContext& context, gpu::Picture& from, gpu::Picture& to) {
                            to);
 }
 
+using Rows = float[4][4];  // for vectors from the left
+
+void Times(const Rows& a, const Rows& b, Rows& out) {
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) {
+            out[i][j] = 0;
+            for (int k = 0; k < 4; k++) out[i][j] += a[i][k] * b[k][j];
+        }
+}
+
+// places seen by a camera to the screen, and back
+struct Lens {
+    Rows to, from;
+    Lens(float wide, float high, float scale, float offset)
+        : to{{1 / wide, 0, 0, 0}, {0, 1 / high, 0, 0}, {0, 0, scale - 1, -1}, {0, 0, offset, 0}},
+          from{{wide, 0, 0, 0}, {0, high, 0, 0}, {0, 0, 0, 1 / offset}, {0, 0, -1, (scale - 1) / offset}} {}
+};
+
+dlss_frames::Camera CameraOf(const frame_between::Scene& s) {
+    const Lens now(s.view.wide, s.view.high, s.view.depth_scale, s.view.depth_offset),
+        before(s.movement.wide, s.movement.high, s.view.depth_scale, s.view.depth_offset);
+    // the city stands still: from places seen now to it, and to places seen before. Turned and moved alone, so back is
+    // the same the other way around
+    const auto turned = [](const float (&m)[3][4], Rows& there, Rows& back) {
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) there[j][i] = back[i][j] = m[i][j];
+            there[i][3] = back[i][3] = 0;
+            there[3][i] = m[i][3];
+            back[3][i] = -(m[0][3] * m[0][i] + m[1][3] * m[1][i] + m[2][3] * m[2][i]);
+        }
+        there[3][3] = back[3][3] = 1;
+    };
+    Rows to_city, from_city, to_before, from_before, a, b;
+    turned(s.city.own, to_city, from_city);
+    turned(s.city.before, to_before, from_before);
+    dlss_frames::Camera out{};
+    std::memcpy(out.to_clip, now.to, sizeof(Rows));
+    std::memcpy(out.from_clip, now.from, sizeof(Rows));
+    Times(now.from, to_city, a);
+    Times(a, to_before, b);
+    Times(b, before.to, out.to_last_clip);
+    Times(before.from, from_before, a);
+    Times(a, from_city, b);
+    Times(b, now.to, out.from_last_clip);
+    for (int i = 0; i < 3; i++) {
+        out.right[i] = s.city.own[i][0];
+        out.up[i] = s.city.own[i][1];
+        out.forward[i] = -s.city.own[i][2];
+    }
+    out.aspect = s.view.wide / s.view.high;
+    return out;
+}
+
 }  // namespace
 
 namespace frame_between {
+
+void GameFrame() {
+    const float number = std::bit_cast<float>(dlss_frames::GameFrame());
+    d3d::Post(scene::kFrameNumber, &number, 1);
+}
+
+void Drawing(const float* number) { dlss_frames::Drawing(std::bit_cast<uint32_t>(*number)); }
 
 bool Wanted() { return frame_generation::g_working; }
 
@@ -130,6 +222,7 @@ void Take(gpu::RenderContext& context, const Scene& s) {
     const uint64_t present = context.Presents();
     g_frame = {.device = static_cast<ID3D12Device*>(native.device),
                .list = static_cast<ID3D12GraphicsCommandList*>(native.list),
+               .colour = Resource(context, *g_scene, false),
                .depth = Resource(context, *g_depth, false),
                .motion = Resource(context, *s.motion, false),
                .from = {w, h},
@@ -139,8 +232,9 @@ void Take(gpu::RenderContext& context, const Scene& s) {
                .farthest = s.view.depth_offset / (s.view.depth_scale - 1),
                .fov = 2 * std::atan(s.view.high),
                .milliseconds = std::clamp(since, 1.0f, 200.0f),
-               .reset = s.cut || std::exchange(g_last, present) + 1 != present};
-    g_told = fsr3_frames::Prepare(g_frame);
+               .reset = s.movement.cut != 0 || std::exchange(g_last, present) + 1 != present};
+    if (g_library) dlss_frames::Scene(g_frame, CameraOf(s));
+    g_told = g_library || fsr3_frames::Prepare(g_frame);
     context.NativeDone();
 }
 
@@ -148,10 +242,19 @@ gpu::Picture* Make(gpu::RenderContext& context, gpu::Picture& shown) {
     const temporal::Size to = Shown(shown.w, shown.h);
     if (!std::exchange(g_told, false) || !(to == g_frame.to)) return nullptr;
     frame_time::Pass pass(context, frame_parts::kFrameGeneration);
-    if (!view::Ensure(context, g_shown, to.w, to.h, kColour) ||
-        !view::Ensure(context, g_between, to.w, to.h, kColour) || !Copy(context, shown, *g_shown)) {
+    if (!view::Ensure(context, g_shown, to.w, to.h, kColour) || !Copy(context, shown, *g_shown)) return nullptr;
+    if (g_library) {
+        if (view::Ensure(context, g_display, to.w, to.h, DXGI_FORMAT_R8_UNORM) &&
+            context.RunPass({.hlsl = kHlsl, .ps = "display", .in = {g_shown, g_scene}}, *g_display)) {
+            ID3D12Resource* display = Resource(context, *g_display, false);
+            g_frame.colour = Resource(context, *g_scene, false);
+            g_frame.list = static_cast<ID3D12GraphicsCommandList*>(context.Native().list);
+            dlss_frames::Shown(g_frame, display, InWindow().at);
+            context.NativeDone();
+        }
         return nullptr;
     }
+    if (!view::Ensure(context, g_between, to.w, to.h, kColour)) return nullptr;
     // the list may be another since the scene
     g_frame.list = static_cast<ID3D12GraphicsCommandList*>(context.Native().list);
     const bool made = fsr3_frames::Make(g_frame, {.scene = Resource(context, *g_scene, false),
@@ -163,16 +266,28 @@ gpu::Picture* Make(gpu::RenderContext& context, gpu::Picture& shown) {
 
 void Settings() {
     const frame_generation::Mode mode = frame_generation::Usable();
-    gpu::g_frame_pairs = mode != frame_generation::kOff;
+    float rows[12];
+    // DLSS takes no HDR10 made as ours is, nor sees the colours changed after it
+    g_library = mode != frame_generation::kOff && frame_generation::UsableMethod() == frame_generation::kDlss &&
+                !(app::Get().hdr_output && gpu::HdrOn()) && !gpu::FrameColour(rows);
+    gpu::g_frame_presenter = g_library ? dlss_frames::Presenter() : nullptr;
+    if (g_library && !gpu::g_frame_presenter) g_library = frame_generation::g_dlss = false;  // not on this computer
+    gpu::g_frame_pairs = mode != frame_generation::kOff && !g_library;
     frame_generation::g_working = mode != frame_generation::kOff && g_need.Now(mode == frame_generation::kAlways);
+    if (const uint32_t most = dlss_frames::Most()) frame_generation::g_most = most;
+    dlss_frames::Ask(frame_generation::g_working
+                         ? std::clamp(frame_generation::g_pictures, 1u, frame_generation::g_most.load())
+                         : 0);
 }
 
 void Reset(gpu::RenderContext& context) {
-    g_depth = g_scene = g_shown = g_between = nullptr;
+    g_depth = g_scene = g_shown = g_between = g_display = nullptr;
     g_told = false;
     g_last = 0;
     fsr3_frames::Reset();
-    frame_generation::g_available = fsr3_frames::Available(static_cast<ID3D12Device*>(context.Native().device));
+    auto* device = static_cast<ID3D12Device*>(context.Native().device);
+    frame_generation::g_available = fsr3_frames::Available(device);
+    frame_generation::g_dlss = dlss_frames::Available(device);
 }
 
 }  // namespace frame_between

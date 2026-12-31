@@ -275,6 +275,8 @@ const app::GameInfo app::kGame = {
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
                 {"frame_generation", nullptr, &frame_generation::g_mode},
+                {"frame_generation_method", nullptr, &frame_generation::g_method},
+                {"frame_generation_pictures", nullptr, &frame_generation::g_pictures},
                 {"volume", nullptr, &volume::g_whole},
                 {"volume_music", nullptr, &volume::g_own[volume::kMusic]},
                 {"volume_effects", nullptr, &volume::g_own[volume::kEffects]},

@@ -61,6 +61,8 @@ enum Word {
     Installed,
     DlssOffer,
     DlssOfferText,
+    FramesOfferText,
+    FramesGet,
     DlssGet,
     DlssUse,
     DlssInUse,

@@ -1,8 +1,8 @@
 #pragma once
 #include <cstdint>
 
-// NVIDIA's DLSS library, which its licence does not let the port bring along: fetched from NVIDIA's own repository when
-// the player asks for it, and put beside the executable only if it is the very file expected.
+// NVIDIA's DLSS libraries, which their licence does not let the port bring along: fetched from NVIDIA's own repositories
+// when the player asks for them, and put beside the executable only if they are the very files expected.
 namespace launcher::download {
 
 inline constexpr wchar_t kLibrary[] = L"nvngx_dlss.dll";
@@ -14,8 +14,10 @@ struct Progress {
     float speed = 0;               // bytes a second
 };
 
-bool Installed();  // asked again each second
-void Start();      // goes on while the game runs, if it is started before the end
+bool Installed();  // the one that enlarges; asked again each second
+bool Complete();   // and those of frame generation, on a card that runs it
+int Megabytes();   // still to get
+void Start();      // what is missing; goes on while the game runs, if it is started before the end
 void Cancel();
 Progress Now();
 void ShowLicense();  // in the browser

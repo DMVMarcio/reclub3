@@ -196,7 +196,8 @@ Limits of what exists, worth another look:
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.
-- **Frame generation**: done with FSR 3 on any Direct3D 12 card; the one of DLSS, for RTX 40 and 50, is missing.
+- **Frame generation**: done with FSR 3 on any Direct3D 12 card, and with DLSS on the RTX 40 and 50 series, up to five pictures a
+  frame. Missing: DLSS's with HDR output, whose picture its library would need in one of its own formats before ours is laid out.
 - **Quality by the card**: the launcher finds the graphics card and proposes the options.
 - Mods: the other sounds of the PS2 version. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
   controller's buttons, see 1.
