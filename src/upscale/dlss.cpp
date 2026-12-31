@@ -100,6 +100,7 @@ bool Upscale(const temporal::Frame& f) {
     p.Feature.pInOutput = f.output;
     p.pInDepth = f.depth;
     p.pInMotionVectors = f.motion;
+    p.pInBiasCurrentColorMask = f.passing;
     p.InJitterOffsetX = f.jitter[0];
     p.InJitterOffsetY = f.jitter[1];
     p.InRenderSubrectDimensions = {f.from.w, f.from.h};

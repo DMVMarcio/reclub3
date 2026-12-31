@@ -15,6 +15,8 @@
 #include "game/city_parts.h"
 #include "game/city_rays.h"
 #include "game/menus.h"
+#include "game/motion.h"
+#include "game/people_motion.h"
 #include "game/race_cars.h"
 #include "game/ragdoll.h"
 #include "xdk/hle.h"
@@ -386,11 +388,14 @@ X86_FUNC(sub_00223C00) {
 // Hook where a person's bones have been set for the picture, by the animation
 void PersonPosed(X86Context& ctx, uint8_t*) {
     const uint32_t person = ctx.esi - kDrawn;
-    const auto fall = g_falls.find(person);
-    if (fall == g_falls.end()) return;
-    Fall& f = fall->second;
     const uint32_t skeleton = Skeleton(person);
-    if (f.body) return WritePose(skeleton, f.shown);
-    f.shown = Risen(f, ReadPose(skeleton));
-    WritePose(skeleton, f.shown);
+    float ground = GF(person + kPlace + 4);
+    if (const auto fall = g_falls.find(person); fall != g_falls.end()) {
+        Fall& f = fall->second;
+        if (!f.body) f.shown = Risen(f, ReadPose(skeleton));
+        WritePose(skeleton, f.shown);
+        ground = f.stands[1];
+    }
+    if (motion::Wanted() && HasOurBones(person))
+        people_motion::Posed(person, R32(skeleton + kInWorld), ragdoll::kBones, ground);
 }

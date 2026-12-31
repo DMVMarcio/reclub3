@@ -148,6 +148,8 @@ frame_parts::Part PartOf(uint32_t id) {
             return kRayScene;
         case scene::kRaysEnd:
             return kRayCars;
+        case scene::kSolid:
+            return kUpscaling;
         default:
             return kRest;
     }
@@ -271,6 +273,9 @@ public:
                 break;
             case scene::kPuffs:
                 puffs::Draw(context, state, values, count);
+                break;
+            case scene::kSolid:
+                scene_pass::KeepSolid(context, state);
                 break;
             case scene::kSmokeShade:
                 smoke_shade::Make(context, values, count);

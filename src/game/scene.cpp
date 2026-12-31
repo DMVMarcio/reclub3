@@ -191,10 +191,11 @@ void AfterCity(X86Context& ctx, uint8_t*) {
 
 // the city, its cars and the glows of its lights are drawn, and no smoke or rain is
 void AfterLights(X86Context& ctx, uint8_t*) {
-    if (!wet_road::Wanted() && !ray_tracing::Any()) return;
+    if (!wet_road::Wanted() && !ray_tracing::Any() && !scene_pass::Wanted()) return;
     SendDrawing(ctx);
     if (wet_road::Wanted()) wet_road::SendScene();
     if (ray_tracing::Any()) d3d::Post(scene::kRaysEnd);
+    if (scene_pass::Wanted()) scene_pass::SendSolid();
 }
 
 // smoke and rain are drawn too, and no spark, light trail or glare is

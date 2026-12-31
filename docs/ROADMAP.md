@@ -127,7 +127,7 @@ With every effect on, what ages the picture is what they are laid on: grey and d
 7. **Finish** (done, `src/game/motion_blur.cpp`, `depth_blur.cpp`, `lens_drops.cpp`): motion blur by object, wheels turning included; a blurred
    background in replays; drops on the lens. The game has no photo mode: a paused replay, with its cameras, is the nearest to one.
 
-Left from step 7: motion blur knows what FSR 3 and DLSS know, so people, and smoke and rain by themselves, are not blurred, and a car in front leaves no
+Left from step 7: motion blur knows what FSR 3 and DLSS know, so smoke and rain by themselves are not blurred, and a car in front leaves no
 blur past its outline on what it uncovers but a guess.
 
 Left from step 6: nothing but other smoke stands in the way of the light on smoke; the wind of a car does not push the water
@@ -193,7 +193,6 @@ Noted with the user. The order agreed for what is left of the two lists above: *
 Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
 - Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars.
-- DLSS and FSR 3 do not know how people, smoke and rain move, which may leave a faint trail.
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.

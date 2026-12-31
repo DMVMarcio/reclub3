@@ -17,7 +17,8 @@ struct Frame {
     ID3D12Device* device;
     ID3D12GraphicsCommandList* list;
     ID3D12Resource *colour, *depth, *motion;  // readable by shaders; depth reversed, motion in pixels to the last frame
-    ID3D12Resource* output;                   // writable in any order
+    ID3D12Resource* passing;  // readable: 0 to 1, how little of the last frames is of use, for what has no movement
+    ID3D12Resource* output;   // writable in any order
     Size from, to;
     float jitter[2];               // pixels to the right and down the scene was moved by
     float nearest, farthest, fov;  // metres, and radians from top to bottom

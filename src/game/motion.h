@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "game/people_motion.h"
 #include "game/scene.h"
 #include "game/view.h"
 
@@ -29,17 +30,23 @@ struct Movement {
     float bodies;      // how many follow, the city first
     float wheels;      // after them, 0 without that blur
     float frames;      // of this movement while its film is open, 0 without it
+    float people;      // after the wheels, as in people_motion.h
+    float unused;
 };
 
 constexpr size_t kMovementFloats = sizeof(Movement) / 4, kBodyFloats = sizeof(Body) / 4;
 inline size_t Floats(const Movement& m) {
-    return kMovementFloats + size_t(m.bodies) * kBodyFloats + size_t(m.wheels) * (sizeof(Wheel) / 4);
+    return kMovementFloats + size_t(m.bodies) * kBodyFloats + size_t(m.wheels) * (sizeof(Wheel) / 4) +
+           size_t(m.people) * people_motion::kFloats;
 }
+
+// whether anybody asks for it: what enlarges with several frames, or the blur of movement
+bool Wanted();
 
 // a camera so far from the last frame's, or turned so much, shows something else
 bool Cut(const scene::Camera& now, const scene::Camera& before);
 
-// game thread: the movement since the last call, its bodies and wheels after it
+// game thread: the movement since the last call, its bodies, wheels and people after it
 std::vector<float> Of(const scene::Camera& camera);
 
 // render thread: into a picture of pixels to the right and down, from `depth`, whose colour was moved by `jitter`;

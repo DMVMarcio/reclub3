@@ -4,7 +4,9 @@
 // picture_look.cpp works on that copy too, at the full size where nothing is enlarged.
 //
 // FSR 3 and DLSS gather the detail of several frames. Each is drawn moved by a part of a pixel, always another, and they
-// are told by how much, how far each pixel is and where what it shows was in the last frame.
+// are told by how much, how far each pixel is and where what it shows was in the last frame. Smoke, rain and sparks have
+// no depth and no place to have been in: the picture is kept from before them, and where it differs from the finished one
+// the last frames count for less.
 #include "game/scene_pass.h"
 
 #include <algorithm>
@@ -47,7 +49,14 @@ float4 vs(uint id : SV_VertexID, out float2 at : TEXCOORD0) : SV_Position {
 }
 float4 shrink(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target { return picture.SampleLevel(smooth, at, 0); }
 float4 copy(float4 p : SV_Position) : SV_Target { return saturate(picture.Load(int3(p.xy, 0))); }
+float4 keep(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)); }
 float depth(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)).r; }
+float none(float4 p : SV_Position) : SV_Target { return 0; }
+// Drops and sparks are thin and quick, and smoke over a wall that goes by is not to pull it along
+float passing(float4 p : SV_Position) : SV_Target {
+    float3 off = abs(picture.Load(int3(p.xy, 0)).rgb - scene.Load(int3(p.xy, 0)).rgb);
+    return min(saturate(max(off.r, max(off.g, off.b)) - 0.015) * 4, 0.85);
+}
 // the game keeps how wet the road is, and how much glows, in alpha
 float4 show(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target {
     return float4(saturate(picture.Load(int3(p.xy, 0)).rgb), scene.SampleLevel(smooth, at, 0).a);
@@ -71,7 +80,8 @@ Open g_open;
 uint32_t g_method = upscaling::kOff, g_quality = 0;  // the targets are made for
 bool g_hdr = false;                                  // the same: with room past white
 
-gpu::Picture *g_depth = nullptr, *g_motion = nullptr, *g_large = nullptr;
+gpu::Picture *g_depth = nullptr, *g_motion = nullptr, *g_large = nullptr, *g_solid = nullptr, *g_passing = nullptr;
+bool g_kept = false;  // g_solid is of this view
 uint64_t g_last = 0;  // the present the last frame gathered went to
 uint32_t g_phase = 0;
 std::chrono::steady_clock::time_point g_time;
@@ -129,6 +139,7 @@ bool Gather(gpu::RenderContext& context, gpu::TargetBase& smaller, gpu::Picture&
                           .colour = resource(picture, false),
                           .depth = resource(*g_depth, false),
                           .motion = resource(*g_motion, false),
+                          .passing = resource(*g_passing, false),
                           .output = resource(*g_large, true),
                           .from = {w, h},
                           .to = {whole.w, whole.h},
@@ -163,6 +174,10 @@ void SendBegin(const scene::Camera& camera) {
     d3d::Post(scene::kSceneBegin, reinterpret_cast<const float*>(&camera), kFloats);
     g_drawing = true;
     g_camera = camera;
+}
+
+void SendSolid() {
+    if (upscaling::Usable() > upscaling::kFsr1) d3d::Post(scene::kSolid);
 }
 
 void SendEnd() {
@@ -204,6 +219,7 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
     if (!picture) return;
     scene::Camera camera;
     std::memcpy(&camera, values, sizeof(camera));
+    g_kept = false;
     g_open = {.picture = state.rt.data, .depth = state.zs.data, .view = view::Of(camera)};
     // two players have half of the picture each, and one history would hold them both
     view::View fitted = g_open.view;
@@ -220,6 +236,14 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
     // what was cleared, or left for the sky to cover
     gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
     if (smaller) context.RunPass({.hlsl = kHlsl, .ps = "shrink", .in = {picture}}, *smaller);
+}
+
+void KeepSolid(gpu::RenderContext& context, const gpu::State& state) {
+    if (!g_open.gathers) return;
+    gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
+    gpu::Picture* picture = smaller ? context.ReadTarget(*smaller) : nullptr;
+    g_kept = picture && view::Ensure(context, g_solid, smaller->w, smaller->h, picture->fmt) &&
+             context.RunPass({.hlsl = kHlsl, .ps = "keep", .in = {picture}}, *g_solid);
 }
 
 void End(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
@@ -243,6 +267,15 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
         const bool sent = count == kBefore + motion::Floats(movement);
         const bool seen = far_near && same && sent;
         using frame_time::Pass;
+        if (g_open.gathers) {
+            Pass pass(context, frame_parts::kUpscaling);
+            const bool made =
+                view::Ensure(context, g_passing, smaller->w, smaller->h, DXGI_FORMAT_R8_UNORM) &&
+                context.RunPass(
+                    {.hlsl = kHlsl, .ps = g_kept ? "passing" : "none", .in = {picture, g_kept ? g_solid : nullptr}},
+                    *g_passing);
+            if (!made) g_open.gathers = false;
+        }
         // the lens before the film: what is out of focus is still brighter than white
         if (closing.focus.strength > 0 && seen) {
             Pass pass(context, frame_parts::kReplayFocus);
@@ -319,7 +352,7 @@ bool Changed() {
 
 void Reset(gpu::RenderContext& context) {
     g_open = {};
-    g_depth = g_motion = g_large = nullptr;
+    g_depth = g_motion = g_large = g_solid = g_passing = nullptr;
     g_last = 0;
     picture_look::Reset();
     motion_blur::Reset();

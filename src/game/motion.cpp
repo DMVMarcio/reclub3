@@ -1,5 +1,4 @@
-// People, wheels and what the wind moves are taken for part of the city: they are small, and the ways of enlarging let go
-// of what does not match. The wheels of the race's cars come apart, for motion_blur.cpp alone.
+// What the wind moves is taken for part of the city: it is small, and the ways of enlarging let go of what does not match. The wheels of the race's cars come apart, for motion_blur.cpp alone.
 #include "game/motion.h"
 
 #include <algorithm>
@@ -10,6 +9,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "common/upscaling.h"
 #include "game/city_parts.h"
 #include "game/motion_blur.h"
 #include "game/race_cars.h"
@@ -171,6 +171,8 @@ static_assert(sizeof(Constants) <= gpu::kPassBytes);
 
 namespace motion {
 
+bool Wanted() { return upscaling::Usable() > upscaling::kFsr1 || motion_blur::Wanted(); }
+
 bool Cut(const Camera& now, const Camera& before) {
     Vec3 way = now.place - before.place;
     float zoom = now.high / before.high;
@@ -249,13 +251,17 @@ std::vector<float> Of(const Camera& now) {
         }
         movement.wheels = float(wheels.size());
     }
+    std::vector<people_motion::Limbs> people = people_motion::Of(now, before, where);
+    if (movement.cut) people.clear();
+    movement.people = float(people.size());
     g_views[where] = {.camera = now, .vehicles = std::move(vehicles), .when = g_shown++};
     std::vector<float> out(Floats(movement));
     std::memcpy(out.data(), &movement, sizeof(movement));
     std::memcpy(out.data() + kMovementFloats, bodies.data(), bodies.size() * sizeof(Body));
-    if (!wheels.empty())
-        std::memcpy(out.data() + kMovementFloats + bodies.size() * kBodyFloats, wheels.data(),
-                    wheels.size() * sizeof(Wheel));
+    float* rest = out.data() + kMovementFloats + bodies.size() * kBodyFloats;
+    if (!wheels.empty()) std::memcpy(rest, wheels.data(), wheels.size() * sizeof(Wheel));
+    rest += wheels.size() * (sizeof(Wheel) / 4);
+    if (!people.empty()) std::memcpy(rest, people.data(), people.size() * sizeof(people[0]));
     return out;
 }
 
@@ -268,6 +274,11 @@ bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fi
         if (i && !Bounds(fitted, c.body.own, c.body.low, c.body.high, out, pass.rect)) continue;
         if (!context.RunPass(pass, out)) return false;
     }
+    const auto* people = reinterpret_cast<const people_motion::Limbs*>(
+        reinterpret_cast<const Wheel*>(bodies + size_t(movement.bodies)) + size_t(movement.wheels));
+    if (!people_motion::Draw(context, depth, fitted, jitter, c.slopes, bodies[0].own, people, size_t(movement.people),
+                             out))
+        return false;
     if (!mirrored || mirrored->w != out.w || mirrored->h != out.h) return true;
     pass.ps = "mirror";
     pass.in[1] = mirrored;

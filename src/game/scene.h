@@ -46,6 +46,7 @@ enum Command : uint32_t {
     kSunCasters,
     kCityMirror,
     kSmokeShade,
+    kSolid,
     kPart
 };
 

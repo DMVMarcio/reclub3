@@ -76,6 +76,7 @@ bool Upscale(const temporal::Frame& f) {
     d.color = ffxApiGetResourceDX12(f.colour, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
     d.depth = ffxApiGetResourceDX12(f.depth, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
     d.motionVectors = ffxApiGetResourceDX12(f.motion, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
+    d.reactive = ffxApiGetResourceDX12(f.passing, FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ);
     d.output = ffxApiGetResourceDX12(f.output, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
     d.jitterOffset = {f.jitter[0], f.jitter[1]};
     d.motionVectorScale = {1, 1};
