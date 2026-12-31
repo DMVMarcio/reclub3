@@ -423,3 +423,12 @@ Object matrices, vehicle data in memory, the game's file layer, network session 
 - The wheels menus are lists of the Flash movie: names and a status each ("1" for sale, "3" owned, "4" installed, "5" locked, "6" not for this car), filled by `0x1519D0`. Types: 0x18 rim size, 0x19 tire profile, 0x1A tire width, 0x1F ride height, which also needs a suspension (`0x2707F0(2, 0)`).
 - Part names are in `[0x557F04]`: rims `+0xE8`, profiles `+0xF0`, widths `+0xF8`, heights `+0x100`; a name becomes a place in its list with `0x273EE0(type, name)`, which car data keeps (`+0x16` heights, `+0x18` widths, `+0x1A` rims, `+0x1C` profiles, front and rear). So new entries go last: saves keep places, not names.
 - An icon is a clip sent to a frame by the entry's place (`0x64D00(frame)`): 0 to 4 have a drawing, 5 only wipes the one before.
+
+### The parts of all vehicles
+- `0x534E40` has 512 open page files (`+4` page size): `0x210650` opens, `0x210660` closes. `0x211660` resolves a catalog's row, `0x211040` loads, `0x211BD0` runs each frame, `0x2117C0` picks a pool and `0x210690(size, count, kind)` makes one.
+- `0xF5E70` opens the seven files and reads the catalog through `0x2105F0` (the garage's when `[0x53F2D4]` is 5), `0xF5270` closes them. `src/game/more_parts.cpp` adds a mod's.
+
+### Lists of the Flash movies, tables of texts, engines
+- `0x64150` reads an entry of a list, `0x641C0` writes one, `0x64F00` fills one, `0x64060` runs a script. Entries' names "0" to "127" are at `0x44C4C0`: longer lists read past them, `src/game/long_lists.cpp` goes on to "999".
+- Texts: `0xEA480` loads a table, `0xEA320` reads a record, `0xEA750` finds one (`0xEA710` makes the hash, `0xEC580` looks it up).
+- `0x218440` reads `$/AUDIO/XBANKS/<name>.td`, whose name comes from the car's file.

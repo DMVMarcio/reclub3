@@ -362,6 +362,12 @@ first, which on 2026-12-25 was San Diego.
   match by vertices, texture coordinates and triangles; 106 convert in under 0.3 s.
 - Whole cars of the PS2 version: all 282 files of the disc convert, with the same textures and 99% of the vertices of the Xbox's; the Eclipse looks the same in
   the city and in the garage, and rivals race and crash with them. All 7,915 car files of three mods convert; three of those cars were driven in a race (SLF450X, 400R, M8).
+- Menus of the PS2 version: all 756 of the disc and the 988 of the VIP convert; garage, main menu and race display with all of the disc's converted look the same as the Xbox's own.
+- Engines of the PS2 version: 217 of the disc's 227 banks convert. Next to the Xbox's own the same sounds last as long (ratio 1.000) and are as loud (median 0.03 dB apart); the engine of
+  the SLF450X was seen playing in a recorded race. How they sound has not been judged by ear.
+- The VIP as a whole (4,634 files made, 6,057 repeat the disc, none failed, about 20 s once): logo, garage, shop, new profile, race; its Jiotto Caspita with its own engine, driven in the Jetta's place.
+  Two mods with texts at once. Mods' cars on D3D12, D3D11 and Vulkan. The same files come out with the game as a disc image.
+- Not seen: riders and brakes from mods, the VIP's rims and exhausts chosen by name in the shop, its cars won in the career, a long session with it.
 - In the launcher, in English and Portuguese: hostile zips (drive letters, `..`, roots) write nothing outside, broken and empty ones say so, names with accents work, a pack
   of saves with another game's in it imports ours only, copies ask before they replace, and what is deleted or replaced goes to the Recycle Bin.
 
@@ -488,7 +494,9 @@ profile loads with three copies of the game running at once.
 - Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
-- Mods of the PS2 version: cars are converted, not yet rims, decals, menu pictures or sounds. A mod whose game files are replaced is read as the port starts: changing it needs a restart.
+- Mods of the PS2 version: of the sounds only the engines are converted, and not those of choppers; cheats (`.pnach`) change the PS2's program and do nothing here. Of two mods that change the
+  parts of all vehicles, only the first one's count. A mod with races of its own (VIP) needs a new profile: the game calls the old ones damaged, and they are back without the mod.
+- A mod whose game files are replaced is read as the port starts: changing it needs a restart.
 - Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
   the light. Of street lamps, the six nearest do, up to 45 m, and only those with a cone of light: the game does not tell round and
   wall lamps from those of signs. Signs and tail lamps cast none. Dynamic lights reach what is on the screen,

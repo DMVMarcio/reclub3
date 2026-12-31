@@ -198,7 +198,7 @@ Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.
 - **Frame generation** (DLSS, FSR): smoother, at the price of some delay.
 - **Quality by the card**: the launcher finds the graphics card and proposes the options.
-- Mods: whole cars of the PS2 version, and the vinyls as textures. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
+- Mods: the other sounds of the PS2 version. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
   controller's buttons, see 1.
 
 ## 7. Multiplayer
@@ -210,13 +210,13 @@ Ideas, none of them looked into yet:
 
 ## 8. Mods
 
-**Done**: loose files, textures and car parts of the PS2 version; see [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md). What was planned:
+**Done**: loose files; cars, shared parts, menus, textures, texts and engines of the PS2 version; see [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md). What was planned:
 
 - The files are in the `assets_x.dat*` archives, "Dave" format (`tools/dave.py`, documented in
   [archives-and-mods.md](../.claude/knowledge/archives-and-mods.md)). A `mods/` folder enters at the game's own file
   layer: a loose file with the same path wins over the archive.
-- This is also the base for `.hostfs` mods, which are loose files. Mods made for PS2 or PSP only work when the format is the
-  same as on the Xbox; models and textures usually are not.
+- This is also the base for `.hostfs` mods, which are loose files. Those made for the PS2 are converted; those for the
+  PSP are not.
 - Memory: idea for later, untested. The runtime gives the game the console's 64 MB (`kPhysicalSize` in
   `sdk/runtime/kernel/memory.h`); a development console had 128 MB. Twice as much would leave room for heavier models, more
   traffic and people, and more of the city at once. The game asks for a heap of about 47 MB as it starts, so that request must
