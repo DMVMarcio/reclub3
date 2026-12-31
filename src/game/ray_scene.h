@@ -23,6 +23,7 @@ void Learn(const float* values, uint32_t count);
 bool Learning();
 void End();                               // nothing more of the view is wanted
 void Reset(gpu::RenderContext& context);  // a renderer started, or dropped its pictures
+void Stop();                              // it is about to go
 
 // the first constants of a pass that follows rays
 struct Eye {

@@ -7,14 +7,14 @@
 
 namespace rays {
 
-// a full screen pixel shader that follows rays and writes one picture, with no target bound. Constants at b1, pictures
-// at t0 to t3, a linear sampler at s0 and a point one at s1, as the renderer's own passes have them; what RAY_HLSL
-// declares; `extra`, a list of anything, at t3 of space1; and the picture it writes at u0
+// a full screen pixel shader that follows rays and writes one picture of four floats, of 16 or 32 bits, with no target bound.
+// Constants at b1, pictures at t0 to t3, a linear sampler at s0 and a point one at s1, as the renderer's own passes have
+// them; what RAY_HLSL declares; `extra`, a list of anything, at t3 of space1; and the picture it writes at u0
 struct Pass {
     const std::string* hlsl;
     const char* ps;
-    ID3D12Resource* in[4] = {};
-    ID3D12Resource* out;
+    gpu::Picture* in[4] = {};
+    gpu::Picture* out;
     const void* constants;
     size_t bytes;
     const void* extra = nullptr;
@@ -26,10 +26,11 @@ class Passes {
 public:
     Passes();
     ~Passes();
-    bool Start(ID3D12Device5* device);
-    void Stop();
-    // false while its shaders are being made, on a thread of their own, or when they failed. Leaves its state bound
-    bool Run(ID3D12GraphicsCommandList4* list, World& world, const Addresses& what, const Pass& pass);
+    void Start(Card& card);
+    void Stop();  // before the card goes
+    // through the world as last built, whose records those are; the card is open. False while its shaders are being
+    // made, on a thread of their own, or when they failed
+    bool Run(World& world, const Sent& records, const Pass& pass);
 
 private:
     struct Parts;
@@ -47,6 +48,9 @@ StructuredBuffer<Record> records : register(t1, space1);
 ByteAddressBuffer geometry : register(t2, space1);
 Texture2D<float4> images[] : register(t0, space2);
 SamplerState tiled : register(s2);
+#ifdef __spirv__
+[[vk::image_format("unknown")]]  // of 16 or 32 bits
+#endif
 RWTexture2D<float4> drawn : register(u0);
 
 static const uint SEE_THROUGH = 1, REFLECTS = 2, NO_TEXTURE = 4;

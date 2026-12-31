@@ -43,7 +43,7 @@ enum Word {
     DeleteSure,
     Done,
     NeedsRtx,
-    NeedsD3D12,
+    NeedsOtherApi,
     Play,
     Profile,
     GameFound,

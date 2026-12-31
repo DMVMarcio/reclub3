@@ -61,6 +61,7 @@ constexpr VkFormat kSwapFormat = VK_FORMAT_B8G8R8A8_UNORM;
 constexpr VkFormat kDepthVk = VK_FORMAT_D32_SFLOAT_S8_UINT;  // kDepthFormat
 constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
 constexpr VkImageLayout kReadOnly = VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL;
+constexpr VkImageLayout kStorage = VK_IMAGE_LAYOUT_GENERAL;  // written by a pixel shader, for NativePicture
 constexpr VkImageLayout kCopySource = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 constexpr VkImageLayout kCopyDest = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 constexpr VkMemoryPropertyFlags kHostWrite = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -378,6 +379,7 @@ struct Image {
     uint32_t w = 0;
     uint32_t h = 0;
     uint32_t samples = 1;
+    std::shared_ptr<void> kept;  // KeepTexture's: the image outlives those that hold it
 };
 
 // what CreateImage makes: 3D with depth over 1, a cube with six faces
@@ -453,6 +455,7 @@ struct Tex {
 struct DrawTextures : StageInfo {
     VkImageView view[kStages];
     uint32_t levels[kStages];  // mip levels of the view
+    Image* image[kStages];     // of a texture, null for a target's
 };
 
 // what a draw or a pass binds: the constants at b0 and b1, views at t0 to t3, samplers at s0 to s3
@@ -552,6 +555,9 @@ Use UseOf(VkImageLayout l, bool depth) {
             return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT};
         case kReadOnly: return {VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
+        case kStorage:
+            return {VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT};
         case kCopySource: return {VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT};
         case kCopyDest: return {VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT};
         // undefined and present: a swap chain image's acquire semaphore is waited at colour output
@@ -643,6 +649,14 @@ public:
     bool RunPass(const PassInfo& p, Picture& out) override;
     bool RunPass(const PassInfo& p, TargetBase& out) override;
     bool PutDepth(Picture& from, TargetBase& to) override;
+    VulkanList NativeVulkan() override {
+        if (!rays_) return {};
+        EndRendering();
+        return {physical_, device_, Cmd()};
+    }
+    void* NativePicture(Picture& p, bool write) override;
+    void* NativeTexture(int stage) override;
+    std::shared_ptr<void> KeepTexture(int stage) override;
     void Mark(uint8_t part) override { clock_.Mark(part); }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }
@@ -686,6 +700,7 @@ private:
     void Retire(Image& i);
     void Retire(Buffer& b);
     void DestroyGarbage(Garbage& g);
+    void ReleaseKept();
     Alloc Upload(uint64_t size, uint64_t align);
 
     // recording
@@ -858,6 +873,7 @@ private:
     bool robust_ = false;
     bool custom_border_ = false;
     bool depth_clamp_ = false;
+    bool rays_ = false;  // ray queries, for the hooks
     bool precise_ = false;  // occlusion queries count samples, not just whether any passed
     uint32_t custom_borders_ = 0;
     uint32_t custom_borders_max_ = 0;
@@ -980,12 +996,14 @@ private:
 
     RenderHooks* hooks_ = nullptr;
     std::vector<std::unique_ptr<Pic>> pictures_;  // MakePicture's
+    std::vector<Image> kept_;                     // let go, but held by KeepTexture
     std::deque<Pic> lent_;                        // targets lent to the hooks since the last present
     Picture* stencil_ = nullptr;                  // ReadStencil's, one of pictures_
     // the draw Drawn is told of, for Redraw
     struct LastDraw {
         const Assembled* geometry = nullptr;
         const PsoKey* key = nullptr;
+        const DrawTextures* textures = nullptr;
     } last_draw_;
     CaptureLog cap_;
     // a texture a captured draw read, by its textures_ key: saved as the frame ends
@@ -1051,6 +1069,8 @@ VulkanBackend::~VulkanBackend() {
     if (started_) g_started--;
     if (device_ && device_ready_) {
         vkDeviceWaitIdle(device_);
+        if (hooks_) hooks_->Stopping();
+        for (Image& i : kept_) DestroyImage(i);
         if (ui_ready_) {
             std::lock_guard lock(app::UiLock());
             ImGui_ImplVulkan_Shutdown();
@@ -1181,6 +1201,40 @@ bool Usable(VkPhysicalDevice pd, const VkPhysicalDeviceProperties& p) {
            f13.dynamicRendering && f13.synchronization2;
 }
 
+constexpr const char* kRayExtensions[] = {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
+                                          VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME};
+
+// what the hooks need to follow rays inside pixel shaders that read any texture; never copied, as they point at each other
+struct RayFeatures {
+    VkPhysicalDeviceRayQueryFeaturesKHR query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR structure{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &query};
+
+    void Ask(CoreFeatures& core) {
+        query.rayQuery = structure.accelerationStructure = VK_TRUE;
+        core.f.features.fragmentStoresAndAtomics = core.f.features.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+        core.f12.bufferDeviceAddress = core.f12.scalarBlockLayout = VK_TRUE;
+        core.f12.descriptorIndexing = core.f12.runtimeDescriptorArray = VK_TRUE;
+        core.f12.shaderSampledImageArrayNonUniformIndexing = core.f12.descriptorBindingPartiallyBound = VK_TRUE;
+        core.f12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+        core.f12.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
+    }
+};
+
+bool HasRayQueries(VkPhysicalDevice pd, const std::vector<VkExtensionProperties>& ext) {
+    if (!std::ranges::all_of(kRayExtensions, [&](const char* name) { return HasExtension(ext, name); })) return false;
+    RayFeatures rays;
+    CoreFeatures core;
+    core.f13.pNext = &rays.structure;
+    vkGetPhysicalDeviceFeatures2(pd, &core.f);
+    return rays.query.rayQuery && rays.structure.accelerationStructure && core.f.features.fragmentStoresAndAtomics &&
+           core.f.features.shaderStorageImageWriteWithoutFormat &&
+           core.f12.bufferDeviceAddress && core.f12.scalarBlockLayout && core.f12.descriptorIndexing &&
+           core.f12.runtimeDescriptorArray && core.f12.shaderSampledImageArrayNonUniformIndexing &&
+           core.f12.descriptorBindingPartiallyBound && core.f12.descriptorBindingSampledImageUpdateAfterBind &&
+           core.f12.descriptorBindingUpdateUnusedWhilePending;
+}
+
 // the dedicated GPU first on hybrid laptops, as Direct3D asks for the high performance one
 int DeviceRank(VkPhysicalDeviceType t) {
     switch (t) {
@@ -1247,6 +1301,7 @@ bool VulkanBackend::CreateDevice() {
     robust_ = has.features.robustBufferAccess;
     precise_ = has.features.occlusionQueryPrecise;
     depth_clamp_ = has.features.depthClamp;
+    rays_ = HasRayQueries(physical_, ext);
 
     std::vector<const char*> names = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
     if (custom_border_) names.push_back(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
@@ -1267,6 +1322,14 @@ bool VulkanBackend::CreateDevice() {
     f.occlusionQueryPrecise = precise_;
     // PsoKey::unclipped, as Direct3D's DepthClipEnable off
     f.depthClamp = depth_clamp_;
+    RayFeatures want_rays;
+    if (rays_) {
+        names.insert(names.end(), std::begin(kRayExtensions), std::end(kRayExtensions));
+        want_rays.Ask(want);
+        // chained before what the core structs already point at
+        want_rays.query.pNext = want.f13.pNext;
+        want.f13.pNext = &want_rays.structure;
+    }
 
     float priority = 1.0f;
     VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -1290,7 +1353,7 @@ bool VulkanBackend::CreateDevice() {
     device_ready_ = true;
     vkGetDeviceQueue(device_, family_, 0, &queue_);
     LOGR("Vulkan features: anisotropy %d, wireframe %d, robust buffers %d, border colours %d, depth filter %d, "
-         "precise queries %d", aniso_, wireframe_, robust_, custom_border_, depth_linear_, precise_);
+         "precise queries %d, ray queries %d", aniso_, wireframe_, robust_, custom_border_, depth_linear_, precise_, rays_);
     return true;
 }
 
@@ -1545,8 +1608,17 @@ void VulkanBackend::DestroyBuffer(Buffer& b) {
 // that held it may hold another next
 void VulkanBackend::Retire(Image& i) {
     if (open_color_ == &i || open_depth_ == &i) EndRendering();
-    if (i.image) CurrentFrame().garbage.images.push_back(i);
+    if (i.image) (i.kept.use_count() > 1 ? kept_ : CurrentFrame().garbage.images).push_back(i);
     i = {};
+}
+
+// textures let go that nothing holds any more
+void VulkanBackend::ReleaseKept() {
+    std::erase_if(kept_, [this](Image& i) {
+        if (i.kept.use_count() > 1) return false;
+        CurrentFrame().garbage.images.push_back(i);
+        return true;
+    });
 }
 
 void VulkanBackend::Retire(Buffer& b) {
@@ -1774,7 +1846,10 @@ Picture* VulkanBackend::MakePicture(uint32_t w, uint32_t h, DXGI_FORMAT fmt, con
     p->h = h;
     p->fmt = fmt;
     p->img = &p->own;
-    if (Vk(fmt) == VK_FORMAT_UNDEFINED || !CreateImage({Vk(fmt), w, h, kColorUsage}, p->own)) return nullptr;
+    VkImageUsageFlags usage = kColorUsage;
+    if (rays_ && (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT || fmt == DXGI_FORMAT_R32G32B32A32_FLOAT))
+        usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+    if (Vk(fmt) == VK_FORMAT_UNDEFINED || !CreateImage({Vk(fmt), w, h, usage}, p->own)) return nullptr;
     if (!FillPicture(p->own, fmt, pixels, pitch)) {
         Retire(p->own);
         return nullptr;
@@ -1807,6 +1882,25 @@ void VulkanBackend::ReleasePicture(Picture* p) {
     Retire((*it)->own);
     for (Buffer& b : (*it)->texel) Retire(b);
     pictures_.erase(it);
+}
+
+void* VulkanBackend::NativePicture(Picture& picture, bool write) {
+    Pic& p = static_cast<Pic&>(picture);
+    Transition(*p.img, write ? kStorage : kReadOnly);
+    return p.view ? p.view : p.img->view;
+}
+
+void* VulkanBackend::NativeTexture(int stage) {
+    const DrawTextures* t = last_draw_.textures;
+    return t && !t->rt[stage] && t->image[stage] ? t->view[stage] : nullptr;
+}
+
+std::shared_ptr<void> VulkanBackend::KeepTexture(int stage) {
+    void* view = NativeTexture(stage);
+    if (!view) return nullptr;
+    Image& img = *last_draw_.textures->image[stage];
+    if (!img.kept) img.kept = std::make_shared<char>();
+    return {img.kept, view};
 }
 
 Picture* VulkanBackend::Lend(Image* img, const Target& t) {
@@ -2429,6 +2523,7 @@ VkImageView VulkanBackend::BindTexture(const State& s, int stage, DrawTextures& 
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
     stages.levels[stage] = 1;
+    stages.image[stage] = nullptr;
     TextureDesc d;
     if (!DescribeStage(s, stage, d)) return VK_NULL_HANDLE;
     const FormatInfo& fi = Format(d.format);
@@ -2513,8 +2608,9 @@ VkImageView VulkanBackend::BindGuestTexture(const State& s, int stage, const Tex
     if (tx.pack_gen != texturedumper::Generation()) LatchPackKey(tx, d, fi, colours);
     if (tx.pack_key) LatchPackImage(tx);
     if (tx.swap) tx.swap->frame = presents_ + 1;
-    const Tex& drawn = tx.swap ? *tx.swap : tx;
+    Tex& drawn = tx.swap ? *tx.swap : tx;
     stages.levels[stage] = drawn.levels;
+    stages.image[stage] = &drawn.img;
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
     info.flags |= uint8_t(d.sign * kTexSign);
     if (hooks_) hooks_->Sampled(d, nullptr, tx.flags, info);
@@ -3087,7 +3183,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
     DrawGeometry(a);
     EndCountedDraw(s, query);
     if (!hooks_) return;
-    last_draw_ = {&a, &k};
+    last_draw_ = {&a, &k, &stages};
     hooks_->Drawn(*this, s, pk);
     last_draw_ = {};
 }
@@ -3714,6 +3810,7 @@ void VulkanBackend::Present(const Surface& front) {
     lent_.clear();
     ResetFrame();
     ReleaseOldTextures();
+    ReleaseKept();
     CountFps();
     if (diag::Perf()) LogPerf();
     ApplySettings();

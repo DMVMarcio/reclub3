@@ -13,7 +13,7 @@ Verified reference for **where files live and how they are composed**. Read it b
 | `src/launcher/` | The window before the game: its own Direct3D 11 window, drawing and pages, the profiles, the add-ons, the download of DLSS. Rows come from `src/menu/option_list`, texts from `words.inc` and `src/menu/option_help.inc` in six languages; it draws with `src/menu/ui`. No guest state: nothing of the game is loaded yet | One page or service per file; `addons/` holds the Add-ons tab, a section for each kind (`page.cpp`), and what installs them |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS behind one frame description (`temporal.h`). Knows nothing of the game; `src/game/scene_pass.cpp` feeds it | One library per file, flat |
-| `src/raytracing/` | DXR on Direct3D 12: device and shader compiler, the world rays walk through, the passes that follow them. Knows nothing of the game; `src/game/ray_scene.cpp` feeds it | One part per file, flat |
+| `src/raytracing/` | Ray tracing: `card.h` is what it asks of a graphics card, with Direct3D 12 and Vulkan behind it; the shader compiler, the world rays walk through, the passes that follow them. Knows nothing of the game; `src/game/ray_scene.cpp` feeds it | One part per file, flat |
 | `cmake/` | CMake code of the port itself: third-party downloads | One topic per file |
 | `config/game.toml` | XDK symbols, ABI maps, instruction hooks. Generated once, then **hand-edited** | Hand edits carry a `# by hand:` comment |
 | `sdk/` | Patched copy of XboxXBERecomp | Upstream layout, never reorganized |

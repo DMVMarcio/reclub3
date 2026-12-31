@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -31,15 +32,14 @@ constexpr float kUnlit = 0.25f, kPaint = 0.08f;
 constexpr uint32_t kModulate2x = 5, kModulate4x = 6;
 
 constexpr uint32_t kCameraFloats = sizeof(Camera) / sizeof(float);
-constexpr uint64_t kKept = 600;    // frames a block out of the picture is kept
-constexpr uint32_t kSettled = 30;  // frames drawn before that: a menu makes new shapes for each of its frames
-constexpr float kKeptNear = 250;   // metres
-constexpr uint64_t kInFlight = rays::kInFlight;
+constexpr uint64_t kKept = 600;     // frames a block out of the picture is kept
+constexpr uint32_t kSettled = 30;   // frames drawn before that: a menu makes new shapes for each of its frames
+constexpr float kKeptNear = 250;    // metres
 constexpr uint64_t kLongAgo = 120;  // frames without a view: another place was loaded
 
 struct Thing {
     rays::Instance instance;
-    rays::ComPtr<ID3D12Resource> texture;
+    rays::Texture texture;
     uint64_t view;  // it was last drawn in
     uint64_t frame;
     uint32_t seen;  // frames drawn in
@@ -55,6 +55,7 @@ struct Learned {
     std::vector<Thing> things;
 };
 
+std::unique_ptr<rays::Card> g_card;  // before what is made on it
 rays::World g_world;
 rays::Passes g_passes;
 bool g_started = false;
@@ -70,7 +71,7 @@ ray_scene::Eye g_eye;
 uint32_t g_target = 0;  // the view's picture
 uint64_t g_view = 0, g_frame = 0;
 bool g_changed = false;  // since the world was last built
-rays::Addresses g_addresses;
+rays::Sent g_records;
 
 // where the draw's vertices stand in the world, as rows
 void Place(const gpu::State& s, float out[12], bool& stays) {
@@ -120,21 +121,15 @@ bool IsShown(const Vec3& place) {
     return false;
 }
 
-rays::Native Native(gpu::RenderContext& context) {
-    auto lent = context.Native();
-    rays::Native out;
-    if (!lent.device || !lent.list) return out;
-    static_cast<ID3D12Device*>(lent.device)->QueryInterface(IID_PPV_ARGS(&out.device));
-    static_cast<ID3D12GraphicsCommandList*>(lent.list)->QueryInterface(IID_PPV_ARGS(&out.list));
-    return out;
-}
-
 // its memory is taken once an effect asks for it
-bool Start(gpu::RenderContext& context) {
+bool Start() {
     if (g_started) return true;
-    rays::Native native = Native(context);
-    g_started = native && g_world.Start(native.device.Get()) && g_passes.Start(native.device.Get());
-    if (!g_started) ray_tracing::g_available = false;
+    g_started = g_card && g_world.Start(*g_card);
+    if (g_started) {
+        g_passes.Start(*g_card);
+    } else {
+        ray_tracing::g_available = false;
+    }
     return g_started;
 }
 
@@ -151,6 +146,7 @@ void Collect(std::vector<rays::Instance>& out) {
             continue;
         }
         out.push_back(t.instance);
+        out.back().texture = &t.texture;
         ++it;
     }
     // What the game draws itself is as detailed as it is seen, and leans in the wind: that goes first
@@ -167,6 +163,7 @@ void Collect(std::vector<rays::Instance>& out) {
                 g_world.Keep(t.instance.mesh);
             } else {
                 out.push_back(t.instance);
+                out.back().texture = &t.texture;
             }
         }
         ++it;
@@ -211,8 +208,8 @@ void SendBegin(const Camera& camera) {
 void Begin(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
     g_camera.reset();
     g_drawing = nullptr;
-    if (count != kCameraFloats || !ray_tracing::Any() || !Start(context)) return;
-    uint64_t frame = context.Presents() + kInFlight;
+    if (count != kCameraFloats || !ray_tracing::Any() || !Start()) return;
+    uint64_t frame = context.Presents() + rays::kInFlight;
     if (frame > g_frame + kLongAgo) ForgetAll();
     g_frame = frame;
     g_world.NewFrame(frame);
@@ -286,15 +283,14 @@ void Drawn(gpu::RenderContext& context, const gpu::State& s) {
     for (int i = 0; i < 4; i++) {
         gpu::TextureDesc d;
         if (!s.textures[size_t(i)] || !gpu::DescribeStage(s, i, d)) continue;
-        auto* texture = static_cast<ID3D12Resource*>(context.NativeTexture(i));
+        void* texture = context.NativeTexture(i);
         // the only targets that things of the city are drawn with are the pictures cars reflect
         if (!texture) {
             if (d.format == 0x06 && d.width == d.height) t.instance.flags |= rays::kReflects;
             continue;
         }
         if (d.cube || d.depth > 1 || !(t.instance.flags & rays::kNoTexture)) continue;
-        t.texture = texture;
-        t.instance.texture = texture;
+        if (t.texture.get() != texture) t.texture = context.KeepTexture(i);
         t.instance.flags &= ~uint32_t(rays::kNoTexture);
     }
     if (t.instance.flags & rays::kReflects) {
@@ -330,48 +326,50 @@ void End() {
 }
 
 void Reset(gpu::RenderContext& context) {
+    Stop();
+    g_card = rays::MakeCard(context);
+    ray_tracing::g_available = g_card != nullptr;
+}
+
+void Stop() {
     End();
+    if (g_card) g_card->Finish();
     ForgetAll();
     g_passes.Stop();
     g_world.Stop();
+    g_card.reset();
     g_started = false;
-    rays::Native native = Native(context);
-    ray_tracing::g_available = native && rays::Available(native.device.Get());
 }
 
 const Eye* View() { return g_camera ? &g_eye : nullptr; }
 
 bool Run(gpu::RenderContext& context, const Pass& pass) {
-    rays::Native native = Native(context);
-    if (!g_camera || !native) return false;
+    if (!g_camera || !g_card->Open(context)) return false;
     if (g_changed) {
         frame_time::Pass building(context, frame_parts::kRayScene);
         static std::vector<rays::Instance> instances;
         instances.clear();
         Collect(instances);
         frame_parts::g_counts[frame_parts::kRayThings] = uint32_t(instances.size());
-        bool built = g_world.Build(native.list.Get(), instances, g_addresses);
+        bool built = g_world.Build(instances, g_records);
         g_changed = !built;
         if (!built) {
             context.NativeDone();
             return false;
         }
     }
-    auto resource = [&](gpu::Picture* p, bool write) {
-        return p ? static_cast<ID3D12Resource*>(context.NativePicture(*p, write)) : nullptr;
-    };
     rays::Pass p{.hlsl = pass.hlsl,
                  .ps = pass.ps,
-                 .out = resource(pass.out, true),
+                 .out = pass.out,
                  .constants = pass.constants,
                  .bytes = pass.bytes,
                  .extra = pass.extra,
                  .extra_bytes = pass.extra_bytes};
     for (int i = 0; i < 4; i++) {
-        p.in[i] = resource(pass.in[i], false);
+        p.in[i] = pass.in[i];
         p.rect[i] = pass.rect[i];
     }
-    bool ok = g_passes.Run(native.list.Get(), g_world, g_addresses, p);
+    bool ok = g_passes.Run(g_world, g_records, p);
     context.NativeDone();
     return ok;
 }

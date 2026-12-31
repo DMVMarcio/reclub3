@@ -104,9 +104,9 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
 - Done: FSR 1 on the three renderers, FSR 3.1 and DLSS on Direct3D 12, in PC Options > Graphics (`src/game/scene_pass.cpp`,
   `src/upscale/`). Motion comes from the camera and the poses of cars, traffic and trains (`src/game/motion.cpp`).
 - Later, for upscaling: movement of people and wheels, and a history for each player in split screen, which uses FSR 1 now.
-- Done: ray tracing on Direct3D 12 with a card that has DXR 1.1, in PC Options > Ray Tracing: shadows, occlusion, reflections in the wet
+- Done: ray tracing on Direct3D 12 and Vulkan with a card that has DXR 1.1 or ray queries, in PC Options > Ray Tracing: shadows, occlusion, reflections in the wet
   road and in cars (`src/game/ray_*.cpp`, `src/raytracing/`). Each stands in for the effect that every card can draw, which stays.
-- Later, for ray tracing: Vulkan, shadows of signs' lamps, and light that bounces.
+- Later, for ray tracing: shadows of signs' lamps, and light that bounces.
   It is one more level, with a setting of its own: the effects above stay as the choice of who has no card for it.
 
 ### The Look of Today
@@ -191,7 +191,7 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt** and **rain that comes and goes**, **details of cars** and **living signs**. All done.
 
 Limits of what exists, worth another look:
-- Ray tracing: light bounces once, and it is not on Vulkan.
+- Ray tracing: light bounces once.
 - Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars.
 
 Ideas, none of them looked into yet:

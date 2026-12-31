@@ -33,7 +33,7 @@
 ### System Requirements
 - **OS:** Windows 10 (any build) or Windows 11 (64-bit). All required Visual C++ 2015–2022 runtime DLLs and `d3dcompiler_47.dll` are bundled.
 - **CPU:** Any x86-64 processor (compiled with baseline `-march=x86-64` / SSE2 — no SSE4.1/4.2 or AVX required).
-- **GPU:** Direct3D 11, Direct3D 12, or Vulkan compatible graphics card. Direct3D 12 is required for **Ray Tracing**, **FSR 3**, and **DLSS** (RTX).
+- **GPU:** Direct3D 11, Direct3D 12, or Vulkan compatible graphics card. **Ray Tracing** needs Direct3D 12 or Vulkan, and **FSR 3** and **DLSS** (RTX) need Direct3D 12.
 
 ---
 

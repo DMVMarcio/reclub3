@@ -54,6 +54,7 @@ Known-good paths (60 fps, save "Player 1" in `out/build/release/hdd`):
 - Wide pictures need a window of that shape, on any monitor: `-Settings @{ <name> = "width = 1720", "height = 720" }` for 21:9, 1920 by 540 for 32:9.
 - In temporary traces use `LOGR`: `LOGI` and `LOGW` need `XBE_VERBOSE=1`.
 - Pictures are taken with `PrintWindow`: the window may stay in the background. On Vulkan some come out black with `vsync = false`, though the window is right: set it to true.
+- After a change to Vulkan code, run it under Khronos' validation layer: conda-forge's `vulkan-validation-layers` for win-64, unpacked into `archives/tools/vulkan-layers`. Set `VK_ADD_LAYER_PATH` to the folder of `VkLayer_khronos_validation.json`, `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `VK_KHRONOS_VALIDATION_LOG_FILENAME`, `VK_KHRONOS_VALIDATION_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG`, and `VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true` for barriers. Two warnings about `vkGetDeviceProcAddr` are normal.
 - The first build as a player has it: a copy without `ReClub3.dll` and with `out/build/release/compiler` in it, `MC3_LAUNCHER="3:1030,674"`, done by 110 s. Delete the copy's `ReClub3_built.txt` afterwards.
 - The sound plays at 5% (`MC3_VOLUME`, set by `tools/run.ps1`): the user hears it. Keep it low; peaks scale with it.
 - Look at the pictures, not only at the exit code. `tools/sheet.py` gives the overview; open the full-size picture to judge details.

@@ -120,10 +120,20 @@ public:
         void* list = nullptr;
     };
     virtual NativeList Native() { return {}; }
+    // the same on Vulkan, where NativePicture and NativeTexture give a VkImageView, one to write in the general layout,
+    // and the list is outside of any rendering; null without VK_KHR_ray_query and what it needs
+    struct VulkanList {
+        void* physical = nullptr;
+        void* device = nullptr;
+        void* list = nullptr;
+    };
+    virtual VulkanList NativeVulkan() { return {}; }
     virtual void* NativePicture(Picture& /*p*/, bool /*write*/) { return nullptr; }
     virtual void NativeDone() {}
     // from Drawn: the ID3D12Resource of the texture a stage read, for pixel shaders to read; null for none, or a target
     virtual void* NativeTexture(int /*stage*/) { return nullptr; }
+    // the same, which lives as long as this is held
+    virtual std::shared_ptr<void> KeepTexture(int /*stage*/) { return nullptr; }
     // what is drawn from here on counts as this part of the frame's time on the GPU (core/cost.h)
     virtual void Mark(uint8_t /*part*/) {}
     virtual void Capture(TargetBase& t, const char* tag, float mul) = 0;  // F3: saves t as NNNN_tag_data
@@ -143,6 +153,8 @@ public:
     virtual bool Settings() { return false; }
     // a renderer started, or dropped its targets for a remake: every Picture is gone
     virtual void Reset(RenderContext&) {}
+    // the renderer is about to go, and its device with it
+    virtual void Stopping() {}
     // a surface looked up as a target: false leaves it unbound, bits set in key pick another copy of it
     virtual bool TargetKey(const Surface&, bool /*depth*/, uint64_t& /*key*/) { return true; }
     // a new target of gw x gh: its scale and samples as the settings have them, fmt of a colour target

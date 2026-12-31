@@ -35,7 +35,7 @@
 {DeleteSure, {"Confirm", "¿Confirmar?", "Confirmer ?", "Wirklich?", "Confermi?", "Confirmar?"}},
 {Done, {"Done", "Listo", "Terminé", "Fertig", "Fatto", "Concluir"}},
 {NeedsRtx, {"Requires a graphics card with ray tracing.", "Requiere una tarjeta gráfica con ray tracing.", "Nécessite une carte graphique compatible ray tracing.", "Benötigt eine Grafikkarte mit Raytracing.", "Richiede una scheda grafica con ray tracing.", "Requer uma placa de vídeo com ray tracing."}},
-{NeedsD3D12, {"Ray tracing requires DirectX 12. Change the renderer under Quality.", "El ray tracing requiere DirectX 12. Cambia el renderizador en Calidad.", "Le ray tracing nécessite DirectX 12. Change le moteur de rendu dans Qualité.", "Raytracing benötigt DirectX 12. Ändere den Renderer unter Qualität.", "Il ray tracing richiede DirectX 12. Cambia il renderer in Qualità.", "O ray tracing requer DirectX 12. Altere o renderizador em Qualidade."}},
+{NeedsOtherApi, {"Ray tracing requires DirectX 12 or Vulkan. Change the renderer under Quality.", "El ray tracing requiere DirectX 12 o Vulkan. Cambia el renderizador en Calidad.", "Le ray tracing nécessite DirectX 12 ou Vulkan. Change le moteur de rendu dans Qualité.", "Raytracing benötigt DirectX 12 oder Vulkan. Ändere den Renderer unter Qualität.", "Il ray tracing richiede DirectX 12 o Vulkan. Cambia il renderer in Qualità.", "O ray tracing requer DirectX 12 ou Vulkan. Altere o renderizador em Qualidade."}},
 {Play, {"PLAY", "JUGAR", "JOUER", "SPIELEN", "GIOCA", "JOGAR"}},
 {Profile, {"Profile", "Perfil", "Profil", "Profil", "Profilo", "Perfil"}},
 {GameFound, {"Game ready", "Juego listo", "Jeu prêt", "Spiel bereit", "Gioco pronto", "Jogo pronto"}},

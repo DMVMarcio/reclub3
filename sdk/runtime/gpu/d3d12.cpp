@@ -351,6 +351,12 @@ public:
         const DrawTextures* t = last_draw_.textures;
         return t && !t->rt[stage] ? t->res[stage] : nullptr;
     }
+    std::shared_ptr<void> KeepTexture(int stage) override {
+        auto* texture = static_cast<ID3D12Resource*>(NativeTexture(stage));
+        if (!texture) return nullptr;
+        texture->AddRef();
+        return {texture, [](ID3D12Resource* t) { t->Release(); }};
+    }
     void Mark(uint8_t part) override { clock_.Mark(part); }
     void Capture(TargetBase& t, const char* tag, float mul) override;
     float Scale() const override { return scale_; }

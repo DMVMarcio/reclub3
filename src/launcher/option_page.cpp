@@ -85,7 +85,7 @@ void Draw(Group group, ImVec2 from, ImVec2 size) {
         ImDrawList* list = ImGui::GetWindowDrawList();
         Panel(list, from, {size.x, S(90)});
         WriteLine(list, kBody, {from.x + S(24), from.y + S(45)}, Paint(kDim),
-                  words::Get(hardware::Get().rays ? words::NeedsD3D12 : words::NeedsRtx), size.x - S(48));
+                  words::Get(hardware::Get().rays ? words::NeedsOtherApi : words::NeedsRtx), size.x - S(48));
         return;
     }
     option_list::g_no_renderer = true;

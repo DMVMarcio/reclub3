@@ -3,7 +3,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <d3d12.h>
 #include <dxgi1_6.h>
+#include <wrl/client.h>
 
 #include <atomic>
 #include <filesystem>
@@ -17,7 +19,7 @@
 #include "common/utf8.h"
 #include "core/log.h"
 #include "launcher/download.h"
-#include "raytracing/device.h"
+#include "raytracing/d3d12_card.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -93,7 +95,7 @@ void Offer() {
     bool d3d12 = app::Get().renderer == app::Renderer::D3D12;
     upscaling::g_available[upscaling::kFsr3] = d3d12 && card.fsr3;
     upscaling::g_available[upscaling::kDlss] = d3d12 && card.dlss && download::Installed();
-    ray_tracing::g_available = d3d12 && card.rays;
+    ray_tracing::g_available = (d3d12 || app::Get().renderer == app::Renderer::Vulkan) && card.rays;
 }
 
 void TakeBack() {

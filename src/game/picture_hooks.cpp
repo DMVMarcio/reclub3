@@ -1,5 +1,11 @@
 #include "game/picture_hooks.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN  // without its `small`
+#include <windows.h>
+
 #include <memory>
 #include <utility>
 
@@ -161,6 +167,7 @@ public:
         static const ::Shaders shaders;
         return &shaders;
     }
+    void Stopping() override { ray_scene::Stop(); }
     void Reset(gpu::RenderContext& context) override {
         ambient_occlusion::Reset();
         materials::Reset();
