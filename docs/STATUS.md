@@ -319,6 +319,9 @@ first, which on 2026-12-25 was San Diego.
   a first start, which takes the profile for the card and the language of Windows; binding a key; the arrows, Page Down and Enter; no
   game in `assets`; the download of DLSS, whose file is the one the build uses, with its progress. Playing from it with Original, Light
   and Ultra, and driving.
+- The launcher's notice of DLSS on an RTX 5070: at the first start of all and with settings from before, not at the next start, not with
+  DLSS there; turned down; taken, with the real download, after which FSR 3 gives way to DLSS. Read in Portuguese, English and German.
+  Not seen: a card without DLSS, where the condition is the one that hides the download button.
 - Profiles of one's own in the launcher: made, opened again after a restart, copied, deleted after the question, and first in the row.
   The settings changed by hand before there were any become one.
 - The pictures of the Race Display page, each option at two values; the controls page with the keyboard and with the controller.

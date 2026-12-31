@@ -65,6 +65,8 @@ enum Word {
     DlssUse,
     DlssInUse,
     DlssReady,
+    DlssFound,
+    DlssFoundText,
     DlssTitle,
     DlssTerms,
     DlssAccept,

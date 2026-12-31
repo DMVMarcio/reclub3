@@ -294,6 +294,7 @@ const app::GameInfo app::kGame = {
                 {"music_mixed", &music_library::g_mixed, nullptr},
                 {"launcher", &launcher::g_show, nullptr},
                 {"launcher_full_screen", &launcher::g_full_screen, nullptr},
+                {"launcher_dlss_told", &launcher::g_dlss_told, nullptr},
                 {"language", nullptr, &language::g_setting}},  // game settings kept in the settings file
     .load = LoadTables,                                        // reads more from the settings file's toml::table
     .save = SaveTables,                                        // writes more into it

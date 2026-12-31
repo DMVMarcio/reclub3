@@ -342,6 +342,7 @@ void DrawFrame() {
         profiles::Choose(profiles::Recommended());
         app::Save();
     }
+    if (!g.fresh && g.leaving < 0 && !Covered()) dlss_panel::Tell();
     if (window::StartAsked()) Play();
     if (addons_page::Take()) Go(kAddons);
     if (g.leaving >= 0) g.leaving += io.DeltaTime;

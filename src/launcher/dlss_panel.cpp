@@ -5,6 +5,7 @@
 #include <string>
 
 #include "app/app.h"
+#include "common/launcher_setting.h"
 #include "common/upscaling.h"
 #include "launcher/download.h"
 #include "launcher/hardware.h"
@@ -20,6 +21,7 @@ namespace {
 using download::Phase;
 
 bool g_open = false;
+bool g_telling = false;  // open by itself: the terms come with what DLSS is
 
 std::string State(const download::Progress& p) {
     if (p.phase == Phase::Connecting) return words::Get(words::Connecting);
@@ -45,6 +47,16 @@ void Use() {
     app::Save();
 }
 
+// Whoever plays with the other of the two that gather frames gets this one as soon as it is here: until then
+// upscaling::Usable falls back to the other
+void Accept() {
+    if (upscaling::g_method == upscaling::kFsr3) {
+        upscaling::g_method = upscaling::kDlss;
+        app::Save();
+    }
+    download::Start();
+}
+
 }  // namespace
 
 bool Offered() { return hardware::Get().dlss && !download::Installed(); }
@@ -54,7 +66,17 @@ bool Busy() {
     return p == Phase::Connecting || p == Phase::Loading || p == Phase::Checking;
 }
 
-void Ask() { g_open = true; }
+void Ask() {
+    g_open = true;
+    g_telling = false;
+}
+
+void Tell() {
+    if (g_dlss_told || !Offered() || Busy()) return;
+    g_dlss_told = g_open = g_telling = true;
+    app::Save();
+}
+
 bool Open() { return g_open; }
 
 void Card(ImVec2 from, ImVec2 size) {
@@ -117,21 +139,31 @@ void Dialog() {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove);
     ImDrawList* list = ImGui::GetWindowDrawList();
     list->AddRectFilled({0, 0}, whole, Paint({0, 0, 0, 0.72f}));
-    ImVec2 size = S(600, 330), from{(whole.x - size.x) / 2, (whole.y - size.y) / 2 + S(26) * (1 - ease)};
+    ImVec2 size = S(600, g_telling ? 290 : 240),
+           from{(whole.x - size.x) / 2, (whole.y - size.y) / 2 + S(26) * (1 - ease)};
     list->AddRectFilled(from, from + size, Paint({0.055f, 0.057f, 0.068f, 1}), S(12));
     list->AddRect(from, from + size, Paint(kLine), S(12));
     float x = from.x + S(32);
-    Write(list, kHeading, {x, from.y + S(24)}, Paint(kText), words::Get(words::DlssTitle));
-    Write(list, kBody, {x, from.y + S(76)}, Paint(kDim), words::Get(words::DlssTerms), size.x - S(64));
+    Write(list, kHeading, {x, from.y + S(24)}, Paint(kText),
+          words::Get(g_telling ? words::DlssFound : words::DlssTitle));
+    float wrap = size.x - S(64), terms = from.y + S(76);
+    if (g_telling) {
+        std::string found = words::Get(words::DlssFoundText);
+        Write(list, kBody, {x, terms}, Paint(kText), found, wrap);
+        terms += Measure(kBody, found, wrap).y + S(16);
+    }
+    Write(list, kBody, {x, terms}, Paint(kDim), words::Get(words::DlssTerms), wrap);
     ImGui::BeginDisabled(!g_open);
     float y = from.y + size.y - S(66);
     if (Button("##accept", {x, y}, S(210, 42), words::Get(words::DlssAccept), Look::Main)) {
         g_open = false;
-        download::Start();
+        Accept();
     }
     if (Button("##read", {x + S(222), y}, S(170, 42), words::Get(words::DlssRead), Look::Plain))
         download::ShowLicense();
-    if (Button("##no", {x + S(404), y}, S(132, 42), words::Get(words::Cancel), Look::Quiet)) g_open = false;
+    if (Button("##no", {x + S(404), y}, S(132, 42), words::Get(g_telling ? words::UpdateLater : words::Cancel),
+               Look::Quiet))
+        g_open = false;
     ImGui::EndDisabled();
     ImGui::End();
     ImGui::PopStyleVar();

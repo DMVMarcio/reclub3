@@ -10,7 +10,7 @@ description: How to run the port with scripted input, take pictures, measure fra
 
 `city+5:look_900_-300:1` moves the mouse 900 counts to the right and 300 down in a second (the camera, src/input/look.cpp), past Windows and the pointer.
 
-The launcher is skipped with `MC3_INPUT` set. `MC3_LAUNCHER="2:200,34 4:640,430:hover 6:play"` scripts it: clicks and pointing at places of its 1180x720 layout, seconds from its opening, `3:144:dpi` for a monitor of 150%; `MC3_INPUT` then goes on in the game. Its pages at y 34: Home 155, Graphics 230, Race Display 304, Controls 380, System 474 (Portuguese).
+The launcher is skipped with `MC3_INPUT` set. `MC3_LAUNCHER="2:200,34 4:640,430:hover 6:play"` scripts it: clicks and pointing at places of its 1180x720 layout, seconds from its opening, `3:144:dpi` for a monitor of 150%; `MC3_INPUT` then goes on in the game. Its pages at y 34: Home 155, Graphics 230, Race Display 304, Controls 380, System 474 (Portuguese). A copy without `nvngx_dlss.dll` shows the notice of DLSS over them once: `launcher_dlss_told = true` in its settings leaves it out.
 
 The prompts show keys or buttons by the device of the last press, so a path made of `key_` steps shows keys: Enter for `start`, Space for `a`, Ctrl for `b`, Tab for `back` with the default bindings; in the menus Enter is `a`, Escape `b` and W A S D the arrows. One harmless `key_` step at the end of a controller path switches too.
 
