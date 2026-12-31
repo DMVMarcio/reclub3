@@ -17,6 +17,7 @@
 #include "common/ps2/movie.h"
 #include "common/ps2/print.h"
 #include "common/ps2/shared.h"
+#include "common/ps2/sounds.h"
 #include "common/ps2/vehicle.h"
 #include "core/log.h"
 
@@ -26,13 +27,14 @@ namespace ps2 {
 
 namespace {
 
-constexpr int kVersion = 4;  // of what is made here: another one makes it all again
+constexpr int kVersion = 5;  // of what is made here: another one makes it all again
 constexpr const wchar_t* kVersionFile = L".version";
 constexpr std::wstring_view kPart = L".mesh.pck", kPack = L".pck", kXboxPack = L".xbck";
 constexpr const wchar_t* kOriginalsFile = L".originals";
 constexpr std::wstring_view kResources = L"resources", kVehicles = L"vehicle", kMovies = L"flash";
 constexpr std::wstring_view kTexture = L".tex", kTextures = L"texture", kXboxTextures = L"texture_x";
 constexpr std::wstring_view kOfVehicle = L"_vp_";
+constexpr const wchar_t *kSoundList = L".td", *kXboxSounds = L"audio/xbanks";
 constexpr const char* kAnyVehicle = "_vp_350z_04.xbck";
 
 // The files of the PS2 version's own disc by their fingerprints, in order: a whole game as a mod repeats almost all of
@@ -86,7 +88,7 @@ void ConvertShared(const std::vector<fs::path>& files, const fs::path& to, Repor
     }
 }
 
-enum class Kind { None, Vehicle, Part, Movie, Texture };
+enum class Kind { None, Vehicle, Part, Movie, Texture, Sounds };
 struct Target {
     Kind kind = Kind::None;  // of no use
     fs::path to;             // on the disc
@@ -139,6 +141,7 @@ Target TargetOf(const fs::path& file) {
     const std::wstring name = Lower(file.filename().wstring());
     Steps steps(file.begin(), file.end());
     steps.pop_back();
+    if (IsEngineBank(file)) return {Kind::Sounds, fs::path(kXboxSounds) / file.stem().concat(L".xsb")};
     if (name.ends_with(kTexture)) return TextureTarget(std::move(steps), file.filename());
     if (name.ends_with(kPack)) return PackTarget(std::move(steps), file.stem().wstring(), name.ends_with(kPart));
     return {};
@@ -147,6 +150,21 @@ Target TargetOf(const fs::path& file) {
 std::vector<uint8_t> Load(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
+}
+
+void Save(const fs::path& file, const void* data, size_t size) {
+    std::ofstream out(file, std::ios::binary);
+    out.write(static_cast<const char*>(data), std::streamsize(size));
+    if (!out) throw Broken("it cannot be written");
+}
+
+// A bank is three files on the Xbox. The one that tells whether it is made comes last.
+std::vector<uint8_t> MakeSounds(const fs::path& from, const std::vector<uint8_t>& file, const fs::path& target) {
+    const std::vector<uint8_t> list = Load(fs::path(from).replace_extension(kSoundList));
+    XboxBank bank = ConvertEngineBank(file, {list.begin(), list.end()}, paths::Utf8(from.stem()));
+    Save(fs::path(target).replace_extension(L".xwb"), bank.waves.data(), bank.waves.size());
+    Save(fs::path(target).replace_extension(kSoundList), bank.list.data(), bank.list.size());
+    return std::move(bank.sounds);
 }
 
 // Of a new vehicle's menu, the pictures are mostly those of any other's.
@@ -179,6 +197,8 @@ void Make(Job& job, const fs::path& to, const GameDisc& disc) {
             job.state = Job::Original;
             return;
         }
+        const fs::path target = to / job.target.to;
+        fs::create_directories(target.parent_path());
         std::vector<uint8_t> made;
         switch (job.target.kind) {
             case Kind::Vehicle:
@@ -190,14 +210,13 @@ void Make(Job& job, const fs::path& to, const GameDisc& disc) {
             case Kind::Movie:
                 made = ConvertMovie(file, PicturesFor(disc, job.target.to));
                 break;
+            case Kind::Sounds:
+                made = MakeSounds(job.from, file, target);
+                break;
             default:
                 made = file;
         }
-        const fs::path target = to / job.target.to;
-        fs::create_directories(target.parent_path());
-        std::ofstream out(target, std::ios::binary);
-        out.write(reinterpret_cast<const char*>(made.data()), std::streamsize(made.size()));
-        if (!out) throw Broken("it cannot be written");
+        Save(target, made.data(), made.size());
         job.state = Job::Made;
     } catch (const std::exception& e) {
         job.state = Job::Failed;
@@ -284,8 +303,8 @@ Report ConvertFolder(const fs::path& mod, const fs::path& to) {
     }
     ConvertShared(shared, to, report);
     if (report.made + report.failed)
-        LOGR("mods: %s: %u files made the Xbox's, %u already were, %u could not be",
-             paths::Utf8(mod.filename()).c_str(), report.made, report.kept, report.failed);
+        LOGR("mods: %s: %u files made the Xbox's, %u already were, %u could not be", paths::Utf8(to.filename()).c_str(),
+             report.made, report.kept, report.failed);
     return report;
 }
 

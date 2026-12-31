@@ -30,7 +30,8 @@ constexpr std::array<std::wstring_view, 16> kDiscFolders = {
 constexpr std::array<std::wstring_view, 15> kXbox = {L".xbpf", L".xbpmap", L".xbck", L".xsb",  L".xwb",
                                                      L".dat",  L".bik",    L".csv",  L".tune", L".race",
                                                      L".veh",  L".cfg",    L".xml",  L".skel", L".anim"};
-constexpr std::array<std::wstring_view, 4> kPs2 = {L".pck", L".bnk", L".td", L".pnach"};
+constexpr std::array<std::wstring_view, 6> kPs2 = {L".pck", L".bnk", L".pnach", L".elf", L".irx", L".vag"};
+constexpr std::wstring_view kSoundList = L".td";  // beside a bank of sounds, on both
 constexpr std::array<std::wstring_view, 3> kPictureFolders = {L"textures", L"replacements", L"replacement"};
 constexpr std::wstring_view kPs2Model = L".mesh.pck", kAssets = L"assets";
 constexpr const wchar_t* kConverted = L".converted";  // in mods, beside them
@@ -148,7 +149,9 @@ Contents Judge(const std::vector<fs::path>& files) {
         } else if (mod_texts::IsTable(file)) {
             out.ps2_texts = true;
         } else if (In(kPs2, ending)) {
-            out.ps2_files = true;
+            out.ps2_files.insert(paths::Utf8(ending));
+        } else if (ending == kSoundList) {
+            continue;
         } else if (In(kXbox, ending) || ((first == kAssets || In(kDiscFolders, first)) && ending != L".txt")) {
             out.files = true;
         }

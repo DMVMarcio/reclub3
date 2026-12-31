@@ -53,7 +53,11 @@ std::string Holds(const Mod& mod) {
     if (mod.has.ps2_models > mod.failed)
         add(words::With(words::ModHasModels, std::to_string(mod.has.ps2_models - mod.failed)));
     if (mod.failed) add(words::With(words::ModModelsFailed, std::to_string(mod.failed)));
-    if (mod.has.ps2_files) add(words::Get(words::ModHasPs2));
+    if (!mod.has.ps2_files.empty()) {
+        std::string endings;
+        for (const std::string& one : mod.has.ps2_files) endings += (endings.empty() ? "" : ", ") + one;
+        add(words::With(words::ModHasPs2, endings));
+    }
     if (!mod.has.Any()) add(words::Get(words::ModHasNothing));
     return out;
 }
