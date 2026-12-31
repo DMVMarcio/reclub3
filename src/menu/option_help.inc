@@ -313,6 +313,19 @@
   "Ergänzt feine Körnung und Flecken auf Asphalt und Wänden, die sonst aus der Nähe unscharf wirken.",
   "Aggiunge grana fine e macchie ad asfalto e muri, che senza appaiono sfocati da vicino.",
   "Adiciona grão fino e manchas ao asfalto e às paredes, que sem isso ficam borrados de perto."}},
+{"WORN ASPHALT", 0,
+ {"Streets show their age: cracks, patches, oil, old tyre marks and markings that wear off, different in every place. "
+  "Off, they repeat the console's clean picture.",
+  "Las calles muestran su edad: grietas, parches, aceite, viejas marcas de neumáticos y líneas gastadas, distintas en "
+  "cada lugar. Desactivado, repiten la imagen limpia de la consola.",
+  "Les rues montrent leur âge : fissures, rustines, huile, vieilles traces de pneus et marquages usés, différents à "
+  "chaque endroit. Désactivé, elles répètent l'image propre de la console.",
+  "Straßen zeigen ihr Alter: Risse, Flicken, Öl, alte Reifenspuren und abgenutzte Markierungen, an jedem Ort anders. "
+  "Aus: das saubere, sich wiederholende Bild der Konsole.",
+  "Le strade mostrano la loro età: crepe, rattoppi, olio, vecchi segni di pneumatici e strisce consumate, diversi in "
+  "ogni punto. Disattivato, ripetono l'immagine pulita della console.",
+  "As ruas mostram a idade: rachaduras, remendos, óleo, marcas antigas de pneu e faixas gastas, diferentes em cada "
+  "lugar. Desligado, repetem a imagem limpa do console."}},
 {"PUDDLES", 0,
  {"Water stands on the road: a few puddles on dry nights, many in rain. Needs Road Reflections, and Sharp Reflections or "
   "their ray traced version.",

@@ -273,6 +273,7 @@ std::vector<Option> List(Page page) {
         case Page::Surfaces:
             out.push_back(Switch("SURFACE RELIEF", effects::g_surface_relief));
             out.push_back(Switch("SURFACE DETAIL", effects::g_surface_grain));
+            out.push_back(Switch("WORN ASPHALT", effects::g_worn_road));
             out.push_back(Switch("PUDDLES", effects::g_puddles));
             out.push_back(Switch("WINDOW DEPTH", effects::g_window_rooms));
             out.push_back(Switch("CAR PAINT", effects::g_car_paint));

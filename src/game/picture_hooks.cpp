@@ -42,6 +42,7 @@
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "game/window_rooms.h"
+#include "game/worn_road.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
 
@@ -56,15 +57,18 @@ class Shaders final : public gpu::ShaderHooks {
 public:
     uint32_t VertexVariant(const gpu::State& state) const override {
         if (const uint32_t tree = foliage::Variant()) return tree;
+        if (const uint32_t road = worn_road::Variant(state)) return road;
         return car_paint::Variant(state) ? kPainted : window_rooms::Variant(state);
     }
     std::string Vertex(std::string hlsl, uint32_t variant) const override {
         if (variant == foliage::kVariant) return foliage::Vertex(std::move(hlsl));
+        if (variant == worn_road::kVariant) return worn_road::Vertex(std::move(hlsl));
         return variant == kPainted ? car_paint::Vertex(std::move(hlsl)) : window_rooms::Vertex(std::move(hlsl));
     }
     uint32_t PixelVariant(const gpu::State& state) const override {
         if (display_shader::Wanted(state)) return kDisplay;
         if (const uint32_t tree = foliage::Variant()) return tree;
+        if (const uint32_t road = worn_road::Variant(state)) return road;
         uint32_t paint = car_paint::Variant(state);
         return paint ? paint : window_rooms::Variant(state);
     }
@@ -72,6 +76,7 @@ public:
         if (variant == kDisplay) return display_shader::Pixel(std::move(hlsl));
         if (variant == foliage::kVariant) return foliage::Pixel(std::move(hlsl));
         if (variant == window_rooms::kVariant) return window_rooms::Pixel(std::move(hlsl));
+        if (variant == worn_road::kVariant) return worn_road::Pixel(std::move(hlsl));
         return car_paint::Pixel(std::move(hlsl), variant);
     }
 };
@@ -329,9 +334,11 @@ public:
         scene_pass::BeforeDraw(state);
         car_paint::BeforeDraw(state);
         window_rooms::BeforeDraw(state);
+        worn_road::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
+        worn_road::AfterDraw(state);
         window_rooms::AfterDraw(state);
         car_paint::AfterDraw(state);
         scene_pass::AfterDraw(state);

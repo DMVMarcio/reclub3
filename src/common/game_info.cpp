@@ -206,6 +206,7 @@ const app::GameInfo app::kGame = {
                 {"effect_surface_grain", &effects::g_surface_grain, nullptr},
                 {"effect_window_rooms", &effects::g_window_rooms, nullptr},
                 {"effect_puddles", &effects::g_puddles, nullptr},
+                {"effect_worn_road", &effects::g_worn_road, nullptr},
                 {"effect_event_lights", &effects::g_event_lights, nullptr},
                 {"effect_sun_moon", &effects::g_sun_moon, nullptr},
                 {"effect_sky_light", &effects::g_sky_light, nullptr},

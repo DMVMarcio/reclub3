@@ -24,6 +24,7 @@ Living changelog maintained continuously across chats and AI agents.
 **Everybody in a multiplayer room needs this version.**
 
 ### Added
+- **Worn Asphalt**: streets with cracks, patches, oil, old tire marks and faded lines that differ from place to place, instead of one clean picture repeated. On by default, except in the Original profile.
 - **Volume sliders** in the launcher and in F10 > Sound: everything, effects, voices, music and the player's car.
 - **Close the Game**, at the end of the game's Options and in the F10 panel. It asks first.
 - **Garage Limits** (on by default): every car can take all rim sizes, tire widths, tire profiles and ride heights the game has, and go down to 12 inches lower. Off, the garage offers what the original does.

@@ -181,6 +181,8 @@ const Word kWords[] = {
     {"SURFACE DETAIL",
      {u"Surface Detail", u"Detalle fino", u"Détail des surfaces", u"Oberflächendetail", u"Dettaglio superfici",
       u"Detalhe das superfícies"}},
+    {"WORN ASPHALT",
+     {u"Worn Asphalt", u"Asfalto gastado", u"Asphalte usé", u"Alter Asphalt", u"Asfalto usurato", u"Asfalto gasto"}},
     {"PUDDLES", {u"Puddles", u"Charcos", u"Flaques", u"Pfützen", u"Pozzanghere", u"Poças"}},
     {"WINDOW DEPTH",
      {u"Window Depth", u"Fondo en ventanas", u"Profondeur vitrines", u"Fenstertiefe", u"Profondità vetrine",
