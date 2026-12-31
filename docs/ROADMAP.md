@@ -191,7 +191,7 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt** and **rain that comes and goes**, **details of cars** and **living signs**. All done.
 
 Limits of what exists, worth another look:
-- Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
+- Ray tracing: light bounces once, and it is not on Vulkan.
 - Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars.
 
 Ideas, none of them looked into yet:

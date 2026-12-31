@@ -167,6 +167,9 @@ first, which on 2026-12-25 was San Diego.
   three renderers alike. Over the city at midnight a frame takes 18.0 to 19.2 ms with and without.
 - Grass on the lawns and verges of San Diego at dawn, dusk and midnight and in rain, on the three renderers. It bends with the wind; pressed down and pulled along by a
   car was seen with a made-up one, in a test build. On a lawn a frame takes 4.0 to 4.1 ms with it and 3.9 to 4.0 without. No lawn was found in Tokyo.
+- Cars and people out of the picture, for rays and for the shadows of sun and moon: counted, not seen in a picture. Behind the camera in San Diego and in a race
+  with five rivals, 8 to 78 draws of cars and up to 38 people a frame reach the shadows, none before. On an RTX 5070 at 1080p with 200% of the people a frame takes the
+  same 8 ms with all rays, and 6.1 ms against 6.0 with the shadows alone. Races on the three renderers look as before.
 - Trees with real crowns: up close, at 10 to 60 m and with the camera flying by, in San Diego, Atlanta, Detroit and Tokyo at dawn, midnight and dusk on Direct3D 12 with ray
   tracing, San Diego also with DLSS, and on Direct3D 11 and Vulkan. The big woods around Tokyo's palace keep the game's own cards, which are dense already.
 - Neon: a lowered car that has one, bought in play, standing in San Diego at midnight on Direct3D 12, with and without ray traced shadows.
@@ -491,8 +494,8 @@ profile loads with three copies of the game running at once.
   console's streaks go on. With ray traced road reflections what stands near the road is reflected out of the picture too: a puddle looked down at
   in San Diego shows a roof and a lamp post that the picture does not. Split screen has none, as on the console, which draws no road reflections there.
 
-- Ray tracing knows what the game drew: blocks and lamp posts near the camera are there also out of view, cars and people out of view are not, so none
-  of them is reflected or casts a shadow from behind the camera. Cars and people seen only by a ray are drawn dark, without the light
+- Ray tracing knows blocks, lamp posts, cars and people near the camera also out of view, cars and people up to 60 m, for the shadows of sun and moon
+  without it up to 35 m. Cars and people seen only by a ray are drawn dark, without the light
   of the place. On a card with little memory left it stays off, and the log says so.
 - Rain knows the bridges and roofs that the city has as shapes, in cells of about 1.3 m: it may stop a little before or after the edge of a roof. In Tokyo only
   open streets were looked at, Atlanta and Detroit not at all. It still falls for the first moments of a city, until all of it is known.
