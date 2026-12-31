@@ -50,7 +50,7 @@ constexpr size_t kRoofs = 4;
 
 struct Constants {
     air::Air air;
-    float moved[3], drops;  // how far the drops have fallen, within their boxes; whether they are drawn
+    float moved[3], drops;  // how far the drops have fallen, within their boxes; how many of them, 0 to 1
     float streak[3], splashes;
     city_shape::Cover cover;
     Roof cars[kRoofs];
@@ -99,6 +99,7 @@ Out place_drop(uint id : SV_VertexID) {
     uint which = id / 6, corner = id % 6;
     float box = which < NEAR_DROPS ? 13 : 40;
     float3 start = float3(Random(float3(which, 1, 0)), Random(float3(which, 2, 0)), Random(float3(which, 3, 0))) * box;
+    if (Random(float3(which, 5, 0)) >= drops) return o;
     // the box is a little ahead of the camera, and what leaves it on one side comes in on the other
     float3 middle_of = place - back * box * 0.36;
     float3 from = frac((start + moved - middle_of) / box + 0.5) * box - 0.5 * box - back * box * 0.36;
@@ -112,7 +113,7 @@ Out place_drop(uint id : SV_VertexID) {
     float away = length(mid), true_wide = WIDE * (0.6 + 0.8 * Random(float3(which, 4, 0))) / -mid.z / high * abs(scale.y);
     // a drop thinner than a pixel is a faint one of a whole pixel
     float wide_ = max(true_wide, 1.3);
-    float strong = true_wide / wide_ * drops * amount;
+    float strong = true_wide / wide_ * (0.5 + 0.5 * drops) * amount;
     strong *= smoothstep(0.5, 1.6, away) * saturate((box * 0.8 - away) / (box * 0.25));
     strong *= which < NEAR_DROPS ? 1 : smoothstep(4, 9, away);
     if (strong < 0.004) return o;
@@ -139,7 +140,7 @@ float Crown(float2 at, float height, float cells, float seed_) {
     float2 cell = floor(at / cells), in_cell = (frac(at / cells) - 0.5) * cells;
     float beat = seconds * 3.1 + Random(float3(cell, seed_)) * 17, t = frac(beat);
     float3 seed = float3(cell + floor(beat) * float2(7, 19), seed_ + 1);
-    if (Random(seed) > 0.75 * amount) return 0;
+    if (Random(seed) > 0.75 * amount * splashes) return 0;
     float2 from = in_cell - (float2(Random(seed + 11), Random(seed + 23)) - 0.5) * cells * 0.5;
     float big = Random(seed + 37), away = length(from), shows = 0;
     big = 0.5 + 0.9 * big * big;
@@ -192,7 +193,7 @@ float4 splash(float4 p : SV_Position) : SV_Target {
         float2 there = world.xz - way.xz / min(way.y, -0.04) * -height;
         shows += Crown(there, height, 0.21, 3) + Crown(there.yx + 9.1, height, 0.33, 8);
     }
-    shows *= splashes * saturate((FAR - away) / 10) * saturate(0.012 / pixel);
+    shows *= saturate((FAR - away) / 10) * saturate(0.012 / pixel);
     [branch] if (shows < 0.01) return 0;
     float3 light = Lit(at + up * 0.03, 0.5, 1.6) * min(shows, 1.6) * 0.55;
     return float4(light / (1 + max(light.r, max(light.g, light.b)) / 0.7), 0);
@@ -250,16 +251,16 @@ namespace rain {
 
 bool Wanted() {
     return effects::g_rain && (effects::g_rain_drops || effects::g_rain_splashes || effects::g_lens_drops) &&
-           weather::Now() == weather::kRainy;
+           weather::Falls() > 0.01f;
 }
 
 void Begin(const Camera& camera, const std::vector<light_sources::Light>& lights) {
     g_now.open = true;
-    g_now.amount = 0;
+    g_now.amount = weather::Now() == weather::kRainy ? 0.0f : 1.0f;  // no sheets of the game tell it then
     Constants& c = g_now.values;
     c = {.air = air::Of(camera, lights),
-         .drops = effects::g_rain_drops ? 1.0f : 0.0f,
-         .splashes = effects::g_rain_splashes ? 1.0f : 0.0f};
+         .drops = effects::g_rain_drops ? weather::Falls() : 0,
+         .splashes = effects::g_rain_splashes ? weather::Falls() : 0};
     if (effects::g_rain_splashes) Roofs(camera.place, c.cars);
     Vec3 streak = (kFall - Speed(camera)) * kShutter;
     for (size_t i = 0; i < 3; i++) c.moved[i] = std::fmod(kFall[i] * c.air.seconds + g_carried[i], kWhole);
@@ -286,7 +287,7 @@ void Send() {
     if (!g_now.open) return;
     g_now.open = false;
     if (g_now.amount <= 0.01f) return;
-    if (!city_shape::Covered(g_last_place)) g_fell = std::min(g_now.amount, 1.0f);
+    if (!city_shape::Covered(g_last_place)) g_fell = std::min(g_now.amount, 1.0f) * weather::Falls();
     g_now.values.air.amount = std::min(g_now.amount, 1.0f);
     d3d::Post(scene::kRain, reinterpret_cast<const float*>(&g_now.values), kFloats);
 }

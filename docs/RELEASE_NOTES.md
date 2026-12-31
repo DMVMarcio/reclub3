@@ -24,6 +24,7 @@ Living changelog maintained continuously across chats and AI agents.
 **Everybody in a multiplayer room needs this version.**
 
 ### Added
+- **Passing Showers**: rain stops and comes back, and showers pass on cloudy nights. Streets get wet drop by drop and dry in patches, and cars, clouds, lightning and the sound of rain follow. Everybody in a room sees the same shower. On by default, except in the Original profile.
 - **Worn Asphalt**: streets with cracks, patches, oil, old tire marks and faded lines that differ from place to place, instead of one clean picture repeated. On by default, except in the Original profile.
 - **Volume sliders** in the launcher and in F10 > Sound: everything, effects, voices, music and the player's car.
 - **Close the Game**, at the end of the game's Options and in the F10 panel. It asks first.

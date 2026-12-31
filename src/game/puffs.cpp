@@ -356,7 +356,7 @@ bool Take(const gpu::State& state, std::vector<uint32_t>* vertices, uint32_t str
     if (vertices->empty() || vertices->size() % kQuad) return false;
     gpu::TextureDesc d;
     if (!gpu::Describe(state.textures[0], d) || d.width != kSide || d.height != kSide) return false;
-    bool rains = weather::Now() == weather::kRainy;
+    bool rains = weather::Ground() >= 0.4f;
     size_t left = 0;
     for (size_t i = 0; i < vertices->size(); i += kQuad) {
         float quad[kQuad];

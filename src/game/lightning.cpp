@@ -24,6 +24,7 @@ namespace {
 constexpr uint32_t kCity = 0x50715C, kSky = 0x444;
 constexpr uint32_t kStart = 0x9C, kFlashes = 0xA8, kStrength = 0xBC;
 
+constexpr float kStorm = 0.4f;                     // of weather::Falls, from where it does so
 constexpr float kSoonest = 7, kLatest = 22;        // seconds from one to the next
 constexpr float kNearest = 700, kFarthest = 2600;  // metres away
 constexpr float kHeight = 480;                     // of the clouds' base
@@ -110,7 +111,7 @@ void Step(const scene::Camera& c) {
         g_lit = 0;
         return;
     }
-    if (!g_going && now >= g_next) Begin(now, c.place);
+    if (!g_going && now >= g_next && weather::Falls() > kStorm) Begin(now, c.place);
     float since = now - g_began;
     if (g_going && since >= kLasts) g_going = false, g_next = now + Between(kSoonest, kLatest);
     g_strike.flash = g_going ? Flash(since) : 0;

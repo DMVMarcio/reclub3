@@ -75,9 +75,10 @@ Material Find(uint32_t vtable) {
 }
 
 // registers of the vertex programs, D3D's and 96: cars leave free those that hold the bones of people
-constexpr size_t kMark = 0, kEye = 1, kFirstLight = 2, kWorld = 96 + 38;  // the last, rows of the piece's matrix
+constexpr size_t kMark = 0, kEye = 1, kFirstLight = 2, kState = 50,
+                 kWorld = 96 + 38;  // the last, rows of the piece's matrix
 constexpr size_t kLightRegisters = 3, kMostLights = 16;
-static_assert(kFirstLight + kLightRegisters * kMostLights <= 58, "58 and 59 are the viewport");
+static_assert(kFirstLight + kLightRegisters * kMostLights <= kState && kState < 58, "58 and 59 are the viewport");
 constexpr float kMarked = 4096;  // more than a bone's matrix ever has there
 
 // a draw's variant: the material, and which of the settings are on
@@ -126,7 +127,8 @@ std::vector<Light> g_lights;
 Vec3 g_eye;
 float g_seconds = 0;
 float g_run = 0, g_fast = 0;  // of the water on them: seconds it ran for, and 0 to 1 how much it is blown back
-bool g_rains = false, g_in_room = false;  // the garage
+float g_rains = 0;            // how wet they are, 0 to 1
+bool g_in_room = false;       // the garage
 std::vector<Lamp> g_lamps;
 std::array<std::array<float, 4>, kLightRegisters * kMostLights> g_near;  // those that matter most to a car
 Vec3 g_near_to;
@@ -179,9 +181,7 @@ void ChooseNear(const Vec3& place) {
     g_near_known = true;
 }
 
-bool Rains() {
-    return effects::g_rain && effects::g_wet_cars && weather::Now() == weather::kRainy && !menus::InGarage();
-}
+bool Rains() { return effects::g_rain && effects::g_wet_cars && weather::Cars() > 0.02f && !menus::InGarage(); }
 
 bool HoldsWater(uint32_t material) { return material != kOther && material != kChrome && material != kRubber; }
 
@@ -254,7 +254,7 @@ void SendBegin(const scene::Camera& camera) {
     std::partial_sort(order.begin(), order.begin() + ptrdiff_t(count), order.end());
     std::vector<float> values(camera.place.begin(), camera.place.end());
     values.push_back(weather::Seconds());
-    values.push_back(Rains() ? 1.0f : 0.0f);
+    values.push_back(Rains() ? weather::Cars() : 0);
     values.push_back(menus::InGarage() ? 1.0f : 0.0f);
     for (size_t i = 0; i < count; i++) {
         const Light& l = *order[i].second;
@@ -289,7 +289,7 @@ void Begin(const float* values, uint32_t count) {
     g_near_known = false;
     if (count < kHeadFloats) return;
     Blow({values[0], values[1], values[2]}, values[3]);
-    g_rains = values[4] > 0;
+    g_rains = values[4];
     g_in_room = values[5] > 0;
     g_lamps.resize((count - kHeadFloats) / kSentFloats);
     std::memcpy(g_lamps.data(), values + kHeadFloats, g_lamps.size() * sizeof(Lamp));
@@ -299,7 +299,7 @@ uint32_t Variant(const gpu::State& state) {
     float mark = state.vsc[kMark][0] - kMarked;
     if (!(state.vs_handle & 1) || !(mark >= 1 && mark < float(kMaterialCount))) return 0;
     return kFirstVariant | uint32_t(mark) | (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0) |
-           (g_rains && HoldsWater(uint32_t(mark)) ? kWet : 0) | (g_in_room ? kRoom : 0) |
+           (g_rains > 0 && HoldsWater(uint32_t(mark)) ? kWet : 0) | (g_in_room ? kRoom : 0) |
            (effects::g_car_damage && uint32_t(mark) == kPaint ? kDamage : 0) | (state.vsc[kMark][1] > 0 ? kBroken : 0);
 }
 
@@ -371,6 +371,7 @@ void Constants(float (*registers)[4]) {
     if (!g_near_known || Dot(moved, moved) > 0.01f) ChooseNear(place);
     float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count) + g_fast};
     registers[kMark][0] = g_run;
+    registers[kState][0] = g_rains;
     std::copy(g_near_glow.begin(), g_near_glow.end(), registers[kMark] + 1);
     std::memcpy(registers[kEye], eye, sizeof(eye));
     std::memcpy(registers[kFirstLight], g_near.data(), g_near_count * kLightRegisters * sizeof(g_near[0]));

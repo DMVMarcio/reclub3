@@ -264,6 +264,8 @@ const Word kWords[] = {
     {"LIT RAIN",
      {u"Lit Rain", u"Lluvia iluminada", u"Pluie éclairée", u"Beleuchteter Regen", u"Pioggia illuminata",
       u"Chuva iluminada"}},
+    {"CHANGING RAIN",
+     {u"Passing Showers", u"Lluvia pasajera", u"Averses", u"Regenschauer", u"Pioggia passeggera", u"Chuva passageira"}},
     {"RAIN SPLASHES",
      {u"Rain Splashes", u"Salpicaduras", u"Éclaboussures", u"Regenspritzer", u"Schizzi di pioggia",
       u"Respingos da chuva"}},

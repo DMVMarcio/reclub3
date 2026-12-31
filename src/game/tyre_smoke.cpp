@@ -85,7 +85,7 @@ void Leave(const Wheel& wheel, const Vec3& place, const Vec3& going, float stren
 
 // not in a jump nor on its side, and on a road whose water does not cool the tyres
 bool Grounded(const race_cars::Car& car, const Vec3& speed) {
-    return car.axes[1][1] > 0.85f && std::abs(speed[1]) < 1.5f && weather::Now() != weather::kRainy;
+    return car.axes[1][1] > 0.85f && std::abs(speed[1]) < 1.5f && weather::Ground() < 0.4f;
 }
 
 void Roll(Wheel& wheel, bool rear, bool rival, const race_cars::Car& car, const Vec3& speed, float passed) {

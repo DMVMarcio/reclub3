@@ -32,6 +32,7 @@ inline bool g_bounced_light = true;  // of signs and lit surfaces, on what is ar
 inline constexpr uint32_t kBounceStrengths[] = {25, 50, 75, 100, 150, 200};
 inline uint32_t g_bounced_light_percent = 100;
 inline bool g_real_smoke = true;     // smoke and spray with a shape, lit by lamps (src/game/puffs.cpp)
+inline bool g_changing_rain = true;  // rain that comes and goes, with drops of ours (src/game/weather.cpp)
 inline bool g_rain_drops = true;     // drops one by one, lit by lamps (src/game/rain.cpp)
 inline bool g_rain_splashes = true;  // where they land, and rings in puddles
 inline bool g_wet_cars = true;       // drops and running water on cars (src/game/car_paint.cpp)

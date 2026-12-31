@@ -32,6 +32,7 @@ constexpr float kFalls[] = {1.0f, 1.3f, 1.6f};  // metres a second, for each kin
 constexpr float kGives[] = {3.2f, 2.4f, 3.4f};  // how fast it takes on the air's speed, in a second
 constexpr float kLifts[] = {1.3f, 1.9f, 1.4f};  // metres a second of air that lift it
 constexpr float kWet = 2.5f;                    // times that much in rain
+constexpr float kDamp = 1.6f;                   // of those times: no wind lifts them any more
 constexpr float kBlown = 2.2f;                  // metres a second of wind that move one now and then
 constexpr float kOften = 0.05f;                 // times a second
 
@@ -180,7 +181,7 @@ Vec3 Push(const Site& site, const Vec3& place, Dice& dice, float passed, float w
     const Vec3 wake = street_air::Wake(place);
     if (const float lift = kLifts[site.kind] * wet; Dot(wake, wake) > lift * lift)
         return wake * (0.5f + 0.5f * dice.Roll()) + Vec3{dice.Around(), 0.6f + 1.4f * dice.Roll(), dice.Around()};
-    if (dice.Roll() > kOften * passed || wet > 1) return {};
+    if (dice.Roll() > kOften * passed || wet > kDamp) return {};
     const Vec3 wind = street_air::Wind(place);
     if (Dot(wind, wind) < kBlown * kBlown) return {};
     return wind * 0.8f + Vec3{0, 0.5f + 0.7f * dice.Roll(), 0};
@@ -194,7 +195,7 @@ const std::vector<Piece>& Step(const Vec3& viewer) {
     static Dice dice(1);
     g_pieces.clear();
     if (!Know()) return g_pieces;
-    const float passed = street_air::Passed(), wet = weather::Now() == weather::kRainy ? kWet : 1;
+    const float passed = street_air::Passed(), wet = std::lerp(1.0f, kWet, weather::Ground());
     std::erase_if(g_loose, [&](const auto& it) {
         const Vec3 to = it.second.place - viewer;
         return Dot(to, to) > kKept * kKept;

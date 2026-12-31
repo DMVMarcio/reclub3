@@ -518,6 +518,17 @@ call = "EndScene"
 at = 0x2BEE57
 call = "AfterLights"
 
+# by hand: a cloudy city gets the splashes and the sound of a rainy one, for showers (src/game/weather.cpp)
+[[hook]]
+at = 0x2BFEED
+call = "ShowersToCome"
+on_true = 0x2BFF59
+
+# by hand: the sound of rain gets its volume (src/game/weather.cpp)
+[[hook]]
+at = 0x336071
+call = "RainVolume"
+
 # once smoke and rain are drawn, before sparks (src/game/scene.cpp)
 [[hook]]
 at = 0x2BEEB2

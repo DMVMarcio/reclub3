@@ -6,9 +6,11 @@
 // Grain: stones and stains worked out from the place in the world, finer than the texture, gone where they would be
 // smaller than a pixel.
 // Puddles: where the road is wet, water stands in the low places of a wide noise. wet_road.cpp reflects in them.
+// Damp: as rain comes and goes (weather.cpp), drops leave spots that grow together, and it dries in patches.
 #include "game/materials.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "common/effects.h"
@@ -30,12 +32,16 @@ struct Constants {
     float place[3];
     float rings;  // seconds of play, where drops make rings in the puddles, 0 when none fall
     city_shape::Cover cover;
+    float soaked, spots;  // how wet the ground is, 0 to 1, and whether drops make it so
+    float falls;          // how hard it rains
+    float bare, wet;      // how bright the ground is dry and wet, next to the game's; both 1 when rain does not change
+    float unused[3];
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
 const char* const kHlsl = VIEW_HLSL(
     "float3 right_; float relief; float3 over; float grain; float3 back; float puddles; float3 place; "
-    "float rings;" COVER_CONSTANTS) FACES_HLSL R"(
+    "float rings;" COVER_CONSTANTS "float soaked; float spots; float falls; float bare; float wet;") FACES_HLSL R"(
 Texture2D<float4> tops : register(t3);  // of `find`
 )" COVER_HLSL R"(
 Texture2D<float4> scene : register(t1);
@@ -91,6 +97,30 @@ float Height(float2 at, float pixel) {
            Noise(at / 0.16 + 31) * 0.0045 * Left(0.16, pixel);
 }
 
+// round marks of drops, each cell's when so much of the ground is wet
+float Drops(float2 at, float size, float much, float pixel) {
+    float2 cell = floor(at / size), t = (frac(at / size) - 0.5) * size;
+    float own = Random(int2(cell) + int(size * 1000));
+    float2 off = (float2(Random(int2(cell) + 57), Random(int2(cell) + 91)) - 0.5) * size * 0.5;
+    float wide = size * 0.75 * saturate((much * 1.7 - own) * 1.4);
+    return wide <= 0 ? 0 : saturate((wide - length(t - off)) / max(pixel, 0.002) + 0.5);
+}
+// how wet the place is, of ground that is so in part
+float Damp(Surface s, float away) {
+    if (soaked <= 0 || soaked >= 1) return soaked;
+    float wide = Noise(s.flat / 8.3 + 40) * 0.5 + Noise(s.flat / 2.7 + 13) * 0.3 +
+                 lerp(0.5, Noise(s.flat / 0.7 + 3), Left(0.7, s.pixel)) * 0.2;
+    float edge = lerp(0.86, 0.10, soaked), soft = 0.05 + 0.1 * saturate(s.pixel);
+    float dries = smoothstep(edge - soft, edge + soft, wide);
+    float much = saturate(soaked * (0.7 + 0.6 * wide) + 0.3 * soaked * soaked), left = Left(0.12, s.pixel);
+    float gets = much;
+    [branch] if (spots > 0 && left > 0) {
+        float marks = max(Drops(s.flat, 0.11, much, s.pixel), Drops(s.flat.yx + 5.3, 0.067, much, s.pixel));
+        gets = lerp(much, marks, left);
+    }
+    return lerp(soaked, lerp(dries, gets, spots), saturate((FAR - away) / (FAR - FADE)));
+}
+
 float Puddle(Surface s, float2 p) {
     if (puddles <= 0) return 0;
     // The road's texture has dry spots of a texel, which would show as squares in the water: what is around counts
@@ -117,7 +147,9 @@ float4 find(float4 p : SV_Position) : SV_Target {
     if (away > FAR) return 0;
     Surface s = Find(p.xy);
     float left = saturate((FAR - away) / (FAR - FADE));
-    float puddle = Puddle(s, p.xy);
+    float puddle = Puddle(s, p.xy), damp = Damp(s, away);
+    // under a roof it stays as dry as it was
+    [branch] if (bare != wet && damp > 0 && Covered(place + right_ * s.at.x + over * s.at.y + back * s.at.z)) damp = 0;
 
     // The slope of a height known at neighbouring pixels (Mikkelsen, "Bump Mapping Unparametrized Surfaces on the
     // GPU", 2010)
@@ -144,12 +176,12 @@ float4 find(float4 p : SV_Position) : SV_Target {
     leans -= s.normal * dot(leans, s.normal);
     leans *= left * (1 - puddle);
     [branch] if (puddle > 0 && rings > 0 && !Covered(place + right_ * s.at.x + over * s.at.y + back * s.at.z)) {
-        float2 ring = Rings(s.flat, rings) * puddle * 0.11 * Left(0.03, s.pixel);
+        float2 ring = Rings(s.flat, rings) * puddle * sqrt(falls) * 0.11 * Left(0.03, s.pixel);
         leans += float3(dot(float3(ring.x, 0, ring.y), right_), dot(float3(ring.x, 0, ring.y), over),
                         dot(float3(ring.x, 0, ring.y), back));
     }
     float3 normal = normalize(s.normal - leans);
-    return float4(Packed(normal), away, puddle);
+    return float4(Packed(normal), 1 + damp, puddle);
 }
 
 // brighter or darker than it was
@@ -174,6 +206,7 @@ float4 paint(float4 p : SV_Position) : SV_Target {
         float dull = 1 - smoothstep(0.35, 0.7, max(seen.r, max(seen.g, seen.b)));
         much += lerp((stones * 0.35 + runs + stains * 0.4) * dull, stones + stains, s.level);
     }
+    much *= lerp(1, lerp(bare, wet, saturate(kept.z - 1)), s.level);
     much = lerp(1, clamp(much, 0.4, 1.7), left);
     much *= 1 - 0.5 * kept.w;  // asphalt under water is darker
     return float4(seen * max(much - 1, 0), max(1 - much, 0));
@@ -184,6 +217,9 @@ float4 paint(float4 p : SV_Position) : SV_Target {
 // night, a quarter of the road in rain.
 constexpr float kPuddlesDry = 0.67f, kPuddlesRain = 0.57f;
 
+// The game drew a rainy city's streets for rain, and those of a cloudy one for none: what is wet is darker
+constexpr float kDryInRain = 1.25f, kWetInClouds = 0.78f;
+
 gpu::Picture* g_faces = nullptr;
 bool g_found = false;
 
@@ -192,15 +228,23 @@ bool g_found = false;
 namespace materials {
 
 bool Wanted() {
-    return effects::g_surface_relief || effects::g_surface_grain || (effects::g_puddles && wet_road::Wanted());
+    return effects::g_surface_relief || effects::g_surface_grain || weather::Changes() ||
+           (effects::g_puddles && wet_road::Wanted());
 }
 
 void Send(const scene::Camera& c) {
     Constants values{.view = view::Of(c),
                      .relief = effects::g_surface_relief ? 1.0f : 0.0f,
-                     .grain = effects::g_surface_grain ? 1.0f : 0.0f};
-    if (effects::g_puddles && wet_road::Wanted()) values.puddles = wet_road::Raining() ? kPuddlesRain : kPuddlesDry;
-    if (effects::g_rain && effects::g_rain_splashes && wet_road::Raining()) values.rings = weather::Seconds();
+                     .grain = effects::g_surface_grain ? 1.0f : 0.0f,
+                     .soaked = weather::Ground(),
+                     .spots = weather::Spots(),
+                     .falls = weather::Falls(),
+                     .bare = 1,
+                     .wet = 1};
+    if (weather::Changes()) (weather::Now() == weather::kRainy ? values.bare = kDryInRain : values.wet = kWetInClouds);
+    if (effects::g_puddles && wet_road::Wanted())
+        values.puddles = std::lerp(kPuddlesDry, kPuddlesRain, std::sqrt(weather::Ground()));  // they dry last
+    if (effects::g_rain && effects::g_rain_splashes && weather::Falls() > 0) values.rings = weather::Seconds();
     std::ranges::copy(c.right, values.right);
     std::ranges::copy(c.up, values.over);
     std::ranges::copy(c.back, values.back);
@@ -224,7 +268,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::Picture* seen = context.CopyTarget(*picture);
     if (!ahead || !seen || !view::Ensure(context, g_faces, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
         return;
-    gpu::Picture* tops = c.rings > 0 ? city_shape::Tops(context, c.cover) : nullptr;
+    gpu::Picture* tops = c.rings > 0 || c.bare != c.wet ? city_shape::Tops(context, c.cover) : nullptr;
     gpu::PassInfo pass{
         .hlsl = kHlsl, .ps = "find", .in = {ahead, seen, road, tops}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *picture, pass.rect) || !context.RunPass(pass, *g_faces)) return;

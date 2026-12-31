@@ -34,6 +34,7 @@
 #include "game/street_air.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
+#include "game/weather.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -101,6 +102,7 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 // Not right after the clear: the camera sets its angle a little later, another one while the view goes from one camera to
 // the next
 void BeginScene(X86Context& ctx, uint8_t*) {
+    weather::Step();
     lightning::Step(CameraToCome());
     const bool detail = foliage::Watched();
     if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted() && !detail) return;

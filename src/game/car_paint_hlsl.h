@@ -132,17 +132,17 @@ float Wet(inout Finish f, float3 at, inout float3 normal) {
     float pixel = max(by.x, max(by.y, by.z));
     // a car that goes fast has its water blown back
     float3 water, lean;
-    float fast = frac(c[1].w), up = abs(faces.y);
+    float fast = frac(c[1].w), up = abs(faces.y), holds = c[50].x;  // kState of car_paint.cpp
     if (up > 0.75) {
-        water = Standing(from.xz, 1 - 0.6 * fast, pixel);
-        float3 runs = Runs(float2(from.x, -from.z), saturate(1.6 - 70 * pixel) * smoothstep(0.15, 0.5, fast));
+        water = Standing(from.xz, (1 - 0.6 * fast) * holds, pixel);
+        float3 runs = Runs(float2(from.x, -from.z), saturate(1.6 - 70 * pixel) * smoothstep(0.15, 0.5, fast) * step(0.3, holds));
         water = lerp(water, runs, runs.z);
         lean = float3(water.x, 0, water.y);
     } else {
         bool side = abs(faces.x) > abs(faces.z);
         float2 on = side ? from.zy : from.xy;
-        water = Standing(on, 0.8, pixel);
-        float3 runs = Runs(on + float2(side ? on.y * fast * 1.6 : 0, 0), saturate(1.6 - 70 * pixel));
+        water = Standing(on, 0.8 * holds, pixel);
+        float3 runs = Runs(on + float2(side ? on.y * fast * 1.6 : 0, 0), saturate(1.6 - 70 * pixel) * step(0.3, holds));
         water = lerp(water, runs, runs.z);
         lean = side ? float3(0, water.y, water.x) : float3(water.xy, 0);
     }
@@ -153,13 +153,13 @@ float Wet(inout Finish f, float3 at, inout float3 normal) {
     float shade = dot(lean, normalize(eye - float3(0, 1.6, 0)));
     // the film is not even, and bends what the whole panel shows
     float2 waves = float2(Smooth(from.xz * 13 + from.y * 9), Smooth(from.zx * 13 + from.y * 9 + 23)) - 0.5;
-    float3 bent = float3(waves.x, 0, waves.y) * 0.09 * saturate(1.5 - 25 * pixel);
+    float3 bent = float3(waves.x, 0, waves.y) * 0.09 * holds * saturate(1.5 - 25 * pixel);
     normal = normalize(normal + lean * 0.9 + bent - normal * dot(bent, normal));
     // a film between them makes it smooth
-    f.rough *= 0.7;
-    f.mirror = max(f.mirror, 0.07) * 1.3;
-    f.horizon = max(f.horizon * 1.25, 0.6);
-    f.most *= 1.2;
+    f.rough *= lerp(1, 0.7, holds);
+    f.mirror = lerp(f.mirror, max(f.mirror, 0.07) * 1.3, holds);
+    f.horizon = lerp(f.horizon, max(f.horizon * 1.25, 0.6), holds);
+    f.most *= lerp(1, 1.2, holds);
     return clamp(shade * 0.75, -0.5, 1);
 }
 float3 Shine(Finish f, float3 at, float3 normal, float3 own) {

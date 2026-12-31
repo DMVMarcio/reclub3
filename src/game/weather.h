@@ -3,7 +3,8 @@
 
 #include "xdk/hle.h"
 
-// The weather the game has set for the city.
+// The weather the game has set for the city, and how it goes on from there: the game keeps one for as long as a city is
+// loaded, and with g_changing_rain the rain of a wet night stops and comes back, and showers pass on a cloudy one.
 namespace weather {
 
 enum Kind { kClear, kCloudy, kRainy, kKinds };
@@ -17,7 +18,14 @@ inline Kind Now() {
 // seconds of play, which stand still in a pause
 inline float Seconds() { return kernel::G<float>(0x53475C); }
 
-// one value for each
-inline float Of(const float (&values)[kKinds]) { return values[Now()]; }
+bool Changes();  // whether it does so in this city
+void Step();     // a view begins
+
+// All from 0 to 1, and the game's own weather when it does not change
+float Falls();                            // how hard it rains
+float Ground();                           // how wet the streets are
+float Cars();                             // and cars, which dry sooner
+float Spots();                            // 1 where the first drops make the ground wet, 0 where it dries
+float Of(const float (&values)[kKinds]);  // one value for each kind, and between two as the sky changes
 
 }  // namespace weather

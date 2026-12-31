@@ -59,6 +59,7 @@ const Flag kFlags[] = {
     {&effects::g_depth_blur, 0},
     {&effects::g_lens_drops, C | U},
     {&effects::g_rain_drops, B | C | U},
+    {&effects::g_changing_rain, B | C | U},
     {&effects::g_rain_splashes, B | C | U},
     {&effects::g_wet_cars, B | C | U},
     {&effects::g_bounced_light, B | C | U},

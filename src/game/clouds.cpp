@@ -25,7 +25,8 @@ using namespace kernel;
 
 namespace {
 
-constexpr float kCover[] = {0.36f, 0.66f, 0.96f};   // of the sky, clear, cloudy and in rain
+constexpr float kCover[] = {0.36f, 0.66f, 0.96f};  // of the sky, clear, cloudy and in rain
+constexpr float kMoonlight[] = {0.9f, 0.9f, 0.15f}, kSunlight[] = {0.5f, 0.5f, 0.15f};  // that shines through
 constexpr float kSoften[] = {0.35f, 0.85f, 0.95f};  // how much of the painted clouds goes
 constexpr float kBase[] = {900, 700, 480};          // metres up
 
@@ -307,9 +308,7 @@ void Send(const scene::Camera& c) {
                      .place = {c.place[0], c.place[1], c.place[2]},
                      .base = Now().base,
                      .moon = {body.way[0] * across, rise, body.way[2] * across},
-                     .moonlight = weather::Now() == weather::kRainy ? 0.15f
-                                  : body.moon                       ? 0.9f
-                                                                    : 0.5f,
+                     .moonlight = weather::Of(body.moon ? kMoonlight : kSunlight),
                      .strike = {strike.place[0], strike.place[1], strike.place[2]},
                      .flash = lightning::Wanted() ? strike.flash : 0,
                      .glow = {},

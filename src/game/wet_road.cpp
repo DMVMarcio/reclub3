@@ -28,16 +28,14 @@ namespace {
 
 struct Constants {
     view::View view;
-    float up[3];     // of the world, as the camera sees it
-    float strength;  // of the reflections, by the weather
-    float faces;     // 1 when materials.cpp told the relief and the puddles; the renderer's to set, like the next
-    float sky[3];    // its colour over the roofs
+    float up[3];   // of the world, as the camera sees it
+    float soaked;  // how wet the weather has left the streets, 0 to 1
+    float faces;   // 1 when materials.cpp told the relief and the puddles; the renderer's to set, like the next
+    float sky[3];  // its colour over the roofs
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
-constexpr float kInRain = 1, kInDry = 0.5f;
-
-const char* const kHlsl = VIEW_HLSL("float3 up; float strength; float faces; float3 sky;") FACES_HLSL SKY_OVER_HLSL R"(
+const char* const kHlsl = VIEW_HLSL("float3 up; float soaked; float faces; float3 sky;") FACES_HLSL SKY_OVER_HLSL R"(
 Texture2D<float4> scene : register(t1);   // for `apply`, the faces
 Texture2D<float4> road : register(t2);   // how wet, and metres ahead
 Texture2D<float4> found : register(t3);  // for `find`, the faces
@@ -47,6 +45,7 @@ static const float REACH = 150;            // metres a ray goes
 static const int STEPS = 32, HALVINGS = 5;
 static const float STRETCH = 0.009, SPREAD = 0.002;  // how rough the water is, along the view and across it
 static const float BENDS = 0.12;            // how much of the relief a reflection follows
+static const float IN_DRY = 0.5;            // of the reflections, times what they are in rain
 static const float WETNESS = 8;             // makes the console's faint alpha a share of the light
 
 float4 mark(float4 p : SV_Position) : SV_Target { return float4(scene.Load(int3(p.xy, 0)).a, Ahead(p.xy), 0, 1); }
@@ -55,6 +54,12 @@ float4 mark(float4 p : SV_Position) : SV_Target { return float4(scene.Load(int3(
 float4 Faces(Texture2D<float4> picture, float2 at, float3 normal) {
     float4 kept = faces > 0 ? picture.Load(int3(at, 0)) : 0;
     return kept.z > 0 ? float4(Unpacked(kept.xy), kept.w) : float4(normal, 0);
+}
+
+// how wet the weather has left a place
+float Soaked(float2 at) {
+    float kept = faces > 0 ? scene.Load(int3(at, 0)).z : 0;
+    return kept > 0 ? kept - 1 : soaked;
 }
 
 bool IsRoad(float2 kept, float away) { return kept.r > 0 && away < FAR && abs(kept.g - away) < 0.02 + 0.01 * away; }
@@ -148,7 +153,7 @@ float4 Reflected(float4 p, out float2 far) {
     }
     // more at a slant, as water does. It takes the place of the asphalt's own light, and lamps and signs stand out
     float slant = 1 - saturate(dot(-normalize(Place(p.xy)), up));
-    float2 share = saturate(float2(lerp(wet / places, kept.r, 0.3), wet / places) * WETNESS) * strength *
+    float2 share = saturate(float2(lerp(wet / places, kept.r, 0.3), wet / places) * WETNESS) * lerp(IN_DRY, 1, Soaked(p.xy)) *
                    (0.25 + 0.75 * slant * slant * slant);
     float mirror = 0.34 + 0.66 * slant * slant * slant * slant;  // more than water has, looked at from above
     share = lerp(share, max(share, mirror), puddle);
@@ -213,11 +218,8 @@ bool Wanted() {
     return effects::g_road_reflections && (effects::g_sharp_reflections || ray_tracing::RoadReflections());
 }
 
-bool Raining() { return weather::Now() == weather::kRainy; }
-
 void SendRoad(const scene::Camera& c) {
-    Constants values{
-        .view = view::Of(c), .up = {c.right[1], c.up[1], c.back[1]}, .strength = Raining() ? kInRain : kInDry};
+    Constants values{.view = view::Of(c), .up = {c.right[1], c.up[1], c.back[1]}, .soaked = weather::Ground()};
     d3d::Post(scene::kWetRoad, reinterpret_cast<const float*>(&values), kFloats);
 }
 

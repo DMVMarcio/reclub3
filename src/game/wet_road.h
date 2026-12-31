@@ -8,7 +8,6 @@
 namespace wet_road {
 
 bool Wanted();
-bool Raining();
 void SendRoad(const scene::Camera& camera);  // the road is drawn, and nothing over it
 void SendScene();                            // all it reflects is
 
