@@ -52,7 +52,7 @@ Living changelog maintained continuously across chats and AI agents.
 - Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
 ### Changed
-- **Lighter on every PC**, with nothing taken from the picture: the game's glow costs the graphics card 18 times less, trees are no longer sent to it again in every frame, and the processor does less for textures and keys. On the machine it was measured on, the Original profile took a third less of the graphics card's time and Ultra went from about 120 to 150 fps.
+- **Lighter on every PC**, with nothing taken from the picture: the game's glow costs the graphics card 18 times less, trees are no longer sent to it again in every frame, and the processor does less for textures and keys. On the machine it was measured on, the Original and Light profiles took almost half less of the graphics card's time and Ultra in the rain went from about 120 to 150 fps.
 - The **Original** profile now runs at 60 fps like the others. Who wants the console's 30 finds it in Graphics > Screen > Console Timing, which has to be turned on once more after this update.
 - **Cars and people behind the camera** are now in ray traced reflections and shadows, and in the shadows of sun and moon: they no longer vanish as they leave the picture.
 - **Trees**: made anew. In place of a few crossed flat pictures, trees and bushes of all four cities have round crowns with boughs and leaves that stay sharp from up close, lit as round shapes by the sun, the moon, lamps and headlights. Palms, hedges and bare winter trees keep the game's own shapes.

@@ -389,7 +389,9 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 
 | Profile | FPS before | FPS now | GPU before | GPU now |
 | --- | --- | --- | --- | --- |
-| Original | 286 | 290 | 0.77 ms | 0.46 to 0.55 ms |
+| Original | 286 | 290 | 0.77 to 0.79 ms | 0.42 to 0.55 ms |
+| Light | 272 | 315 | 0.82 ms | 0.45 ms |
+| Complete | 160 | 160 | 5.3 ms | 5.3 to 5.7 ms |
 | Ultra, in rain | 119 | 153 | 4.6 ms | 3.7 ms |
 
 - The game's glow went from 0.36 to 0.02 ms of the GPU with the same picture: its sum differs from the original's in no pixel down and in
@@ -410,6 +412,8 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
   size while driving, without errors of Direct3D's validation; coming back to Direct3D 12 from another renderer it takes 4 to 5 s to start
   again. Automatic rests at the monitor's 75 Hz. The launcher gets the six libraries, 6 MB, equal to those of NVIDIA's archive; its rows
   read in Spanish, there and in the game. Not checked: an RTX 40, how the delay feels, split screen, replays and the garage.
+- After it, a race with Original and with Complete on the three renderers: the same picture, and Original's clock at 60 fps goes 9.9 s in 10.
+  Two texture packs, one of 4684 images, which now arrive over several frames: whole in the menus and the city.
 - Not measured: integrated graphics cards and cards of AMD and Intel, a monitor with HDR on, and how the delay feels.
 
 - Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the
