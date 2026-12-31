@@ -34,8 +34,11 @@ public:
     // null with the errors when it fails
     using Compiler = Microsoft::WRL::ComPtr<ID3DBlob> (*)(const std::string& src, const std::string& entry,
                                                           const std::string& profile, std::string& errors);
-    explicit ShaderBuilds(Compiler compiler = CompileDxbc) : compiler_(compiler) {}
-    uint64_t Register(std::string src, const char* entry, const char* profile);
+    // kept_as: the compiler's name in the store of compiled shaders, a new one when its arguments change
+    explicit ShaderBuilds(Compiler compiler = CompileDxbc, const char* kept_as = "dxbc 1")
+        : compiler_(compiler), kept_as_(kept_as) {}
+    // pass: the port's own, with nothing made from the title's programs, see shader_store
+    uint64_t Register(std::string src, const char* entry, const char* profile, bool pass = false);
     ID3DBlob* Code(uint64_t hash);  // null when it does not compile, the errors logged once
     bool Ready(uint64_t hash);      // Code returns at once
 
@@ -49,8 +52,10 @@ private:
         std::string profile;
         Microsoft::WRL::ComPtr<ID3DBlob> code;
         State state = State::Source;
+        bool pass = false;
     };
     Compiler compiler_;
+    const char* kept_as_;
     std::unordered_map<uint64_t, Shader> shaders_;
     std::mutex lock_;
     std::condition_variable done_;

@@ -382,8 +382,22 @@ first, which on 2026-12-25 was San Diego.
 | City at 21:9, three renderers | 75.00 | 3.9 to 5.8 ms | 8 to 16 ms |
 | City at 32:9, D3D12 | 75.00 | 4.5 ms | 8 ms |
 
-The last two were measured with four copies running at once. The budget is 16.7 ms at 60 fps. There are hitches when screens change: about 260 ms, 550 ms when a race loads, and up to 1.2 s when the
-profile loads with three copies of the game running at once.
+The last two were measured with four copies running at once. The budget is 16.7 ms at 60 fps.
+
+What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x1080 on Direct3D 12 with no limit (RTX 5070, Ryzen 7
+5700X3D):
+
+| Profile | FPS before | FPS now | GPU before | GPU now |
+| --- | --- | --- | --- | --- |
+| Original | 286 | 290 | 0.77 ms | 0.46 to 0.55 ms |
+| Ultra, in rain | 119 | 153 | 4.6 ms | 3.7 ms |
+
+- The game's glow went from 0.36 to 0.02 ms of the GPU with the same picture: its sum differs from the original's in no pixel down and in
+  0.06% of them across, by one level. A race beside the build before: means within 1 level of 255 everywhere.
+- Hitches with the Complete profile, from the second start on: the first frame of the menus went from 3.3 s to 0.1 s, the first of the city
+  from 1.8 s to less than 22 ms. Of the first start alone some remain, as the shaders of the game's own programs are compiled. Ultra at 60
+  fps in San Diego for 40 s: no frame above 22 ms after the city's first ones.
+- Not measured: integrated graphics cards and cards of AMD and Intel.
 
 - Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the
   fixed view, two-second frame medians after loading were 3.66 to 3.76 ms with mist and 3.69 to 4.08 ms without it.

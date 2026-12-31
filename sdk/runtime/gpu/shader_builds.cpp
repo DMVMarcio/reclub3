@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "core/log.h"
+#include "gpu/shader_store.h"
 #include "gpu/shaders.h"
 
 using Microsoft::WRL::ComPtr;
@@ -87,7 +88,7 @@ ComPtr<ID3DBlob> ShaderBuilds::CompileDxbc(const std::string& src, const std::st
     return nullptr;
 }
 
-uint64_t ShaderBuilds::Register(std::string src, const char* entry, const char* profile) {
+uint64_t ShaderBuilds::Register(std::string src, const char* entry, const char* profile, bool pass) {
     // one source can hold several entry points
     uint64_t profile_seed = Hash(profile, std::strlen(profile));
     uint64_t entry_seed = Hash(entry, std::strlen(entry), profile_seed);
@@ -98,6 +99,7 @@ uint64_t ShaderBuilds::Register(std::string src, const char* entry, const char* 
         it->second.text = std::move(src);
         it->second.entry = entry;
         it->second.profile = profile;
+        it->second.pass = pass;
     }
     return hash;
 }
@@ -115,7 +117,15 @@ ID3DBlob* ShaderBuilds::Code(uint64_t hash) {
     s.state = State::Compiling;
     lock.unlock();
     std::string errors;
-    ComPtr<ID3DBlob> code = compiler_(s.text, s.entry, s.profile, errors);
+    ComPtr<ID3DBlob> code;
+    const uint64_t key = shader_store::Key(hash, kept_as_);
+    const std::span<const uint8_t> kept = shader_store::Find(key);
+    if (!kept.empty() && SUCCEEDED(D3DCreateBlob(kept.size(), &code))) {
+        std::memcpy(code->GetBufferPointer(), kept.data(), kept.size());
+    } else {
+        code = compiler_(s.text, s.entry, s.profile, errors);
+        if (code) shader_store::Keep(key, {static_cast<const uint8_t*>(code->GetBufferPointer()), code->GetBufferSize()}, s.pass);
+    }
     if (!code) {
         LOGE("%s compile failed: %s", s.profile.c_str(), errors.c_str());
         LOGE("%s", s.text.c_str());

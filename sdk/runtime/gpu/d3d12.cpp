@@ -40,6 +40,7 @@
 #include "gpu/shader_builds.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
+#include "gpu/texture_pool.h"
 #include "gpu/pack_memory.h"
 #include "gpu/texturedumper.h"
 #include "gpu/vertex.h"
@@ -212,7 +213,8 @@ struct Tex {
     TextureDesc d;
     DXGI_FORMAT fmt = DXGI_FORMAT_UNKNOWN;
     uint32_t levels = 1;
-    uint64_t sig = 0;
+    uint64_t sig = 0, mem = 0;  // mem: SettledSig's part of it
+    Settling settling;
     uint64_t whole = 0;  // hash of every byte uploaded, the capture's stale check
     uint64_t frame = 0;
     uint64_t palette = 0;  // hash of the colours a P8 texture was decoded with
@@ -489,6 +491,13 @@ private:
     void LatchDepthWrite(Target& t);
     void DrawGeometry(const Assembled& a);
     void UploadVertexBuffers(const Assembled& a);
+    struct Kept {
+        ComPtr<ID3D12Resource> res;
+        uint64_t frame;
+    };
+    std::unordered_map<uint64_t, Kept> kept_buffers_;  // by VertexBuffer::keep
+    uint32_t kept_made_ = 0;
+    D3D12_GPU_VIRTUAL_ADDRESS KeptBuffer(const VertexBuffer& b);
     // visibility tests
     bool EnsureQueries();
     bool CountsDraw(const State& s) const { return cap_.file || s.simple[kMCountEnable >> 2]; }
@@ -601,6 +610,7 @@ private:
 
     ComPtr<IDXGIFactory4> factory_;
     ComPtr<ID3D12Device> dev_;
+    std::unique_ptr<TexturePool> pool_;
     ComPtr<ID3D12CommandQueue> queue_;
     ComPtr<IDXGISwapChain3> swap_;
     ComPtr<ID3D12Resource> bb_[kFrames];
@@ -656,6 +666,7 @@ private:
     std::unordered_map<uint64_t, Tex> textures_;  // by data address, a P8 texture's with its palette's above
     std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key
     uint64_t pack_bytes_ = 0;                      // all of them
+    PackBudget pack_budget_;
     std::unordered_map<uint64_t, ComPtr<ID3D12PipelineState>> blit_psos_;
     RenderHooks* hooks_ = nullptr;
     std::vector<std::unique_ptr<Pic>> pictures_;  // MakePicture's
@@ -798,6 +809,7 @@ bool D3D12Backend::CreateDevice() {
         LOGE("d3d12: no device");
         return false;
     }
+    pool_ = std::make_unique<TexturePool>(dev_.Get());
     DXGI_ADAPTER_DESC1 ad{};
     if (adapter) adapter->GetDesc1(&ad);
     LOGR("D3D12 adapter: %ls", adapter ? ad.Description : L"default");
@@ -1393,7 +1405,7 @@ void D3D12Backend::Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect
 
 // on this thread
 ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
-    hash = shaders_.Register(src, entry, profile);
+    hash = shaders_.Register(src, entry, profile, true);
     return shaders_.Code(hash);
 }
 
@@ -1558,7 +1570,7 @@ bool D3D12Backend::Redraw(const std::string& pixel_hlsl, Picture& out) {
     const Target* bound = bound_rt_ ? bound_rt_ : bound_ds_;
     if (!last_draw_.key || !bound || to.view == kNoView || to.w != bound->w || to.h != bound->h) return false;
     PsoKey k = RedrawKey(*last_draw_.key, to.fmt);
-    k.ps = shaders_.Register(pixel_hlsl, "main", "ps_5_0");
+    k.ps = shaders_.Register(pixel_hlsl, "main", "ps_5_0", true);
     ID3D12PipelineState* pso = EnsurePipeline(k, true);
     if (!pso) return false;
     Transition(to.res, *to.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -2061,7 +2073,6 @@ bool D3D12Backend::CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo
         h = (h + 3) & ~3u;
         tx.levels = 1;
     }
-    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td{};
     td.Dimension = d.depth > 1 ? D3D12_RESOURCE_DIMENSION_TEXTURE3D : D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     td.Width = w;
@@ -2070,8 +2081,7 @@ bool D3D12Backend::CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo
     td.MipLevels = UINT16(tx.levels);
     td.Format = tx.fmt;
     td.SampleDesc.Count = 1;
-    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-                                             IID_PPV_ARGS(&tx.res)))) {
+    if (FAILED(pool_->Create(td, &tx.res))) {
         textures_.erase(key);
         return false;
     }
@@ -2161,7 +2171,8 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
         tx.palette = palette.hash;
         const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
         auto perf_t = PerfClock::now();
-        uint64_t sig = MemSig(d.data, total) ^ DirtyEpoch(d.data) ^ palette.hash;
+        tx.mem = SettledSig(tx.settling, tx.mem, d.data, total);
+        uint64_t sig = tx.mem ^ DirtyEpoch(d.data) ^ palette.hash;
         g_perf.sig += PerfMs(perf_t);
         if (sig != tx.sig || !same) {
             PerfScope perf_up{g_perf.texup};
@@ -2199,6 +2210,8 @@ void D3D12Backend::LatchPackKey(Tex& tx, const TextureDesc& d, const FormatInfo&
 void D3D12Backend::LatchPackImage(Tex& tx) {
     auto it = pack_textures_.find(tx.pack_key);
     if (it == pack_textures_.end()) {
+        if (!pack_budget_.Left(presents_)) return;
+        const auto started = PerfClock::now();
         texturedumper::Image img;
         texturedumper::Lookup got = texturedumper::Take(tx.pack_key, pack_bytes_, img);
         if (got == texturedumper::Lookup::Loading) return;
@@ -2210,6 +2223,7 @@ void D3D12Backend::LatchPackImage(Tex& tx) {
         CreatePackTexture(it->second, img);
         it->second.bytes = pack_memory::Bytes(img);
         pack_bytes_ += it->second.bytes;
+        pack_budget_.ms += PerfMs(started);
     }
     if (it->second.res) tx.swap = &it->second;
     tx.pack_key = 0;
@@ -2218,11 +2232,9 @@ void D3D12Backend::LatchPackImage(Tex& tx) {
 void D3D12Backend::CreatePackTexture(Tex& r, const texturedumper::Image& img) {
     r.fmt = img.format;
     r.levels = uint32_t(img.levels.size());
-    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td = Texture2DDesc(r.fmt, img.width, img.height);
     td.MipLevels = UINT16(r.levels);
-    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-                                             IID_PPV_ARGS(&r.res)))) {
+    if (FAILED(pool_->Create(td, &r.res))) {
         LOGE("texture pack: a %ux%u image could not be made", img.width, img.height);
         return;
     }
@@ -2538,10 +2550,39 @@ void D3D12Backend::SetBlendFactorStencilRef(const State& s, uint32_t ref) {
     binds_.stencil = ref;
 }
 
+// 0 when it is to go with the draw
+D3D12_GPU_VIRTUAL_ADDRESS D3D12Backend::KeptBuffer(const VertexBuffer& b) {
+    auto it = kept_buffers_.find(b.keep);
+    if (it == kept_buffers_.end()) {
+        if (kept_made_ >= kBuffersKeptAtOnce) return 0;
+        ComPtr<ID3D12Resource> made;
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+        D3D12_RESOURCE_DESC bd = BufferDesc(b.whole);
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COMMON, nullptr,
+                                                 IID_PPV_ARGS(&made)))) {
+            return 0;
+        }
+        kept_made_++;
+        Alloc from = Upload(b.whole, 16);
+        std::memcpy(from.cpu, b.src, b.whole);
+        cl_->CopyBufferRegion(made.Get(), 0, from.res, from.off, b.whole);
+        // the copy took it from common by itself, and it falls back there with the end of the list
+        D3D12_RESOURCE_STATES st = D3D12_RESOURCE_STATE_COPY_DEST;
+        Transition(made.Get(), st, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
+        it = kept_buffers_.emplace(b.keep, Kept{std::move(made), 0}).first;
+    }
+    it->second.frame = presents_;
+    return it->second.res->GetGPUVirtualAddress();
+}
+
 void D3D12Backend::UploadVertexBuffers(const Assembled& a) {
     D3D12_VERTEX_BUFFER_VIEW vbv[16];
     for (uint32_t i = 0; i < a.buffer_count; i++) {
         const VertexBuffer& b = a.buffers[i];
+        if (const D3D12_GPU_VIRTUAL_ADDRESS kept = b.keep ? KeptBuffer(b) : 0) {
+            vbv[i] = {kept, b.bytes, b.stride};
+            continue;
+        }
         Alloc vb = Upload(b.bytes, 16);
         std::memcpy(vb.cpu, b.src, b.bytes);
         vbv[i] = {vb.gpu, b.bytes, b.stride};
@@ -3232,6 +3273,12 @@ void D3D12Backend::Present(const Surface& front) {
     frame_++;
     lent_.clear();
     ReleaseOldTextures();
+    kept_made_ = 0;
+    std::erase_if(kept_buffers_, [this](auto& e) {
+        if (e.second.frame + kBuffersKeptFor >= presents_) return false;
+        CurrentFrame().garbage.push_back(e.second.res);
+        return true;
+    });
     ResetFrame();
     CountFps();
     if (diag::Perf()) LogPerf();

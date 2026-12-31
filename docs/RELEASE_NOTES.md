@@ -50,6 +50,8 @@ Living changelog maintained continuously across chats and AI agents.
 - Mods and saves can be installed from a **.zip or a folder**, also by dropping it on the launcher, which shows what each mod holds, in the six languages.
 
 ### Changed
+- **Lighter on every PC**, with nothing taken from the picture: the game's glow costs the graphics card 18 times less, trees are no longer sent to it again in every frame, and the processor does less for textures and keys. On the machine it was measured on, the Original profile took a third less of the graphics card's time and Ultra went from about 120 to 150 fps.
+- The **Original** profile now runs at 60 fps like the others. Who wants the console's 30 finds it in Graphics > Screen > Console Timing, which has to be turned on once more after this update.
 - **Cars and people behind the camera** are now in ray traced reflections and shadows, and in the shadows of sun and moon: they no longer vanish as they leave the picture.
 - **Trees**: made anew. In place of a few crossed flat pictures, trees and bushes of all four cities have round crowns with boughs and leaves that stay sharp from up close, lit as round shapes by the sun, the moon, lamps and headlights. Palms, hedges and bare winter trees keep the game's own shapes.
 - The room, the career together and the traffic were largely rewritten. The panel tells why a race cannot be started yet.
@@ -59,6 +61,7 @@ Living changelog maintained continuously across chats and AI agents.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- **Freezes as the menu appears and in the first seconds of driving**: the shaders of DirectX 12 and 11 were compiled anew at every start. They are now kept between runs, and textures arrive without stopping the picture.
 - **DLSS and FSR 3** no longer pull a faint trail behind people, rain, spray, sparks and smoke. Motion Blur follows people too, limb by limb.
 - **Crash in the career, also when playing alone**, some time after two tournaments were open at once: a list was read past its end.
 - **Crash of the guest** when somebody went back to the menus during multiplayer.

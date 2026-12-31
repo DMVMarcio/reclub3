@@ -254,8 +254,28 @@ uint32_t SimpleState(const State& s, uint32_t method);
 TexKind TextureKind(const TextureDesc& d);
 void ReadStagePalette(const State& s, int stage, const TextureDesc& d, StagePalette& palette);
 
+// what the images of texture packs may take of one frame: the rest come in the next ones, with the game's own texture
+// drawn meanwhile
+struct PackBudget {
+    static constexpr double kMostMs = 3;
+    uint64_t frame = 0;
+    double ms = 0;
+    bool Left(uint64_t now) {
+        if (now != frame) ms = 0;
+        frame = now;
+        return ms < kMostMs;
+    }
+};
+
 // targets
 uint64_t MemSig(uint32_t data, uint32_t total);
+// a texture's change check that costs less once its bytes have stayed the same for long
+struct Settling {
+    uint64_t some = 0;     // of a few of its bytes
+    uint32_t checks = 0;   // since the last change
+};
+// MemSig, or `last` when the texture has settled and the few bytes read are still the same
+uint64_t SettledSig(Settling& s, uint64_t last, uint32_t data, uint32_t total);
 bool Changed(const TargetBase& t);
 bool LatchCpuWrite(TargetBase& t);
 // LatchCpuWrite for the target a draw binds: skipped while it is the same one with no lock since

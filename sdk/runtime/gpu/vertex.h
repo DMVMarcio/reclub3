@@ -23,7 +23,14 @@ enum VertexDecode : uint8_t {
 struct VertexBuffer {
     const uint8_t* src = nullptr;
     uint32_t bytes = 0, stride = 0;
+    // for hooks: a name of its own for bytes that stay the same, `whole` of them from src. The renderer may then keep
+    // them on the GPU instead of taking them again with every draw
+    uint64_t keep = 0;
+    uint32_t whole = 0;
 };
+
+constexpr uint64_t kBuffersKeptFor = 300;  // frames without a draw that uses it
+constexpr uint32_t kBuffersKeptAtOnce = 6;  // of one frame, which makes them; the others go as any draw's
 
 // where input register r comes from: host vertex format (a DXGI_FORMAT), buffer, byte offset in the vertex
 struct VertexElement {

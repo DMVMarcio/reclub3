@@ -440,7 +440,8 @@ struct Tex {
     uint32_t levels = 1;
     uint32_t w = 0;  // as created, BC sizes rounded up to whole blocks
     uint32_t h = 0;
-    uint64_t sig = 0;
+    uint64_t sig = 0, mem = 0;  // mem: SettledSig's part of it
+    Settling settling;
     uint64_t frame = 0;
     uint64_t palette = 0;  // hash of the colours a P8 texture was decoded with
     Tex* swap = nullptr;        // the texture pack's image drawn in its place
@@ -792,6 +793,13 @@ private:
     void SetBlendFactorStencilRef(const State& s, uint32_t ref);
     void CaptureTextures(const State& s, const DrawTextures& stages);
     void DrawGeometry(const Assembled& a);
+    struct KeptVertices {
+        Buffer buffer;
+        uint64_t frame;
+    };
+    std::unordered_map<uint64_t, KeptVertices> kept_buffers_;  // by VertexBuffer::keep
+    uint32_t kept_made_ = 0;
+    VkBuffer KeptBuffer(const VertexBuffer& b);
 
     // visibility tests
     bool CountsDraw(const State& s) const { return cap_.file || s.simple[kMCountEnable >> 2]; }
@@ -930,7 +938,7 @@ private:
     bool ramp_dirty_ = false;
     bool gamma_ = false;
 
-    ShaderBuilds shaders_{CompileSpirv};
+    ShaderBuilds shaders_{CompileSpirv, "spirv 1"};
     std::unordered_map<uint64_t, uint64_t> shader_src_;  // vertex and pixel program keys to source hash
     std::unordered_map<uint64_t, VkShaderModule> modules_;  // by source hash, under modules_lock_
     std::mutex modules_lock_;
@@ -953,6 +961,7 @@ private:
     std::unordered_map<uint64_t, Tex> textures_;  // by data address, a P8 texture's with its palette's above
     std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key
     uint64_t pack_bytes_ = 0;                      // all of them
+    PackBudget pack_budget_;
     Target* bound_rt_ = nullptr;
     Target* bound_ds_ = nullptr;
     Target* draw_rt_ = nullptr;  // the draw's targets, the bound ones go when a texture's target is made again
@@ -1091,6 +1100,7 @@ VulkanBackend::~VulkanBackend() {
             for (Buffer& b : l.rb) DestroyBuffer(b);
             DestroyImage(l.down);
         }
+        for (auto& [name, k] : kept_buffers_) DestroyBuffer(k.buffer);
         for (Frame& f : frames_) {
             DestroyGarbage(f.garbage);
             DestroyBuffer(f.ring);
@@ -1962,7 +1972,7 @@ bool VulkanBackend::Redraw(const std::string& pixel_hlsl, Picture& out) {
     const Target* bound = bound_rt_ ? bound_rt_ : bound_ds_;
     if (!last_draw_.key || !bound || !to.own.image || to.w != bound->w || to.h != bound->h) return false;
     PsoKey k = RedrawKey(*last_draw_.key, to.fmt);
-    k.ps = shaders_.Register(pixel_hlsl, "main", "ps_6_0");
+    k.ps = shaders_.Register(pixel_hlsl, "main", "ps_6_0", true);
     VkPipeline p = EnsurePipeline(k, true);
     if (!p) return false;
     BeginRendering(&to.own, nullptr);
@@ -2057,7 +2067,7 @@ void VulkanBackend::PushBindings(const Bindings& b) {
 
 // on this thread
 ID3DBlob* VulkanBackend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
-    hash = shaders_.Register(src, entry, profile);
+    hash = shaders_.Register(src, entry, profile, true);
     return shaders_.Code(hash);
 }
 
@@ -2594,7 +2604,8 @@ VkImageView VulkanBackend::BindGuestTexture(const State& s, int stage, const Tex
         tx.palette = palette.hash;
         const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
         auto perf_t = PerfClock::now();
-        uint64_t sig = MemSig(d.data, total) ^ DirtyEpoch(d.data) ^ palette.hash;
+        tx.mem = SettledSig(tx.settling, tx.mem, d.data, total);
+        uint64_t sig = tx.mem ^ DirtyEpoch(d.data) ^ palette.hash;
         g_perf.sig += PerfMs(perf_t);
         if (sig != tx.sig || !same) {
             PerfScope perf_up{g_perf.texup};
@@ -2709,6 +2720,8 @@ void VulkanBackend::LatchPackKey(Tex& tx, const TextureDesc& d, const FormatInfo
 void VulkanBackend::LatchPackImage(Tex& tx) {
     auto it = pack_textures_.find(tx.pack_key);
     if (it == pack_textures_.end()) {
+        if (!pack_budget_.Left(presents_)) return;
+        const auto started = PerfClock::now();
         texturedumper::Image img;
         texturedumper::Lookup got = texturedumper::Take(tx.pack_key, pack_bytes_, img);
         if (got == texturedumper::Lookup::Loading) return;
@@ -2720,6 +2733,7 @@ void VulkanBackend::LatchPackImage(Tex& tx) {
         CreatePackTexture(it->second, img);
         it->second.bytes = pack_memory::Bytes(img);
         pack_bytes_ += it->second.bytes;
+        pack_budget_.ms += PerfMs(started);
     }
     if (it->second.img.view) tx.swap = &it->second;
     tx.pack_key = 0;
@@ -3063,18 +3077,39 @@ void VulkanBackend::CaptureTextures(const State& s, const DrawTextures& stages) 
     }
 }
 
+// null when it is to go with the draw. In memory that the processor writes, as the ring is: a copy could not go here,
+// between draws
+VkBuffer VulkanBackend::KeptBuffer(const VertexBuffer& b) {
+    auto it = kept_buffers_.find(b.keep);
+    if (it == kept_buffers_.end()) {
+        if (kept_made_ >= kBuffersKeptAtOnce) return VK_NULL_HANDLE;
+        kept_made_++;
+        Buffer made;
+        if (!CreateBuffer(b.whole, kRingUsage, kHostWrite, made)) return VK_NULL_HANDLE;
+        std::memcpy(made.mem.map, b.src, b.whole);
+        it = kept_buffers_.emplace(b.keep, KeptVertices{made, 0}).first;
+    }
+    it->second.frame = presents_;
+    return it->second.buffer.buffer;
+}
+
 void VulkanBackend::DrawGeometry(const Assembled& a) {
     VkBuffer bufs[16];
     VkDeviceSize offsets[16];
     VkDeviceSize strides[16];
     for (uint32_t i = 0; i < a.buffer_count; i++) {
         const VertexBuffer& b = a.buffers[i];
+        strides[i] = b.stride;
+        if (const VkBuffer kept = b.keep ? KeptBuffer(b) : VK_NULL_HANDLE) {
+            bufs[i] = kept;
+            offsets[i] = 0;
+            continue;
+        }
         Alloc vb = Upload(b.bytes, 16);
         if (!vb.cpu) return;
         std::memcpy(vb.cpu, b.src, b.bytes);
         bufs[i] = vb.buffer;
         offsets[i] = vb.offset;
-        strides[i] = b.stride;
     }
     if (a.buffer_count) vkCmdBindVertexBuffers2(Cmd(), 0, a.buffer_count, bufs, offsets, nullptr, strides);
     vkCmdSetPrimitiveTopology(Cmd(), Topology(a));
@@ -3810,6 +3845,12 @@ void VulkanBackend::Present(const Surface& front) {
     lent_.clear();
     ResetFrame();
     ReleaseOldTextures();
+    kept_made_ = 0;
+    std::erase_if(kept_buffers_, [this](auto& e) {
+        if (e.second.frame + kBuffersKeptFor >= presents_) return false;
+        Retire(e.second.buffer);
+        return true;
+    });
     ReleaseKept();
     CountFps();
     if (diag::Perf()) LogPerf();

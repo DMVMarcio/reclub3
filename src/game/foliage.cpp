@@ -81,9 +81,10 @@ void Forget() {
 
 void TakeMade() {
     if (!g_making) return;
-    for (auto& [_, kept] : g_shapes) {
+    for (auto& [key, kept] : g_shapes) {
         if (!kept.made.valid() || kept.made.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
         kept.shape = kept.made.get();
+        kept.shape.name = key;
         g_making--;
     }
 }
@@ -175,7 +176,7 @@ void Dress(const gpu::State& state, const tree_shape::Shape& shape, float neares
     element(kCoordinates, DXGI_FORMAT_R32G32_FLOAT, offsetof(Vertex, uv));
     element(kFrom, DXGI_FORMAT_R16G16B16A16_SNORM, offsetof(Vertex, from));
     a.buffers[0] = {reinterpret_cast<const uint8_t*>(shape.vertices.data()), uint32_t(a.vertex_count * sizeof(Vertex)),
-                    sizeof(Vertex)};
+                    sizeof(Vertex), shape.name, uint32_t(shape.vertices.size() * sizeof(Vertex))};
     a.buffer_count = 1;
     a.index_src = g_indices.data();
     a.index16 = false;

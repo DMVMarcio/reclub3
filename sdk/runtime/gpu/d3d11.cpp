@@ -191,7 +191,8 @@ struct Tex {
     uint32_t levels = 1;
     uint32_t w = 0;  // as created, BC sizes rounded up to whole blocks
     uint32_t h = 0;
-    uint64_t sig = 0;
+    uint64_t sig = 0, mem = 0;  // mem: SettledSig's part of it
+    Settling settling;
     uint64_t frame = 0;
     uint64_t palette = 0;  // hash of the colours a P8 texture was decoded with
     Tex* swap = nullptr;  // the texture pack's image drawn in its place
@@ -419,6 +420,13 @@ private:
     void SetViewportScissor(const State& s, uint32_t gw);
     void CaptureTextures(const State& s, const DrawTextures& stages);
     void DrawGeometry(const Assembled& a);
+    struct Kept {
+        ComPtr<ID3D11Buffer> buffer;
+        uint64_t frame;
+    };
+    std::unordered_map<uint64_t, Kept> kept_buffers_;  // by VertexBuffer::keep
+    uint32_t kept_made_ = 0;
+    ComPtr<ID3D11Buffer> KeptBuffer(const VertexBuffer& b);
     UINT Stream(const void* p, UINT size, UINT align, ComPtr<ID3D11Buffer>& buf);
 
     // visibility tests
@@ -543,6 +551,7 @@ private:
     std::unordered_map<uint64_t, Tex> textures_;  // by data address, a P8 texture's with its palette's above
     std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key
     uint64_t pack_bytes_ = 0;                      // all of them
+    PackBudget pack_budget_;
     Target* bound_rt_ = nullptr;
     Target* bound_ds_ = nullptr;
     Target* draw_rt_ = nullptr;  // the draw's targets, the bound ones go when a texture's copy is drawn
@@ -893,7 +902,7 @@ bool D3D11Backend::Redraw(const std::string& pixel_hlsl, Picture& out) {
     const Target* bound = bound_rt_ ? bound_rt_ : bound_ds_;
     if (!last_draw_.key || !bound || !to.rtv || to.w != bound->w || to.h != bound->h) return false;
     PsoKey k = RedrawKey(*last_draw_.key, to.fmt);
-    k.ps = shaders_.Register(pixel_hlsl, "main", "ps_5_0");
+    k.ps = shaders_.Register(pixel_hlsl, "main", "ps_5_0", true);
     if (!BindProgram(k, true)) return false;
     ApplyStates(*last_draw_.state, k, 0);
     ID3D11RenderTargetView* rtv = to.rtv.Get();
@@ -987,7 +996,7 @@ void D3D11Backend::WriteConstants(ID3D11Buffer* b, const void* p, size_t n) {
 
 // on this thread
 ID3DBlob* D3D11Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
-    hash = shaders_.Register(src, entry, profile);
+    hash = shaders_.Register(src, entry, profile, true);
     return shaders_.Code(hash);
 }
 
@@ -1430,7 +1439,8 @@ ID3D11ShaderResourceView* D3D11Backend::BindGuestTexture(const State& s, int sta
         tx.palette = palette.hash;
         const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
         auto perf_t = PerfClock::now();
-        uint64_t sig = MemSig(d.data, total) ^ DirtyEpoch(d.data) ^ palette.hash;
+        tx.mem = SettledSig(tx.settling, tx.mem, d.data, total);
+        uint64_t sig = tx.mem ^ DirtyEpoch(d.data) ^ palette.hash;
         g_perf.sig += PerfMs(perf_t);
         if (sig != tx.sig || !same) {
             PerfScope perf_up{g_perf.texup};
@@ -1559,6 +1569,8 @@ void D3D11Backend::LatchPackKey(Tex& tx, const TextureDesc& d, const FormatInfo&
 void D3D11Backend::LatchPackImage(Tex& tx) {
     auto it = pack_textures_.find(tx.pack_key);
     if (it == pack_textures_.end()) {
+        if (!pack_budget_.Left(presents_)) return;
+        const auto started = PerfClock::now();
         texturedumper::Image img;
         texturedumper::Lookup got = texturedumper::Take(tx.pack_key, pack_bytes_, img);
         if (got == texturedumper::Lookup::Loading) return;
@@ -1570,6 +1582,7 @@ void D3D11Backend::LatchPackImage(Tex& tx) {
         CreatePackTexture(it->second, img);
         it->second.bytes = pack_memory::Bytes(img);
         pack_bytes_ += it->second.bytes;
+        pack_budget_.ms += PerfMs(started);
     }
     if (it->second.srv) tx.swap = &it->second;
     tx.pack_key = 0;
@@ -1876,6 +1889,22 @@ UINT D3D11Backend::Stream(const void* p, UINT size, UINT align, ComPtr<ID3D11Buf
     return at;
 }
 
+// null when it is to go with the draw
+ComPtr<ID3D11Buffer> D3D11Backend::KeptBuffer(const VertexBuffer& b) {
+    auto it = kept_buffers_.find(b.keep);
+    if (it == kept_buffers_.end()) {
+        if (kept_made_ >= kBuffersKeptAtOnce) return nullptr;
+        kept_made_++;
+        ComPtr<ID3D11Buffer> made;
+        D3D11_BUFFER_DESC bd{b.whole, D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+        D3D11_SUBRESOURCE_DATA init{b.src, 0, 0};
+        if (FAILED(dev_->CreateBuffer(&bd, &init, &made))) return nullptr;
+        it = kept_buffers_.emplace(b.keep, Kept{std::move(made), 0}).first;
+    }
+    it->second.frame = presents_;
+    return it->second.buffer;
+}
+
 void D3D11Backend::DrawGeometry(const Assembled& a) {
     ComPtr<ID3D11Buffer> bufs[16];
     ID3D11Buffer* raw[16];
@@ -1883,7 +1912,9 @@ void D3D11Backend::DrawGeometry(const Assembled& a) {
     UINT offsets[16];
     for (uint32_t i = 0; i < a.buffer_count; i++) {
         const VertexBuffer& b = a.buffers[i];
-        offsets[i] = Stream(b.src, b.bytes, 16, bufs[i]);
+        offsets[i] = 0;
+        if (b.keep) bufs[i] = KeptBuffer(b);
+        if (!bufs[i]) offsets[i] = Stream(b.src, b.bytes, 16, bufs[i]);
         raw[i] = bufs[i].Get();
         strides[i] = b.stride;
     }
@@ -2525,6 +2556,8 @@ void D3D11Backend::Present(const Surface& front) {
     lent_.clear();
     PollLate();
     ReleaseOldTextures();
+    kept_made_ = 0;
+    std::erase_if(kept_buffers_, [this](const auto& e) { return e.second.frame + kBuffersKeptFor < presents_; });
     CountFps();
     if (diag::Perf()) LogPerf();
     ApplySettings();

@@ -26,6 +26,7 @@ struct Ball {
 };
 
 struct Shape {
+    uint64_t name = 0;             // the same for the same vertices
     std::vector<Vertex> vertices;  // those of the bark and then four a spray, in their order: a few of the first ones
                                    // already cover all of the crown. None when the game's own cards are to stay
     std::vector<uint32_t> bark;    // its triangles

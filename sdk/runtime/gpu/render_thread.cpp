@@ -435,8 +435,10 @@ private:
         // vertex buffer, index buffer and palette headers are 12 bytes: reading 20 can run off the end of the heap
         const uint32_t type = kernel::R32(header) & 0x70000;  // 0 vertex, 0x10000 index, 0x30000 palette
         uint8_t now[kHeaderBytes] = {};
-        std::memcpy(now, kernel::HostPtr(header), type < 0x20000 || type == 0x30000 ? 12 : kHeaderBytes);
-        Recent<HeaderCopy>& r = recent_headers_[(header >> 3) & 63];
+        const void* from = kernel::HostPtr(header);  // sizes the compiler knows: several of these go with every draw
+        if (type < 0x20000 || type == 0x30000) std::memcpy(now, from, 12);
+        else std::memcpy(now, from, kHeaderBytes);
+        Recent<HeaderCopy>& r = recent_headers_[(header >> 2) & (kRecent - 1)];
         HeaderCopy& c = r.key == header ? *r.value : headers_[header];
         r = {header, &c};
         if (c.made && !std::memcmp(c.bytes, now, kHeaderBytes) && ring_pos_ - c.made < kHeaderRing / 2) return c.at;
@@ -519,7 +521,7 @@ private:
     // resources by guest header: the batch that last read them
     void Use(uint32_t header) {
         if (!header) return;
-        Recent<uint64_t>& r = recent_uses_[(header >> 3) & 63];
+        Recent<uint64_t>& r = recent_uses_[(header >> 2) & (kRecent - 1)];
         if (r.key != header) r = {header, &last_use_[header]};
         *r.value = cur_->id;
     }
@@ -646,8 +648,9 @@ private:
         uint32_t key = 0;
         T* value = nullptr;
     };
-    std::array<Recent<HeaderCopy>, 64> recent_headers_{};
-    std::array<Recent<uint64_t>, 64> recent_uses_{};
+    static constexpr size_t kRecent = 2048;  // a frame of a city has hundreds of resources
+    std::array<Recent<HeaderCopy>, kRecent> recent_headers_{};
+    std::array<Recent<uint64_t>, kRecent> recent_uses_{};
     uint32_t ring_ = 0;
     uint64_t ring_pos_ = 0;
     Batch* cur_ = nullptr;

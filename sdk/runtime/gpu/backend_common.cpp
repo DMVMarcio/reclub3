@@ -33,6 +33,9 @@ constexpr uint32_t kFmtLinD16 = 0x30;  // D3DFMT_LIN_D16
 constexpr uint32_t kSigWholeMax = 65536;
 constexpr uint32_t kSigSamples = 64;
 constexpr uint32_t kSigSampleBytes = 64;
+// a texture unchanged for this many checks is read whole at one check in kSettledTurns, by its place in memory, and in
+// a few places at the others
+constexpr uint32_t kSettledAfter = 120, kSettledTurns = 16, kSettledSamples = 16, kSettledLeast = 4096;
 
 constexpr uint32_t kCullCw = 0x900;          // D3DCULL_CW
 
@@ -292,6 +295,21 @@ uint64_t MemSig(uint32_t data, uint32_t total) {
         const uint8_t* sample = p + uint64_t(total - kSigSampleBytes) * i / (kSigSamples - 1);
         sig = Hash(sample, kSigSampleBytes, sig);
     }
+    return sig;
+}
+
+uint64_t SettledSig(Settling& s, uint64_t last, uint32_t data, uint32_t total) {
+    if (total <= kSettledLeast) return MemSig(data, total);
+    const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(data));
+    uint64_t some = 0;
+    for (uint32_t i = 0; i < kSettledSamples; i++)
+        some = Hash(p + uint64_t(total - kSigSampleBytes) * i / (kSettledSamples - 1), kSigSampleBytes, some);
+    g_perf.sig_bytes += kSettledSamples * kSigSampleBytes;
+    s.checks = some == s.some ? s.checks + 1 : 0;
+    s.some = some;
+    if (s.checks > kSettledAfter && (s.checks + (data >> 7)) % kSettledTurns) return last;
+    const uint64_t sig = MemSig(data, total);
+    if (sig != last) s.checks = 0;
     return sig;
 }
 
