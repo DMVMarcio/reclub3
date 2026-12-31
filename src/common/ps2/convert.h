@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 
@@ -13,6 +14,12 @@ struct Report {
     uint32_t kept = 0;  // those already there and up to date
     uint32_t failed = 0;
 };
+// How far the folder being converted is, in files.
+struct Progress {
+    std::atomic<uint32_t> done = 0, all = 0;
+};
+inline Progress g_progress;
+
 // All of a mod's into `to`, laid out as on the disc.
 Report ConvertFolder(const std::filesystem::path& mod, const std::filesystem::path& to);
 

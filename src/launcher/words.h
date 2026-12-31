@@ -145,6 +145,7 @@ enum Word {
     ModModelsFailed,
     ModHasPs2,
     ModHasNothing,
+    ModsPrepared,
     ModFaultNothing,
     ModFaultWrite,
     AddonSaves,

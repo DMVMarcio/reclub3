@@ -112,7 +112,7 @@ void Work() {
 
 bool Holds(const fs::path& from) {
     const mods::Contents has = mods::Judge(Names(source::Open(from)->List()));
-    return has.files || has.ps2_models;
+    return has.files || has.ps2_models || has.ps2_texts;
 }
 
 void CleanUp() {

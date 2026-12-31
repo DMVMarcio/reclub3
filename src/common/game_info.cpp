@@ -41,6 +41,7 @@
 #include "input/script.h"
 #include "input/typing.h"
 #include "launcher/comparison.h"
+#include "launcher/convert_notice.h"
 #include "launcher/launcher.h"
 #include "launcher/own_profiles.h"
 #include "menu/controls_screen.h"
@@ -141,7 +142,7 @@ void Init() {
     party::Launch();
     picture_hooks::Init();
     gpu::texturedumper::SetNames(pcsx2_names::Find);
-    mods::Look();
+    launcher::convert_notice::During(mods::Look);
     texture_packs::Look();
     mods::Apply();
     music_library::Look();
