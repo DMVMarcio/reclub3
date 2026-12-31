@@ -143,7 +143,7 @@ a car; the lit city in the paint is made up, not the one around, which only the 
 
 Left from step 2: the relief comes from the finished picture, so painted shadows count as height too.
 
-Left from step 1: the garage and the menus keep the console's look, and each draw of the game still ends at white, so that only
+Left from step 1: each draw of the game still ends at white, so that only
 lights added over one another go past it.
 
 Not solved by these: models of few polygons (mods) and blurred textures (texture packs).
@@ -192,9 +192,9 @@ Noted with the user. The order agreed for what is left of the two lists above: *
 
 Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
-- Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars, and people cast no shadow of the sun or the moon.
+- Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars.
 - DLSS and FSR 3 do not know how people, smoke and rain move, which may leave a faint trail.
-- Smoke casts no shadow. The garage and the menus do not have Light and Colour.
+- Smoke casts no shadow.
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.

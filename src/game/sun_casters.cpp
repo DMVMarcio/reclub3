@@ -3,7 +3,8 @@
 //
 // The shapes are the game's own, read as it draws them: cars in each frame, for they move; trees, lamp posts, signs and
 // railings once, by ray_blocks.cpp, which has those out of sight drawn too. They are kept in one large picture of corners,
-// and drawn all together by a vertex shader that finds its thing in a list. The renderer's passes have no depth: the
+// whose last rows hold the people of this frame alone, for each step gives them another shape. All are drawn together by
+// a vertex shader that finds its thing in a list. The renderer's passes have no depth: the
 // larger of two heights stays by the way they blend.
 #include "game/sun_casters.h"
 
@@ -34,11 +35,14 @@ constexpr uint32_t kSide = 2048;                // texels of the shadow's pictur
 constexpr float kHalf = 72, kAhead = 46;        // metres: half of what it covers, and how far ahead of the camera
 constexpr float kNothing = -10000;              // where nothing is
 constexpr uint32_t kWide = 2048, kHigh = 2048;  // of the corners' picture
-constexpr uint32_t kLargest = kWide * 128;      // corners of one shape
-constexpr size_t kMostCut = 60000;              // of what is cut by the holes of its picture, if none were holes
-constexpr float kLeafy = 0.25f;                 // of a block's draw that has holes, for trees and railings
-constexpr size_t kMost = 250;                   // things drawn at once, as many as a pass has room for
-constexpr uint64_t kLongAgo = 120;              // frames without a view: another place, or it was switched off
+constexpr uint32_t kPeopleRows = 96;            // the last of it, for people
+constexpr uint32_t kKeptRows = kHigh - kPeopleRows;
+constexpr uint32_t kLargest = kWide * 128;  // corners of one shape
+constexpr float kPeopleNear = 60;           // metres from the camera: farther off a person's shadow is a dot
+constexpr size_t kMostCut = 60000;          // of what is cut by the holes of its picture, if none were holes
+constexpr float kLeafy = 0.25f;             // of a block's draw that has holes, for trees and railings
+constexpr size_t kMost = 250;               // things drawn at once, as many as a pass has room for
+constexpr uint64_t kLongAgo = 120;          // frames without a view: another place, or it was switched off
 
 // D3DTRANSFORMSTATETYPE, and where cars and wheels have their matrix, already with the camera's: rows of x, y, z and w
 constexpr size_t kWorld = 256, kProgramMatrix = 96 + 4;
@@ -122,6 +126,12 @@ gpu::Picture *g_corners = nullptr, *g_map = nullptr;
 
 std::vector<Thing> g_moving;          // cars, of this view
 std::unordered_set<uint64_t> g_seen;  // their shapes and places: some are drawn more than once
+struct Person {
+    Thing thing;
+    Shape shape;
+};
+std::vector<Person> g_people;                   // of this view
+std::vector<std::array<uint16_t, 4>> g_bodies;  // their corners
 std::unordered_map<uint32_t, std::vector<Thing>> g_learned;
 uint32_t g_learning = 0, g_drawn = 0;  // and its draws
 bool g_block = false;                  // it is one of the city's
@@ -203,11 +213,9 @@ bool Read(const gpu::State& s, const gpu::Assembled& a, uint32_t flags, float ho
     return !leafy || holes > whole * kLeafy;
 }
 
-// its corners go to the picture with the next pass; null when there is no room
-const Shape* Keep(uint64_t key, const std::vector<Vec3>& corners) {
-    const size_t at = g_new.size();
-    if (g_rows * size_t(kWide) + at + corners.size() > size_t(kHigh) * kWide) return nullptr;
-    Shape shape{.first = g_rows * kWide + uint32_t(at), .count = uint32_t(corners.size())};
+// adds the corners to those that go into the picture from a row on
+Shape Pack(const std::vector<Vec3>& corners, uint32_t row, std::vector<std::array<uint16_t, 4>>& to) {
+    Shape shape{.first = row * kWide + uint32_t(to.size()), .count = uint32_t(corners.size())};
     if (!corners.empty()) {
         Vec3 low = corners[0], high = low;
         for (const Vec3& c : corners) {
@@ -218,9 +226,16 @@ const Shape* Keep(uint64_t key, const std::vector<Vec3>& corners) {
     }
     for (const Vec3& corner : corners) {
         const Vec3 off = corner - shape.middle;
-        g_new.push_back({Half(off[0]), Half(off[1]), Half(off[2]), 0});
+        to.push_back({Half(off[0]), Half(off[1]), Half(off[2]), 0});
     }
-    return &g_shapes.emplace(key, shape).first->second;
+    return shape;
+}
+
+// its corners go to the picture with the next pass; false when there is no room
+bool Keep(uint64_t key, const std::vector<Vec3>& corners) {
+    if (g_rows * size_t(kWide) + g_new.size() + corners.size() > size_t(kKeptRows) * kWide) return false;
+    g_shapes.emplace(key, Pack(corners, g_rows, g_new));
+    return true;
 }
 
 void ForgetAll() {
@@ -229,6 +244,8 @@ void ForgetAll() {
     g_rows = 0;
     g_moving.clear();
     g_seen.clear();
+    g_people.clear();
+    g_bodies.clear();
     g_learned.clear();
     g_learning = 0;
     ray_blocks::ForgetAll();
@@ -251,27 +268,48 @@ void Place(const gpu::State& s, float out[12]) {
     }
 }
 
-// into the picture, in one go for all the frame's
-bool Send(gpu::RenderContext& context) {
-    if (!g_corners) g_corners = context.MakePicture(kWide, kHigh, DXGI_FORMAT_R16G16B16A16_FLOAT);
-    if (!g_corners) return false;
-    if (g_new.empty()) return true;
-    const uint32_t rows = uint32_t((g_new.size() + kWide - 1) / kWide);
-    g_new.resize(size_t(rows) * kWide);
-    gpu::Picture* made = context.MakePicture(kWide, rows, DXGI_FORMAT_R16G16B16A16_FLOAT, g_new.data(), kWide * 8);
-    if (!made) return false;
-    Copy c{.first = float(g_rows)};
+// a person as it stands now
+void AddPerson(const gpu::Assembled& a, ray_mesh::Bones bones, const Thing& thing) {
+    static ray_mesh::Mesh mesh;
+    static std::vector<Vec3> corners;
+    if (!ray_mesh::Read(a, bones, mesh)) return;
+    if (g_bodies.size() + mesh.triangles.size() > size_t(kPeopleRows) * kWide) return;
+    corners.clear();
+    for (const uint32_t vertex : mesh.triangles) {
+        const rays::Vertex& v = mesh.vertices[vertex];
+        corners.push_back({v.place[0], v.place[1], v.place[2]});
+    }
+    g_people.push_back({thing, Pack(corners, kKeptRows, g_bodies)});
+}
+
+// into the picture from a row on, in one go for all of them; how many rows they took, 0 when it could not
+uint32_t Put(gpu::RenderContext& context, std::vector<std::array<uint16_t, 4>>& corners, uint32_t row) {
+    const uint32_t rows = uint32_t((corners.size() + kWide - 1) / kWide);
+    corners.resize(size_t(rows) * kWide);
+    gpu::Picture* made = context.MakePicture(kWide, rows, DXGI_FORMAT_R16G16B16A16_FLOAT, corners.data(), kWide * 8);
+    if (!made) return 0;
+    Copy c{.first = float(row)};
     const bool sent = context.RunPass({.hlsl = Source().c_str(),
                                        .ps = "keep",
                                        .in = {made},
                                        .constants = &c,
                                        .bytes = sizeof(c),
-                                       .rect = {0, int32_t(g_rows), int32_t(kWide), int32_t(g_rows + rows)}},
+                                       .rect = {0, int32_t(row), int32_t(kWide), int32_t(row + rows)}},
                                       *g_corners);
     context.ReleasePicture(made);
-    if (!sent) return false;
-    g_rows += rows;
-    g_new.clear();
+    corners.clear();
+    return sent ? rows : 0;
+}
+
+bool Send(gpu::RenderContext& context) {
+    if (!g_corners) g_corners = context.MakePicture(kWide, kHigh, DXGI_FORMAT_R16G16B16A16_FLOAT);
+    if (!g_corners) return false;
+    if (!g_new.empty()) {
+        const uint32_t rows = Put(context, g_new, g_rows);
+        if (!rows) return false;
+        g_rows += rows;
+    }
+    if (!g_bodies.empty() && !Put(context, g_bodies, kKeptRows)) g_people.clear();
     return true;
 }
 
@@ -289,12 +327,14 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
     if (count != sizeof(g_camera) / sizeof(float)) return;
     const uint64_t frame = context.Presents();
     // or it is nearly full: what is near comes back in a second
-    if (frame > g_frame + kLongAgo || g_rows > kHigh - kLargest / kWide) ForgetAll();
+    if (frame > g_frame + kLongAgo || g_rows > kKeptRows - kLargest / kWide) ForgetAll();
     g_frame = frame;
     std::memcpy(&g_camera, values, sizeof(g_camera));
     g_target = state.rt.data;
     g_moving.clear();
     g_seen.clear();
+    g_people.clear();
+    g_bodies.clear();
     g_open = true;
 }
 
@@ -307,12 +347,20 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     g_drawn++;
     uint32_t flags = 0;
     float hole = 0;
-    if (!ray_mesh::Solid(s, flags, hole) || ray_mesh::FindBones(s, a)) return;
-    const uint64_t key = ray_mesh::Key(a, nullptr);
+    if (!ray_mesh::Solid(s, flags, hole)) return;
+    const ray_mesh::Bones bones = ray_mesh::FindBones(s, a);
+    if (bones && g_learning) return;
+    const uint64_t key = ray_mesh::Key(a, bones);
     if (!key) return;
     Thing thing{.shape = key};
     Place(s, thing.rows);
     if (!g_learning && !g_seen.insert(gpu::Hash(thing.rows, sizeof(thing.rows), key)).second) return;
+    if (bones) {
+        // the matrices of a person's bones place it in the world by themselves
+        const Vec3 to = Vec3{bones[0][3], bones[1][3], bones[2][3]} - g_camera.place;
+        if (Dot(to, to) < kPeopleNear * kPeopleNear) AddPerson(a, bones, thing);
+        return;
+    }
     if (!g_shapes.contains(key)) {
         static std::vector<Vec3> corners;
         if (!Read(s, a, flags, hole, g_learning && g_block, corners)) corners.clear();  // not to be read again
@@ -380,10 +428,7 @@ gpu::Picture* Find(gpu::RenderContext& context, const Vec3& way, Map& map) {
         things = 0;
         corners = 0;
     };
-    const auto add = [&](const Thing& t) {
-        const auto found = g_shapes.find(t.shape);
-        if (found == g_shapes.end() || !found->second.count) return;
-        const Shape& shape = found->second;
+    const auto put = [&](const Thing& t, const Shape& shape) {
         Drawn& d = c.drawn[things];
         Vec3 at;
         float larger = 0;
@@ -402,7 +447,12 @@ gpu::Picture* Find(gpu::RenderContext& context, const Vec3& way, Map& map) {
         corners += shape.count;
         if (++things == kMost) draw();
     };
+    const auto add = [&](const Thing& t) {
+        const auto found = g_shapes.find(t.shape);
+        if (found != g_shapes.end() && found->second.count) put(t, found->second);
+    };
     for (const Thing& t : g_moving) add(t);
+    for (const Person& p : g_people) put(p.thing, p.shape);
     for (const auto& [_, parts] : g_learned)
         for (const Thing& t : parts) add(t);
     draw();

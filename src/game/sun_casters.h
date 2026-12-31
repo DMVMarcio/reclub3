@@ -3,7 +3,7 @@
 #include "gpu/render_hooks.h"
 #include "gpu/vertex.h"
 
-// The shadow that cars, trees, lamp posts and other things of the street throw in the light of the sun or the moon, on
+// The shadow that cars, people, trees, lamp posts and other things of the street throw in the light of the sun or the moon, on
 // any graphics card. That of buildings is city_shade.cpp's.
 namespace sun_casters {
 
