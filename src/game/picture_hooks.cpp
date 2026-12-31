@@ -325,7 +325,7 @@ public:
         if (puffs::Take(state, vertices, stride) || rain::Take(state, vertices, stride)) return false;
         bool kept = key_prompts::Draw(state, vertices, stride);
         wide_picture::Draw(state, vertices, stride);
-        gauges::Draw(state);
+        gauges::Draw(state, vertices, stride);
         scene_pass::BeforeDraw(state);
         car_paint::BeforeDraw(state);
         window_rooms::BeforeDraw(state);

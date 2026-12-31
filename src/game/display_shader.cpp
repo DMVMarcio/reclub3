@@ -20,7 +20,16 @@ float4 displaytap(Texture2D t, SamplerState s, float2 uv) {
     t.GetDimensions(size.x, size.y);
     float2 dx = ddx(uv) * size, dy = ddy(uv) * size;
     float pixel = max(length(dx), length(dy)); // of the screen, in the texture's
-    if (pixel > 0.85) return plain;
+    if (pixel > 0.85) {
+        if (pixel < 1.2) return plain;
+        // one of the pixel's many would leave steps along lines: its four quarters
+        float4 sum = 0;
+        [unroll] for (int i = 0; i < 4; i++) {
+            float4 c = t.Sample(s, uv + ddx(uv) * (i % 2 ? 0.25 : -0.25) + ddy(uv) * (i / 2 ? 0.25 : -0.25));
+            sum += float4(c.rgb * c.a, c.a) / 4;
+        }
+        return sum.a > 0.002 ? float4(sum.rgb / sum.a, sum.a) : float4(plain.rgb, 0);
+    }
     float2 p = uv * size - 0.5, f = frac(p), from = floor(p) + 0.5;
     float2 g = 1 - f;
     float2 w[4] = {g * g * g / 6, (4 - 6 * f * f + 3 * f * f * f) / 6, (4 - 6 * g * g + 3 * g * g * g) / 6,

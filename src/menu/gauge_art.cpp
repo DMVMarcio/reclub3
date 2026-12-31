@@ -1,5 +1,7 @@
 #include "menu/gauge_art.h"
 
+#include "menu/sheet_art.h"
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -59,6 +61,25 @@ public:
     // angles in degrees from the top, clockwise
     void Arc(PointF at, float radius, float width, float from, float to, const Ink& ink) {
         Gdiplus::Pen pen(Of(ink), width);
+        to_.DrawArc(&pen, at.X - radius, at.Y - radius, radius * 2, radius * 2, from - 90, to - from);
+    }
+    // the same from one ink to another, most of the change near its start; of one stroke, so that its edges are smooth
+    void Faded(PointF at, float radius, float width, float from, float to, const Ink& a, const Ink& b) {
+        const auto high = [&](float angle) {
+            return at.Y - radius * std::cos(angle * std::numbers::pi_v<float> / 180);
+        };
+        constexpr INT kSteps = 4;
+        const Gdiplus::REAL places[kSteps] = {0, 0.12f, 0.35f, 1};
+        constexpr float kLight[kSteps] = {1, 0.42f, 0.07f, 0};
+        Gdiplus::Color colors[kSteps];
+        for (INT i = 0; i < kSteps; i++) {
+            const auto mix = [&](float x, float y) { return y + (x - y) * kLight[i]; };
+            colors[i] = Of({.own = mix(a.own, b.own), .tint = mix(a.tint, b.tint), .alpha = mix(a.alpha, b.alpha)});
+        }
+        Gdiplus::LinearGradientBrush brush(PointF{at.X, high(from) - width}, PointF{at.X, high(to) + width}, colors[0],
+                                           colors[kSteps - 1]);
+        brush.SetInterpolationColors(colors, places, kSteps);
+        Gdiplus::Pen pen(&brush, width);
         to_.DrawArc(&pen, at.X - radius, at.Y - radius, radius * 2, radius * 2, from - 90, to - from);
     }
     void Line(PointF a, PointF b, float width, const Ink& ink) {
@@ -144,17 +165,16 @@ struct Scale {
 };
 
 void DrawSpeed(Layer& to, int end, bool metric) {
-    const PointF kRing{55.3f, 71.8f}, kFace{53.4f, 71.5f};
-    constexpr float kFaceRadius = 45.8f;
+    // The game takes 108 pixels of the picture, from its left and bottom, and turns the pieces of the bar of damage
+    // around their middle, 52 from each side. On the console neither ring nor face stand there, and the ring is cut
+    const PointF kFace{56, 72};
+    constexpr float kFaceRadius = 45.3f;
     // the case: a thin ring, thick at the lower right
-    to.Arc(kRing, 52.9f, 1.3f, 180, 440, {.own = 0.36f});
-    to.Arc(kRing, 53.6f, 0.4f, 180, 440, {.own = 0.1f, .alpha = 0.7f});
-    for (int i = 0; i < 105; i++) {
-        float light = std::exp(-float(i) / 9.0f);
-        float from = 76 + float(i);
-        to.Arc(kRing, 50.4f, 7, from, from + 1.4f, {.own = 0.14f + 0.55f * light});
-        to.Arc(kRing, 52.4f, 1.6f, from, from + 1.4f, {.own = 0.32f + 0.4f * light});
-    }
+    constexpr float kEdge = 51.7f, kRim = 1.2f, kThick = 4.8f, kFrom = 75.3f, kTo = 183.7f;
+    to.Arc(kFace, kEdge, 0.7f, 0, 360, {.own = 0.1f, .alpha = 0.6f});
+    to.Faded(kFace, kEdge - kThick / 2, kThick, kFrom, kTo, {.own = 0.69f}, {.own = 0.14f});
+    to.Arc(kFace, kEdge - kRim / 2, kRim, kTo, 360 + kFrom, {.own = 0.36f});
+    to.Faded(kFace, kEdge - kRim / 2, kRim, kFrom, kTo, {.own = 0.72f}, {.own = 0.34f});
     // the face, lit from the upper left, darker towards its edge
     to.Disc(kFace, kFaceRadius + 0.8f, {.tint = 0.18f});
     to.Disc(kFace, kFaceRadius, {.tint = 0.5f});
@@ -166,7 +186,9 @@ void DrawSpeed(Layer& to, int end, bool metric) {
     to.Arc(kFace, 16, 4.6f, -135, 84, {.tint = 0.62f});
     to.Arc(kFace, 16, 4.6f, 90, 128, {.tint = 0.28f});
 
-    const Scale scale{kFace, {55.2f, 76.5f}, 44.2f, -130, 119};
+    // where the needle turns and how far, as hudSpeedometerShared (0x5075FC) has it: not in the middle of the face, and
+    // half a pixel on as it comes out on the screen
+    const Scale scale{kFace, {52.5f, 78.5f}, 43.7f, -130, 119};
     int labels = end / 25;
     constexpr int kSmall = 5;
     for (int i = 0; i <= labels * kSmall; i++) {
@@ -186,11 +208,11 @@ void DrawSpeed(Layer& to, int end, bool metric) {
                 {.tint = 0.26f});
     }
     to.Text({kFace.X, 107.4f}, 6.4f, 1, metric ? L"KM/H" : L"M/H", true, kBlack, 0.8f, {.tint = 0.86f});
-    // the needle the game cuts out, and its middle
-    to.Fill({{119.7f, 76}, {120.3f, 76}, {121.1f, 116}, {118.9f, 116}}, kBlack);
-    to.Fill({{118.2f, 113}, {121.8f, 113}, {121.8f, 122.5f}, {118.2f, 122.5f}}, kBlack);
-    to.Disc({120, 115}, 3.8f, kBlack);
-    to.Disc({120, 115}, 1.9f, {.tint = 1});
+    // the needle the game cuts out, from x 113 to 122, and turns around (118, 116)
+    to.Fill({{117.7f, 76}, {118.3f, 76}, {119.1f, 116}, {116.9f, 116}}, kBlack);
+    to.Fill({{116.2f, 113}, {119.8f, 113}, {119.8f, 122.5f}, {116.2f, 122.5f}}, kBlack);
+    to.Disc({118, 116}, 3.8f, kBlack);
+    to.Disc({118, 116}, 1.9f, {.tint = 1});
     to.Fill({{117.5f, 11}, {118.5f, 11}, {119.4f, 48}, {116.6f, 48}}, kBlack);
     to.Fill({{114.4f, 47.5f}, {121.6f, 47.5f}, {121.6f, 54}, {120, 54}, {120, 59}, {116, 59}, {116, 54}, {114.4f, 54}},
             kBlack);
@@ -246,9 +268,9 @@ void DrawRevs(Layer& to, int end) {
     to.Text({kMiddle.X + 1, 112}, 5.2f, 1.25f, L"RPM", true, {.own = 0.85f});
 
     // the gear: its lamp, then what is written on it
-    const PointF kLamp{20.3f, 21};
+    const PointF kLamp{21.4f, 21};  // of what the game takes, from 2 to 42 across, in the middle
     to.Disc(kLamp, 19, {.own = 0.14f});
-    to.Shaded(kLamp, 15.6f, {8, 10}, {.tint = 1}, {35, 30}, {.tint = 0.8f});
+    to.Shaded(kLamp, 15.6f, {9, 10}, {.tint = 1}, {36, 30}, {.tint = 0.8f});
     to.Arc(kLamp, 14.6f, 1.4f, 55, 125, {.own = 0.25f, .tint = 0.75f, .alpha = 0.55f});
     for (const Gear& gear : Gears()) {
         constexpr float kWide = 13, kHigh = 11.5f, kLean = 3;
@@ -272,6 +294,9 @@ void DrawRevs(Layer& to, int end) {
 }  // namespace
 
 Picture Draw(Gauge gauge, int finer, bool metric) {
+    if (gauge == Gauge::Map) return sheet_art::DrawMap(finer);
+    if (gauge == Gauge::Bars) return sheet_art::DrawBars(finer);
+    if (gauge == Gauge::Damage) return sheet_art::DrawDamage(finer);
     static const ULONG_PTR started = [] {
         ULONG_PTR token = 0;
         Gdiplus::GdiplusStartupInput input;

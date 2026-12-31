@@ -3,13 +3,29 @@
 #include <vector>
 
 // The race's gauges, drawn finer than the console's pictures of them and laid out as those are: what the game cuts out
-// of one is in the same place of the other.
+// of one is in the same place of the other. The small map's frame and the bars are in sheet_art.h.
 namespace gauge_art {
 
-enum class Gauge { Speed175, Speed200, Speed250, Revs6, Revs9, Revs10, Revs16 };  // by where the scale ends
+enum class Gauge {
+    Speed175,
+    Speed200,
+    Speed250,
+    Revs6,
+    Revs9,
+    Revs10,
+    Revs16,
+    Map,
+    Bars,
+    Damage
+};  // by where the scale ends
 constexpr bool IsSpeed(Gauge gauge) { return gauge <= Gauge::Speed250; }
 
-constexpr int kSide = 128;  // of the console's pictures, both ways
+// of the console's pictures, both ways
+constexpr int kSide = 128, kSheetSide = 256, kDamageSide = 32;
+constexpr int Side(Gauge gauge) {
+    if (gauge == Gauge::Damage) return kDamageSide;
+    return gauge == Gauge::Map || gauge == Gauge::Bars ? kSheetSide : kSide;
+}
 
 // The player's colour for the display goes over part of a gauge: a pixel is own + tint * colour
 struct Picture {
