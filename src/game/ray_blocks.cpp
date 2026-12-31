@@ -25,8 +25,7 @@ constexpr uint32_t kSolidPhases[] = {2, 8, 0x40};  // the ground, what stands on
 constexpr uint32_t kSolidProp = 0x4640B8, kLampPost = 0x464288;  // vtables
 constexpr uint32_t kPropPlace = 0x48;
 
-// metres from the camera: of blocks beside the metres around them, and of props. What is as much farther is forgotten
-constexpr float kBlocksNear = 160, kPropsNear = 70, kLeaves = 1.3f;
+constexpr float kLeaves = 1.3f;     // times as far as it is taught, what is forgotten
 constexpr uint32_t kAFrame = 8;     // things taught in one
 constexpr uint32_t kLook = 10;      // frames from one look around to the next
 constexpr uint32_t kTryAgain = 40;  // frames, when its textures or shaders were not there yet
@@ -36,6 +35,7 @@ struct Block {
     uint32_t at;
     Vec3 place, middle;
     float around;
+    uint32_t prop = 0;  // 1 for one
 };
 struct Known {
     Vec3 place;
@@ -56,7 +56,7 @@ std::vector<std::pair<uint32_t, bool>> g_answers;
 std::atomic<bool> g_gone = false;
 
 void Post(ray_blocks::Order::What what, const Block& b) {
-    ray_blocks::Order o{.what = what, .block = b.at};
+    ray_blocks::Order o{.what = what, .block = b.at, .prop = b.prop};
     std::ranges::copy(b.place, o.place);
     std::ranges::copy(b.middle, o.middle);
     d3d::Post(scene::kRayBlock, reinterpret_cast<const float*>(&o), sizeof(o) / sizeof(float));
@@ -91,7 +91,7 @@ void ForgetCity() {
 }
 
 // what of the city is near, once in a while: some of it may be new, moved or gone
-void Look(const Vec3& from) {
+void Look(const Vec3& from, float blocks, float props) {
     g_wanted.clear();
     for (auto& [at, known] : g_known) known.near = false;
     auto see = [&](const Block& b, float reach) {
@@ -113,11 +113,11 @@ void Look(const Vec3& from) {
             if (city_blocks::Is(at) && city_blocks::Loaded(at)) g_blocks.push_back(Read(at));
         }
     }
-    for (const Block& b : g_blocks) see(b, kBlocksNear);
+    for (const Block& b : g_blocks) see(b, blocks);
     city_parts::ForEachProp([&](uint32_t prop) {
         if (R32(prop) != kSolidProp && R32(prop) != kLampPost) return;
         const Vec3 place = city_parts::Read(prop + kPropPlace);
-        see({.at = prop, .place = place, .middle = place, .around = 0}, kPropsNear);
+        see({.at = prop, .place = place, .middle = place, .around = 0, .prop = 1}, props);
     });
     std::erase_if(g_known, [](const auto& k) {
         if (!k.second.near) Post(ray_blocks::Order::kForget, {.at = k.first});
@@ -147,7 +147,7 @@ void Draw(X86Context& ctx, const Block& b) {
 
 namespace ray_blocks {
 
-void Teach(X86Context& ctx, const scene::Camera& camera) {
+void Teach(X86Context& ctx, const scene::Camera& camera, float blocks, float props) {
     const city_blocks::List list = city_blocks::All();
     const uint32_t first = list.at ? R32(list.at) : 0;
     if (list.at != g_list.at || list.count != g_list.count || first != g_first) {
@@ -155,7 +155,7 @@ void Teach(X86Context& ctx, const scene::Camera& camera) {
         g_list = list;
         g_first = first;
     }
-    if (g_gone.exchange(false)) g_known.clear(), g_wanted.clear();
+    if (g_gone.exchange(false)) ForgetCity();
     if (!list.at) return;
     {
         std::lock_guard lock(g_lock);
@@ -167,7 +167,7 @@ void Teach(X86Context& ctx, const scene::Camera& camera) {
         }
         g_answers.clear();
     }
-    if (g_frame++ % kLook == 0) Look(camera.place);
+    if (g_frame++ % kLook == 0) Look(camera.place, blocks, props);
     if (g_wanted.empty()) return;
 
     // some of the game's drawing is written as commands, which must come before and after ours in their order

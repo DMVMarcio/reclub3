@@ -1,7 +1,7 @@
 // Sunlight and moonlight. On the console the city has the light of its hour painted on: walls that face the sun are
 // warmer at dusk, whatever stands before them, and no building throws a shadow. Here what faces the sun or the moon gets
-// their light on top of that where nothing is in its way: city_shade.cpp knows it for the whole city, and with ray tracing
-// what is near the camera, cars, trees and people too, throws a shadow of its own.
+// their light on top of that where nothing is in its way: city_shade.cpp knows it for the whole city, sun_casters.cpp for
+// the cars and trees near the camera, and with ray tracing all that is near it, people too, throws a shadow of its own.
 //
 // The air between the buildings shows the same light as beams.
 #include "game/sky_light.h"
@@ -19,6 +19,7 @@
 #include "game/materials.h"
 #include "game/menus.h"
 #include "game/ray_scene.h"
+#include "game/sun_casters.h"
 #include "game/sun_moon.h"
 #include "game/view.h"
 #include "game/weather.h"
@@ -43,10 +44,11 @@ struct Constants {
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 struct LightConstants : Constants {
+    sun_casters::Map casters;
     crowns::List crowns;
 };
 
-#define SKY_CONSTANTS "float3 sun; float thick; float3 colour; float traced;" SHADE_LAND CROWNS
+#define SKY_CONSTANTS "float3 sun; float thick; float3 colour; float traced;" SHADE_LAND CASTERS_MAP CROWNS
 
 const std::string kHlsl = VIEW_HLSL(
     "float3 eye_right; float un0; float3 eye_up; float un1; float3 eye_back; float un2; "
@@ -54,6 +56,7 @@ const std::string kHlsl = VIEW_HLSL(
 Texture2D<float4> picture : register(t1);
 Texture2D<float4> shade : register(t2);
 Texture2D<float4> lit : register(t3);
+#define casters lit  // without rays, the picture of sun_casters.cpp is there instead
 SamplerState clamped : register(s0);
 
 static const float MOST = 0.75;
@@ -62,7 +65,7 @@ static const int STEPS = 20;
 
 float3 World(float3 v) { return eye_right * v.x + eye_up * v.y + eye_back * v.z; }
 float3 Seen(float3 v) { return float3(dot(v, eye_right), dot(v, eye_up), dot(v, eye_back)); }
-)" SHADE_HLSL CROWNS_HLSL R"(
+)" SHADE_HLSL CASTERS_HLSL CROWNS_HLSL R"(
 // over a few pixels, for the flat faces of cars to blend
 float3 Facing(float2 pixel, float3 at) {
     float3 sum = Normal(pixel, at);
@@ -107,6 +110,13 @@ float4 light(float4 p : SV_Position) : SV_Target {
     } else {
         // off the surface and its own cell, which is as dark as it is high
         comes = Shade(eye_place + World(at + normal * 1.6) + sun * 2.2, 0.1);
+        if (comes > 0) {
+            // a crown's own cards would throw their straight shadows on each other: from where it ends
+            float along = dot(crown.xyz, way);
+            float out_ = crown.w > 0.5 ? sqrt(max(along * along + 1.08 - dot(crown.xyz, crown.xyz), 0)) - along : 0;
+            float3 from = eye_place + World(at + Normal(p.xy, at) * (0.05 + 0.002 * -at.z)) + sun * out_ * radius;
+            comes *= PastCasters(from, sun, Turn(p.xy));
+        }
     }
     if (comes <= 0.003) return 0;
     float3 seen = picture.Load(int3(p.xy, 0)).rgb;
@@ -225,7 +235,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     std::memcpy(&g_sent, values, sizeof(g_sent));
     g_known = g_sent.colour[1] > 0;
     if (!g_known || !Wanted()) return;
-    LightConstants c{g_sent, crowns::Shown()};
+    LightConstants c{g_sent, {}, crowns::Shown()};
     // no light before its shadows: walls in the dark would flash up as a city begins
     gpu::Picture* shade = city_shade::Find(context, {c.way[0], c.way[1], c.way[2]}, c.land);
     if (!shade) return Prepare(context, "light", *picture, g_light_ready);
@@ -243,9 +253,11 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
                                             .bytes = sizeof(c),
                                             .rect = rect});
     }
+    gpu::Picture* way = c.traced > 0 ? g_lit : nullptr;
+    if (!way && sun_casters::Wanted()) way = sun_casters::Find(context, {c.way[0], c.way[1], c.way[2]}, c.casters);
     gpu::PassInfo pass{.hlsl = kHlsl.c_str(),
                        .ps = "light",
-                       .in = {read, seen, shade, c.traced > 0 ? g_lit : nullptr},
+                       .in = {read, seen, shade, way},
                        .constants = &c,
                        .bytes = sizeof(c),
                        .blend = gpu::PassBlend::Add};

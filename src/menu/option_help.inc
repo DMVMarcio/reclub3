@@ -466,17 +466,30 @@
   "mostra um clarão onde fica o sol, e não tem lua."}},
 {"SKY LIGHT", 1,
  {"The sun and the moon light the streets, walls and cars that face them, and buildings cast shadows across the "
-  "city. With Ray Traced Shadows, cars, trees and people cast theirs too.",
+  "city. With Ray Traced Shadows, people cast theirs too.",
   "El sol y la luna iluminan las calles, paredes y coches que tienen delante, y los edificios proyectan sombras "
-  "sobre la ciudad. Con las sombras por trazado de rayos, también los coches, árboles y personas.",
+  "sobre la ciudad. Con las sombras por trazado de rayos, también las personas.",
   "Le soleil et la lune éclairent les rues, les murs et les voitures qui leur font face, et les bâtiments "
-  "projettent leur ombre sur la ville. Avec les ombres en ray tracing, les voitures, arbres et passants aussi.",
+  "projettent leur ombre sur la ville. Avec les ombres en ray tracing, les passants aussi.",
   "Sonne und Mond beleuchten Straßen, Wände und Autos, die ihnen zugewandt sind, und Gebäude werfen Schatten über "
-  "die Stadt. Mit Raytracing-Schatten tun das auch Autos, Bäume und Menschen.",
+  "die Stadt. Mit Raytracing-Schatten tun das auch Menschen.",
   "Il sole e la luna illuminano strade, muri e auto rivolti verso di loro, e gli edifici proiettano ombre sulla "
-  "città. Con le ombre in ray tracing, anche auto, alberi e persone.",
+  "città. Con le ombre in ray tracing, anche le persone.",
   "O sol e a lua iluminam as ruas, paredes e carros virados para eles, e os prédios fazem sombra pela cidade. Com "
-  "as sombras em ray tracing, carros, árvores e pessoas também fazem."}},
+  "as sombras em ray tracing, as pessoas também fazem."}},
+{"SUN SHADOWS", 1,
+ {"Cars, trees, lamp posts and signs near you cast shadows from the sun and the moon, on any graphics card. Ray Traced "
+  "Shadows takes its place when it is on.",
+  "Los coches, árboles, farolas y señales cercanos proyectan sombras de sol y de luna, con cualquier tarjeta "
+  "gráfica. Las sombras por trazado de rayos ocupan su lugar si están activadas.",
+  "Les voitures, arbres, réverbères et panneaux proches projettent leur ombre au soleil et à la lune, avec "
+  "n'importe quelle carte graphique. Les ombres en ray tracing prennent le relais si elles sont activées.",
+  "Autos, Bäume, Laternen und Schilder in der Nähe werfen Schatten von Sonne und Mond, mit jeder Grafikkarte. "
+  "Raytracing-Schatten treten an ihre Stelle, wenn sie aktiv sind.",
+  "Auto, alberi, lampioni e cartelli vicini proiettano ombre di sole e di luna, con qualsiasi scheda grafica. Le "
+  "ombre in ray tracing ne prendono il posto se sono attive.",
+  "Carros, árvores, postes e placas por perto fazem sombra de sol e de lua, em qualquer placa de vídeo. As sombras "
+  "em ray tracing tomam o lugar dela quando ligadas."}},
 {"SKY BEAMS", 1,
  {"The light of the sun and the moon shows in the air between the buildings, more in cloudy weather.",
   "La luz del sol y de la luna se ve en el aire entre los edificios, más con tiempo nublado.",

@@ -46,6 +46,7 @@ enum class PassBlend : uint8_t {
     Alpha,     // weighed by the source's alpha
     Multiply,  // the target times the source
     Add,
+    Max,  // the larger of both, as a depth test would keep
 };
 
 // a full screen triangle, or `vertices` of triangles its vertex shader places by SV_VertexID, in shader model 5 HLSL:

@@ -267,6 +267,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Percent("EXPOSURE", picture_look::g_exposure, picture_look::kExposures));
             out.push_back(Switch("SUN AND MOON", effects::g_sun_moon));
             out.push_back(Switch("SKY LIGHT", effects::g_sky_light));
+            if (effects::g_sky_light) out.push_back(Switch("SUN SHADOWS", effects::g_sun_shadows));
             out.push_back(Switch("SKY BEAMS", effects::g_sky_beams));
             out.push_back(Switch("SUN RAYS", effects::g_sun_rays));
             break;

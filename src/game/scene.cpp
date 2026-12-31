@@ -1,6 +1,7 @@
 // Sends our passes over the city to the renderer, once a frame and view.
 #include "game/scene.h"
 
+#include <algorithm>
 #include <bit>
 
 #include "common/ray_tracing.h"
@@ -34,6 +35,7 @@
 #include "game/sky_light.h"
 #include "game/steam.h"
 #include "game/street_air.h"
+#include "game/sun_casters.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
 #include "game/tyre_marks.h"
@@ -108,12 +110,14 @@ void BeginScene(X86Context& ctx, uint8_t*) {
     weather::Step();
     lightning::Step(CameraToCome());
     const bool detail = foliage::Watched();
-    if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted() && !detail) return;
+    const bool casters = sun_casters::Wanted();
+    if (!scene_pass::Wanted() && !ray_tracing::Any() && !car_paint::Wanted() && !detail && !casters) return;
     SendDrawing(ctx);
     scene::Camera camera = CameraToCome();
     if (car_paint::Wanted()) car_paint::SendBegin(camera);
     if (car_wear::Wanted()) car_wear::Step(camera.place);
     if (ray_tracing::Any()) ray_scene::SendBegin(camera);
+    if (casters) sun_casters::SendBegin(camera);
     if (detail) foliage::SendBegin(camera);
     if (!scene_pass::Wanted()) return;
     scene_pass::SendBegin(camera);
@@ -206,7 +210,14 @@ void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp != kCarPhase) return;
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
         As(kSkyLight, [&] { city_shape::Gather(ctx); });
-    if (ray_tracing::Any()) As(kRayScene, [&] { ray_blocks::Teach(ctx, ReadCamera()); });
+    const bool rays = ray_tracing::Any(), casters = sun_casters::Wanted();
+    if (rays || casters) {
+        const float shadows = casters ? sun_casters::kNear : 0;
+        As(rays ? kRayScene : kSkyLight, [&] {
+            ray_blocks::Teach(ctx, ReadCamera(), std::max(shadows, rays ? ray_blocks::kBlocksNear : 0),
+                              std::max(shadows, rays ? ray_blocks::kPropsNear : 0));
+        });
+    }
     if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted() &&
         !tyre_marks::Wanted())
         return;

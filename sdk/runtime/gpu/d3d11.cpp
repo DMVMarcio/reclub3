@@ -179,9 +179,9 @@ constexpr DXGI_FORMAT kStencilRead = DXGI_FORMAT_X32_TYPELESS_G8X24_UINT;  // of
 
 // by PassBlend
 constexpr D3D11_BLEND kPassSrc[] = {D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_ZERO,
-                                    D3D11_BLEND_ONE};
+                                    D3D11_BLEND_ONE, D3D11_BLEND_ONE};
 constexpr D3D11_BLEND kPassDest[] = {D3D11_BLEND_ZERO, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA,
-                                     D3D11_BLEND_SRC_COLOR, D3D11_BLEND_ONE};
+                                     D3D11_BLEND_SRC_COLOR, D3D11_BLEND_ONE, D3D11_BLEND_ONE};
 
 struct Tex {
     ComPtr<ID3D11Resource> res;
@@ -773,7 +773,8 @@ void D3D11Backend::CreatePassStates() {
         b.DestBlend = kPassDest[i];
         b.SrcBlendAlpha = D3D11_BLEND_ZERO;
         b.DestBlendAlpha = D3D11_BLEND_ONE;
-        b.BlendOp = b.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        b.BlendOp = PassBlend(i) == PassBlend::Max ? D3D11_BLEND_OP_MAX : D3D11_BLEND_OP_ADD;
+        b.BlendOpAlpha = D3D11_BLEND_OP_ADD;
         b.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         dev_->CreateBlendState(&bd, &pass_blend_[i]);
     }

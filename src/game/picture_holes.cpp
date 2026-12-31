@@ -87,7 +87,11 @@ const Mask* Of(const gpu::State& state, float limit) {
 bool Any(const Mask& mask) { return !mask.open.empty(); }
 
 bool Holed(const Mask& mask, const float a[2], const float b[2], const float c[2]) {
-    if (mask.open.empty()) return false;
+    return Open(mask, a, b, c) > kLittle;
+}
+
+float Open(const Mask& mask, const float a[2], const float b[2], const float c[2]) {
+    if (mask.open.empty()) return 0;
     int looks = 0, holes = 0;
     for (int i = 0; i < kLooks; i++) {
         for (int j = 0; i + j < kLooks; j++) {
@@ -95,12 +99,20 @@ bool Holed(const Mask& mask, const float a[2], const float b[2], const float c[2
             const float u = a[0] * r + b[0] * s + c[0] * t, v = a[1] * r + b[1] * s + c[1] * t;
             const int x = std::min(int((u - std::floor(u)) * float(mask.w)), mask.w - 1),
                       y = std::min(int((v - std::floor(v)) * float(mask.h)), mask.h - 1);
-            if (x < 0 || y < 0) return true;  // no number
+            if (x < 0 || y < 0) return 1;  // no number
             looks++;
             holes += mask.open[size_t(y) * size_t(mask.w) + size_t(x)];
         }
     }
-    return float(holes) > kLittle * float(looks);
+    return float(holes) / float(looks);
+}
+
+float Across(const Mask& mask, const float a[2], const float b[2], const float c[2]) {
+    const auto along = [&](int i) {
+        const auto [low, high] = std::minmax({a[i], b[i], c[i]});
+        return high - low;
+    };
+    return std::max(along(0) * float(mask.w), along(1) * float(mask.h));
 }
 
 void Forget() { g_masks.clear(); }

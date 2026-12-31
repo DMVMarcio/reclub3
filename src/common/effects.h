@@ -45,6 +45,7 @@ inline bool g_lens_drops = true;    // rain on the lens (src/game/lens_drops.cpp
 inline bool g_window_rooms = true;  // rooms stand back from the glass of the city's windows, which reflects the street
 inline bool g_sun_moon = true;      // a disc for the sun and the moon (src/game/sun_moon.cpp)
 inline bool g_sky_light = true;     // their light on the city, and the shadows of buildings (src/game/sky_light.cpp)
+inline bool g_sun_shadows = true;   // and of cars, trees and lamp posts (src/game/sun_casters.cpp)
 inline bool g_sky_beams = true;     // and in the air (src/game/sky_light.cpp)
 inline bool g_low_mist = true;      // banks of it by the water and in low streets (src/game/low_mist.cpp)
 inline bool g_night_sky = true;     // stars, and lights in the distance (src/game/night_sky.cpp)

@@ -40,6 +40,7 @@
 #include "game/scene.h"
 #include "game/scene_pass.h"
 #include "game/sky_light.h"
+#include "game/sun_casters.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
 #include "game/tyre_marks.h"
@@ -120,6 +121,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kClouds:
             return kClouds;
         case scene::kSkyLight:
+        case scene::kSunCasters:
             return kSkyLight;
         case scene::kSunRays:
             return kSunRays;
@@ -162,6 +164,7 @@ public:
         clouds::Reset();
         city_shape::Reset();
         sky_light::Reset();
+        sun_casters::Reset();
         low_mist::Reset();
         grass::Reset();
         foliage::Reset();
@@ -195,6 +198,8 @@ public:
             cost::Scope rays(cost::kRenderer, frame_parts::kRayScene);
             ray_scene::Draw(state, geometry);
         }
+        sun_casters::Draw(state, geometry);
+        if (sun_casters::Learning() && !ray_scene::Learning()) return false;
         if (foliage::Watched()) {
             cost::Scope trees(cost::kRenderer, frame_parts::kTrees);
             foliage::Draw(state, geometry);
@@ -270,6 +275,9 @@ public:
             case scene::kSkyLight:
                 sky_light::Draw(context, state, values, count);
                 break;
+            case scene::kSunCasters:
+                sun_casters::Begin(context, state, values, count);
+                break;
             case scene::kSunRays:
                 sun_rays::Keep(values, count);
                 break;
@@ -328,7 +336,8 @@ public:
                 race_display::Place(values, count);
                 break;
             case scene::kRayBlock:
-                ray_scene::Learn(values, count);
+                if (ray_tracing::Any()) ray_scene::Learn(values, count);
+                sun_casters::Learn(values, count, !ray_tracing::Any());
                 break;
             case scene::kRaysEnd:
                 ray_reflections::DrawCars(context, state);

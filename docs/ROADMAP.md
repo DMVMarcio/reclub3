@@ -192,7 +192,7 @@ Noted with the user. The order agreed for what is left of the two lists above: *
 
 Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
-- Without ray tracing: the city in the paint is made up, and cars and trees cast no shadow of the sun or the moon.
+- Without ray tracing: the city in the paint is made up, and people cast no shadow of the sun or the moon.
 - DLSS and FSR 3 do not know how people, smoke and rain move, which may leave a faint trail.
 - Smoke casts no shadow. The garage and the menus do not have Light and Colour.
 

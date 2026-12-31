@@ -15,6 +15,10 @@ const Mask* Of(const gpu::State& state, float limit);
 bool Any(const Mask& mask);
 // whether more than a little of a triangle is holes, by the places of its corners in the picture
 bool Holed(const Mask& mask, const float a[2], const float b[2], const float c[2]);
+// how much of a triangle is, 0 to 1
+float Open(const Mask& mask, const float a[2], const float b[2], const float c[2]);
+// pixels of the picture along the longest side of its box there
+float Across(const Mask& mask, const float a[2], const float b[2], const float c[2]);
 void Forget();
 
 }  // namespace picture_holes
