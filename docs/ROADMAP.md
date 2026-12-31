@@ -196,7 +196,7 @@ Limits of what exists, worth another look:
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.
-- **Frame generation** (DLSS, FSR): smoother, at the price of some delay.
+- **Frame generation**: done with FSR 3 on any Direct3D 12 card; the one of DLSS, for RTX 40 and 50, is missing.
 - **Quality by the card**: the launcher finds the graphics card and proposes the options.
 - Mods: the other sounds of the PS2 version. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
   controller's buttons, see 1.
@@ -272,7 +272,7 @@ Asked for by the user.
 - Done: the mouse in the game's own menus (`src/game/menu_mouse.cpp`, `src/input/pointer.cpp`; `menu_mouse`).
 - Done: F11 and Alt+Enter (`src/common/full_screen.cpp`), and F9 for the overlay (`src/menu/overlay.cpp`; `overlay`).
 - Done: the mouse on the city's map (`src/game/map_mouse.cpp`): its marks, questions, cities and tutorials.
-- Missing: frame generation, which the overlay would then name.
+- Frame generation shows there with both rates, the screen's and the game's.
 
 ## Beyond the List: Brazilian Portuguese
 

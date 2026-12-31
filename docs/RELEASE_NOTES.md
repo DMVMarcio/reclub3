@@ -24,6 +24,7 @@ Living changelog maintained continuously across chats and AI agents.
 **Everybody in a multiplayer room needs this version.**
 
 ### Added
+- **Frame Generation** (AMD FSR 3) on **any DirectX 12 graphics card**, the RTX 20 and 30 series, AMD and Intel included: a computed frame between every two of the game, about twice the frames on the screen. **Automatic** only works while the game cannot keep up with the monitor, **Always** at all times. Off by default, in Graphics; F9 shows both rates.
 - **Cars from PlayStation 2 mods**: whole cars (`.pck`, with their `_g` and `_o`) become the Xbox's as the mod is installed, with their body, parts, textures and materials, brand new ones included. Packs may bring the game up to 254 cars; the console had room for 127.
 - **Rims, tires, exhausts, brakes, decals and plates from PlayStation 2 mods**: the parts that all vehicles share become the Xbox's too, changed ones and new ones, and are added to the game's own.
 - **Menus from PlayStation 2 mods**: logos, car and brand pictures, loading screens and whole menus (`flash/*.pck`) become the Xbox's, as do loose textures (`texture/*.tex`). What a mod repeats of the original game is left out, so sharp letters and icons stay. Menus may list more than 128 cars.

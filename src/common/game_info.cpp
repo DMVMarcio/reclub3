@@ -3,6 +3,7 @@
 #include "common/addon_folders.h"
 #include "common/draw_distance.h"
 #include "common/effects.h"
+#include "common/frame_generation.h"
 #include "common/frame_rate.h"
 #include "common/free_camera.h"
 #include "common/garage_limits.h"
@@ -273,6 +274,7 @@ const app::GameInfo app::kGame = {
                 {"people_many", nullptr, &draw_distance::g_people_many},
                 {"upscaling", nullptr, &upscaling::g_method},
                 {"upscaling_quality", nullptr, &upscaling::g_quality},
+                {"frame_generation", nullptr, &frame_generation::g_mode},
                 {"volume", nullptr, &volume::g_whole},
                 {"volume_music", nullptr, &volume::g_own[volume::kMusic]},
                 {"volume_effects", nullptr, &volume::g_own[volume::kEffects]},

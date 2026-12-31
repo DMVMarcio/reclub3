@@ -3,6 +3,7 @@
 // and Vulkan, none of which run without one
 #include <dxgiformat.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -113,7 +114,7 @@ public:
     // starts reading one texel of a MakePicture picture; true when texel got one asked for some frames before
     virtual bool ReadTexel(Picture& p, uint32_t x, uint32_t y, void* texel) = 0;
     // for libraries that record into the renderer's own command list, on Direct3D 12 alone: the device and the list, null
-    // elsewhere; a picture's resource, ready for shaders to read or, one of four floats of 16 or 32 bits, to write in any order; and
+    // elsewhere; a picture's resource, ready for shaders to read or, one of R8G8B8A8 or of four floats of 16 or 32 bits, to write in any order; and
     // after such a library, which leaves its own state bound, NativeDone
     struct NativeList {
         void* device = nullptr;
@@ -191,6 +192,10 @@ public:
     // at present, the picture to show in place of the target; null shows the target
     virtual Picture* Frame(RenderContext&, TargetBase&) { return nullptr; }
 
+    // while g_frame_pairs asks for them, on Direct3D 12: the picture halfway between the last frame shown and this one,
+    // of the same size; null when there is none to make
+    virtual Picture* Between(RenderContext&, Picture& /*shown*/) { return nullptr; }
+
     // on the title's thread, as it calls Direct3D
 
     // a draw may change the state, gpu::MarkSimple for its simple ones, and vertices the title gave in the call (null
@@ -203,6 +208,10 @@ public:
 };
 
 inline std::unique_ptr<RenderHooks> g_render_hooks;
+
+inline std::atomic<bool> g_frame_pairs{false};       // the title: show Between's pictures
+inline std::atomic<uint32_t> g_frames_shown{0};      // since the start, while there are pairs
+inline std::atomic<float> g_frame_pairs_busy{0.0f};  // milliseconds a frame takes the GPU, while there are pairs
 
 // from GameInfo::init
 inline void SetRenderHooks(std::unique_ptr<RenderHooks> h) {

@@ -40,6 +40,7 @@
 #include "gpu/shader_builds.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
+#include "gpu/frame_pacer.h"
 #include "gpu/texture_pool.h"
 #include "gpu/pack_memory.h"
 #include "gpu/texturedumper.h"
@@ -61,6 +62,7 @@ constexpr uint32_t kSrvCount = 3 * 32768;
 constexpr uint32_t kSamplerCount = 2048;
 constexpr uint32_t kRtvCount = 1024;
 constexpr uint32_t kOutRtv = kRtvCount + 3;  // past the back buffers: HDR OUTPUT's frame and panel targets
+constexpr uint32_t kPairRtv = kOutRtv + 2;   // and the pictures shown in pairs
 constexpr uint32_t kDsvCount = 256;
 constexpr uint32_t kQueries = 8192;  // occlusion queries in flight, several frames of counted draws
 constexpr uint32_t kNoQuery = ~0u;
@@ -528,7 +530,8 @@ private:
     void ResizeSwap();
     bool ResizeBackBuffers(uint32_t w, uint32_t h, DXGI_FORMAT fmt, DXGI_COLOR_SPACE_TYPE space);
     void UploadGammaRamp();
-    void DrawFrame(Pic* shown, uint32_t bi);
+    void DrawFrame(Pic* shown, ID3D12Resource* to, uint32_t view);
+    bool ui_again_ = false;  // the interface is made, only drawn once more
     bool EnsureOutTargets();
     void DrawHdr10Frame(Pic* shown, D3D12_CPU_DESCRIPTOR_HANDLE bb);
     void BlitFrame(Pic& shown);
@@ -613,6 +616,15 @@ private:
     std::unique_ptr<TexturePool> pool_;
     ComPtr<ID3D12CommandQueue> queue_;
     ComPtr<IDXGISwapChain3> swap_;
+    // g_frame_pairs: the swap chain is the pacer's, which copies these to it
+    ComPtr<ID3D12CommandQueue> pair_queue_;
+    std::unique_ptr<FramePacer> pacer_;
+    ComPtr<ID3D12Resource> pair_[2 * FramePacer::kImages];
+    uint32_t pair_next_ = 0;
+    uint64_t pair_free_ = 0;  // the pacer is done with the pictures of the next pair
+    void SwitchPairs(bool on);
+    bool EnsurePairs();
+    void PresentPair(Pic* between, Pic* shown);
     ComPtr<ID3D12Resource> bb_[kFrames];
     ComPtr<ID3D12Fence> fence_;
     HANDLE event_ = nullptr;
@@ -770,7 +782,8 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     {
         // a renderer swapped in starts while the window thread runs ImGui
         std::lock_guard lock(app::UiLock());
-        ready_ = ImGui_ImplDX12_Init(dev_.Get(), kFrames, DXGI_FORMAT_B8G8R8A8_UNORM, ui_heap_.Get(),
+        // two pictures a frame while they are shown in pairs
+        ready_ = ImGui_ImplDX12_Init(dev_.Get(), kFrames * 2, DXGI_FORMAT_B8G8R8A8_UNORM, ui_heap_.Get(),
                                      ui_heap_->GetCPUDescriptorHandleForHeapStart(),
                                      ui_heap_->GetGPUDescriptorHandleForHeapStart());
     }
@@ -784,6 +797,7 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
 // another renderer may take the window next: the GPU finishes and ImGui lets go first
 D3D12Backend::~D3D12Backend() {
     DropBuilds();
+    pacer_.reset();
     if (ready_) {
         Flush();
         std::lock_guard lock(app::UiLock());
@@ -838,7 +852,8 @@ bool D3D12Backend::CreateSwapChain(HWND hwnd) {
     sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     sd.Flags = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
     ComPtr<IDXGISwapChain1> sc1;
-    if (FAILED(factory_->CreateSwapChainForHwnd(queue_.Get(), hwnd, &sd, nullptr, nullptr, &sc1))) {
+    ID3D12CommandQueue* shows = pair_queue_ ? pair_queue_.Get() : queue_.Get();
+    if (FAILED(factory_->CreateSwapChainForHwnd(shows, hwnd, &sd, nullptr, nullptr, &sc1))) {
         LOGE("d3d12: no swap chain");
         return false;
     }
@@ -868,7 +883,7 @@ void D3D12Backend::CreateHeaps() {
     srv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount, true, srv_heap_);
     smp_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, kSamplerCount, true, smp_heap_);
     static_assert(kOutRtv >= kRtvCount + kFrames);
-    rtv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kOutRtv + 2, false, rtv_heap_);
+    rtv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kPairRtv + 2 * FramePacer::kImages, false, rtv_heap_);
     dsv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsv_heap_);
     CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1, true, ui_heap_);
     for (uint32_t i = kRtvCount; i-- > 0;) free_rtv_.push_back(i);
@@ -1461,7 +1476,8 @@ Picture* D3D12Backend::MakePicture(uint32_t w, uint32_t h, DXGI_FORMAT fmt, cons
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td = Texture2DDesc(fmt, w, h);
     td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    if (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT || fmt == DXGI_FORMAT_R32G32B32A32_FLOAT)
+    if (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT || fmt == DXGI_FORMAT_R32G32B32A32_FLOAT ||
+        fmt == DXGI_FORMAT_R8G8B8A8_UNORM)
         td.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, p->own_state, nullptr,
                                              IID_PPV_ARGS(&p->own)))) {
@@ -3005,6 +3021,38 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count, 
     }
 }
 
+// a swap chain belongs to a queue, and a window has one swap chain at a time
+void D3D12Backend::SwitchPairs(bool on) {
+    pacer_.reset();
+    swap_.Reset();
+    // the old one goes with the context's last reference
+    Flush();
+    pair_next_ = 0;
+    pair_free_ = 0;  // of the next pacer's fence
+    pair_queue_ = on ? FramePacer::MakeQueue(dev_.Get()) : nullptr;
+    if (on && !pair_queue_) g_frame_pairs = false;
+    if (!CreateSwapChain(static_cast<HWND>(app::Window()))) return;
+    if (pair_queue_) pacer_ = std::make_unique<FramePacer>(dev_.Get(), pair_queue_.Get(), swap_.Get());
+    LOGR("d3d12: frames are shown %s", pacer_ ? "in pairs" : "one by one");
+}
+
+bool D3D12Backend::EnsurePairs() {
+    if (pair_[0]) return true;
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    D3D12_RESOURCE_DESC d = Texture2DDesc(hdr_out_ ? kHdr10Format : kBgra, bb_w_, bb_h_);
+    d.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    for (uint32_t i = 0; i < std::size(pair_); i++) {
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr,
+                                                 IID_PPV_ARGS(&pair_[i])))) {
+            LOGE("d3d12: no %ux%u pictures for pairs of frames", bb_w_, bb_h_);
+            for (auto& p : pair_) p.Reset();
+            return false;
+        }
+        dev_->CreateRenderTargetView(pair_[i].Get(), nullptr, Cpu(rtv_heap_.Get(), kPairRtv + i, rtv_inc_));
+    }
+    return true;
+}
+
 void D3D12Backend::ResizeSwap() {
     HWND hwnd = static_cast<HWND>(app::Window());
     RECT rc;
@@ -3012,12 +3060,16 @@ void D3D12Backend::ResizeSwap() {
     uint32_t w = std::max<LONG>(rc.right - rc.left, 1);
     uint32_t h = std::max<LONG>(rc.bottom - rc.top, 1);
     bool hdr = hdr_.on && app::Get().hdr_output;
-    if (w == bb_w_ && h == bb_h_ && hdr == hdr_want_) return;
+    const bool pairs = g_frame_pairs;
+    if (w == bb_w_ && h == bb_h_ && hdr == hdr_want_ && pairs == !!pacer_) return;
+    if (pacer_) pacer_->Drain();
     Flush();
     for (auto& f : frames_) {
         if (f.fence) WaitFence(f.fence);
     }
     for (auto& b : bb_) b.Reset();
+    for (auto& p : pair_) p.Reset();
+    if (pairs != !!pacer_) SwitchPairs(pairs);
     hdr_want_ = hdr;
     hdr_out_ = hdr && ResizeBackBuffers(w, h, kHdr10Format, DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
     if (!hdr_out_) ResizeBackBuffers(w, h, kBgra, DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
@@ -3102,6 +3154,12 @@ void D3D12Backend::BlitFrame(Pic& shown) {
 
 void D3D12Backend::RenderUi() {
     std::lock_guard lock(app::UiLock());
+    if (ui_again_) {
+        ID3D12DescriptorHeap* uh[] = {ui_heap_.Get()};
+        cl_->SetDescriptorHeaps(1, uh);
+        ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cl_.Get());
+        return;
+    }
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
@@ -3112,10 +3170,10 @@ void D3D12Backend::RenderUi() {
     ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cl_.Get());
 }
 
-void D3D12Backend::DrawFrame(Pic* shown, uint32_t bi) {
+void D3D12Backend::DrawFrame(Pic* shown, ID3D12Resource* to, uint32_t view) {
     D3D12_RESOURCE_STATES bs = D3D12_RESOURCE_STATE_PRESENT;
-    Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    D3D12_CPU_DESCRIPTOR_HANDLE rh = Cpu(rtv_heap_.Get(), kRtvCount + bi, rtv_inc_);
+    Transition(to, bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    D3D12_CPU_DESCRIPTOR_HANDLE rh = Cpu(rtv_heap_.Get(), view, rtv_inc_);
     float black[4] = {0, 0, 0, 1};
     cl_->ClearRenderTargetView(rh, black, 0, nullptr);
     if (hdr_out_ && EnsureOutTargets()) {
@@ -3126,7 +3184,19 @@ void D3D12Backend::DrawFrame(Pic* shown, uint32_t bi) {
         if (shown) BlitFrame(*shown);
         RenderUi();
     }
-    Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);
+    Transition(to, bs, D3D12_RESOURCE_STATE_PRESENT);
+}
+
+// recorded and handed to the pacer; the frame first, whose interface the other one shows again
+void D3D12Backend::PresentPair(Pic* between, Pic* shown) {
+    const uint32_t at = pair_next_;
+    DrawFrame(shown, pair_[at].Get(), kPairRtv + at);
+    if (between) {
+        Begin();
+        ui_again_ = true;
+        DrawFrame(between, pair_[at + 1].Get(), kPairRtv + at + 1);
+        ui_again_ = false;
+    }
 }
 
 // HDR OUTPUT's frame and panel targets at the back buffers' size
@@ -3248,9 +3318,16 @@ void D3D12Backend::Present(const Surface& front) {
     if (ramp_dirty_) UploadGammaRamp();
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
-    uint32_t bi = swap_->GetCurrentBackBufferIndex();
+    const bool pairs = pacer_ && EnsurePairs();
+    Pic* between = pairs && shown && hooks_ ? static_cast<Pic*>(hooks_->Between(*this, *shown)) : nullptr;
     clock_.Mark(cost::kShown);
-    DrawFrame(shown, bi);
+    if (pairs) {
+        queue_->Wait(pacer_->Done(), pair_free_);
+        PresentPair(between, shown);
+    } else if (!pacer_) {
+        const uint32_t bi = swap_->GetCurrentBackBufferIndex();
+        DrawFrame(shown, bb_[bi].Get(), kRtvCount + bi);
+    }
     clock_.EndFrame();
     Submit(false);
     present_fence_[presents_ % (kFrames + 1)].store(fence_value_);
@@ -3263,7 +3340,14 @@ void D3D12Backend::Present(const Surface& front) {
         bool vsync = app::Get().vsync;
         auto perf_swap = PerfClock::now();
         cost::Scope waits(cost::kRenderer, cost::kWaits);
-        swap_->Present(vsync ? 1 : 0, !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+        const UINT interval = vsync ? 1 : 0, flags = !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
+        if (pairs) {
+            pair_free_ = pacer_->Show({between ? pair_[pair_next_ + 1].Get() : nullptr, pair_[pair_next_].Get(),
+                                       fence_.Get(), fence_value_, interval, flags});
+            pair_next_ = (pair_next_ + 2) % uint32_t(std::size(pair_));
+        } else if (!pacer_) {
+            swap_->Present(interval, flags);
+        }
         g_perf.swap += PerfMs(perf_swap);
         shown_t_ = now;
     }

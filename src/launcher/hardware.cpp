@@ -15,6 +15,7 @@
 #include "app/panel.h"
 #include "common/library.h"
 #include "common/ray_tracing.h"
+#include "common/frame_generation.h"
 #include "common/upscaling.h"
 #include "common/utf8.h"
 #include "core/log.h"
@@ -94,12 +95,14 @@ void Offer() {
     const Card& card = Get();
     bool d3d12 = app::Get().renderer == app::Renderer::D3D12;
     upscaling::g_available[upscaling::kFsr3] = d3d12 && card.fsr3;
+    frame_generation::g_available = d3d12 && card.fsr3;  // of the same library
     upscaling::g_available[upscaling::kDlss] = d3d12 && card.dlss && download::Installed();
     ray_tracing::g_available = (d3d12 || app::Get().renderer == app::Renderer::Vulkan) && card.rays;
 }
 
 void TakeBack() {
     upscaling::g_available[upscaling::kFsr3] = false;
+    frame_generation::g_available = false;
     upscaling::g_available[upscaling::kDlss] = false;
     ray_tracing::g_available = false;
 }

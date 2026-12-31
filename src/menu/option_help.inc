@@ -160,6 +160,19 @@
   "richiede una scheda NVIDIA RTX; FSR 1 funziona su tutte.",
   "Renderiza em resolução menor e reconstrói a imagem para melhorar o desempenho. O DLSS requer uma placa NVIDIA "
   "RTX; o FSR 1 funciona em qualquer placa."}},
+{"FRAME GENERATION", 0,
+ {"Adds a computed frame between every two frames of the game (AMD FSR 3), on any DirectX 12 card. Automatic only does "
+  "so while the game cannot keep up with the monitor. Motion looks smoother, controls respond a little later.",
+  "Añade un fotograma calculado entre cada dos del juego (AMD FSR 3), en cualquier tarjeta con DirectX 12. Automático "
+  "solo lo hace si el juego no alcanza al monitor. Se ve más fluido, los controles responden un poco más tarde.",
+  "Ajoute une image calculée entre deux images du jeu (AMD FSR 3), sur toute carte DirectX 12. Automatique ne le fait "
+  "que si le jeu ne suit pas l'écran. Plus fluide, mais les commandes répondent un peu plus tard.",
+  "Fügt zwischen je zwei Bildern ein berechnetes ein (AMD FSR 3), auf jeder DirectX-12-Karte. Automatisch tut es nur, "
+  "wenn das Spiel nicht mit dem Monitor mithält. Flüssiger, die Steuerung reagiert etwas später.",
+  "Aggiunge un fotogramma calcolato ogni due del gioco (AMD FSR 3), su ogni scheda DirectX 12. Automatico lo fa solo se "
+  "il gioco non sta al passo con il monitor. Più fluido, i comandi rispondono poco dopo.",
+  "Adiciona um quadro calculado entre cada dois do jogo (AMD FSR 3), em qualquer placa com DirectX 12. O automático só "
+  "faz isso quando o jogo não acompanha o monitor. Fica mais fluido, e o controle responde um pouco depois."}},
 {"UPSCALING QUALITY", 0,
  {"Sets the balance between image quality and performance. Native keeps the full resolution and only applies "
   "anti-aliasing.",

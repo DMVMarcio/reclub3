@@ -21,6 +21,7 @@
 #include "common/picture_look.h"
 #include "common/upscaling.h"
 #include "game/depth_blur.h"
+#include "game/frame_between.h"
 #include "game/frame_time.h"
 #include "game/lens_drops.h"
 #include "game/motion.h"
@@ -74,6 +75,7 @@ struct Open {
     uint32_t picture = 0, depth = 0;  // the game's surfaces, 0 while the scene is not being drawn
     view::View view;
     float jitter[2] = {};
+    bool whole = false;    // the view is all of the picture
     bool gathers = false;  // for FSR 3 or DLSS
 };
 Open g_open;
@@ -165,7 +167,7 @@ namespace scene_pass {
 
 bool Wanted() {
     return upscaling::Usable() != upscaling::kOff || picture_look::Wanted() || motion_blur::Wanted() ||
-           depth_blur::Wanted() || lens_drops::Wanted();
+           depth_blur::Wanted() || lens_drops::Wanted() || frame_between::Wanted();
 }
 
 bool Drawing() { return g_drawing; }
@@ -224,9 +226,9 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
     // two players have half of the picture each, and one history would hold them both
     view::View fitted = g_open.view;
     fsr1::Rect place{};
-    bool all = Place(*whole, fitted, place) && place.right - place.left + 2 >= int32_t(whole->w) &&
-               place.bottom - place.top + 2 >= int32_t(whole->h);
-    g_open.gathers = Gathers() && all;
+    g_open.whole = Place(*whole, fitted, place) && place.right - place.left + 2 >= int32_t(whole->w) &&
+                   place.bottom - place.top + 2 >= int32_t(whole->h);
+    g_open.gathers = Gathers() && g_open.whole;
     if (g_open.gathers) {
         uint32_t phases = uint32_t(std::ceil(kPhases / (Fraction() * Fraction())));
         g_phase = g_phase % phases + 1;
@@ -289,9 +291,12 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
         }
         const bool blurs = movement.frames > 0;
         gpu::Picture* mirrored = wet_road::Mirrored();
+        const bool between = frame_between::Wanted() && g_open.whole;
         bool moved = false;
-        if ((g_open.gathers || blurs) && seen) {
-            Pass pass(context, blurs ? frame_parts::kMotionBlur : frame_parts::kUpscaling);
+        if ((g_open.gathers || blurs || between) && seen) {
+            Pass pass(context, blurs            ? frame_parts::kMotionBlur
+                               : g_open.gathers ? frame_parts::kUpscaling
+                                                : frame_parts::kFrameGeneration);
             moved = view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
                     motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, mirrored, *g_motion);
         }
@@ -318,6 +323,8 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
             Pass pass(context, frame_parts::kLensDrops);
             lens_drops::Draw(context, *whole, &place.left, closing.water);
         }
+        if (between && moved)
+            frame_between::Take(context, {far_near, g_motion, *whole, fitted, g_open.jitter, movement.cut != 0});
         // the smoke that marks a tournament is drawn with the display, behind the buildings all the same
         gpu::TargetBase* behind = context.FindTarget(state.zs, true);
         if (far_near && same && behind && behind != depth) context.PutDepth(*far_near, *behind);
@@ -360,6 +367,7 @@ void Reset(gpu::RenderContext& context) {
     fsr1::Reset();
     fsr3::Reset();
     dlss::Reset();
+    frame_between::Reset(context);
     auto* device = static_cast<ID3D12Device*>(context.Native().device);
     upscaling::g_available[upscaling::kFsr3] = fsr3::Available(device);
     upscaling::g_available[upscaling::kDlss] = dlss::Available(device);

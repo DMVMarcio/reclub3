@@ -11,6 +11,7 @@
 
 #include "common/upscaling.h"
 #include "game/city_parts.h"
+#include "game/frame_between.h"
 #include "game/motion_blur.h"
 #include "game/race_cars.h"
 
@@ -171,7 +172,7 @@ static_assert(sizeof(Constants) <= gpu::kPassBytes);
 
 namespace motion {
 
-bool Wanted() { return upscaling::Usable() > upscaling::kFsr1 || motion_blur::Wanted(); }
+bool Wanted() { return upscaling::Usable() > upscaling::kFsr1 || motion_blur::Wanted() || frame_between::Wanted(); }
 
 bool Cut(const Camera& now, const Camera& before) {
     Vec3 way = now.place - before.place;

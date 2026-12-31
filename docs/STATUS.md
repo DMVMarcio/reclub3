@@ -397,7 +397,13 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 - Hitches with the Complete profile, from the second start on: the first frame of the menus went from 3.3 s to 0.1 s, the first of the city
   from 1.8 s to less than 22 ms. Of the first start alone some remain, as the shaders of the game's own programs are compiled. Ultra at 60
   fps in San Diego for 40 s: no frame above 22 ms after the city's first ones.
-- Not measured: integrated graphics cards and cards of AMD and Intel.
+- Frame generation with FSR 3, Direct3D 12 at 1920x1080, by the times its pictures are shown: 40 fps become 80, one every 12.5 ms with a
+  spread of 1 ms; 60 become 120 for a minute with a spread of 1 ms; Ultra with no limit goes from 150 to 289. With the graphics card
+  overloaded on purpose (four times the resolution, 99% busy) 20 become 39, a spread of 1.5 ms. The pictures it makes, looked at alone in
+  the city at speed, keep the display and number plates sharp; what comes into view at the edges is blurred. With DLSS, FSR 3 and none. On,
+  off, a change of renderer, of resolution and of the window's size while driving, under Direct3D's validation without errors. Automatic
+  rests at the monitor's 75 Hz with the same frame times as with the option off.
+- Not measured: integrated graphics cards and cards of AMD and Intel, a monitor with HDR on, and how the delay feels.
 
 - Low mist at a clear midnight in San Diego, one copy at a time on Direct3D 12 at 1280x720 without a frame cap or vsync. In the
   fixed view, two-second frame medians after loading were 3.66 to 3.76 ms with mist and 3.69 to 4.08 ms without it.

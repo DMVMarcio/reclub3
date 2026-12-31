@@ -45,6 +45,7 @@ function(add_upscalers target)
             ffx-api/include/ffx_api/ffx_api_loader.h 7be51b7bf1e640b84c0c7f22a9db50a6816debce3755b51224e56c89501659c3
             ffx-api/include/ffx_api/ffx_api_types.h dee2782813d22047c068e0fb27d1347324f8ce79d280a4672848b3b294cb12fe
             ffx-api/include/ffx_api/ffx_upscale.h 1155bcdcea9c10e6a95507bc9422ca062a853ac84250f0b09a637a66836b3ac1
+            ffx-api/include/ffx_api/ffx_framegeneration.h 344936dccf49267d4421d1d74dc6db617d0a83c5a9f5991841325e812a38f127
             ffx-api/include/ffx_api/dx12/ffx_api_dx12.h 215804fba316acb81d2c463b6bbce36c53cc63465c15b8c9858554c8111fae24)
         if(ok)
             target_compile_definitions(${target} PRIVATE MC3_FSR3)

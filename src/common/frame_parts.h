@@ -52,6 +52,7 @@ enum Part : uint8_t {
     kMotionBlur,
     kLensDrops,
     kUpscaling,
+    kFrameGeneration,
     kPartCount
 };
 static_assert(kPartCount <= cost::kParts);
@@ -70,7 +71,8 @@ constexpr const char* kNames[kPartCount] = {"PART REST",          "PART WAITS", 
                                             "SUN AND MOON",       "LIGHTNING",        "GRASS",
                                             "VOLUMETRIC FOLIAGE", "STREET LITTER",    "PART RAY SCENE",
                                             "RAY TRACED CARS",    "HDR LIGHTING",     "REPLAY FOCUS",
-                                            "MOTION BLUR",        "LENS DROPS",       "UPSCALING"};
+                                            "MOTION BLUR",        "LENS DROPS",       "UPSCALING",
+                                            "FRAME GENERATION"};
 
 // What may pile up. Written where each is made, read by the profiler
 enum Count : uint8_t { kDraws, kPuffs, kGameParticles, kLamps, kTrafficCars, kRayThings, kGameMemory, kCountCount };

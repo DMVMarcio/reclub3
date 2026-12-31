@@ -22,6 +22,7 @@
 #include "game/display_shader.h"
 #include "game/distance_fog.h"
 #include "game/foliage.h"
+#include "game/frame_between.h"
 #include "game/frame_time.h"
 #include "game/grass.h"
 #include "game/hot_air.h"
@@ -194,7 +195,13 @@ public:
         ray_reflections::Reset();
         ray_scene::Reset(context);
     }
-    bool Settings() override { return scene_pass::Changed(); }
+    bool Settings() override {
+        frame_between::Settings();
+        return scene_pass::Changed();
+    }
+    gpu::Picture* Between(gpu::RenderContext& context, gpu::Picture& shown) override {
+        return frame_between::Make(context, shown);
+    }
     bool TargetKey(const gpu::Surface& surface, bool depth, uint64_t& key) override {
         if (scene_pass::Mine(surface.data)) key |= kSceneCopy;
         if (!depth && glow_blur::Mine(surface)) key |= kGlowCopy;

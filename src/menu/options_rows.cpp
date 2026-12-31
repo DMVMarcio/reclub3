@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "common/ray_tracing.h"
+#include "common/frame_generation.h"
 #include "common/upscaling.h"
 #include "menu/menu_text.h"
 #include "menu/option_list.h"
@@ -40,6 +41,7 @@ const Item* g_opened = nullptr;  // the row of the first page that the player co
 // what could run when the rows were made
 uint32_t g_upscaling = 0;
 bool g_rays = false;
+bool g_frames = false;
 
 struct Entry {
     Row row;
@@ -85,13 +87,17 @@ std::u16string Title() { return Translate(g_page ? g_page->title : "PC OPTIONS")
 std::vector<Row> Rows() {
     g_upscaling = upscaling::Usable();
     g_rays = ray_tracing::g_available;
+    g_frames = frame_generation::g_available;
     std::vector<Row> out;
     for (const Entry& e : Entries()) out.push_back(e.row);
     return out;
 }
 
 // a new renderer starts some frames after it is chosen, and only then it is known what it can run
-bool Stale() { return g_upscaling != upscaling::Usable() || g_rays != ray_tracing::g_available; }
+bool Stale() {
+    return g_upscaling != upscaling::Usable() || g_rays != ray_tracing::g_available ||
+           g_frames != frame_generation::g_available;
+}
 
 Then Pick(size_t row) {
     std::vector<Entry> entries = Entries();

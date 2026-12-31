@@ -21,9 +21,11 @@
 #include <vector>
 
 #include "app/app.h"
+#include "common/frame_generation.h"
 #include "common/upscaling.h"
 #include "common/usage.h"
 #include "common/utf8.h"
+#include "gpu/render_hooks.h"
 #include "menu/fonts.h"
 #include "menu/frame_figures.h"
 #include "menu/menu_text.h"
@@ -80,6 +82,21 @@ private:
 };
 Frames g_frames;
 
+// Pictures a second on the screen while some are made between the game's frames, 0 otherwise
+float Shown() {
+    static auto since = std::chrono::steady_clock::now();
+    static uint32_t before = 0;
+    static float rate = 0;
+    if (!frame_generation::g_working) return rate = 0;
+    const auto now = std::chrono::steady_clock::now();
+    const float seconds = std::chrono::duration<float>(now - since).count();
+    if (seconds < 0.5f) return rate;
+    const uint32_t all = gpu::g_frames_shown;
+    rate = seconds < 2 ? float(all - before) / seconds : 0;
+    since = now, before = all;
+    return rate;
+}
+
 std::string Format(const char* format, auto... values) {
     char text[96];
     std::snprintf(text, sizeof(text), format, values...);
@@ -114,6 +131,8 @@ Rows Details() {
     } else {
         add("RENDER RESOLUTION", Format("%.0f%%", part * 100));
     }
+    if (frame_generation::Usable() != frame_generation::kOff)
+        add("FRAME GENERATION", Word(frame_generation::g_working ? "ON" : "RESTING"));
     add("RENDERER", app::RendererName(app::Get().renderer));
     const usage::Reading u = usage::Get();
     if (!u.card.empty()) add("GRAPHICS CARD", u.card);
@@ -149,10 +168,12 @@ float Head(ImDrawList* list, ImVec2 at, float width, float unit) {
     const float high = 34 * unit, big = 30 * unit, tiny = 15 * unit;
     list->AddRectFilled(at, {at.x + width, at.y + high}, kPanel);
     list->AddRectFilled(at, {at.x + 5 * unit, at.y + high}, kRed);
-    const std::string rate = Rate(g_frames.Mean());
+    const float shown = Shown();
+    const std::string rate = shown > 0 ? Format("%.0f", shown) : Rate(g_frames.Mean());
     float x = at.x + 15 * unit, wide = Width(g_numbers, big, rate);
     list->AddText(g_numbers, big, {x, at.y + (high - big) / 2}, kAmber, rate.c_str());
-    list->AddText(g_strong, tiny, {x + wide + 6 * unit, at.y + high / 2 - tiny * 0.42f}, kText, "FPS");
+    list->AddText(g_strong, tiny, {x + wide + 6 * unit, at.y + high / 2 - tiny * 0.42f}, kText,
+                  shown > 0 ? Format("FPS (%s)", Rate(g_frames.Mean()).c_str()).c_str() : "FPS");
     return high;
 }
 

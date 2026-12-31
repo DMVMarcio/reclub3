@@ -21,6 +21,7 @@
 #include "common/quick_menus.h"
 #include "common/ray_tracing.h"
 #include "common/sandbox.h"
+#include "common/frame_generation.h"
 #include "common/upscaling.h"
 #include "common/volume.h"
 #include "gpu/render_hooks.h"
@@ -130,6 +131,16 @@ Option UpscalingQuality() {
             }};
 }
 
+Option FrameGeneration() {
+    using namespace frame_generation;
+    return {"FRAME GENERATION", kNames[Usable()],
+            [](int step) {
+                g_mode = uint32_t(app::panel::Wrap(int(Usable()), step, int(kModes)));
+                app::Save();
+            },
+            false, true};
+}
+
 Option Overlay() {
     constexpr const char* kNames[overlay::kLevels] = {"OFF", "FPS", "DETAILED", "PROFILER"};
     uint32_t at = std::min(overlay::g_level, uint32_t(overlay::kLevels) - 1);
@@ -233,6 +244,7 @@ std::vector<Option> List(Page page) {
                                "COLOUR BLIND MODE", "RENDERER"});
             out.push_back(Upscaling());
             if (upscaling::Usable() != upscaling::kOff) out.push_back(UpscalingQuality());
+            if (frame_generation::g_available) out.push_back(FrameGeneration());
             out.push_back(Percent("DRAW DISTANCE", draw_distance::g_percent, draw_distance::kChoices));
             out.push_back(Percent("CAR DETAIL", draw_distance::g_car_percent, draw_distance::kChoices));
             out.push_back(Percent("PEOPLE DISTANCE", draw_distance::g_people_percent, draw_distance::kChoices));

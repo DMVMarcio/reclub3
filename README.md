@@ -67,7 +67,7 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 ### Engine, Performance & Compatibility
 - **128 MB DevKit RAM Pool:** Expanded Xbox physical memory pool from 64 MB to **128 MB** to prevent out-of-memory crashes with heavy mods, HD packs, and multiplayer.
 - **Three Rendering Backends:** Direct3D 11, Direct3D 12, and Vulkan (with automatic fallback).
-- **Unlocked Frame Rate:** Native 60 FPS default, 30 FPS console cap, monitor refresh rate, 120 FPS, or unlimited — plus **Console Timing** toggle.
+- **Unlocked Frame Rate:** Native 60 FPS default in every profile, 30 FPS console cap, monitor refresh rate, 120 FPS, or unlimited — plus **Console Timing** toggle.
 - **Native Ultrawide:** Full 21:9 up to 32:9 gameplay rendering and **Fill Window** mode (loading screens and movies stay 16:9).
 - **Full Windows 10/11 & Legacy x64 Compatibility:** Dynamic DPI API loading, Win10/11 compatibility manifest, `-march=x86-64` (SSE2 baseline), bundled VC++ 2015–2022 runtime DLLs, wide-path Unicode logging (`logs/mc3.log`), and host + guest crash dumps (`CrashDumps/`).
 - **6 Languages + PT-BR Translation:** English, Spanish, French, German, Italian, and a built-in **Brazilian Portuguese (`Português (BR)`)** translation.
@@ -76,6 +76,7 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 ### Next-Gen Visual Enhancements (All Optional)
 - **Ray Tracing (D3D12):** Toggleable Ray Traced Shadows, Ambient Occlusion, Road Reflections, Car Reflections, and Bounced Light.
 - **Upscaling:** **FSR 1** (any GPU/API), **FSR 3** (any GPU, D3D12), and **DLSS** (NVIDIA RTX, D3D12, downloaded on demand in the launcher).
+- **Frame Generation:** **FSR 3** on any DirectX 12 card (RTX 20/30, AMD and Intel included), off by default, with an Automatic mode for monitors faster than the computer.
 - **Lighting & Atmosphere:** Dynamic headlights/street lamps/tail lamps/neon, headlight & lamp shadows, volumetric light beams & beam shadows, distance fog, HDR lighting, natural glow, sun & moon with dynamic shadows and god rays, bounced neon/window light, volumetric clouds, ground mist, stars & far city lights.
 - **Weather & Surfaces:** Lit rain drops, puddle splashes (blocked under roofs/bridges), wet car droplets, lightning, puddles, PBR car paint clearcoat, surface relief & detail grain, parallax window depth, sharp scratches & broken glass, street steam, leaves & litter, swaying trees, volumetric foliage, interactive grass tufts, and pedestrian physics/density.
 - **HD UI & Race Display:** Redrawn high-resolution text, button icons, menu images, brand logos, speed gauges (`mph` / `km/h`), and corrected **Map Alignment**.

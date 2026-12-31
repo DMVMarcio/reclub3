@@ -15,7 +15,7 @@
 #include "common/ray_tracing.h"
 #include "common/upscaling.h"
 #include "game/materials.h"
-#include "game/motion_blur.h"
+#include "game/motion.h"
 #include "game/ray_look_hlsl.h"
 #include "game/ray_reflections.h"
 #include "game/view.h"
@@ -262,8 +262,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state) {
     pass.ps = "apply";
     pass.in[1] = faces;
     pass.in[3] = found ? found : g_found;
-    if ((motion_blur::Wanted() || upscaling::Usable() > upscaling::kFsr1) &&
-        view::Ensure(context, g_mirrored, t.picture->w, t.picture->h, DXGI_FORMAT_R16G16_FLOAT)) {
+    if (motion::Wanted() && view::Ensure(context, g_mirrored, t.picture->w, t.picture->h, DXGI_FORMAT_R16G16_FLOAT)) {
         pass.ps = "mirror";
         g_mirrors = context.RunPass(pass, *g_mirrored);
         pass.ps = "apply";
