@@ -18,6 +18,7 @@
 #include "common/effects.h"
 #include "game/car_damage_hlsl.h"
 #include "game/car_paint_hlsl.h"
+#include "game/car_wear.h"
 #include "game/glass_damage_hlsl.h"
 #include "game/menus.h"
 #include "game/weather.h"
@@ -79,11 +80,12 @@ constexpr size_t kMark = 0, kEye = 1, kFirstLight = 2, kState = 50,
                  kWorld = 96 + 38;  // the last, rows of the piece's matrix
 constexpr size_t kLightRegisters = 3, kMostLights = 16;
 static_assert(kFirstLight + kLightRegisters * kMostLights <= kState && kState < 58, "58 and 59 are the viewport");
+static_assert(kState + car_wear::kRegisters <= 58);
 constexpr float kMarked = 4096;  // more than a bone's matrix ever has there
 
 // a draw's variant: the material, and which of the settings are on
 constexpr uint32_t kFirstVariant = 0x100, kCoat = 0x10, kShine = 0x20, kWet = 0x40, kRoom = 0x80, kDamage = 0x200,
-                   kBroken = 0x400, kMaterialBits = 0xF;
+                   kBroken = 0x400, kDirt = 0x800, kDisc = 0x1000, kMaterialBits = 0xF;
 
 // The game breaks all windows of a car at once, by drawing them with car_window_blank_dmg in place of a clear texture
 constexpr uint32_t kCracksFormat = 0xF, kCracksSize = 256, kCracksHashed = 4096;  // DXT5, and bytes of it that tell it
@@ -96,6 +98,8 @@ constexpr size_t kMostZones = 16, kZoneRegister = 118;
 // The picture over the paint holds the vinyl, and the game copies the zones of a scratched one into it: a byte for each
 // zone copied and to copy, one for a car with a picture of its own, and one that has the clean picture made again
 constexpr uint32_t kCopied = 0x262C, kToCopy = 0x263C, kOwnPicture = 0x121D, kMakeClean = 0x3132;
+
+constexpr uint32_t kRotor = 0x468090;  // the class of a brake's disc, chrome like others
 
 constexpr float kGlow = 0.8f;    // the most the lit city shows in the paint
 constexpr float kGlowFrom = 90;  // metres, of the lamps that make it: many, for it to change little as cars move
@@ -117,6 +121,7 @@ static_assert(sizeof(Lamp) == kSentFloats * sizeof(float));
 
 // on the game's thread
 Material g_material = kOther;  // of the piece being drawn
+bool g_disc = false;           // which is a brake's disc
 bool g_in_view = false, g_changed = false;
 std::array<float, kMostZones> g_scratched{};  // of the car being drawn
 bool g_scratched_new = false;
@@ -204,7 +209,10 @@ bool Cracked(const gpu::State& state) {
 }  // namespace
 
 // a piece is about to be drawn by its material's class
-void DrawMaterial(X86Context& ctx, uint8_t*) { g_material = Find(R32(ctx.ecx)); }
+void DrawMaterial(X86Context& ctx, uint8_t*) {
+    g_material = Find(R32(ctx.ecx));
+    g_disc = R32(ctx.ecx) == kRotor;
+}
 void MaterialDrawn(X86Context&, uint8_t*) { g_material = kOther; }
 
 // how far the zones of a car are bent goes to the vertex programs: thiscall()
@@ -238,7 +246,8 @@ X86_FUNC(sub_000F2900) {
 namespace car_paint {
 
 bool Wanted() {
-    return effects::g_car_paint || effects::g_car_shine || effects::g_car_damage || effects::g_broken_glass || Rains();
+    return effects::g_car_paint || effects::g_car_shine || effects::g_car_damage || effects::g_broken_glass ||
+           Rains() || car_wear::Wanted();
 }
 
 void Keep(std::vector<Light> lights) { g_lights = std::move(lights); }
@@ -276,7 +285,7 @@ void BeforeDraw(gpu::State& state) {
     if (!g_changed) return;
     g_kept = state.vsc[kMark];
     const bool broken = effects::g_broken_glass && g_material == kGlass && Cracked(state);
-    state.vsc[kMark] = {kMarked + float(g_material), broken ? 1.0f : 0.0f, 0, 0};
+    state.vsc[kMark] = {kMarked + float(g_material), broken ? 1.0f : 0.0f, g_disc ? 1.0f : 0.0f, 0};
 }
 
 void AfterDraw(gpu::State& state) {
@@ -300,7 +309,9 @@ uint32_t Variant(const gpu::State& state) {
     if (!(state.vs_handle & 1) || !(mark >= 1 && mark < float(kMaterialCount))) return 0;
     return kFirstVariant | uint32_t(mark) | (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0) |
            (g_rains > 0 && HoldsWater(uint32_t(mark)) ? kWet : 0) | (g_in_room ? kRoom : 0) |
-           (effects::g_car_damage && uint32_t(mark) == kPaint ? kDamage : 0) | (state.vsc[kMark][1] > 0 ? kBroken : 0);
+           (effects::g_car_damage && uint32_t(mark) == kPaint ? kDamage : 0) | (state.vsc[kMark][1] > 0 ? kBroken : 0) |
+           (effects::g_car_dirt && !g_in_room ? kDirt : 0) |
+           (effects::g_brake_glow && !g_in_room && state.vsc[kMark][2] > 0 ? kDisc : 0);
 }
 
 std::string Vertex(std::string hlsl) {
@@ -342,6 +353,7 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
             "    float cracked;\n"
             "    float4 glass = Broken(car, car_faces, car_at, (tc0.xy / tc0.w) + texsize[0].zw, cracked);\n"
             "    clip(glass.a - 0.004);\n";
+    if (variant & kDirt) start += "    float car_hides = i.b0.w > 0 ? Dirty(car, car_at) : 0;\n";
     if (variant & kWet) start += "    float car_water = i.b0.w > 0 ? Wet(car, car_at, car_faces) : 0;\n";
     if (variant & kCoat)
         start += "    if (i.b0.w > 0) v0.a = saturate(v0.a * " + std::string(variant & kRoom ? "0.6 * " : "") +
@@ -349,6 +361,7 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
     // before the fog, whose share is in the console's colour already
     std::string end = "outc.rgb = saturate(outc.rgb);\n";
     if (variant & kWet) end += "outc.rgb *= 1 + car_water;\n";
+    if (variant & kDirt) end += "outc.rgb = Under(outc.rgb, car_hides);\n";
     if (broken && (variant & kShine)) end += "outc.rgb += Spread(car_at, car_faces) * cracked * fogin.a;\n";
     if (variant & (kShine | kWet)) {
         end +=
@@ -356,11 +369,12 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
             "    outc.rgb += (Shine(car, car_at, car_faces, own) + " +
             std::string(variant & kRoom ? "Room" : "Horizon") + "(car, car_at, car_faces)) * fogin.a;\n}\n";
     }
+    if (variant & kDisc) end += "if (i.b0.w > 0) outc.rgb += Hot(car_at) * fogin.a;\n";
     const std::string head = "    float4 fogin = float4(fogcolor.rgb, saturate(i.fogamt));\n";
     if (!Put(hlsl, head, head + start) || !Put(hlsl, "outc.rgb = saturate(outc.rgb);\n", end)) return hlsl;
     Put(hlsl, "float4 main(",
-        std::string(CAR_PAINT_HLSL) + (damage ? CAR_DAMAGE_HLSL : "") + (broken ? GLASS_DAMAGE_HLSL : "") +
-            "float4 main(");
+        std::string(CAR_PAINT_HLSL) + (variant & (kDirt | kDisc) ? CAR_WEAR_HLSL : "") +
+            (damage ? CAR_DAMAGE_HLSL : "") + (broken ? GLASS_DAMAGE_HLSL : "") + "float4 main(");
     return hlsl;
 }
 
@@ -372,6 +386,7 @@ void Constants(float (*registers)[4]) {
     float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count) + g_fast};
     registers[kMark][0] = g_run;
     registers[kState][0] = g_rains;
+    if (car_wear::Wanted()) car_wear::Tell(place, registers + kState);
     std::copy(g_near_glow.begin(), g_near_glow.end(), registers[kMark] + 1);
     std::memcpy(registers[kEye], eye, sizeof(eye));
     std::memcpy(registers[kFirstLight], g_near.data(), g_near_count * kLightRegisters * sizeof(g_near[0]));

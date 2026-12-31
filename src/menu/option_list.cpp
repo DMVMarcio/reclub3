@@ -274,12 +274,14 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("SURFACE RELIEF", effects::g_surface_relief));
             out.push_back(Switch("SURFACE DETAIL", effects::g_surface_grain));
             out.push_back(Switch("WORN ASPHALT", effects::g_worn_road));
+            out.push_back(Switch("TYRE MARKS", effects::g_tyre_marks));
             out.push_back(Switch("PUDDLES", effects::g_puddles));
             out.push_back(Switch("WINDOW DEPTH", effects::g_window_rooms));
             out.push_back(Switch("CAR PAINT", effects::g_car_paint));
             out.push_back(Switch("LIGHTS ON CARS", effects::g_car_shine));
             out.push_back(Switch("CAR DAMAGE", effects::g_car_damage));
             out.push_back(Switch("BROKEN GLASS", effects::g_broken_glass));
+            out.push_back(Switch("CAR DIRT", effects::g_car_dirt));
             out.push_back(Switch("STREET STEAM", effects::g_steam));
             out.push_back(Switch("STREET LITTER", effects::g_litter));
             out.push_back(Percent("PEOPLE AMOUNT", draw_distance::g_people_many, draw_distance::kManyChoices));
@@ -306,6 +308,8 @@ std::vector<Option> List(Page page) {
             if (effects::g_particles) out.push_back(Switch("REALISTIC SMOKE", effects::g_real_smoke));
             out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
             out.push_back(Switch("EVENT LIGHTS", effects::g_event_lights));
+            out.push_back(Switch("BRAKE GLOW", effects::g_brake_glow));
+            out.push_back(Switch("EXHAUST HEAT", effects::g_exhaust_heat));
             break;
         case Page::Lens:
             out.push_back(Switch("MOTION BLUR", effects::g_motion_blur));

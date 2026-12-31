@@ -64,6 +64,10 @@ inline bool g_car_paint = true;     // paint, chrome, glass and rubber each refl
 inline bool g_car_shine = true;     // and lamps shine on them
 inline bool g_car_damage = true;    // fine scratches, and dents that the light follows (src/game/car_damage_hlsl.h)
 inline bool g_broken_glass = true;  // sharp cracks and shards in their windows (src/game/glass_damage_hlsl.h)
+inline bool g_brake_glow = true;    // discs get hot where a car brakes hard (src/game/car_wear.cpp)
+inline bool g_car_dirt = true;      // cars gather dirt, which rain washes off
+inline bool g_exhaust_heat = true;  // the air behind exhausts shakes (src/game/hot_air.cpp)
+inline bool g_tyre_marks = true;    // rubber stays where tyres slide (src/game/tyre_marks.cpp)
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
 inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 

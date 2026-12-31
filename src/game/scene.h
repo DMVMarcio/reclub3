@@ -40,6 +40,9 @@ enum Command : uint32_t {
     kNightSky,
     kGrass,
     kFoliageBegin,
+    kCarWear,
+    kTyreMarks,
+    kHotAir,
     kPart
 };
 

@@ -9,6 +9,7 @@
 #include "game/bounced_light.h"
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
+#include "game/car_wear.h"
 #include "game/city_lights.h"
 #include "game/city_shape.h"
 #include "game/clouds.h"
@@ -16,6 +17,7 @@
 #include "game/foliage.h"
 #include "game/frame_time.h"
 #include "game/grass.h"
+#include "game/hot_air.h"
 #include "game/light_beams.h"
 #include "game/light_sources.h"
 #include "game/lightning.h"
@@ -34,6 +36,7 @@
 #include "game/street_air.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
+#include "game/tyre_marks.h"
 #include "game/weather.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
@@ -109,6 +112,7 @@ void BeginScene(X86Context& ctx, uint8_t*) {
     SendDrawing(ctx);
     scene::Camera camera = CameraToCome();
     if (car_paint::Wanted()) car_paint::SendBegin(camera);
+    if (car_wear::Wanted()) car_wear::Step(camera.place);
     if (ray_tracing::Any()) ray_scene::SendBegin(camera);
     if (detail) foliage::SendBegin(camera);
     if (!scene_pass::Wanted()) return;
@@ -189,10 +193,11 @@ void AfterLights(X86Context& ctx, uint8_t*) {
 
 // smoke and rain are drawn too, and no spark, light trail or glare is
 void AfterParticles(X86Context& ctx, uint8_t*) {
-    if (!puffs::Wanted() && !rain::Wanted()) return;
+    if (!puffs::Wanted() && !rain::Wanted() && !hot_air::Wanted()) return;
     SendDrawing(ctx);
     As(kSmoke, [] { puffs::Send(); });
     As(kRain, [] { rain::Send(); });
+    if (hot_air::Wanted()) As(kSmoke, [] { hot_air::Send(ReadCamera()); });
 }
 
 // before each phase of the city, its bit in ebp
@@ -202,10 +207,13 @@ void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
         As(kSkyLight, [&] { city_shape::Gather(ctx); });
     if (ray_tracing::Any()) As(kRayScene, [&] { ray_blocks::Teach(ctx, ReadCamera()); });
-    if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted()) return;
+    if (!materials::Wanted() && !ambient_occlusion::Wanted() && !car_shadow::Wanted() && !city_lights::Wanted() &&
+        !tyre_marks::Wanted())
+        return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
     if (materials::Wanted()) materials::Send(camera);
+    if (tyre_marks::Wanted()) As(kSurfaces, [&] { tyre_marks::Send(camera); });
     if (ambient_occlusion::Wanted()) ambient_occlusion::Send(camera);
     if (car_shadow::Wanted()) car_shadow::Send(camera);
     if (city_lights::Wanted()) city_lights::SendCity(camera);

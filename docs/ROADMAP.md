@@ -166,7 +166,9 @@ Agreed with the user, after The Look of Today, in this order and by the same rul
    Later: rays through the gaps between the clouds (`sun_rays.cpp`), which stand over the city wherever the camera looks, and stronger beams.
 6. **Life in the street** (done, `src/game/steam.cpp`, `litter.cpp`, `trees.cpp`, `people.cpp`, all moved by the air of `street_air.cpp`): steam from
    manholes, leaves and paper that cars raise, tree props that sway, and up to 100 people. The game's limit comes from the number of people each stretch of pavement can hold.
-7. **Details of cars**: glowing brake discs, hot air behind exhausts, dirt that gathers, better tyre marks.
+7. **Details of cars** (done): brake discs glow after a hard stop and dirt gathers with the metres driven (`src/game/car_wear.cpp`), hot air
+   shakes what is behind the exhausts (`src/game/hot_air.cpp`), and tyres leave rubber where they slide (`src/game/tyre_marks.cpp`). Only the
+   race's cars have them, not traffic, and others in a room see the dirt their own game counts.
 
 ### A World of Today
 
@@ -185,7 +187,7 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 ### Open Points and Ideas
 
-Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt** and **rain that comes and goes** (both done), then **details of cars**, then **living signs**.
+Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt** and **rain that comes and goes**, **details of cars** (all done), then **living signs**.
 
 Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.

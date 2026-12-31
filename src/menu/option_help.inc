@@ -326,6 +326,42 @@
   "ogni punto. Disattivato, ripetono l'immagine pulita della console.",
   "As ruas mostram a idade: rachaduras, remendos, óleo, marcas antigas de pneu e faixas gastas, diferentes em cada "
   "lugar. Desligado, repetem a imagem limpa do console."}},
+{"TYRE MARKS", 0,
+ {"Tyres leave rubber on the street where they slide, spin or brake hard. The marks fade after a minute or two.",
+  "Los neumáticos dejan goma en la calle donde derrapan, patinan o frenan a fondo. Las marcas se borran en un par de "
+  "minutos.",
+  "Les pneus laissent de la gomme là où ils glissent, patinent ou freinent fort. Les traces s'effacent après une ou "
+  "deux minutes.",
+  "Reifen hinterlassen Gummi, wo sie rutschen, durchdrehen oder hart bremsen. Die Spuren verblassen nach ein bis zwei "
+  "Minuten.",
+  "Gli pneumatici lasciano gomma dove slittano, pattinano o frenano forte. I segni svaniscono dopo un paio di minuti.",
+  "Os pneus deixam borracha na rua onde derrapam, patinam ou freiam forte. As marcas somem depois de um ou dois "
+  "minutos."}},
+{"CAR DIRT", 0,
+ {"Cars gather dust as they drive, more on wet streets, mostly low and at the rear. Rain and the garage wash them.",
+  "Los coches se ensucian al circular, más en calles mojadas, sobre todo abajo y detrás. La lluvia y el garaje los "
+  "lavan.",
+  "Les voitures se salissent en roulant, surtout sur route mouillée, en bas et à l'arrière. La pluie et le garage les "
+  "lavent.",
+  "Autos werden beim Fahren schmutzig, mehr auf nassen Straßen, vor allem unten und hinten. Regen und Garage waschen "
+  "sie.",
+  "Le auto si sporcano guidando, di più sulle strade bagnate, soprattutto in basso e dietro. La pioggia e il garage le "
+  "lavano.",
+  "Os carros se sujam ao rodar, mais em ruas molhadas, principalmente embaixo e atrás. A chuva e a garagem lavam."}},
+{"BRAKE GLOW", 0,
+ {"Brake discs glow red after hard braking and cool down in a few seconds.",
+  "Los discos de freno se ponen al rojo tras frenar a fondo y se enfrían en unos segundos.",
+  "Les disques de frein rougeoient après un gros freinage et refroidissent en quelques secondes.",
+  "Bremsscheiben glühen nach hartem Bremsen rot und kühlen in wenigen Sekunden ab.",
+  "I dischi dei freni diventano rossi dopo una frenata decisa e si raffreddano in pochi secondi.",
+  "Os discos de freio ficam em brasa depois de uma freada forte e esfriam em alguns segundos."}},
+{"EXHAUST HEAT", 0,
+ {"The hot air behind exhausts shakes what is seen through it, more as the car speeds up from low speed.",
+  "El aire caliente del escape hace temblar lo que se ve a través de él, más al acelerar desde poca velocidad.",
+  "L'air chaud des échappements fait trembler ce qu'on voit à travers, surtout en accélérant à basse vitesse.",
+  "Heiße Luft hinter dem Auspuff lässt flimmern, was man durch sie sieht, am meisten beim Anfahren.",
+  "L'aria calda degli scarichi fa tremare ciò che si vede attraverso, di più accelerando da bassa velocità.",
+  "O ar quente do escapamento faz tremer o que se vê através dele, mais ao acelerar em baixa velocidade."}},
 {"PUDDLES", 0,
  {"Water stands on the road: a few puddles on dry nights, many in rain. Needs Road Reflections, and Sharp Reflections or "
   "their ray traced version.",

@@ -8,6 +8,7 @@
 #include "game/bounced_light.h"
 #include "game/car_paint.h"
 #include "game/car_shadow.h"
+#include "game/car_wear.h"
 #include "game/city_lights.h"
 #include "game/city_shape.h"
 #include "game/clouds.h"
@@ -16,6 +17,7 @@
 #include "game/foliage.h"
 #include "game/frame_time.h"
 #include "game/grass.h"
+#include "game/hot_air.h"
 #include "game/light_beams.h"
 #include "game/lightning.h"
 #include "game/litter_pass.h"
@@ -39,6 +41,7 @@
 #include "game/sky_light.h"
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
+#include "game/tyre_marks.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "game/window_rooms.h"
@@ -88,6 +91,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kAmbientOcclusion:
             return kAmbientOcclusion;
         case scene::kMaterials:
+        case scene::kTyreMarks:
             return kSurfaces;
         case scene::kCarShadows:
             return kCarShadows;
@@ -104,6 +108,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kLightBeams:
             return kLightBeams;
         case scene::kPuffs:
+        case scene::kHotAir:
             return kSmoke;
         case scene::kRain:
             return kRain;
@@ -302,6 +307,15 @@ public:
                 break;
             case scene::kCarPaint:
                 car_paint::Begin(values, count);
+                break;
+            case scene::kCarWear:
+                car_wear::Keep(values, count);
+                break;
+            case scene::kTyreMarks:
+                tyre_marks::Draw(context, state, values, count);
+                break;
+            case scene::kHotAir:
+                hot_air::Draw(context, state, values, count);
                 break;
             case scene::kDisplayPart:
                 race_display::Place(values, count);

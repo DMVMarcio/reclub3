@@ -17,6 +17,15 @@ constexpr uint32_t kBoxLow = 0x8, kBoxHigh = 0x14;  // in what BoxOf returns
 constexpr uint32_t kBody = 0x8, kWheels = 0xD8, kWheelAxes = 0x10, kWheelPlace = 0x34, kWheelRadius = 0x100,
                    kWheelWidth = 0x104, kWheelSpin = 0x17C;
 
+// The ends of its exhausts, as the flames of nitro find them (0x113F20). What is drawn begins before what the list of
+// parts knows: its model, what was built onto it and the places of its bones, a matrix of four rows each
+constexpr uint32_t kWhole = 0xFFFFFFF8, kWholeModel = 0x18, kBones = 0xD0, kBoneList = 0xC, kBuilt = 0x2F0;
+constexpr uint32_t kBoneSize = 0x30, kBonePlace = 0x24;
+constexpr uint32_t kPipesInKits = 0x170C, kPipesInBumpers = 0x3190;  // counts: with neither, it has its own two
+constexpr uint32_t kOwnPipes = 0x158C, kKitPipes = 0x296C, kBumperPipes = 0x2E90;
+constexpr uint32_t kHasKit = 0x11E8, kKit = 0x11E4, kBumper = 0x1188;
+constexpr uint32_t kMostPipes = 4, kMostKits = 64;
+
 struct Pose {
     std::array<Vec3, 3> axes;
     Vec3 place;
@@ -107,6 +116,32 @@ std::vector<Wheel> Wheels(const Car& car) {
         wheels.push_back(wheel);
     }
     return wheels;
+}
+
+std::vector<Vec3> Pipes(const Car& car) {
+    std::vector<Vec3> pipes;
+    if (!city_parts::ValidStruct(car.drawing)) return pipes;
+    const uint32_t whole = car.drawing + kWhole;
+    const uint32_t model = R32(whole + kWholeModel), built = R32(whole + kBuilt), skeleton = R32(whole + kBones);
+    if (!city_parts::ValidStruct(model) || !city_parts::ValidStruct(skeleton)) return pipes;
+    const uint32_t bones = R32(skeleton + kBoneList);
+    if (!city_parts::ValidStruct(bones)) return pipes;
+    uint32_t list = model + kOwnPipes, count = 2;
+    if (R32(model + kPipesInKits) + R32(model + kPipesInBumpers)) {
+        if (!city_parts::ValidStruct(built)) return pipes;
+        const bool kit = kernel::G<uint8_t>(built + kHasKit);
+        const uint32_t which = R32(built + (kit ? kKit : kBumper));
+        if (which >= kMostKits) return pipes;
+        list = model + (kit ? kKitPipes + which * 16 : kBumperPipes + which * 8);
+        if (kit) count = std::min(R32(model + kPipesInKits + which * 4), kMostPipes);
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t bone = R32(list + i * 4);
+        if (bone >= 512) continue;  // or none
+        const Vec3 place = Read(bones + bone * kBoneSize + kBonePlace), to = place - car.place;
+        if (Dot(to, to) < 25) pipes.push_back(place);
+    }
+    return pipes;
 }
 
 }  // namespace race_cars
