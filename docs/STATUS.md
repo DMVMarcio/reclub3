@@ -127,6 +127,7 @@ first, which on 2026-12-25 was San Diego.
   look, and downtown on the three renderers; frames, doors and posters pass before what is inside. At 200% resolution at 1080p on an RTX 5070, standing
   downtown, a frame takes 12.9 to 13.7 ms without and 12.6 to 13.8 with it: too little to tell. Row read in Portuguese and English.
 - Passing showers: with the weather held by `MC3_SHOWER` and with its clock sped up, in San Diego (cloudy, rainy and clear), Atlanta and Tokyo: first drops as spots, patches as it dries, puddles, cars, rain and the volume of its sound follow. D3D11, Vulkan and D3D12 with DLSS. Frame times on and off are the same within the noise. Not checked: how it sounds, a whole shower at its real pace, and two computers in one room.
+- Dirt goes as a race starts again from the pause menu: from full to none on all six cars. The start of a career race from the streets was not played.
 - Details of cars: discs after a real stop from about 80 km/h and held hot by `MC3_WEAR`, dirt held at 0.6 and 1, hot air behind the pipes of a car that stands, marks of a car that spins on the spot; San Diego, Atlanta in rain, Tokyo; D3D11, Vulkan, D3D12 with DLSS and all ray tracing. Frame times on and off are the same within the noise. Not checked: dirt gathered over a real long drive, marks and discs in a race against rivals, cars with other exhausts than those of the test car, two computers in a room.
 - Sun and moon shadows without ray tracing: palms, lamp posts and road signs of San Diego and the cherry and round trees of Tokyo beside the picture without and beside the ray traced one, where they fall in the same places with the same shapes; Detroit driven through; on Direct3D 11, Vulkan and Direct3D 12 with DLSS. The cost at Tokyo's start is within the noise of 0.3 ms. Trees' shadows do not sway, and they reach some 110 m ahead. Seen in a race too, but not with rivals beside the car
 - People in those shadows: by the moon in San Diego, on the pavement and on the wall behind them, bent as they stand, on D3D11.
@@ -153,6 +154,8 @@ first, which on 2026-12-25 was San Diego.
 - Shadows of buildings out of the picture: in San Diego's yard of tanks at midnight, the camera turned about a fixed place, the shadow of the tank behind it
   stays, with ray traced shadows on Direct3D 12 and without them on 12 and Vulkan. Direct3D 11 looked at downtown at dusk only. Two things were wrong: most turned blocks
   were looked for far from where they stand, so rays missed them, and buildings drawn with an alpha test were left out of the city's shadows.
+- The same on San Diego's square, from the player's own capture: 628 of its 5636 blocks were in a second list that was never read. The camera turned about that place
+  with and without ray traced shadows, and one place each in Atlanta and Detroit with them and in Tokyo with and without; Direct3D 12. Ultra runs as fast as before.
 - Rain has the light of the place and no longer that of the tail lamps ahead: standing and driving in San Diego at midnight and dusk and in Tokyo. It leans less at low speed.
 - Rain does not fall under what covers a place: under San Diego's elevated road, against the same view with the cover left out, and in open streets on the three
   renderers. Drops, splashes, rings in puddles and drops on the lens stop there; cars and the ground stay wet. Also under the

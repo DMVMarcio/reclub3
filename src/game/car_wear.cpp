@@ -1,4 +1,5 @@
 // The console knows a brake's temperature by name, and never sets it, and its cars leave a race as clean as they came.
+// Where it makes one whole again, as at the start of a race, the dirt goes with the dents.
 //
 // A disc takes the energy that the car loses as it brakes, and gives it to the air. Dirt comes with the metres driven,
 // more of it from a street that is wet when no rain falls to wash it. car_paint.cpp draws both.
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -19,7 +21,9 @@
 #include "game/race_cars.h"
 #include "game/weather.h"
 #include "xdk/d3d8.h"
+#include "xdk/hle.h"
 
+using namespace kernel;
 using namespace scene;
 
 namespace {
@@ -37,7 +41,8 @@ constexpr float kHottest = 1.15f;
 
 constexpr float kDryWay = 26000, kWetWay = 8000;  // metres driven that make it as dirty as it gets
 constexpr float kWashes = 75;                     // seconds of hard rain that make it clean
-constexpr float kRivals = 0.3f;                   // the most they come with
+
+constexpr uint32_t kCar = 0xFFFFFFFC, kLooks = 0xC, kCustom = 0x2F0;  // from a drawing to what is built onto its car
 
 struct Wear {
     Vec3 place{};
@@ -46,8 +51,9 @@ struct Wear {
     bool known = false, seen = false;
 };
 std::unordered_map<uint32_t, Wear> g_cars;  // by drawing
-float g_own_dirt = 0;                       // the player's, which a new city does not wash
 float g_seconds = 0;
+std::mutex g_lock;
+std::vector<uint32_t> g_repaired;  // what is built onto the cars made whole since the last view
 
 struct Sent {
     float place[3], dirt;
@@ -62,6 +68,11 @@ std::vector<Sent> g_sent;  // on the render thread
 bool Asked(float& dirt, float& heat) {
     static const char* const text = std::getenv("MC3_WEAR");
     return text && std::sscanf(text, "%f %f", &dirt, &heat) == 2;
+}
+
+uint32_t Custom(uint32_t drawing) {
+    const uint32_t car = R32(drawing + kCar), looks = car ? R32(car + kLooks) : 0;
+    return looks ? R32(looks + kCustom) : 0;
 }
 
 void Drive(Wear& w, const Vec3& place, float passed) {
@@ -93,25 +104,22 @@ bool Wanted() { return effects::g_brake_glow || effects::g_car_dirt; }
 void Step(const Vec3& viewer) {
     if (!Wanted()) return;
     const float now = weather::Seconds(), passed = now - std::exchange(g_seconds, now);
-    if (menus::InGarage()) {
-        g_own_dirt = 0;
-        g_cars.clear();
+    if (menus::InGarage()) g_cars.clear();
+    std::vector<uint32_t> repaired;
+    {
+        std::lock_guard lock(g_lock);
+        repaired.swap(g_repaired);
     }
     const std::vector<race_cars::Car> cars = race_cars::List();
-    const race_cars::Car* own = race_cars::Followed(cars, viewer);
     std::vector<Sent> sent;
     float dirt = 0, heat = 0;
     const bool asked = Asked(dirt, heat);
     for (const race_cars::Car& car : cars) {
-        auto [it, fresh] = g_cars.try_emplace(car.drawing);
-        Wear& w = it->second;
-        if (fresh && !menus::InGarage())
-            w.dirt = &car == own ? g_own_dirt : kRivals * float(car.drawing / 64 % 101) / 100;
+        Wear& w = g_cars[car.drawing];
         w.seen = true;
-        if (menus::InFrontEnd()) w.dirt = 0;
+        if (menus::InFrontEnd() || std::ranges::find(repaired, Custom(car.drawing)) != repaired.end()) w.dirt = 0;
         if (passed > 0 && passed < 0.5f) Drive(w, car.place, passed);
         if (asked) w.dirt = dirt, w.heat.fill(heat);
-        if (&car == own) g_own_dirt = w.dirt;
         const Vec3 to = car.place - viewer;
         if (Dot(to, to) > kFarthest * kFarthest) continue;
         Sent s{.place = {car.place[0], car.place[1], car.place[2]},
@@ -174,3 +182,13 @@ void Tell(const Vec3& piece, float (*registers)[4]) {
 }
 
 }  // namespace car_wear
+
+// thiscall(): what is built onto a car loses its dents and scratches, as a race puts it on the grid
+X86_EXTERN_FUNC(__imp__sub_000EF670);
+X86_FUNC(sub_000EF670) {
+    {
+        std::lock_guard lock(g_lock);
+        g_repaired.push_back(ctx.ecx);
+    }
+    __imp__sub_000EF670(ctx, base);
+}

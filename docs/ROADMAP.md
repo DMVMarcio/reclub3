@@ -141,7 +141,13 @@ Left from step 4: the light close to the camera is left out, or driving within a
 Left from step 3: the cars that decorate the garage's shop keep the console's look; lamps shine through what stands between them and
 a car; the lit city in the paint is made up, not the one around, which only the ray traced reflections show.
 
-Left from step 2: the relief comes from the finished picture, so painted shadows count as height too.
+Left from step 2: the relief comes from the finished picture, so painted shadows count as height too. It only turns the light: joints, cracks and
+bricks hide nothing behind them and stay flat seen from the side.
+
+Proposed next (**real depth**): follow the way of each look down into the surface (parallax occlusion) in `materials.cpp`, with the height it already
+works out from the texture: joints between stones, cracks, brick and kerbs that cover what is behind them and shade themselves, and potholes and worn edges made up where
+the road is old, which fill with water in rain. Close to the camera only, with a setting for its strength. The outline of a wall stays straight, wheels do not sink
+in, and painted lines must be told from joints or they would be dug out.
 
 Left from step 1: each draw of the game still ends at white, so that only
 lights added over one another go past it.

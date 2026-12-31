@@ -38,7 +38,7 @@ Living changelog maintained continuously across chats and AI agents.
 - **DLSS Notice**: on a graphics card that runs DLSS and does not have it yet, the launcher says so once and offers the download. Whoever plays with FSR 3 changes to DLSS by itself once it is there.
 - **Ray tracing on Vulkan**: shadows, occlusion, reflections in the road and on cars, and bounced light, as on DirectX 12.
 - **Living Signs**: the neon and light boxes of shops shine and light the street in their own colour. A few blink, stutter or have dead tubes, always the same ones. On by default, except in the Original profile.
-- **Details of cars**, each with a switch, on by default except in the Original profile: **Glowing Brakes** after hard braking, **Exhaust Heat** that shakes the air behind the pipes, **Dirt on Cars** that gathers as they drive until rain or the garage washes it, and **Tyre Marks** that stay on the street for a minute or two.
+- **Details of cars**, each with a switch, on by default except in the Original profile: **Glowing Brakes** after hard braking, **Exhaust Heat** that shakes the air behind the pipes, **Dirt on Cars** that gathers as they drive until rain washes it or the game makes the car whole again, as in the garage and at the start of a race, and **Tyre Marks** that stay on the street for a minute or two.
 - **Passing Showers**: rain stops and comes back, and showers pass on cloudy nights. Streets get wet drop by drop and dry in patches, and cars, clouds, lightning and the sound of rain follow. Everybody in a room sees the same shower. On by default, except in the Original profile.
 - **Worn Asphalt**: streets with cracks, patches, oil, old tire marks and faded lines that differ from place to place, instead of one clean picture repeated. On by default, except in the Original profile.
 - **Volume sliders** in the launcher and in F10 > Sound: everything, effects, voices, music and the player's car.
@@ -63,6 +63,7 @@ Living changelog maintained continuously across chats and AI agents.
 - Pedestrians are no longer claimed to be shared: each player sees their own.
 
 ### Fixed
+- **Shadows of buildings that came and went**: about one in ten blocks of a city (628 in San Diego) was unknown to the shadows, so they had none, or only while the building was in the picture, as on the square of San Diego. The same places also lacked 3D grass and shelter from the rain.
 - **Freezes as the menu appears and in the first seconds of driving**: the shaders of DirectX 12 and 11 were compiled anew at every start. They are now kept between runs, the port's own come ready in the package, and textures arrive without stopping the picture.
 - **DLSS and FSR 3** no longer pull a faint trail behind people, rain, spray, sparks and smoke. Motion Blur follows people too, limb by limb.
 - **Crash in the career, also when playing alone**, some time after two tournaments were open at once: a list was read past its end.
