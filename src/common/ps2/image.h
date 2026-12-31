@@ -5,6 +5,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 // A resource of the game as both consoles keep it: a header of 0x80 bytes, then a picture of memory whose pointers are
@@ -94,6 +95,9 @@ public:
         return at;
     }
 
+    // Says that there is a pointer at `at`. Once one is known, no other number is taken for a pointer.
+    void Known(uint32_t at) { known_.insert(at); }
+
     // What it is by now, without a header.
     const std::vector<uint8_t>& Bytes() {
         LeaveOut();
@@ -112,7 +116,7 @@ private:
     static constexpr uint64_t kMost = 64u << 20;
     static constexpr uint32_t kStep = 128;  // of what is left out, so that no address loses its alignment
 
-    // Closes the gaps that Free left. A pointer is told by its value: as a number of any other kind it would be one that
+    // Closes the gaps that Free left. A pointer is one that is known, or told by its value: as a number of any other kind it would be one that
     // no vehicle has (as a fraction, less than 10^-34).
     void LeaveOut() {
         std::vector<std::pair<uint32_t, uint32_t>> gaps;  // from, to
@@ -132,7 +136,7 @@ private:
             while (plain != plain_.end() && plain->first + plain->second <= at) ++plain;
             if (plain != plain_.end() && plain->first <= at) continue;
             const uint32_t value = Get(at);
-            if (!Points(value)) continue;
+            if (!Points(value) || (!known_.empty() && !known_.contains(at))) continue;
             const auto other = replaced_.find(value - base_);
             const uint32_t to = other == replaced_.end() ? value - base_ : other->second;
             const auto after = std::ranges::upper_bound(gaps, to, {}, &std::pair<uint32_t, uint32_t>::second);
@@ -149,12 +153,14 @@ private:
         free_.clear();
         plain_.clear();
         replaced_.clear();
+        known_.clear();
     }
 
     uint32_t base_ = 0, version_ = 0, count_ = 0;
     std::vector<uint8_t> bytes_;
     std::map<uint32_t, uint32_t> free_, plain_;  // where, how much
     std::map<uint32_t, uint32_t> replaced_;
+    std::unordered_set<uint32_t> known_;
 };
 
 }  // namespace ps2

@@ -722,6 +722,19 @@ at = 0x1D19A9
 call = "AllowMultiplayerCareerBeacons"
 on_true = 0x1D19B2
 
+# by hand: the menus' lists past their 128th entry (src/game/long_lists.cpp): where the name of an entry is used
+[[hook]]
+at = 0x641A8
+call = "ListNameEcx"
+
+[[hook]]
+at = 0x64250
+call = "ListNameEcx"
+
+[[hook]]
+at = 0x64F22
+call = "ListNameEdi"
+
 # by hand: cars past the 127th, which the profile has no place for (src/game/many_cars.cpp): after each product of a
 # car's number and a place's size, for the first table
 [[hook]]

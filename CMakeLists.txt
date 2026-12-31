@@ -46,7 +46,7 @@ add_miniz(ReClub3)
 include(cmake/AudioDecoders.cmake)
 add_audio_decoders(src/common/music/song_file.cpp)
 # the textures of mods for the PS2 version are packed as the discs' are
-set_source_files_properties(src/common/ps2/pages.cpp PROPERTIES INCLUDE_DIRECTORIES "${stb_dxt_SOURCE_DIR}")
+set_source_files_properties(src/common/ps2/blocks.cpp PROPERTIES INCLUDE_DIRECTORIES "${stb_dxt_SOURCE_DIR}")
 include(cmake/Upscalers.cmake)
 add_upscalers(ReClub3)
 # the letters of the launcher and the overlay go into the executable

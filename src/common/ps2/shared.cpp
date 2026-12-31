@@ -12,6 +12,7 @@
 
 #include "common/ps2/image.h"
 #include "common/ps2/pages.h"
+#include "common/ps2/print.h"
 #include "common/ps2/vehicle.h"
 #include "core/log.h"
 
@@ -124,15 +125,6 @@ std::vector<uint32_t> PagedTextures(Source& source, const Image& image) {
         if (IsPagedTexture(image, at) && source.Has(PlaceOf(image, at))) out.push_back(at);
     return out;
 }
-
-// FNV-1a
-struct Print {
-    uint32_t value = 0x811C9DC5;
-    void Add(const uint8_t* data, size_t size) {
-        for (size_t i = 0; i < size; ++i) value = (value ^ data[i]) * 0x01000193;
-    }
-    void Add(const std::vector<uint8_t>& data) { Add(data.data(), data.size()); }
-};
 
 uint32_t PrintOf(Source& source, const Part& part) {
     Print print;

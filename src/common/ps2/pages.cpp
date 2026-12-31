@@ -1,13 +1,10 @@
 #include "common/ps2/pages.h"
 
-// a copy of its own, as the SDK's pack_memory.cpp has
-#define STB_DXT_IMPLEMENTATION
-#define STB_DXT_STATIC
-#include <stb_dxt.h>
-
 #include <algorithm>
 #include <bit>
 #include <cstring>
+
+#include "common/ps2/blocks.h"
 
 namespace ps2 {
 namespace {
@@ -23,7 +20,6 @@ constexpr uint32_t kFill = 0xCDCDCDCD;
 // Of the Xbox's pixels: Direct3D's header after the piece's, whose address the tools of the discs' makers left there,
 // and the pixels at a multiple of 128.
 constexpr uint32_t kPixels = 0x80, kToolAddress = 0x02A6BF00;
-constexpr uint32_t kDxt1 = 0x0C, kDxt5 = 0x0F;
 
 void Set(std::vector<uint8_t>& bytes, size_t at, uint32_t value) { std::memcpy(bytes.data() + at, &value, 4); }
 
@@ -75,35 +71,20 @@ uint32_t NewPage::Add(uint32_t base, std::span<const uint8_t> memory) {
 }
 
 uint32_t NewPage::AddPixels(const Picture& picture) {
-    const uint32_t width = std::max(picture.width, 4u), height = std::max(picture.height, 4u);
-    const bool clear = std::ranges::any_of(picture.pixels, [](uint32_t pixel) { return pixel >> 24 != 255; });
-    const uint32_t block = clear ? 16 : 8, data = width / 4 * (height / 4) * block;
+    const Packed packed = Pack(picture);
     bytes_.resize((bytes_.size() + 127) & ~size_t(127), 0);
-    const uint32_t at = uint32_t(bytes_.size());
+    const uint32_t at = uint32_t(bytes_.size()), data = uint32_t(packed.blocks.size());
     bytes_.resize(at + ((kPixels + data + 127) & ~127u), 0);
 
-    const uint32_t across = uint32_t(std::countr_zero(width)), down = uint32_t(std::countr_zero(height));
+    const uint32_t across = uint32_t(std::countr_zero(packed.width)), down = uint32_t(std::countr_zero(packed.height));
     Set(bytes_, at + kPieceSize, uint32_t(bytes_.size()) - at);
     Set(bytes_, at + 0x10, kFill);
-    Set(bytes_, at + kPieceKind, (across + down) * 2 + (clear ? 4 : 5));
+    Set(bytes_, at + kPieceKind, (across + down) * 2 + (packed.clear ? 4 : 5));
     Set(bytes_, at + 0x1C, kFill);
     Set(bytes_, at + 0x20, 0x00040001u);  // a texture, used once
     Set(bytes_, at + 0x24, kToolAddress + at);
-    Set(bytes_, at + 0x2C, 0x00010029u | (clear ? kDxt5 : kDxt1) << 8 | across << 20 | down << 24);
-
-    for (uint32_t y = 0, to = at + kPixels; y < height; y += 4)
-        for (uint32_t x = 0; x < width; x += 4, to += block) {
-            uint8_t rgba[64];
-            for (uint32_t i = 0; i < 16; ++i) {
-                const uint32_t px = std::min(x + i % 4, picture.width - 1),
-                               py = std::min(y + i / 4, picture.height - 1);
-                const uint32_t pixel = picture.pixels[py * picture.width + px];
-                const uint8_t four[4] = {uint8_t(pixel >> 16), uint8_t(pixel >> 8), uint8_t(pixel),
-                                         uint8_t(pixel >> 24)};
-                std::memcpy(rgba + i * 4, four, 4);
-            }
-            stb_compress_dxt_block(bytes_.data() + to, rgba, clear, STB_DXT_HIGHQUAL);
-        }
+    Set(bytes_, at + 0x2C, packed.format);
+    std::memcpy(bytes_.data() + at + kPixels, packed.blocks.data(), data);
     return at;
 }
 

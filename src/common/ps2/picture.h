@@ -23,6 +23,9 @@ struct Indexed {
     Picture Coloured() const;
 };
 
+// Where the Xbox keeps the pixel (x, y) of a picture that is not packed.
+uint32_t Swizzled(uint32_t x, uint32_t y, uint32_t width, uint32_t height);
+
 // Whether a texture object with its own picture is at `at`.
 bool IsTexture(const Image& image, uint32_t at);
 
@@ -31,6 +34,14 @@ Picture ReadTexture(const Image& image, uint32_t at);
 
 // Makes the texture object at `at` the Xbox's, with its picture as 32-bit pixels.
 void ConvertTexture(Image& image, uint32_t at);
+
+// A texture of the menus' movies: another object, and where in the file its parts are.
+struct MovieTexture {
+    Indexed picture;
+    uint32_t pixels = 0, pixel_bytes = 0;
+    uint32_t palette = 0, palette_bytes = 0;
+};
+MovieTexture ReadMovieTexture(const Image& image, uint32_t at);
 
 // Where a piece of a page file is: the file's number in the upper 9 bits of the page.
 struct Place {
