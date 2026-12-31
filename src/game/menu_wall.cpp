@@ -15,6 +15,7 @@
 #include "gpu/simple_dirty.h"
 #include "kernel/memory.h"
 #include "menu/controls_screen.h"
+#include "menu/fine_letters.h"
 #include "xdk/d3d8.h"
 
 using namespace kernel;
@@ -262,6 +263,7 @@ float TargetScale(uint32_t data, uint32_t guest_height, float scale) {
     // The texture is made smaller on its way to the picture, and at a slant: with two of its pixels for one of the
     // picture's, up close, the filter takes in all of them and small texts stay sharp
     constexpr float kFiner = 1.85f, kMostPixels = 4096;
+    if (!fine_letters::g_on) return scale;
     return std::max(scale, std::min(scale * kFiner, kMostPixels / float(guest_height)));
 }
 

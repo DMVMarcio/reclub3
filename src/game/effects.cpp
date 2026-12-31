@@ -6,6 +6,7 @@
 #include <bit>
 
 #include "game/frame_time.h"
+#include "game/glow_blur.h"
 #include "game/motion_blur.h"
 #include "game/picture_look.h"
 #include "game/scene_pass.h"
@@ -73,7 +74,11 @@ X86_FUNC(sub_000463D0) {
 // on it: with the ones of the last car part drawn, it would be painted white
 X86_EXTERN_FUNC(__imp__sub_00043520);
 X86_FUNC(sub_00043520) {
-    if (effects::g_glow && !(picture_look::Glows() && scene_pass::Drawing())) return __imp__sub_00043520(ctx, base);
+    if (effects::g_glow && !(picture_look::Glows() && scene_pass::Drawing())) {
+        glow_blur::SendBegin(ctx);
+        __imp__sub_00043520(ctx, base);
+        return glow_blur::SendEnd(ctx);
+    }
     CallGuest(ctx, kSetDrawColor, {kNoDrawColor});
     for (int i = 0; i < 2; i++) {
         W32(kSecondStageSet[i], kStageOff);
@@ -131,6 +136,7 @@ X86_FUNC(sub_00332EF0) {
 // no building was drawn, how much it reflects
 X86_EXTERN_FUNC(__imp__sub_000E37D0);
 X86_FUNC(sub_000E37D0) {
+    if (glow_blur::Takes(ctx)) return Return(ctx, 0, 0);
     if (!g_making_paint_map) return __imp__sub_000E37D0(ctx, base);
     uint32_t alpha = R32(ctx.esp + 0x28) & 0xFF000000;
     CallGuest(ctx, kClear, {kClearColor, alpha, std::bit_cast<uint32_t>(1.0f), 0});

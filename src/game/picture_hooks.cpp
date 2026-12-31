@@ -32,6 +32,7 @@
 #include "game/low_mist.h"
 #include "game/gauges.h"
 #include "game/fill_window.h"
+#include "game/glow_blur.h"
 #include "game/key_prompts.h"
 #include "game/made_pictures.h"
 #include "game/materials.h"
@@ -61,7 +62,7 @@
 
 namespace {
 
-constexpr uint64_t kSceneCopy = 1ull << 62;  // of a target's key: above the sizes the runtime puts there
+constexpr uint64_t kSceneCopy = 1ull << 62, kGlowCopy = 1ull << 63;  // of a target's key: above the runtime's sizes
 
 // a pixel shader's variant and a vertex shader's; the others are of window_rooms and car_paint
 constexpr uint32_t kDisplay = 1, kPainted = 1;
@@ -154,6 +155,9 @@ frame_parts::Part PartOf(uint32_t id) {
             return kRayScene;
         case scene::kRaysEnd:
             return kRayCars;
+        case scene::kGlowPictures:
+        case scene::kGlowBlur:
+            return kEffects;
         case scene::kSolid:
             return kUpscaling;
         default:
@@ -191,19 +195,22 @@ public:
         ray_scene::Reset(context);
     }
     bool Settings() override { return scene_pass::Changed(); }
-    bool TargetKey(const gpu::Surface& surface, bool, uint64_t& key) override {
+    bool TargetKey(const gpu::Surface& surface, bool depth, uint64_t& key) override {
         if (scene_pass::Mine(surface.data)) key |= kSceneCopy;
+        if (!depth && glow_blur::Mine(surface)) key |= kGlowCopy;
         return true;
     }
     void MakeTarget(const gpu::Surface& surface, bool depth, uint32_t, uint32_t gh, float& scale, uint32_t& samples,
                     DXGI_FORMAT& format) override {
         scale = menu_wall::TargetScale(surface.data, gh, scale);
         if (scene_pass::Mine(surface.data)) scene_pass::MakeTarget(depth, scale, samples, format);
+        if (!depth && glow_blur::Mine(surface)) scale = std::min(scale, 1.0f), samples = 1;
     }
     // The runtime spreads the reading of a target larger than the one drawn to, as glows need when they are made
     // smaller. The wall's texture is 512 high and the picture 480, but it is a texture like others: spread, it blurs
     void Sample(uint32_t data, bool, int, uint64_t& key, float&, bool& spread) override {
         if (scene_pass::Mine(mem::PhysicalFromVirtual(data))) key |= kSceneCopy;
+        if (glow_blur::Reads(mem::PhysicalFromVirtual(data))) key |= kGlowCopy;
         if (menu_wall::IsTexture(mem::PhysicalFromVirtual(data))) spread = false;
     }
     bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
@@ -329,6 +336,12 @@ public:
             case scene::kPaintMap:
                 if (!city_mirror::Draw(context, state, car_paint::Eye()) && paint_map::Wanted())
                     paint_map::Draw(context, state);
+                break;
+            case scene::kGlowPictures:
+                glow_blur::Making(count != 0);
+                break;
+            case scene::kGlowBlur:
+                glow_blur::Draw(context, state, values, count);
                 break;
             case scene::kCityMirror:
                 city_mirror::Take(context, state, values, count);
