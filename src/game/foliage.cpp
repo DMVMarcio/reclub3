@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "common/draw_distance.h"
 #include "common/effects.h"
 #include "game/crowns.h"
 #include "game/leaf_hlsl.h"
@@ -37,10 +38,10 @@ constexpr uint32_t kSpare = 1u << kFrom;
 constexpr size_t kProjectionRows = 96 + 4;
 constexpr size_t kShown = 0;  // of the vertex programs' registers, free in these draws
 
-constexpr float kWhole = 13;       // metres up to which a crown has all of its sprays
-constexpr float kFewest = 0.03f;   // of them
-constexpr float kLargest = 3.5f;   // times its size a spray grows to where they are few
-constexpr float kMost = 14000;     // to a draw, which may be of ten trees
+constexpr float kWhole = 14;       // metres up to which a crown has all of its sprays, times the draw distance
+constexpr float kFewest = 0.11f;   // of them
+constexpr float kLargest = 3.3f;   // times its size a spray grows to where they are few: enough to cover as much
+constexpr float kMost = 26000;     // to a draw, which may be of ten trees
 constexpr float kGrowing = 0.25f;  // of its share of them: over which a spray grows to its size
 constexpr float kSorted = 90;      // metres up to which the sprays go from back to front, for their edges
 constexpr uint32_t kMadeAtOnce = 4, kStale = 1200;  // trees, views since one was last seen
@@ -138,7 +139,7 @@ void BackToFront(const gpu::State& state, const std::vector<Vec3>& sprays, size_
 
 void Dress(const gpu::State& state, const tree_shape::Shape& shape, float nearest, gpu::Assembled& a) {
     const size_t all = shape.sprays.size(), first = shape.vertices.size() - 4 * all;
-    g_share = std::max(std::pow(std::min(1.0f, kWhole / nearest), 1.1f), kFewest);
+    g_share = std::max(std::pow(std::min(1.0f, kWhole * draw_distance::Times() / nearest), 1.1f), kFewest);
     g_share = std::min(g_share, kMost / float(all));
     g_size = std::min(1 / std::sqrt(g_share), kLargest);
     const size_t count = std::min(all, size_t(std::ceil(float(all) * g_share)));

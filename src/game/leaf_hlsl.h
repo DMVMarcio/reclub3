@@ -26,7 +26,8 @@ float4 Spray(float2 at) {
         float shoot = (p.y - 0.75 * abs(twig.x)) * 4.5 + step(0, twig.x) * 0.5 + seed * 0.37;
         float line_ = abs(frac(shoot) - 0.5) * 2, own = Hashed(floor(shoot) + 17 * seed);
         float tooth = abs(frac(shoot * 5 + abs(twig.x) * 9) - 0.5) * 2;
-        float edge = min(wide * lerp(0.7, 1.05, own) - abs(twig.x), (0.78 - line_ - 0.3 * tooth) * 0.2);
+        float edge = min(wide * lerp(0.7, 1.05, own) - abs(twig.x), (0.78 - line_ - 0.3 * tooth) * 0.2) +
+                     0.6 * max(pixel - 0.04, 0);
         float needles = saturate(edge / pixel + 0.5);
         light = lerp(light, lerp(1.08, 0.55, line_) * lerp(0.85, 1.1, own), needles);
         cover = max(cover, needles);
@@ -41,7 +42,8 @@ float4 Spray(float2 at) {
         float long_ = lerp(0.66, 0.56, t) * lerp(0.8, 1.1, two);
         float2 along = float2(sin(turn), cos(turn)), off = p - float2(bend * (1 - y * y), y);
         float a = dot(off, along) / long_, b = off.x * along.y - off.y * along.x;
-        float half_ = slim * long_ * sin(3.14159 * pow(saturate(a), 0.72));
+        // far away, where leaves are of a pixel or two, a little wider: their soft edges would let all behind show through
+        float half_ = slim * long_ * sin(3.14159 * pow(saturate(a), 0.72)) + 0.6 * max(pixel - 0.04, 0);
         float leaf = a > 0 && a < 1 ? saturate((half_ - abs(b)) / pixel + 0.5) : 0;
         if (leaf <= 0) continue;
         // a leaf is folded along its vein, and hides the ones before it
