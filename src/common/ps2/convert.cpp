@@ -30,6 +30,8 @@ std::wstring Lower(std::wstring text) {
     return text;
 }
 
+bool IsCar(const std::wstring& name) { return Lower(name).starts_with(L"vp_"); }
+
 // where it goes on the disc; empty for one of no use
 fs::path Target(const fs::path& file) {
     const std::wstring name = Lower(file.filename().wstring());
@@ -40,13 +42,13 @@ fs::path Target(const fs::path& file) {
         std::ranges::find_if(steps, [](const fs::path& step) { return Lower(step.wstring()) == kVehicles; });
     if (vehicles != steps.end()) {
         steps.erase(steps.begin(), vehicles + 1);
-    } else if (steps.size() > 1) {
+    } else if (steps.size() > 1 || (!steps.empty() && !IsCar(steps[0].wstring()))) {
         return {};  // of something else: the menus, the city
     }
     std::wstring stem = file.stem().wstring();
     if (steps.empty()) {  // on its own: a car's folder has the car's name
         const std::wstring low = Lower(stem);
-        if (name.ends_with(kPart) || !low.starts_with(L"vp_")) return {};
+        if (name.ends_with(kPart) || !IsCar(low)) return {};
         steps.emplace_back(low.ends_with(L"_g") || low.ends_with(L"_o") ? stem.substr(0, stem.size() - 2) : stem);
     }
     fs::path out = fs::path(kResources) / kVehicles;
