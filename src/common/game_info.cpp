@@ -211,6 +211,7 @@ const app::GameInfo app::kGame = {
                 {"effect_car_dirt", &effects::g_car_dirt, nullptr},
                 {"effect_exhaust_heat", &effects::g_exhaust_heat, nullptr},
                 {"effect_tyre_marks", &effects::g_tyre_marks, nullptr},
+                {"effect_live_signs", &effects::g_live_signs, nullptr},
                 {"effect_event_lights", &effects::g_event_lights, nullptr},
                 {"effect_sun_moon", &effects::g_sun_moon, nullptr},
                 {"effect_sky_light", &effects::g_sky_light, nullptr},

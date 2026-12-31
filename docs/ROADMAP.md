@@ -176,7 +176,8 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 1. **Worn asphalt** (done): patches, cracks, oil stains, old tyre marks and faded lines, each in its place in the city (`src/game/worn_road.cpp`).
 2. **Grass with volume** (done): tufts near the camera that move with the wind and with cars (`src/game/grass.cpp`, `src/game/grass_land.cpp`).
-3. **Living signs**: neon with a glow of its own, some that blink or fail, seen in the street.
+3. **Living signs** (done): neon and light boxes that shine and light the street, some that blink or fail (`src/game/live_signs.cpp`, the table
+   of signs in `live_signs.inc`).
 4. **Low mist** (done): banks of it near water and in low streets, lit by lamps and headlights (`src/game/low_mist.cpp`, `src/game/low_land.cpp`).
 5. **Rain that comes and goes** (done): the street gets wet little by little and dries in patches (`src/game/weather.cpp`, the ground in
    `materials.cpp`). The sky and the light the city was loaded with stay. Not in Detroit, where it snows.
@@ -187,7 +188,7 @@ Agreed with the user, by the same rules. Steps 4, 6 and 2 come first, in that or
 
 ### Open Points and Ideas
 
-Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt** and **rain that comes and goes**, **details of cars** (all done), then **living signs**.
+Noted with the user. The order agreed for what is left of the two lists above: **worn asphalt** and **rain that comes and goes**, **details of cars** and **living signs**. All done.
 
 Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.

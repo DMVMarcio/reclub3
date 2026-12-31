@@ -24,6 +24,7 @@ Living changelog maintained continuously across chats and AI agents.
 **Everybody in a multiplayer room needs this version.**
 
 ### Added
+- **Living Signs**: the neon and light boxes of shops shine and light the street in their own colour. A few blink, stutter or have dead tubes, always the same ones. On by default, except in the Original profile.
 - **Details of cars**, each with a switch, on by default except in the Original profile: **Glowing Brakes** after hard braking, **Exhaust Heat** that shakes the air behind the pipes, **Dirt on Cars** that gathers as they drive until rain or the garage washes it, and **Tyre Marks** that stay on the street for a minute or two.
 - **Passing Showers**: rain stops and comes back, and showers pass on cloudy nights. Streets get wet drop by drop and dry in patches, and cars, clouds, lightning and the sound of rain follow. Everybody in a room sees the same shower. On by default, except in the Original profile.
 - **Worn Asphalt**: streets with cracks, patches, oil, old tire marks and faded lines that differ from place to place, instead of one clean picture repeated. On by default, except in the Original profile.

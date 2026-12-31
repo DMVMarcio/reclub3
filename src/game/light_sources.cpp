@@ -16,6 +16,7 @@
 #include "game/event_lights.h"
 #include "game/light_beams.h"
 #include "game/litter_pass.h"
+#include "game/live_signs.h"
 #include "game/low_mist.h"
 #include "game/menus.h"
 #include "game/puffs.h"
@@ -268,6 +269,7 @@ std::vector<Light> Take(X86Context& ctx, const Camera& camera) {
     event_lights::Add(all);
     AddRaceCars(camera, all);
     AddCity(ctx, camera, all);
+    live_signs::Add(camera, all);
     return all;
 }
 

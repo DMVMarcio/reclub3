@@ -59,6 +59,7 @@ inline bool g_clouds = true;        // clouds with volume over the city (src/gam
 inline bool g_lightning = true;     // lightning in rain, which lights the street (src/game/lightning.cpp)
 inline bool g_event_lights = true;  // light of nitro, sparks, neon and the police (src/game/event_lights.cpp)
 inline bool g_puddles = true;       // water stands on the wet road
+inline bool g_live_signs = true;    // neon that shines, blinks and fails (src/game/live_signs.cpp)
 inline bool g_worn_road = true;     // patches, cracks, stains and worn markings (src/game/worn_road.cpp)
 inline bool g_car_paint = true;     // paint, chrome, glass and rubber each reflect their way (src/game/car_paint.cpp)
 inline bool g_car_shine = true;     // and lamps shine on them

@@ -19,6 +19,7 @@
 #include "game/grass.h"
 #include "game/hot_air.h"
 #include "game/light_beams.h"
+#include "game/live_signs.h"
 #include "game/lightning.h"
 #include "game/litter_pass.h"
 #include "game/low_mist.h"
@@ -61,17 +62,20 @@ public:
     uint32_t VertexVariant(const gpu::State& state) const override {
         if (const uint32_t tree = foliage::Variant()) return tree;
         if (const uint32_t road = worn_road::Variant(state)) return road;
+        if (const uint32_t sign = live_signs::Variant(state)) return sign;
         return car_paint::Variant(state) ? kPainted : window_rooms::Variant(state);
     }
     std::string Vertex(std::string hlsl, uint32_t variant) const override {
         if (variant == foliage::kVariant) return foliage::Vertex(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Vertex(std::move(hlsl));
+        if (variant == live_signs::kVariant) return live_signs::Vertex(std::move(hlsl));
         return variant == kPainted ? car_paint::Vertex(std::move(hlsl)) : window_rooms::Vertex(std::move(hlsl));
     }
     uint32_t PixelVariant(const gpu::State& state) const override {
         if (display_shader::Wanted(state)) return kDisplay;
         if (const uint32_t tree = foliage::Variant()) return tree;
         if (const uint32_t road = worn_road::Variant(state)) return road;
+        if (const uint32_t sign = live_signs::Variant(state)) return sign;
         uint32_t paint = car_paint::Variant(state);
         return paint ? paint : window_rooms::Variant(state);
     }
@@ -80,6 +84,7 @@ public:
         if (variant == foliage::kVariant) return foliage::Pixel(std::move(hlsl));
         if (variant == window_rooms::kVariant) return window_rooms::Pixel(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Pixel(std::move(hlsl));
+        if (variant == live_signs::kVariant) return live_signs::Pixel(std::move(hlsl));
         return car_paint::Pixel(std::move(hlsl), variant);
     }
 };
@@ -194,6 +199,7 @@ public:
             cost::Scope trees(cost::kRenderer, frame_parts::kTrees);
             foliage::Draw(state, geometry);
         }
+        live_signs::Draw(state, geometry);
         return true;
     }
     void Drawn(gpu::RenderContext& context, const gpu::State& state, const gpu::PixelKey&) override {
@@ -213,6 +219,7 @@ public:
     void Constants(float (*registers)[4], gpu::DrawConstants&, const gpu::TargetBase*, uint32_t) override {
         car_paint::Constants(registers);
         foliage::Constants(registers);
+        live_signs::Constants(registers);
     }
     void Command(gpu::RenderContext& context, const gpu::State& state, uint32_t id, const float* values,
                  uint32_t count) override {
@@ -349,9 +356,11 @@ public:
         car_paint::BeforeDraw(state);
         window_rooms::BeforeDraw(state);
         worn_road::BeforeDraw(state);
+        live_signs::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
+        live_signs::AfterDraw(state);
         worn_road::AfterDraw(state);
         window_rooms::AfterDraw(state);
         car_paint::AfterDraw(state);

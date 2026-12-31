@@ -308,6 +308,7 @@ std::vector<Option> List(Page page) {
             if (effects::g_particles) out.push_back(Switch("REALISTIC SMOKE", effects::g_real_smoke));
             out.push_back(Switch("TRAFFIC SHADOWS", effects::g_shadows));
             out.push_back(Switch("EVENT LIGHTS", effects::g_event_lights));
+            out.push_back(Switch("LIVING SIGNS", effects::g_live_signs));
             out.push_back(Switch("BRAKE GLOW", effects::g_brake_glow));
             out.push_back(Switch("EXHAUST HEAT", effects::g_exhaust_heat));
             break;

@@ -375,6 +375,19 @@
   "sulla strada e quelli nitidi, o la loro versione in ray tracing.",
   "A água se acumula na rua: poucas poças em noites secas, muitas na chuva. Precisa dos reflexos na rua e dos "
   "reflexos nítidos, ou da versão deles em ray tracing."}},
+{"LIVING SIGNS", 1,
+ {"The neon and light boxes of shops shine and light the street before them in their own colour. A few blink or "
+  "fail. The light on the street needs Dynamic Lights.",
+  "Los neones y rótulos luminosos de las tiendas brillan e iluminan la calle con su color. Algunos parpadean o "
+  "fallan. La luz en la calle necesita Luces dinámicas.",
+  "Les néons et caissons lumineux des boutiques brillent et éclairent la rue de leur couleur. Certains clignotent "
+  "ou défaillent. La lumière sur la rue demande Lumières dynamiques.",
+  "Neon und Leuchtkästen der Läden strahlen und beleuchten die Straße in ihrer Farbe. Einige blinken oder "
+  "flackern. Das Licht auf der Straße braucht Dynamisches Licht.",
+  "I neon e le insegne luminose dei negozi brillano e illuminano la strada con il loro colore. Alcuni lampeggiano "
+  "o sono guasti. La luce sulla strada richiede Luci dinamiche.",
+  "O neon e as placas luminosas das lojas brilham e iluminam a rua com a própria cor. Alguns piscam ou falham. A "
+  "luz na rua precisa de Luzes dinâmicas."}},
 {"EVENT LIGHTS", 1,
  {"Nitro flames, sparks, neon under cars and the lamps of police cars light the road, walls, vehicles and "
   "smoke around them. The road and walls need Dynamic Lights.",
