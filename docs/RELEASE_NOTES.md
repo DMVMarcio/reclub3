@@ -49,7 +49,10 @@ Living changelog maintained continuously across chats and AI agents.
 - **Traffic in multiplayer** could be driven through, pushed without a crash, and flickered. A car that is hit is now thrown on the spot, for all players.
 - **Rivals lost on the guest's side**, driving into walls or left standing: they always follow the host's. Everybody has the same number of them in the same places at the start.
 - **"1st" on the screen** without having come first: in multiplayer the rivals that had finished were not counted.
-- **Hydraulics took the free camera to the car's side** and held it there. With the free camera on, it stays where the player puts it.
+- **Hydraulics and air suspension took the free camera to the car's side** and held it there, also just by standing still while the car sank. With the free camera on, it stays where the player puts it.
+- **Trees lost their leaves** a short way off. Crowns stay full to the end of the view.
+- **Jagged edges in the race's display**: the bars at the left and right, the small map's ring and the speedometer's rim are drawn smooth.
+- The **red bar of damage** around the speedometer ran crooked across its rim, as on the console. With the sharp display it follows the rim, and the needle points exactly at the marks.
 - **Crash in multiplayer** when the traffic of the city changed hands, as on the way back from a race.
 - **Career together from a new save**: after the first car was bought, the first rivals and races did not show for the guest.
 - All rivals of a multiplayer race drove the **same car**. Everybody now sees the same varied ones.

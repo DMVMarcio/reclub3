@@ -97,6 +97,11 @@ first, which on 2026-12-25 was San Diego.
   driving to 976x759 and 1084x721; sizes 60 and 150, margin 10, gauges or time and position hidden; km/h on the dial, its picture
   ready in the first frame. A race on the three renderers. With its settings off it looks as before. In Tokyo at 1920x1080 a frame takes
   4.0 ms of the processor with all on and 3.9 ms with all off. The page is read in the six languages.
+- The bars at both sides, the small map's ring and north mark and the speedometer's rim have smooth edges at 1920x1080 on the three
+  renderers, on Direct3D 12 with DLSS too. The bar of damage runs inside the rim after a crash and, by forcing the damage, half full;
+  the needle rests on 0. With `display_sharp = false` and miles the game's own pictures are back, whose bar stands off the ring.
+- The free camera with a car on air suspension, parked for 36 s after driving and braking: it stays behind the car.
+- Crowns of trees from 40 m to the end of the view are full, at 7.6 ms a frame where the sparse ones took 7.7.
 - The maps' streets against the pavements in the city's files, at 291 to 1,088 places a city: the original's are 6.8 m (San Diego), 7.0
   (Atlanta), 9.3 (Detroit) and 14.5 m (Tokyo) beside, in the middle case, and 2.0, 0.9, 2.4 and 2.5 m with `map_aligned`. Seen in the game in San Diego and Tokyo.
 - Typing on the cheat codes' screen, by window messages to a test copy: letters, backspace, and Enter, which gives the same "Invalid Code"
@@ -401,7 +406,7 @@ profile loads with three copies of the game running at once.
 - A complete race, Atlanta and Detroit, motorcycles, police, the customization shop, replays, race editor, split screen.
 - Multiplayer between two real computers since the rivals' and traffic's movement was made smoother, and the crash of the traffic's
   list on two of them. How hits on shared traffic feel there, and rivals of a career's series at the players' level.
-- The free camera with a car that has hydraulics: the side camera is refused, but no scripted run has used the hydraulics. A series against one rival of the city from its first race to its last, and Next Race, in a room.
+- The free camera while hydraulics are dancing: the side camera is refused, but no scripted run has used them. A series against one rival of the city from its first race to its last, and Next Race, in a room.
 - The game's volumes by ear; the special move given to another button on a real controller; the Spacing icon on cars other than the
   Mitsubishi Eclipse; a car on the largest wheels and at its lowest over a long drive.
 - The profiler's figures on graphics cards other than an RTX 5070.
@@ -439,6 +444,7 @@ profile loads with three copies of the game running at once.
 - Life in the street in Atlanta and Detroit, in split screen, replays, a long race and on a modest graphics card; litter raised by the traffic was only measured, not
   seen. How trees, steam and litter look in motion, and rays from the sky in play, are for the player to judge.
 - Grass under a real car that drives over it, in Atlanta and Detroit, in split screen, replays and on a modest graphics card.
+- The race's display redrawn in split screen, where the bar of damage is left as the game's.
 - Trees with real crowns in split screen or replays, in a long race and on a modest graphics card.
 - Low mist, stars and far lamps in Atlanta and Detroit, in rain, split screen, replays and on a modest graphics card.
 - Clouds and lightning in Atlanta and Detroit, in split screen, replays, on a modest graphics card, with upscaling and ray tracing, and lightning on Direct3D 11 and
