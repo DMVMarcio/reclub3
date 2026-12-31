@@ -71,6 +71,7 @@ inline bool g_car_dirt = true;      // cars gather dirt, which rain washes off
 inline bool g_exhaust_heat = true;  // the air behind exhausts shakes (src/game/hot_air.cpp)
 inline bool g_tyre_marks = true;    // rubber stays where tyres slide (src/game/tyre_marks.cpp)
 inline bool g_soft_car_reflections = true;  // no hard stripes in the paint of cars (src/game/paint_map.cpp)
+inline bool g_city_mirror = true;           // and the street they stand in shows in it (src/game/city_mirror.cpp)
 inline bool g_sharp_car_lamps = true;       // the glow of cars' lamps stays on them far away (src/game/car_lamps.cpp)
 
 }  // namespace effects

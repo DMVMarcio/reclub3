@@ -20,6 +20,7 @@ void AfterDraw(gpu::State& state);
 
 // on the render thread
 void Begin(const float* values, uint32_t count);
+scene::Vec3 Eye();                          // where the view is seen from
 uint32_t Variant(const gpu::State& state);  // of a draw's shaders, 0 for those that stay the console's
 std::string Vertex(std::string hlsl);
 std::string Pixel(std::string hlsl, uint32_t variant);

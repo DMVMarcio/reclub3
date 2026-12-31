@@ -19,6 +19,7 @@
 #include "game/car_damage_hlsl.h"
 #include "game/car_paint_hlsl.h"
 #include "game/car_wear.h"
+#include "game/city_mirror.h"
 #include "game/glass_damage_hlsl.h"
 #include "game/menus.h"
 #include "game/weather.h"
@@ -76,16 +77,20 @@ Material Find(uint32_t vtable) {
 }
 
 // registers of the vertex programs, D3D's and 96: cars leave free those that hold the bones of people
-constexpr size_t kMark = 0, kEye = 1, kFirstLight = 2, kState = 50,
+constexpr size_t kMark = 0, kEye = 1, kFirstLight = 2, kState = 50, kSeenFrom = 55,
                  kWorld = 96 + 38;  // the last, rows of the piece's matrix
 constexpr size_t kLightRegisters = 3, kMostLights = 16;
 static_assert(kFirstLight + kLightRegisters * kMostLights <= kState && kState < 58, "58 and 59 are the viewport");
-static_assert(kState + car_wear::kRegisters <= 58);
+static_assert(kState + car_wear::kRegisters <= kSeenFrom);
 constexpr float kMarked = 4096;  // more than a bone's matrix ever has there
 
 // a draw's variant: the material, and which of the settings are on
 constexpr uint32_t kFirstVariant = 0x100, kCoat = 0x10, kShine = 0x20, kWet = 0x40, kRoom = 0x80, kDamage = 0x200,
-                   kBroken = 0x400, kDirt = 0x800, kDisc = 0x1000, kMaterialBits = 0xF;
+                   kBroken = 0x400, kDirt = 0x800, kDisc = 0x1000, kCity = 0x2000, kMaterialBits = 0xF;
+constexpr uint32_t kCityStage = 14;  // the first of two bits: the stage with the city's picture
+// how much of it the console's share is taken from. It is laid over the paint, not added to it, so that a dark street
+// would put the car's own colour out.
+constexpr const char* kCityShare = "lerp(0.15, 0.5, saturate(max(car_city.r, max(car_city.g, car_city.b)) * 2.5))";
 
 // The game breaks all windows of a car at once, by drawing them with car_window_blank_dmg in place of a clear texture
 constexpr uint32_t kCracksFormat = 0xF, kCracksSize = 256, kCracksHashed = 4096;  // DXT5, and bytes of it that tell it
@@ -247,7 +252,7 @@ namespace car_paint {
 
 bool Wanted() {
     return effects::g_car_paint || effects::g_car_shine || effects::g_car_damage || effects::g_broken_glass ||
-           Rains() || car_wear::Wanted();
+           Rains() || car_wear::Wanted() || city_mirror::Wanted();
 }
 
 void Keep(std::vector<Light> lights) { g_lights = std::move(lights); }
@@ -304,10 +309,14 @@ void Begin(const float* values, uint32_t count) {
     std::memcpy(g_lamps.data(), values + kHeadFloats, g_lamps.size() * sizeof(Lamp));
 }
 
+scene::Vec3 Eye() { return g_eye; }
+
 uint32_t Variant(const gpu::State& state) {
     float mark = state.vsc[kMark][0] - kMarked;
     if (!(state.vs_handle & 1) || !(mark >= 1 && mark < float(kMaterialCount))) return 0;
-    return kFirstVariant | uint32_t(mark) | (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0) |
+    const int city = g_in_room ? -1 : city_mirror::Stage(state, uint32_t(mark) == kRubber);
+    return kFirstVariant | uint32_t(mark) | (city >= 0 ? kCity | uint32_t(city) << kCityStage : 0) |
+           (effects::g_car_paint ? kCoat : 0) | (effects::g_car_shine ? kShine : 0) |
            (g_rains > 0 && HoldsWater(uint32_t(mark)) ? kWet : 0) | (g_in_room ? kRoom : 0) |
            (effects::g_car_damage && uint32_t(mark) == kPaint ? kDamage : 0) | (state.vsc[kMark][1] > 0 ? kBroken : 0) |
            (effects::g_car_dirt && !g_in_room ? kDirt : 0) |
@@ -358,6 +367,16 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
     if (variant & kCoat)
         start += "    if (i.b0.w > 0) v0.a = saturate(v0.a * " + std::string(variant & kRoom ? "0.6 * " : "") +
                  "Reflects(car, car_at, car_faces));\n";
+    // in place of what the console reads of its own drawing
+    std::string stage = std::to_string(variant >> kCityStage & 3);
+    bool city = variant & kCity;
+    if (size_t from = hlsl.find("float4 t" + stage + " = "); city && from != std::string::npos) {
+        start += "    float3 car_city = i.b0.w > 0 ? City(car_at, car_faces) : 0;\n";
+        hlsl.replace(from, hlsl.find('\n', from) - from,
+                     "float4 t" + stage + " = float4(saturate(car_city), " + kCityShare + ");");
+    } else {
+        city = false;
+    }
     // before the fog, whose share is in the console's colour already
     std::string end = "outc.rgb = saturate(outc.rgb);\n";
     if (variant & kWet) end += "outc.rgb *= 1 + car_water;\n";
@@ -367,14 +386,19 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
         end +=
             "if (i.b0.w > 0) {\n    float3 own = outc.rgb / (max(outc.r, max(outc.g, outc.b)) + 0.1);\n"
             "    outc.rgb += (Shine(car, car_at, car_faces, own) + " +
-            std::string(variant & kRoom ? "Room" : "Horizon") + "(car, car_at, car_faces)) * fogin.a;\n}\n";
+            std::string(variant & kRoom ? "Room(car, car_at, car_faces)"
+                        : city          ? "Coat(car, car_at, car_faces, car_city)"
+                                        : "Horizon(car, car_at, car_faces)") +
+            ") * fogin.a;\n}\n";
     }
     if (variant & kDisc) end += "if (i.b0.w > 0) outc.rgb += Hot(car_at) * fogin.a;\n";
     const std::string head = "    float4 fogin = float4(fogcolor.rgb, saturate(i.fogamt));\n";
     if (!Put(hlsl, head, head + start) || !Put(hlsl, "outc.rgb = saturate(outc.rgb);\n", end)) return hlsl;
     Put(hlsl, "float4 main(",
-        std::string(CAR_PAINT_HLSL) + (variant & (kDirt | kDisc) ? CAR_WEAR_HLSL : "") +
-            (damage ? CAR_DAMAGE_HLSL : "") + (broken ? GLASS_DAMAGE_HLSL : "") + "float4 main(");
+        std::string(CAR_PAINT_HLSL) +
+            (city ? "\n#define MIRROR tex" + stage + "\n#define MIRROR_SAMPLER smp" + stage + CITY_MIRROR_HLSL : "") +
+            (variant & (kDirt | kDisc) ? CAR_WEAR_HLSL : "") + (damage ? CAR_DAMAGE_HLSL : "") +
+            (broken ? GLASS_DAMAGE_HLSL : "") + "float4 main(");
     return hlsl;
 }
 
@@ -386,6 +410,7 @@ void Constants(float (*registers)[4]) {
     float eye[4] = {g_eye[0], g_eye[1], g_eye[2], float(g_near_count) + g_fast};
     registers[kMark][0] = g_run;
     registers[kState][0] = g_rains;
+    city_mirror::Tell(registers[kSeenFrom]);
     if (car_wear::Wanted()) car_wear::Tell(place, registers + kState);
     std::copy(g_near_glow.begin(), g_near_glow.end(), registers[kMark] + 1);
     std::memcpy(registers[kEye], eye, sizeof(eye));

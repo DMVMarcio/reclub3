@@ -250,6 +250,7 @@ const app::GameInfo app::kGame = {
                 {"light_beams_percent", nullptr, &effects::g_light_beams_percent},
                 {"effect_sharp_car_lamps", &effects::g_sharp_car_lamps, nullptr},
                 {"effect_soft_car_reflections", &effects::g_soft_car_reflections, nullptr},
+                {"effect_city_mirror", &effects::g_city_mirror, nullptr},
                 {"ray_shadows", &ray_tracing::g_shadows, nullptr},
                 {"ray_occlusion", &ray_tracing::g_occlusion, nullptr},
                 {"ray_road_reflections", &ray_tracing::g_road_reflections, nullptr},

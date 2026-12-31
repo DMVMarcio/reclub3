@@ -17,6 +17,8 @@ void Draw(gpu::RenderContext& context, const gpu::State& state);
 gpu::Picture* Road();  // how wet each pixel is and metres ahead, from the first to the second; null at other times
 // once a view: how many metres from each pixel of the road what it reflects is, and how bright that is; null for none
 gpu::Picture* Mirrored();
+// the colour of the sky over the roofs. The game's haze has it, and the darker the hour the more of it is the city's light
+void ReadSky(const gpu::State& state, float sky[3]);
 void Reset();  // the renderer dropped its pictures
 
 }  // namespace wet_road

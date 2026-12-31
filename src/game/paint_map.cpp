@@ -4,6 +4,7 @@
 #include "game/paint_map.h"
 
 #include "common/effects.h"
+#include "game/city_mirror.h"
 #include "game/scene.h"
 #include "game/view.h"
 #include "gpu/state.h"
@@ -65,7 +66,7 @@ X86_FUNC(sub_00095F00) {
         W32(ctx.ecx + kDots, 0);
         return Return(ctx, 0, 0);
     }
-    bool blurs = paint_map::Wanted() && DotsFollow();
+    bool blurs = (paint_map::Wanted() || city_mirror::Wanted()) && DotsFollow();
     __imp__sub_00095F00(ctx, base);
     if (blurs) d3d::Post(scene::kPaintMap);
 }

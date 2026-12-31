@@ -25,6 +25,7 @@ Living changelog maintained continuously across chats and AI agents.
 
 ### Added
 - **Sun and Moon Shadows** on every graphics card: cars, trees, lamp posts and road signs throw their own shadow on the street, leaves included, without ray tracing. On by default, except in the Original profile.
+- **City on Cars** on every graphics card: paint, windows and chrome reflect the street around the car, with its lit fronts, signs and sky, instead of the grey picture of the console, without ray tracing. On by default, except in the Original profile.
 - **Living Signs**: the neon and light boxes of shops shine and light the street in their own colour. A few blink, stutter or have dead tubes, always the same ones. On by default, except in the Original profile.
 - **Details of cars**, each with a switch, on by default except in the Original profile: **Glowing Brakes** after hard braking, **Exhaust Heat** that shakes the air behind the pipes, **Dirt on Cars** that gathers as they drive until rain or the garage washes it, and **Tyre Marks** that stay on the street for a minute or two.
 - **Passing Showers**: rain stops and comes back, and showers pass on cloudy nights. Streets get wet drop by drop and dry in patches, and cars, clouds, lightning and the sound of rain follow. Everybody in a room sees the same shower. On by default, except in the Original profile.

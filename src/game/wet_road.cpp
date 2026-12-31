@@ -199,7 +199,10 @@ bool Find(gpu::RenderContext& context, const gpu::State& state, Targets& t) {
     return t.picture && t.depth && t.picture->w == t.depth->w && t.picture->h == t.depth->h;
 }
 
-// the game's haze has the colour of its sky, and the darker the hour the more of it is the city's light
+}  // namespace
+
+namespace wet_road {
+
 void ReadSky(const gpu::State& state, float sky[3]) {
     const uint32_t colour = state.rs[gpu::kRsFogColor];
     float most = 0.01f;
@@ -209,10 +212,6 @@ void ReadSky(const gpu::State& state, float sky[3]) {
     }
     for (int i = 0; i < 3; i++) sky[i] *= std::pow(most, -0.4f);
 }
-
-}  // namespace
-
-namespace wet_road {
 
 bool Wanted() {
     return effects::g_road_reflections && (effects::g_sharp_reflections || ray_tracing::RoadReflections());

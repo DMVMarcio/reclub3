@@ -224,6 +224,19 @@
   "Fügt nassen Straßen Spiegelungen der sichtbaren Gebäude, Schilder und Fahrzeuge hinzu.",
   "Aggiunge sull'asfalto bagnato i riflessi di edifici, insegne e veicoli visibili sullo schermo.",
   "Adiciona ao asfalto molhado reflexos dos prédios, letreiros e veículos visíveis na tela."}},
+{"CITY ON CARS", 1,
+ {"Cars reflect the street they are in, with its buildings, signs and sky, on any graphics card. Ray Traced Cars takes "
+  "its place when it is on.",
+  "Los coches reflejan la calle en la que están, con sus edificios, letreros y cielo, con cualquier tarjeta gráfica. "
+  "El trazado de rayos en los coches ocupa su lugar si está activado.",
+  "Les voitures reflètent la rue où elles se trouvent, avec ses immeubles, ses enseignes et son ciel, avec n'importe "
+  "quelle carte graphique. Le ray tracing des voitures prend le relais s'il est activé.",
+  "Autos spiegeln die Straße, in der sie stehen, mit Gebäuden, Schildern und Himmel, mit jeder Grafikkarte. "
+  "Raytracing auf Autos tritt an ihre Stelle, wenn es aktiv ist.",
+  "Le auto riflettono la strada in cui si trovano, con edifici, insegne e cielo, con qualsiasi scheda grafica. Il ray "
+  "tracing delle auto ne prende il posto se è attivo.",
+  "Os carros refletem a rua onde estão, com prédios, letreiros e céu, em qualquer placa de vídeo. O ray tracing nos "
+  "carros toma o lugar dela quando ligado."}},
 {"SOFT CAR REFLECTIONS", 0,
  {"Smooths the reflections on vehicle paint, reducing flickering in motion.",
   "Suaviza los reflejos en la pintura de los vehículos y reduce el parpadeo en movimiento.",

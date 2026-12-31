@@ -243,6 +243,7 @@ std::vector<Option> List(Page page) {
             out.push_back(Switch("AMBIENT OCCLUSION", effects::g_ambient_occlusion));
             out.push_back(Switch("SHARP REFLECTIONS", effects::g_sharp_reflections));
             out.push_back(Switch("SOFT CAR REFLECTIONS", effects::g_soft_car_reflections));
+            if (effects::g_car_reflections) out.push_back(Switch("CITY ON CARS", effects::g_city_mirror));
             out.push_back(Switch("DYNAMIC LIGHTS", effects::g_city_lights));
             out.push_back(Switch("HEADLIGHT SHADOWS", effects::g_headlight_shadows));
             out.push_back(Switch("LAMP SHADOWS", effects::g_lamp_shadows));

@@ -10,6 +10,7 @@
 #include "game/car_shadow.h"
 #include "game/car_wear.h"
 #include "game/city_lights.h"
+#include "game/city_mirror.h"
 #include "game/city_shape.h"
 #include "game/clouds.h"
 #include "game/display_shader.h"
@@ -138,6 +139,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kLitter:
             return kLitter;
         case scene::kPaintMap:
+        case scene::kCityMirror:
             return kCarPicture;
         case scene::kRaysBegin:
         case scene::kRayBlock:
@@ -170,6 +172,7 @@ public:
         foliage::Reset();
         bounced_light::Reset();
         paint_map::Reset();
+        city_mirror::Reset();
         scene_pass::Reset(context);
         ray_occlusion::Reset();
         ray_reflections::Reset();
@@ -306,7 +309,11 @@ public:
                 city_shape::Command(values, count);
                 break;
             case scene::kPaintMap:
-                paint_map::Draw(context, state);
+                if (!city_mirror::Draw(context, state, car_paint::Eye()) && paint_map::Wanted())
+                    paint_map::Draw(context, state);
+                break;
+            case scene::kCityMirror:
+                city_mirror::Take(context, state, values, count);
                 break;
             case scene::kShape:
                 fill_window::Shown(values, count);

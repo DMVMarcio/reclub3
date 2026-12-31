@@ -12,6 +12,7 @@
 #include "game/car_shadow.h"
 #include "game/car_wear.h"
 #include "game/city_lights.h"
+#include "game/city_mirror.h"
 #include "game/city_shape.h"
 #include "game/clouds.h"
 #include "game/distance_fog.h"
@@ -136,7 +137,7 @@ void EndScene(X86Context& ctx, uint8_t*) {
 
 // the picture that cars reflect is made, and is still the one drawn to
 void AfterPaintMap(X86Context& ctx, uint8_t*) {
-    if (!paint_map::Wanted()) return;
+    if (!paint_map::Wanted() && !city_mirror::Wanted()) return;
     SendDrawing(ctx);
     paint_map::Send();
 }
@@ -178,6 +179,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (sun_moon::Wanted()) As(kSunMoon, [&] { sun_moon::Send(camera); });
     if (distance_fog::Wanted()) distance_fog::Send(camera);
     if (night_sky::Wanted()) As(kNightSky, [&] { night_sky::Send(ctx, camera); });
+    if (city_mirror::Wanted()) city_mirror::Send(camera);
     if (low_mist::Wanted()) As(kLowMist, [&] { low_mist::Send(camera, seen); });
     if (steam::Wanted()) As(kLowMist, [&] { steam::Step(camera.place); });
     if (litter_pass::Wanted()) As(kLitter, [&] { litter_pass::Send(camera, seen); });

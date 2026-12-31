@@ -192,13 +192,12 @@ Noted with the user. The order agreed for what is left of the two lists above: *
 
 Limits of what exists, worth another look:
 - Ray tracing: cars and people out of view are neither reflected nor cast shadows, light bounces once, and it is not on Vulkan.
-- Without ray tracing: the city in the paint is made up, and people cast no shadow of the sun or the moon.
+- Without ray tracing: the city in the paint is only what the picture has shown, blurred and without cars, and people cast no shadow of the sun or the moon.
 - DLSS and FSR 3 do not know how people, smoke and rain move, which may leave a faint trail.
 - Smoke casts no shadow. The garage and the menus do not have Light and Colour.
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.
-- **The real city reflected in cars on every card**, without ray tracing.
 - **Frame generation** (DLSS, FSR): smoother, at the price of some delay.
 - **Quality by the card**: the launcher finds the graphics card and proposes the options.
 - Mods: whole cars of the PS2 version, and the vinyls as textures. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
