@@ -2,6 +2,7 @@
 // first screen it shows, with the logo and the legal text
 #include <atomic>
 
+#include "common/mods.h"
 #include "core/log.h"
 #include "game/menu_wall.h"
 #include "input/script.h"
@@ -41,6 +42,7 @@ X86_FUNC(sub_002698C0) {
 // the whole game, cdecl(), called by its main
 X86_EXTERN_FUNC(__imp__sub_001A1950);
 X86_FUNC(sub_001A1950) {
+    mods::JoinTexts();
     overlay::LoadFonts();  // before the other adds its own and makes the texture
     game_panel::LoadFonts();
     game_font::Load();

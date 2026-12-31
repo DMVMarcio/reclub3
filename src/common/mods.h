@@ -15,9 +15,10 @@ struct Contents {
     bool textures = false;
     std::filesystem::path pictures;  // the folder in it that has them
     uint32_t ps2_models = 0;         // 3D models of the PlayStation 2 version, which ps2/convert.h makes the Xbox's
+    bool ps2_texts = false;          // its tables of texts, see mod_texts.h
     bool ps2_files = false;          // others of that version, of no use here
 
-    bool Any() const { return files || textures || ps2_models; }
+    bool Any() const { return files || textures || ps2_models || ps2_texts; }
 };
 Contents Judge(const std::vector<std::filesystem::path>& files);  // by their paths in the mod
 // folders around a whole mod, as archives have, that are no part of it
@@ -42,9 +43,10 @@ std::filesystem::path Of(const Mod& mod);
 
 void Load(const void* settings);  // toml::table
 void Save(void* settings);
-void Look();     // at the folder: new ones go first, those gone leave the list; converts models not converted yet
-void Apply();    // the list to the game and the renderer
-void Changed();  // the list was changed: keeps it and applies it
+void Look();       // at the folder: new ones go first, those gone leave the list; converts models not converted yet
+void Apply();      // the list to the game and the renderer
+void JoinTexts();  // those of the mods that are on, once the game's disc is there and before the game reads its own
+void Changed();    // the list was changed: keeps it and applies it
 uint32_t Convert(const std::filesystem::path& folder);  // a mod's models; how many could not be
 void Forget(const Mod& mod);                            // what was made out of it
 

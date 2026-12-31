@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "common/paths.h"
+#include "common/mod_texts.h"
 #include "common/ps2/convert.h"
 #include "common/texture_packs.h"
 #include "core/log.h"
@@ -23,8 +24,9 @@ namespace mods {
 namespace {
 
 // the folders of the disc, and the endings of files that only the Xbox version has
-constexpr std::array<std::wstring_view, 9> kDiscFolders = {L"resources", L"audio", L"flash", L"media",  L"video",
-                                                           L"anim",      L"tune",  L"city",  L"vehicle"};
+constexpr std::array<std::wstring_view, 16> kDiscFolders = {
+    L"resources", L"audio", L"flash",   L"media",     L"video", L"anim", L"tune",  L"city",
+    L"vehicle",   L"fonts", L"texture", L"texture_x", L"model", L"ped",  L"rider", L"cutscene"};
 constexpr std::array<std::wstring_view, 15> kXbox = {L".xbpf", L".xbpmap", L".xbck", L".xsb",  L".xwb",
                                                      L".dat",  L".bik",    L".csv",  L".tune", L".race",
                                                      L".veh",  L".cfg",    L".xml",  L".skel", L".anim"};
@@ -32,8 +34,10 @@ constexpr std::array<std::wstring_view, 4> kPs2 = {L".pck", L".bnk", L".td", L".
 constexpr std::array<std::wstring_view, 3> kPictureFolders = {L"textures", L"replacements", L"replacement"};
 constexpr std::wstring_view kPs2Model = L".mesh.pck", kAssets = L"assets";
 constexpr const wchar_t* kConverted = L".converted";  // in mods, beside them
+constexpr const wchar_t* kJoined = L".joined";        // there: made out of all that are on
 
 std::vector<Mod> g_all;
+bool g_joined = false;
 
 std::wstring Lower(const fs::path& path) {
     std::wstring text = path.wstring();
@@ -141,6 +145,8 @@ Contents Judge(const std::vector<fs::path>& files) {
             }
         } else if (ps2::Convertible(file)) {
             out.ps2_models++;
+        } else if (mod_texts::IsTable(file)) {
+            out.ps2_texts = true;
         } else if (In(kPs2, ending)) {
             out.ps2_files = true;
         } else if (In(kXbox, ending) || ((first == kAssets || In(kDiscFolders, first)) && ending != L".txt")) {
@@ -208,6 +214,7 @@ std::vector<fs::path> TextureFolders() {
 
 void Apply() {
     std::vector<fs::path> roots;
+    if (g_joined) roots.push_back(Into() / kConverted / kJoined);
     for (const Mod& mod : g_all) {
         if (!mod.on) continue;
         if (mod.has.files) roots.push_back(Of(mod) / mod.has.root);
@@ -215,6 +222,15 @@ void Apply() {
     }
     kernel::SetOverlays(roots);
     texture_packs::Apply();
+}
+
+void JoinTexts() {
+    std::vector<fs::path> roots;
+    for (const Mod& mod : g_all)
+        if (mod.on && (mod.has.ps2_texts || mod.has.files)) roots.push_back(Of(mod) / mod.has.root);
+    if (std::ranges::none_of(g_all, [](const Mod& mod) { return mod.on && mod.has.ps2_texts; })) return;
+    g_joined = mod_texts::Join(roots, Into() / kConverted / kJoined);
+    if (g_joined) Apply();
 }
 
 void Changed() {
