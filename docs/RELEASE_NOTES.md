@@ -24,7 +24,7 @@ Living changelog maintained continuously across chats and AI agents.
 **Everybody in a multiplayer room needs this version.**
 
 ### Added
-- **Cars from PlayStation 2 mods**: whole cars (`.pck`, with their `_g` and `_o`) become the Xbox's as the mod is installed, with their body, parts, textures and materials, brand new ones included.
+- **Cars from PlayStation 2 mods**: whole cars (`.pck`, with their `_g` and `_o`) become the Xbox's as the mod is installed, with their body, parts, textures and materials, brand new ones included. Packs may bring the game up to 254 cars; the console had room for 127.
 - **Sun and Moon Shadows** on every graphics card: cars, people, trees, lamp posts and road signs throw their own shadow on the street, leaves included, without ray tracing. On by default, except in the Original profile.
 - **Smoke Shadows**: tyre smoke, dust and steam dim the light of the sun, the moon, street lamps and headlights behind them and darken inside, with or without ray tracing. On by default, except in the Original profile.
 - **City on Cars** on every graphics card: paint, windows and chrome reflect the street around the car, with its lit fronts, signs and sky, instead of the grey picture of the console, without ray tracing. On by default, except in the Original profile.
@@ -92,6 +92,7 @@ Living changelog maintained continuously across chats and AI agents.
 
 ### Notes
 - All players need this version: the room does not accept older ones.
+- A mod with races of its own needs a new profile: the game calls older ones damaged while it is on. They are left as they are and work again without the mod.
 
 ---
 

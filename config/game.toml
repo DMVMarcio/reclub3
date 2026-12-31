@@ -721,3 +721,169 @@ call = "IncludeMultiplayerBotsInPos"
 at = 0x1D19A9
 call = "AllowMultiplayerCareerBeacons"
 on_true = 0x1D19B2
+
+# by hand: cars past the 127th, which the profile has no place for (src/game/many_cars.cpp): after each product of a
+# car's number and a place's size, for the first table
+[[hook]]
+at = 0x132C97
+call = "CarLookEax"
+
+[[hook]]
+at = 0x13AB69
+call = "CarLookEcx"
+
+[[hook]]
+at = 0x13B253
+call = "CarLookEax"
+
+[[hook]]
+at = 0x13B33C
+call = "CarLookEcx"
+
+[[hook]]
+at = 0x13C3F3
+call = "CarLookEdx"
+
+[[hook]]
+at = 0x13C41E
+call = "CarLookEax"
+
+[[hook]]
+at = 0x14E16E
+call = "CarLookEax"
+
+[[hook]]
+at = 0x15132B
+call = "CarLookEax"
+
+[[hook]]
+at = 0x152E79
+call = "CarLookEcx"
+
+[[hook]]
+at = 0x1550F6
+call = "CarLookEcx"
+
+[[hook]]
+at = 0x15593C
+call = "CarLookEsi"
+
+[[hook]]
+at = 0x155992
+call = "CarLookEsi"
+
+[[hook]]
+at = 0x18B893
+call = "CarLookEax"
+
+[[hook]]
+at = 0x18BBF5
+call = "CarLookEsi"
+
+[[hook]]
+at = 0x268ECB
+call = "CarLookEdx"
+
+[[hook]]
+at = 0x26BDCB
+call = "CarLookEsi"
+
+[[hook]]
+at = 0x26CD5F
+call = "CarLookEsi"
+
+
+# by hand: the same for the second table
+[[hook]]
+at = 0x142311
+call = "CarDeedEsi"
+
+[[hook]]
+at = 0x142393
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x142C12
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x143940
+call = "CarDeedEbp"
+
+[[hook]]
+at = 0x144CBB
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x145C0E
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x146623
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x14B9EE
+call = "CarDeedEdi"
+
+[[hook]]
+at = 0x14C1A0
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x14E50A
+call = "CarDeedEdi"
+
+[[hook]]
+at = 0x14E9D9
+call = "CarDeedEax"
+
+[[hook]]
+at = 0x151AC9
+call = "CarDeedEcx"
+
+[[hook]]
+at = 0x15327A
+call = "CarDeedEsi"
+
+[[hook]]
+at = 0x153374
+call = "CarDeedEsi"
+
+[[hook]]
+at = 0x26CC66
+call = "CarDeedEax"
+
+
+# by hand: the same after a car's number was read from a byte with its sign
+[[hook]]
+at = 0x10A62D
+call = "CarNumberEax"
+
+[[hook]]
+at = 0x268BA7
+call = "CarNumberEax"
+
+[[hook]]
+at = 0x1D3DEA
+call = "CarNumberEbx"
+
+[[hook]]
+at = 0x27D1E7
+call = "CarNumberEax"
+
+[[hook]]
+at = 0x290E9F
+call = "CarNumberEdx"
+
+[[hook]]
+at = 0x291253
+call = "CarNumberEax"
+
+[[hook]]
+at = 0x291317
+call = "CarNumberEax"
+
+[[hook]]
+at = 0x2915B5
+call = "CarNumberEax"
