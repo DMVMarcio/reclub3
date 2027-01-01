@@ -34,7 +34,7 @@
 - **OS:** Windows 10 (any build) or Windows 11 (64-bit). All required Visual C++ 2015–2022 runtime DLLs and `d3dcompiler_47.dll` are bundled.
 - **Linux:** glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, Arch, SteamOS 3.5) and a Vulkan 1.3 driver. See [Linux](#linux).
 - **CPU:** Any x86-64 processor (compiled with baseline `-march=x86-64` / SSE2 — no SSE4.1/4.2 or AVX required).
-- **GPU:** Direct3D 11, Direct3D 12, or Vulkan compatible graphics card. **Ray Tracing** needs Direct3D 12 or Vulkan, and **FSR 3** and **DLSS** (RTX) need Direct3D 12.
+- **GPU:** Direct3D 11, Direct3D 12, or Vulkan compatible graphics card. **Ray Tracing** needs Direct3D 12 or Vulkan, as do **FSR 3**, **DLSS** (RTX) and frame generation.
 
 ### Linux
 
@@ -46,7 +46,7 @@ A native version, without Wine or Proton. It draws with Vulkan.
 
 - `./add-to-menu.sh` adds it to the applications menu. In Steam, add `ReClub3` as a non-Steam game.
 - Choosing files needs a desktop portal or `zenity`, and updates from the launcher need `libcurl` and `tar`. Most systems have them.
-- Not on Linux: FSR 3, DLSS, frame generation and HDR output. FSR 1 and ray tracing are there.
+- FSR 3, DLSS and frame generation work as on Windows. DLSS needs NVIDIA's own driver, and HDR output a Wayland desktop with HDR on.
 - Players on Linux and Windows can play together, with the same version of ReClub 3.
 
 ---
@@ -90,8 +90,8 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 
 ### Next-Gen Visual Enhancements (All Optional)
 - **Ray Tracing (D3D12):** Toggleable Ray Traced Shadows, Ambient Occlusion, Road Reflections, Car Reflections, and Bounced Light.
-- **Upscaling:** **FSR 1** (any GPU/API), **FSR 3** (any GPU, D3D12), and **DLSS** (NVIDIA RTX, D3D12, downloaded on demand in the launcher).
-- **Frame Generation:** **FSR 3** on any DirectX 12 card (RTX 20/30, AMD and Intel included), from 1.5X to 4X, and **DLSS** on the RTX 40 and 50 series (up to 6X on the 50), off by default, with an Automatic mode for monitors faster than the computer.
+- **Upscaling:** **FSR 1** (any GPU/API), **FSR 3** (any GPU, D3D12 or Vulkan), and **DLSS** (NVIDIA RTX, D3D12 or Vulkan, downloaded on demand in the launcher).
+- **Frame Generation:** **FSR 3** on any card with DirectX 12 or Vulkan (RTX 20/30, AMD and Intel included), from 1.5X to 4X, and **DLSS** on the RTX 40 and 50 series (up to 6X on the 50), off by default, with an Automatic mode for monitors faster than the computer.
 - **Lighting & Atmosphere:** Dynamic headlights/street lamps/tail lamps/neon, headlight & lamp shadows, volumetric light beams & beam shadows, distance fog, HDR lighting, natural glow, sun & moon with dynamic shadows and god rays, bounced neon/window light, volumetric clouds, ground mist, stars & far city lights.
 - **Weather & Surfaces:** Lit rain drops, puddle splashes (blocked under roofs/bridges), wet car droplets, lightning, puddles, PBR car paint clearcoat, surface relief & detail grain, parallax window depth, sharp scratches & broken glass, street steam, leaves & litter, swaying trees, volumetric foliage, interactive grass tufts, and pedestrian physics/density.
 - **HD UI & Race Display:** Redrawn high-resolution text, button icons, menu images, brand logos, speed gauges (`mph` / `km/h`), and corrected **Map Alignment**.

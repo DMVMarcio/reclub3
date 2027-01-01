@@ -20,6 +20,8 @@ strip -o "$folder/compiler/xbe_recomp" "$build/compiler/xbe_recomp"
 cp "$compiler/clang-20" "$compiler/lld" "$build"/compiler/{ReClub3.exports,LLVM-LICENSE.txt} "$folder/compiler/"
 cp -r "$build"/compiler/{config,include,xdk} "$folder/compiler/"
 cp "$build/lib/libdxcompiler.so" "$build/lib/icon.png" "$folder/lib/"
+# what DLSS is called through; NVIDIA's own libraries are for the launcher to get
+[ ! -f "$build/lib/libReClub3-ngx.so" ] || strip -o "$folder/lib/libReClub3-ngx.so" "$build/lib/libReClub3-ngx.so"
 if [ -f "$build/shaders.bin" ]; then cp "$build/shaders.bin" "$folder/"; else echo "without shaders.bin"; fi
 cp "$root"/README.md "$root"/THIRD_PARTY.md "$root"/src/menu/fonts/OFL-Barlow.txt \
     "$root"/sdk/THIRD_PARTY.txt "$folder/"
@@ -31,7 +33,7 @@ find "$folder/compiler" -type f ! -name clang-20 ! -name lld ! -name xbe_recomp 
 mkdir -p "$to"
 name=ReClub3-v$version-Linux-x64.tar.gz
 tar -C "$work" --owner=0 --group=0 --sort=name -czf "$to/$name" ReClub3
-if tar -tzf "$to/$name" | grep -iE '\.(iso|xbe|so\.dbg)$|ReClub3\.so|/work/|generated|settings\.toml|/hdd/|/logs/|assets/.'; then
+if tar -tzf "$to/$name" | grep -iE '\.(iso|xbe|so\.dbg)$|ReClub3\.so|/work/|generated|settings\.toml|/hdd/|/logs/|assets/.|libnvidia'; then
     rm "$to/$name"; echo "these do not belong in a package"; exit 1
 fi
 ls -la "$to/$name"

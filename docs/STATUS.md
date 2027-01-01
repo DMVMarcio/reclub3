@@ -397,6 +397,9 @@ Seen on 2027-01-01 in Ubuntu 22.04 under WSL 2, on X11, with a graphics card sim
 - The example mod: its key, its giant and its crate.
 - Multiplayer: found, joined and driving in the city together, two copies on one computer and two network namespaces on a LAN with broadcasts, as ordinary users;
   and one on the higher ports with one on the ports of Windows.
+- FSR 3 and its frame generation at 2X and 1.5X, driving in San Diego: pictures looked at, frames and those made between them, and no message of Vulkan's validation
+  layer. Without an NVIDIA card DLSS gives way to FSR 3, also with its two libraries there. The launcher's code gets both from NVIDIA and finds their
+  SHA-256 right. The launcher's HDR rows. None of it on a real graphics card.
 - An update put over the files in use, with saves and settings kept, and started again. Sound reaches PulseAudio. A kill signal closes the game and the launcher cleanly.
 
 ## Performance
@@ -445,6 +448,12 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
   size while driving, without errors of Direct3D's validation; coming back to Direct3D 12 from another renderer it takes 4 to 5 s to start
   again. Automatic rests at the monitor's 75 Hz. The launcher gets the six libraries, 6 MB, equal to those of NVIDIA's archive; its rows
   read in Spanish, there and in the game. Not checked: an RTX 40, how the delay feels, split screen, replays and the garage.
+- FSR 3, DLSS and their frame generation with Vulkan, at 1600x900 on an RTX 5070: FSR 3 at 1.5X and 3X and DLSS at 2X, 4X and 6X (60 fps
+  become 240 and 360), the pictures made looked at alone in the city; the window made larger, smaller, minimised and brought back while
+  driving. Without a cap, upscaled by DLSS, Vulkan gives about 155 fps and Direct3D 12 about 143 in the same place. Khronos's validation with
+  synchronization has nothing against FSR 3 while driving; with DLSS's generation, looked at in the menus only, it names hazards inside
+  NVIDIA's own commands.
+- With FSR 3 and DLSS on, 300 pictures in a row while driving, on Vulkan and Direct3D 12: no wall goes dark in one of each 18 any more.
 - After it, a race with Original and with Complete on the three renderers: the same picture, and Original's clock at 60 fps goes 9.9 s in 10.
   Two texture packs, one of 4684 images, which now arrive over several frames: whole in the menus and the city.
 - Not measured: integrated graphics cards and cards of AMD and Intel, a monitor with HDR on, and how the delay feels.
@@ -470,7 +479,7 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 
 ## Not Verified
 
-- The Linux version on a real computer: speed, any real graphics card and its driver, ray tracing, Wayland, the Steam Deck, sound by ear, real controllers, keyboard
+- The Linux version on a real computer: speed, any real graphics card and its driver, DLSS and its frame generation, ray tracing, HDR, Wayland, the Steam Deck, sound by ear, real controllers, keyboard
   and mouse, the dialogs to choose files, the trash, and distributions other than Ubuntu 22.04. Linux and Windows players together over a network.
 - HDR output on a display with HDR on: how its white level, peak and highlights look, and all of it on Vulkan.
 - Real depth and water in motion by eye: single pictures show no tears, but not whether something shimmers between frames. Both with a texture pack on. Any water of Atlanta: none was found near its start.
@@ -561,7 +570,7 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 - Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
-- Linux: without FSR 3, DLSS, frame generation and HDR output, which depend on Direct3D 12 or on work not done yet.
+- Linux: no HDR output on X11, nor in the Steam Deck's game mode. DLSS needs NVIDIA's own driver.
 - Mods of the PS2 version: of the sounds only the engines are converted, and not those of choppers; cheats (`.pnach`) change the PS2's program and do nothing here. Of two mods that change the
   parts of all vehicles, only the first one's count. A mod with races of its own (VIP) needs a new profile: the game calls the old ones damaged, and they are back without the mod.
 - Scripts of mods: what they do is seen only on the computer that runs them; the camera goes through their objects; a car of traffic they made has no driver once pushed.

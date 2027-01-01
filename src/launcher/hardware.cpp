@@ -1,6 +1,7 @@
 #include "launcher/hardware.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <thread>
 
 #include "app/app.h"
@@ -9,8 +10,10 @@
 #include "common/frame_generation.h"
 #include "common/upscaling.h"
 #include "core/log.h"
+#include "gpu/backend.h"
 #include "launcher/download.h"
 #include "upscale/dlss_frames.h"
+#include "upscale/dlss_pictures.h"
 
 namespace launcher::hardware {
 
@@ -33,6 +36,16 @@ void Start() {
     if (!g_known) std::thread(Look).detach();
 }
 
+int PicturesMade(const std::string& name) {
+    const size_t at = name.find("RTX ");
+    if (at == std::string::npos) return 0;
+    const int number = std::atoi(name.c_str() + at + 4);
+    if (number >= 5000 && number < 10000 && name.find("GeForce") != std::string::npos) return 5;
+    if (number >= 4000 && number < 5000 && name.find("GeForce") != std::string::npos) return 1;
+    if (name.find("RTX PRO") != std::string::npos) return 5;
+    return name.find("Ada") != std::string::npos ? 1 : 0;
+}
+
 bool Known() { return g_known; }
 
 const Card& Get() {
@@ -42,13 +55,14 @@ const Card& Get() {
 
 void Offer() {
     const Card& card = Get();
-    bool d3d12 = app::Get().renderer == app::Renderer::D3D12;
-    upscaling::g_available[upscaling::kFsr3] = d3d12 && card.fsr3;
-    frame_generation::g_available = d3d12 && card.fsr3_frames;
-    frame_generation::g_dlss = d3d12 && card.frames && dlss_frames::Installed();
+    const app::Renderer renderer = gpu::Renderer(app::Get().renderer);
+    const bool d3d12 = renderer == app::Renderer::D3D12, vulkan = renderer == app::Renderer::Vulkan;
+    upscaling::g_available[upscaling::kFsr3] = d3d12 ? card.fsr3 : vulkan && card.fsr3_vulkan;
+    frame_generation::g_available = d3d12 ? card.fsr3_frames : vulkan && card.fsr3_vulkan;
+    frame_generation::g_dlss = card.frames && (d3d12 ? dlss_frames::Installed() : vulkan && dlss_pictures::Installed());
     if (card.frames) frame_generation::g_most = uint32_t(card.frames);
-    upscaling::g_available[upscaling::kDlss] = d3d12 && card.dlss && download::Installed();
-    ray_tracing::g_available = (d3d12 || app::Get().renderer == app::Renderer::Vulkan) && card.rays;
+    upscaling::g_available[upscaling::kDlss] = (d3d12 || vulkan) && card.dlss && download::Installed();
+    ray_tracing::g_available = (d3d12 || vulkan) && card.rays;
 }
 
 void TakeBack() {

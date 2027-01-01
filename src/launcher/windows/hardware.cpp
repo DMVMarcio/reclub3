@@ -27,18 +27,6 @@ bool There(const wchar_t* file) {
     return std::filesystem::exists(library::Folder() / file, ec);
 }
 
-// NVIDIA's RTX 40 series makes one picture between two frames and the 50 series up to five; the cards for workstations
-// go by the name of their generation. Only a guess at what to offer: the library itself has the last word
-int PicturesMade(const std::wstring& name) {
-    const size_t at = name.find(L"RTX ");
-    if (at == std::wstring::npos) return 0;
-    const int number = _wtoi(name.c_str() + at + 4);
-    if (number >= 5000 && number < 10000 && name.find(L"GeForce") != std::wstring::npos) return 5;
-    if (number >= 4000 && number < 5000 && name.find(L"GeForce") != std::wstring::npos) return 1;
-    if (name.find(L"RTX PRO") != std::wstring::npos) return 5;
-    return name.find(L"Ada") != std::wstring::npos ? 1 : 0;
-}
-
 }  // namespace
 
 // the card the renderer takes, the dedicated one on a laptop with two
@@ -67,17 +55,20 @@ Card Ask() {
             SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) {
             card.d3d12 = true;
             card.rays = rays::Available(device.Get());
-            card.fsr3_frames = fsr3_frames::Available(device.Get());
+            card.fsr3_frames = fsr3_frames::Available({.api = temporal::Device::Api::kD3D12, .device = device.Get()});
         }
     }
 #ifdef MC3_FSR3
     card.fsr3 = card.d3d12 && There(L"amd_fidelityfx_dx12.dll");
 #endif
+#ifdef MC3_FSR3_VULKAN
+    card.fsr3_vulkan = true;
+#endif
 #ifdef MC3_DLSS
     // NVIDIA's cards with this kind of ray tracing are the RTX ones, which are those with DLSS
     card.dlss = card.rays && desc.VendorId == kNvidia;
 #ifdef MC3_DLSS_FRAMES
-    if (card.dlss) card.frames = PicturesMade(desc.Description);
+    if (card.dlss) card.frames = PicturesMade(card.name);
 #endif
 #endif
     return card;

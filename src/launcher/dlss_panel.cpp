@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "common/launcher_setting.h"
 #include "common/upscaling.h"
+#include "gpu/backend.h"
 #include "launcher/download.h"
 #include "launcher/hardware.h"
 #include "menu/ui.h"
@@ -49,7 +50,7 @@ float Part(const download::Progress& p) {
 bool InUse() { return upscaling::Usable() == upscaling::kDlss; }
 
 void Use() {
-    app::Get().renderer = app::Renderer::D3D12;
+    if (gpu::Renderer(app::Get().renderer) == app::Renderer::D3D11) app::Get().renderer = app::Renderer::D3D12;
     hardware::Offer();
     upscaling::g_method = upscaling::kDlss;
     app::Save();

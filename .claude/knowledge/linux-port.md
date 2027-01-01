@@ -9,7 +9,7 @@ The same port, native: no Wine. Vulkan alone draws; the game's code is recompile
 | Build | preset `linux`, `sdk/cmake/XbeLinux.cmake`, `linux_imports.awk`, `linux_exports.sh`, `linux_exports.version` |
 | Build, test run, package, its compiler, menu entry | `tools/linux/{build,run,package,toolchain,add-to-menu}.sh` |
 
-Left out: Direct3D 11 and 12, FSR 3, DLSS, frame generation, HDR output. Options without a choice there are not shown (`src/menu/option_list.cpp`).
+Left out: Direct3D 11 and 12, and the choice of a renderer with them (`src/menu/option_list.cpp`). FSR 3, DLSS and the frame generation of both are the same code as Vulkan's on Windows.
 
 ## 2. How the Two Halves Meet
 - `ReClub3.so` takes the place of the delay-loaded DLL and is opened by `dispatch::Load`. `--dynamic-list=compiler/ReClub3.exports` binds its calls to
@@ -31,6 +31,12 @@ Left out: Direct3D 11 and 12, FSR 3, DLSS, frame generation, HDR output. Options
   `.zip` for Linux would break it.
 - An update is put over the files in use by renaming, then `execv` starts it in the same process, which Steam goes on following.
 - SIGTERM and the session's end close the port as its window's X does.
+
+- NVIDIA's part for programs to call DLSS (`libnvsdk_ngx.a`) needs GNU's C++ library, which the executable does without: it stands alone in
+  `lib/libReClub3-ngx.so` (`cmake/Upscalers.cmake`), and `src/upscale/linux/ngx_library.cpp` passes each call on. DLSS is offered when NVIDIA's driver has
+  `libnvidia-ngx.so.1`; the launcher downloads the two libraries behind it (`src/launcher/linux/dlss_files.cpp`).
+- HDR is what the compositor says of the window by Wayland's colour management (KDE Plasma 6, GNOME 48). X11 knows none, and gamescope, in the Steam Deck's
+  game mode, shows programs an X11 display: no HDR there.
 
 ## 4. Building and Testing
 - Ubuntu 22.04: `build-essential ninja-build rsync gawk`, CMake 3.25 or later, clang, lld and libc++ 20.1.8, and the headers of X11 (`libx11 libxext libxrandr

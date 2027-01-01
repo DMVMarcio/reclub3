@@ -5,8 +5,6 @@
 // when the player asks for them, and put beside the executable only if they are the very files expected.
 namespace launcher::download {
 
-inline constexpr wchar_t kLibrary[] = L"nvngx_dlss.dll";
-
 enum class Phase { Idle, Connecting, Loading, Checking, Done, Failed };
 struct Progress {
     Phase phase = Phase::Idle;

@@ -45,26 +45,26 @@
   "Limita i fotogrammi al secondo. Non influisce sulla velocità del gioco.",
   "Limita a quantidade de quadros por segundo. Não altera a velocidade do jogo."}},
 {"HDR OUTPUT", 0,
- {"Increases the brightness and colour range on HDR displays. Requires HDR to be enabled in Windows.",
-  "Amplía el rango de brillo y color en pantallas HDR. Requiere que el HDR esté activado en Windows.",
-  "Étend la plage de luminosité et de couleurs sur les écrans HDR. Le HDR doit être activé dans Windows.",
-  "Erweitert den Helligkeits- und Farbumfang auf HDR-Bildschirmen. HDR muss in Windows aktiviert sein.",
-  "Amplia la gamma di luminosità e colori sugli schermi HDR. Richiede l'HDR attivo in Windows.",
-  "Amplia a faixa de brilho e cores em telas HDR. Requer o HDR ativado no Windows."}},
+ {"Increases the brightness and colour range on HDR displays. Requires HDR to be enabled in the system settings.",
+  "Amplía el rango de brillo y color en pantallas HDR. Requiere que el HDR esté activado en el sistema.",
+  "Étend la plage de luminosité et de couleurs sur les écrans HDR. Le HDR doit être activé dans le système.",
+  "Erweitert den Helligkeits- und Farbumfang auf HDR-Bildschirmen. HDR muss im System aktiviert sein.",
+  "Amplia la gamma di luminosità e colori sugli schermi HDR. Richiede l'HDR attivo nel sistema.",
+  "Amplia a faixa de brilho e cores em telas HDR. Requer o HDR ativado no sistema."}},
 {"HDR PEAK BRIGHTNESS", 0,
- {"The brightest your screen can show. Automatic uses what Windows reports. Set it to your screen's peak if highlights look flat or lose detail.",
-  "El máximo brillo que muestra tu pantalla. Automático usa lo que indica Windows. Pon el pico de tu pantalla si las luces se ven planas o sin detalle.",
-  "La luminosité maximale de votre écran. Automatique utilise la valeur de Windows. Indiquez le pic de votre écran si les lumières sont ternes ou sans détail.",
-  "Die größte Helligkeit deines Bildschirms. Automatisch nutzt die Angabe von Windows. Trage den Spitzenwert ein, wenn Lichter flach oder ohne Details wirken.",
-  "La massima luminosità dello schermo. Automatico usa il valore di Windows. Imposta il picco dello schermo se le luci sembrano piatte o senza dettagli.",
-  "O brilho máximo que a sua tela mostra. Automático usa o que o Windows informa. Coloque o pico da sua tela se as luzes parecerem apagadas ou sem detalhe."}},
+ {"The brightest your screen can show. Automatic uses what the system reports. Set it to your screen's peak if highlights look flat or lose detail.",
+  "El máximo brillo que muestra tu pantalla. Automático usa lo que indica el sistema. Pon el pico de tu pantalla si las luces se ven planas o sin detalle.",
+  "La luminosité maximale de votre écran. Automatique utilise la valeur du système. Indiquez le pic de votre écran si les lumières sont ternes ou sans détail.",
+  "Die größte Helligkeit deines Bildschirms. Automatisch nutzt die Angabe des Systems. Trage den Spitzenwert ein, wenn Lichter flach oder ohne Details wirken.",
+  "La massima luminosità dello schermo. Automatico usa il valore del sistema. Imposta il picco dello schermo se le luci sembrano piatte o senza dettagli.",
+  "O brilho máximo que a sua tela mostra. Automático usa o que o sistema informa. Coloque o pico da sua tela se as luzes parecerem apagadas ou sem detalhe."}},
 {"HDR WHITE LEVEL", 0,
- {"How bright plain white is, and with it the whole picture and the menus. Automatic follows the SDR brightness set in Windows.",
-  "El brillo del blanco normal, y con él el de toda la imagen y los menús. Automático sigue el brillo SDR de Windows.",
-  "La luminosité du blanc normal, et donc de toute l'image et des menus. Automatique suit la luminosité SDR de Windows.",
-  "Wie hell normales Weiß ist und damit das ganze Bild und die Menüs. Automatisch folgt der SDR-Helligkeit von Windows.",
-  "La luminosità del bianco normale, e quindi di tutta l'immagine e dei menu. Automatico segue la luminosità SDR di Windows.",
-  "O brilho do branco comum e, com ele, o da imagem toda e dos menus. Automático segue o brilho SDR do Windows."}},
+ {"How bright plain white is, and with it the whole picture and the menus. Automatic follows the SDR brightness set in the system.",
+  "El brillo del blanco normal, y con él el de toda la imagen y los menús. Automático sigue el brillo SDR del sistema.",
+  "La luminosité du blanc normal, et donc de toute l'image et des menus. Automatique suit la luminosité SDR du système.",
+  "Wie hell normales Weiß ist und damit das ganze Bild und die Menüs. Automatisch folgt der SDR-Helligkeit des Systems.",
+  "La luminosità del bianco normale, e quindi di tutta l'immagine e dei menu. Automatico segue la luminosità SDR del sistema.",
+  "O brilho do branco comum e, com ele, o da imagem toda e dos menus. Automático segue o brilho SDR do sistema."}},
 {"HDR HIGHLIGHTS", 0,
  {"How far lamps, signs and reflections go past plain white, up to the peak. At 0% the picture is as bright as without HDR.",
   "Cuánto superan al blanco normal las lámparas, los carteles y los reflejos, hasta el máximo. Al 0 % el brillo es como sin HDR.",
@@ -161,31 +161,31 @@
   "Renderiza em resolução menor e reconstrói a imagem para melhorar o desempenho. O DLSS requer uma placa NVIDIA "
   "RTX; o FSR 1 funciona em qualquer placa."}},
 {"FRAME GENERATION", 0,
- {"Adds computed frames between those of the game, on any DirectX 12 card. Automatic only does "
+ {"Adds computed frames between those of the game, on any card with DirectX 12 or Vulkan. Automatic only does "
   "so while the game cannot keep up with the monitor. Motion looks smoother, controls respond a little later.",
-  "Añade fotogramas calculados entre los del juego, en cualquier tarjeta con DirectX 12. Automático "
+  "Añade fotogramas calculados entre los del juego, en cualquier tarjeta con DirectX 12 o Vulkan. Automático "
   "solo lo hace si el juego no alcanza al monitor. Se ve más fluido, los controles responden un poco más tarde.",
-  "Ajoute des images calculées entre celles du jeu, sur toute carte DirectX 12. Automatique ne le fait "
+  "Ajoute des images calculées entre celles du jeu, sur toute carte DirectX 12 ou Vulkan. Automatique ne le fait "
   "que si le jeu ne suit pas l'écran. Plus fluide, mais les commandes répondent un peu plus tard.",
-  "Fügt zwischen den Bildern des Spiels berechnete ein, auf jeder DirectX-12-Karte. Automatisch tut es nur, "
+  "Fügt zwischen den Bildern des Spiels berechnete ein, auf jeder Karte mit DirectX 12 oder Vulkan. Automatisch tut es nur, "
   "wenn das Spiel nicht mit dem Monitor mithält. Flüssiger, die Steuerung reagiert etwas später.",
-  "Aggiunge fotogrammi calcolati fra quelli del gioco, su ogni scheda DirectX 12. Automatico lo fa solo se "
+  "Aggiunge fotogrammi calcolati fra quelli del gioco, su ogni scheda DirectX 12 o Vulkan. Automatico lo fa solo se "
   "il gioco non sta al passo con il monitor. Più fluido, i comandi rispondono poco dopo.",
-  "Adiciona quadros calculados entre os do jogo, em qualquer placa com DirectX 12. O automático só "
+  "Adiciona quadros calculados entre os do jogo, em qualquer placa com DirectX 12 ou Vulkan. O automático só "
   "faz isso quando o jogo não acompanha o monitor. Fica mais fluido, e o controle responde um pouco depois."}},
 {"FRAME GENERATION METHOD", 0,
  {"What computes the extra frames. DLSS is NVIDIA's, for the RTX 40 and 50 series, with less delay; FSR 3 is AMD's and "
-  "works on any DirectX 12 card. With HDR output or a colour blind mode on, FSR 3 is used.",
+  "works on any card with DirectX 12 or Vulkan. With HDR output or a colour blind mode on, FSR 3 is used.",
   "Qué calcula los fotogramas adicionales. DLSS es de NVIDIA, para las series RTX 40 y 50, con menos retardo; FSR 3 es "
-  "de AMD y funciona en cualquier tarjeta con DirectX 12. Con HDR o un modo para daltónicos se usa FSR 3.",
+  "de AMD y funciona en cualquier tarjeta con DirectX 12 o Vulkan. Con HDR o un modo para daltónicos se usa FSR 3.",
   "Ce qui calcule les images en plus. Le DLSS est celui de NVIDIA, pour les RTX 40 et 50, avec moins de délai ; le FSR 3 "
-  "est celui d'AMD, sur toute carte DirectX 12. Avec le HDR ou un mode daltonien, c'est le FSR 3 qui sert.",
+  "est celui d'AMD, sur toute carte DirectX 12 ou Vulkan. Avec le HDR ou un mode daltonien, c'est le FSR 3 qui sert.",
   "Was die zusätzlichen Bilder berechnet. DLSS ist von NVIDIA, für RTX 40 und 50, mit weniger Verzögerung; FSR 3 ist von "
-  "AMD und läuft auf jeder DirectX-12-Karte. Mit HDR oder einem Farbenblindmodus wird FSR 3 benutzt.",
+  "AMD und läuft auf jeder Karte mit DirectX 12 oder Vulkan. Mit HDR oder einem Farbenblindmodus wird FSR 3 benutzt.",
   "Cosa calcola i fotogrammi in più. DLSS è di NVIDIA, per le serie RTX 40 e 50, con meno ritardo; FSR 3 è di AMD e "
-  "funziona su ogni scheda DirectX 12. Con l'HDR o una modalità per daltonici si usa FSR 3.",
+  "funziona su ogni scheda DirectX 12 o Vulkan. Con l'HDR o una modalità per daltonici si usa FSR 3.",
   "O que calcula os quadros extras. O DLSS é da NVIDIA, para as séries RTX 40 e 50, com menos atraso; o FSR 3 é da AMD "
-  "e funciona em qualquer placa com DirectX 12. Com HDR ou um modo para daltônicos ligado, vale o FSR 3."}},
+  "e funciona em qualquer placa com DirectX 12 ou Vulkan. Com HDR ou um modo para daltônicos ligado, vale o FSR 3."}},
 {"FRAME MULTIPLIER", 0,
  {"FSR 3 goes from 1.5X to 4X, DLSS from 2X to what the card can do: how many times the game's own frame rate reaches the "
   "screen. The lowest adds the fewest computed frames; 3X and up only pay off on monitors well above 120 Hz.",
