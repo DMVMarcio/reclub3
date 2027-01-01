@@ -21,6 +21,10 @@ Living changelog maintained continuously across chats and AI agents.
   Guide in `docs/MODDING.md`, with an example: a giant that hunts your car.
 - Frame generation level to choose, for both methods: FSR 3 from 1.5X to 4X on any DirectX 12 card, DLSS from 2X to what the card can do.
 
+### Changed
+
+- Vulkan is faster, about 15 to 20% more frames where the processor sets the pace.
+
 ### Fixed
 
 - No thin dark lines beside the small map.

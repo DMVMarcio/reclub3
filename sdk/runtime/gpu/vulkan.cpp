@@ -66,6 +66,8 @@ constexpr VkImageLayout kCopySource = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 constexpr VkImageLayout kCopyDest = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 constexpr VkMemoryPropertyFlags kHostWrite = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 constexpr VkMemoryPropertyFlags kHostRead = kHostWrite | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+// the graphics card's own, which the processor writes through a wide enough window to it (resizable BAR)
+constexpr VkMemoryPropertyFlags kCardWrite = kHostWrite | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 constexpr VkBufferUsageFlags kRingUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                                           VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
 constexpr VkImageUsageFlags kTextureUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -233,6 +235,11 @@ public:
         dev_ = dev;
     }
     bool Allocate(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, bool linear, Allocation& out);
+    // the processor sees all of the card's memory, not the 256 MB of old that drivers keep for themselves
+    bool WideWindow() const {
+        const int type = Type(~0u, kCardWrite);
+        return type >= 0 && props_.memoryHeaps[props_.memoryTypes[type].heapIndex].size > (1ull << 30);
+    }
     void Free(Allocation& a);
     void Release();
 
@@ -653,6 +660,7 @@ public:
     VulkanList NativeVulkan() override {
         if (!rays_) return {};
         EndRendering();
+        recorded_ = {};
         return {physical_, device_, Cmd()};
     }
     void* NativePicture(Picture& p, bool write) override;
@@ -721,6 +729,7 @@ private:
     void SetFullViewport(uint32_t w, uint32_t h);
     void SetBlitTarget(Image& dst);
     void PushBindings(const Bindings& b);
+    void BindPipeline(VkPipeline p, bool draws);
 
     // shaders and pipelines
     ID3DBlob* Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash);
@@ -902,6 +911,18 @@ private:
     uint64_t value_ = 0;  // the last value a submit signals
     std::atomic<bool> lost_{false};
     std::atomic<uint64_t> present_value_[kFrames + 1] = {};  // by presents_, for WaitGpuFrame
+
+    // what the frame's commands have set, left out of the next draw when it is the same. A pipeline of the passes, which
+    // has the last three in itself, or commands from outside undo them
+    struct Recorded {
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        VkViewport viewport{};
+        VkRect2D scissor{};
+        bool blend = false, topology = false;
+        float factors[4] = {};
+        uint32_t stencil_ref = 0;
+        VkPrimitiveTopology shape{};
+    } recorded_;
 
     // the open render pass instance
     bool rendering_ = false;
@@ -1439,7 +1460,11 @@ bool VulkanBackend::CreateFrames() {
         if (vkAllocateCommandBuffers(device_, &ai, cbs) != VK_SUCCESS) return false;
         f.upload = cbs[0];
         f.cmd = cbs[1];
-        if (!CreateBuffer(kUploadSize, kRingUsage, kHostWrite, f.ring)) return false;
+        // what the card reads in every draw lies with it where the processor can write there
+        if (!(memory_.WideWindow() && CreateBuffer(kUploadSize, kRingUsage, kCardWrite, f.ring)) &&
+            !CreateBuffer(kUploadSize, kRingUsage, kHostWrite, f.ring)) {
+            return false;
+        }
         VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         if (vkCreateSemaphore(device_, &si, nullptr, &f.acquired) != VK_SUCCESS) return false;
     }
@@ -1674,6 +1699,7 @@ Alloc VulkanBackend::Upload(uint64_t size, uint64_t align) {
 void VulkanBackend::Begin() {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    recorded_ = {};
     vkBeginCommandBuffer(CurrentFrame().upload, &bi);
     vkBeginCommandBuffer(CurrentFrame().cmd, &bi);
 }
@@ -1840,11 +1866,15 @@ void VulkanBackend::EndRendering() {
 // y flipped: Vulkan's clip space points down, Direct3D's up
 void VulkanBackend::SetViewport(float x, float y, float w, float h) {
     VkViewport vp{x, y + h, w, -h, 0, 1};
+    if (!std::memcmp(&vp, &recorded_.viewport, sizeof(vp))) return;
+    recorded_.viewport = vp;
     vkCmdSetViewport(Cmd(), 0, 1, &vp);
 }
 
 void VulkanBackend::SetScissor(const RECT& r) {
     VkRect2D s = Rect(r);
+    if (s.extent.width && !std::memcmp(&s, &recorded_.scissor, sizeof(s))) return;
+    recorded_.scissor = s;
     vkCmdSetScissor(Cmd(), 0, 1, &s);
 }
 
@@ -1985,7 +2015,7 @@ bool VulkanBackend::Redraw(const std::string& pixel_hlsl, Picture& out) {
     VkPipeline p = EnsurePipeline(k, true);
     if (!p) return false;
     BeginRendering(&to.own, nullptr);
-    vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    BindPipeline(p, true);
     DrawGeometry(*last_draw_.geometry);
     return true;
 }
@@ -2047,6 +2077,12 @@ bool VulkanBackend::PutDepth(Picture& from, TargetBase& to) {
 }
 
 // views left null read zero, samplers left null filter by point
+// draws: one of CreatePipeline's, not of a pass
+void VulkanBackend::BindPipeline(VkPipeline p, bool draws) {
+    if (!draws) recorded_.blend = recorded_.topology = false;
+    if (std::exchange(recorded_.pipeline, p) != p) vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+}
+
 void VulkanBackend::PushBindings(const Bindings& b) {
     VkDescriptorImageInfo views[kStages];
     VkDescriptorImageInfo samplers[kStages];
@@ -2193,7 +2229,7 @@ void VulkanBackend::DrawFullScreen(VkPipeline p, const void* constants, size_t b
     Alloc cb = Upload(room, ubo_align_);
     if (!cb.cpu) return;
     if (bytes) std::memcpy(cb.cpu, constants, bytes);
-    vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, p);
+    BindPipeline(p, false);
     Bindings b{};
     b.cb[0] = b.cb[1] = {cb.buffer, cb.offset, room};
     for (uint32_t i = 0; i < kStages; i++) b.views[i] = views[i];
@@ -2941,8 +2977,15 @@ bool VulkanBackend::UploadConstants(const State& s, const DrawShaders& sh, const
     Alloc vc = Upload(sizeof(s.vsc), ubo_align_);
     Alloc dc = Upload(sizeof(c), ubo_align_);
     if (!vc.cpu || !dc.cpu) return false;
-    std::memcpy(vc.cpu, s.vsc.data(), sizeof(s.vsc));
-    if (hooks_) hooks_->Constants(reinterpret_cast<float(*)[4]>(vc.cpu), c, bound_rt_, k.blend ? k.src : 1);
+    // the hooks read them as well, which from the ring's memory takes far longer than a second copy
+    alignas(16) float vsc[sizeof(s.vsc) / 16][4];
+    const void* registers = s.vsc.data();
+    if (hooks_) {
+        std::memcpy(vsc, s.vsc.data(), sizeof(s.vsc));
+        hooks_->Constants(vsc, c, bound_rt_, k.blend ? k.src : 1);
+        registers = vsc;
+    }
+    std::memcpy(vc.cpu, registers, sizeof(s.vsc));
     std::memcpy(dc.cpu, &c, sizeof(c));
     b.cb[0] = {vc.buffer, vc.offset, sizeof(s.vsc)};
     b.cb[1] = {dc.buffer, dc.offset, sizeof(c)};
@@ -3067,8 +3110,13 @@ void VulkanBackend::SetViewportScissor(const State& s, uint32_t gw) {
 void VulkanBackend::SetBlendFactorStencilRef(const State& s, uint32_t ref) {
     float bf[4];
     Color(SimpleState(s, kMBlendColor), bf);
+    Recorded& r = recorded_;
+    if (r.blend && r.stencil_ref == ref && !std::memcmp(bf, r.factors, sizeof(bf))) return;
     vkCmdSetBlendConstants(Cmd(), bf);
     vkCmdSetStencilReference(Cmd(), VK_STENCIL_FACE_FRONT_AND_BACK, ref);
+    std::memcpy(r.factors, bf, sizeof(bf));
+    r.stencil_ref = ref;
+    r.blend = true;
 }
 
 void VulkanBackend::CaptureTextures(const State& s, const DrawTextures& stages) {
@@ -3086,16 +3134,32 @@ void VulkanBackend::CaptureTextures(const State& s, const DrawTextures& stages) 
     }
 }
 
-// null when it is to go with the draw. In memory that the processor writes, as the ring is: a copy could not go here,
-// between draws
+// null when it is to go with the draw. Copied to the card's own memory by the upload commands, which run before the draws
 VkBuffer VulkanBackend::KeptBuffer(const VertexBuffer& b) {
     auto it = kept_buffers_.find(b.keep);
     if (it == kept_buffers_.end()) {
         if (kept_made_ >= kBuffersKeptAtOnce) return VK_NULL_HANDLE;
         kept_made_++;
         Buffer made;
-        if (!CreateBuffer(b.whole, kRingUsage, kHostWrite, made)) return VK_NULL_HANDLE;
-        std::memcpy(made.mem.map, b.src, b.whole);
+        constexpr VkBufferUsageFlags usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        if (!CreateBuffer(b.whole, usage, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, made)) return VK_NULL_HANDLE;
+        Alloc from = Upload(b.whole, 16);
+        if (!from.cpu) {
+            Retire(made);
+            return VK_NULL_HANDLE;
+        }
+        std::memcpy(from.cpu, b.src, b.whole);
+        VkBufferCopy copy{from.offset, 0, b.whole};
+        vkCmdCopyBuffer(CurrentFrame().upload, from.buffer, made.buffer, 1, &copy);
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+        mb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1;
+        di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(CurrentFrame().upload, &di);
         it = kept_buffers_.emplace(b.keep, KeptVertices{made, 0}).first;
     }
     it->second.frame = presents_;
@@ -3121,7 +3185,10 @@ void VulkanBackend::DrawGeometry(const Assembled& a) {
         offsets[i] = vb.offset;
     }
     if (a.buffer_count) vkCmdBindVertexBuffers2(Cmd(), 0, a.buffer_count, bufs, offsets, nullptr, strides);
-    vkCmdSetPrimitiveTopology(Cmd(), Topology(a));
+    const VkPrimitiveTopology shape = Topology(a);
+    if (!recorded_.topology || recorded_.shape != shape) vkCmdSetPrimitiveTopology(Cmd(), shape);
+    recorded_.topology = true;
+    recorded_.shape = shape;
     if (!a.index_count) {
         vkCmdDraw(Cmd(), a.draw_count, 1, 0, 0);
         return;
@@ -3217,7 +3284,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
     }
     SetTextureViewsAndSamplers(s, a, stages, b);
     BeginRendering(bound_rt_ ? &bound_rt_->img : nullptr, bound_ds_ ? &bound_ds_->img : nullptr);
-    vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    BindPipeline(pipeline, true);
     PushBindings(b);
     SetViewportScissor(s, size.w);
     SetBlendFactorStencilRef(s, stencil_ref);
@@ -3348,6 +3415,7 @@ void VulkanBackend::ClearChannels(Target& t, const float col[4], uint8_t mask, c
     const VkImageView none[kStages] = {};
     for (const VkClearRect& r : cr) {
         vkCmdSetScissor(Cmd(), 0, 1, &r.rect);
+        recorded_.scissor = r.rect;
         DrawFullScreen(p, col, 4 * sizeof(float), none);
     }
 }
@@ -3750,6 +3818,7 @@ void VulkanBackend::RenderUi() {
     if (app::kGame.ui) app::kGame.ui(fps_);
     ImGui::Render();
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), Cmd());
+    recorded_ = {};
 }
 
 void VulkanBackend::PresentImage(uint32_t index) {
