@@ -3,7 +3,15 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+
+float g_moved[2] = {};
+
+}  // namespace
+
 namespace view {
+
+void Move(const float pixels[2]) { std::copy_n(pixels, 2, g_moved); }
 
 View Of(const scene::Camera& c) {
     return {.wide = c.wide,
@@ -26,6 +34,7 @@ bool Fit(View& v, const gpu::TargetBase& target, int32_t rect[4]) {
         if (rect[i] >= rect[i + 2]) return false;
         v.first[i] = float(rect[i]) + 0.5f;
         v.last[i] = float(rect[i + 2]) - 0.5f;
+        v.middle[i] += g_moved[i];
     }
     return true;
 }

@@ -237,6 +237,7 @@ void Begin(gpu::RenderContext& context, const gpu::State& state, const float* va
         g_open.jitter[0] = Halton(g_phase, 2) - 0.5f;
         g_open.jitter[1] = Halton(g_phase, 3) - 0.5f;
     }
+    view::Move(g_open.jitter);
     // what was cleared, or left for the sky to cover
     gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
     if (smaller) context.RunPass({.hlsl = kHlsl, .ps = "shrink", .in = {picture}}, *smaller);
@@ -255,6 +256,8 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
     constexpr uint32_t kHead = sizeof(closing) / sizeof(float), kBefore = kHead - motion::kMovementFloats;
     if (!g_open.picture || count < kHead) return;
     std::memcpy(&closing, values, sizeof(closing));
+    constexpr float kStill[2] = {};  // what follows takes the movement from g_open
+    view::Move(kStill);
     const motion::Movement& movement = closing.movement;
     gpu::TargetBase* smaller = context.FindTarget(state.rt, false);
     gpu::TargetBase* depth = context.FindTarget(state.zs, true);

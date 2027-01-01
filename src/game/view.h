@@ -15,6 +15,9 @@ struct View {
 };
 
 View Of(const scene::Camera& camera);
+// render thread: what the scene's draws are moved by from now on, in its target's pixels to the right and down. Left out,
+// the places read from the depth of a wall seen from the side lie inside of it
+void Move(const float pixels[2]);
 // to the pixels of a target the game's picture is in; rect: those the view covers. False when that is none
 bool Fit(View& view, const gpu::TargetBase& target, int32_t rect[4]);
 // `kept` as a picture of that size and format, made again when it is of another; null on failure
