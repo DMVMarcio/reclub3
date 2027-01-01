@@ -50,6 +50,7 @@ enum Command : uint32_t {
     kGlowPictures,
     kGlowBlur,
     kFrameNumber,
+    kWater,
     kPart
 };
 

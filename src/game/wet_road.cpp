@@ -19,6 +19,7 @@
 #include "game/ray_look_hlsl.h"
 #include "game/ray_reflections.h"
 #include "game/view.h"
+#include "game/waves_hlsl.h"
 #include "game/weather.h"
 #include "gpu/state.h"
 #include "xdk/d3d8.h"
@@ -40,15 +41,23 @@ Texture2D<float4> scene : register(t1);   // for `apply`, the faces
 Texture2D<float4> road : register(t2);   // how wet, and metres ahead
 Texture2D<float4> found : register(t3);  // for `find`, the faces
 
+)" OPEN_WATER_HLSL R"(
 static const float FADE = 90, FAR = 180;   // metres ahead, where it begins to go and is gone
 static const float REACH = 150;            // metres a ray goes
 static const int STEPS = 32, HALVINGS = 5;
 static const float STRETCH = 0.009, SPREAD = 0.002;  // how rough the water is, along the view and across it
 static const float BENDS = 0.12;            // how much of the relief a reflection follows
+static const float WATER_BENDS = 0.5;       // and of the waves of open water
 static const float IN_DRY = 0.5;            // of the reflections, times what they are in rain
 static const float WETNESS = 8;             // makes the console's faint alpha a share of the light
 
 float4 mark(float4 p : SV_Position) : SV_Target { return float4(scene.Load(int3(p.xy, 0)).a, Ahead(p.xy), 0, 1); }
+// 2 for the sea and canals, which `scene` has here with metres ahead in its last number
+float4 water(float4 p : SV_Position) : SV_Target {
+    float away = scene.Load(int3(p.xy, 0)).a;
+    if (away <= 0) discard;
+    return float4(2, away, 0, 1);
+}
 
 // of the city's faces, if they are of what is at the pixel: which way it faces, and how much of a puddle it is
 float4 Faces(Texture2D<float4> picture, float2 at, float3 normal) {
@@ -62,24 +71,34 @@ float Soaked(float2 at) {
     return kept > 0 ? kept - 1 : soaked;
 }
 
-bool IsRoad(float2 kept, float away) { return kept.r > 0 && away < FAR && abs(kept.g - away) < 0.02 + 0.01 * away; }
+// open water is kept as 2, and mirrors however far it is
+bool IsRoad(float2 kept, float away) { return kept.r > 0 && (away < FAR || kept.r > 1.5) && abs(kept.g - away) < 0.02 + 0.01 * away; }
 
 float4 find(float4 p : SV_Position) : SV_Target {
     float away = Ahead(p.xy);
-    if (away > FAR) return 0;
+    float2 kept = road.Load(int3(p.xy, 0)).rg;
+    if (away > FAR && !IsRoad(kept, away)) return 0;
     float3 at = Place(p.xy), eye = normalize(at), normal = Normal(p.xy, at);
     float4 face = Faces(found, p.xy, normal);
-    if (face.w <= 0 && !IsRoad(road.Load(int3(p.xy, 0)).rg, away)) return 0;
+    if (face.w <= 0 && !IsRoad(kept, away)) return 0;
     if (dot(normal, up) < 0.7) return 0;
+    bool open = face.w > 1.5;  // water.cpp's
+    face.w = min(face.w, 1);
 
     // sixteen rays in each 4 x 4 pixels, which `apply` averages: water on asphalt draws lights out towards the viewer
     float turn = Turn(p.xy), begin = Begin(p.xy);
     float3 side = normalize(cross(eye, normal)), along = cross(normal, side);
     // still water is a mirror, and rough asphalt under a film of it bends what it shows
     float rough = 1 - 0.9 * face.w;
-    normal = normalize(normal + (face.xyz - normal) * BENDS + along * (turn * 2 - 0.94) * STRETCH * rough +
+    normal = normalize(normal + (face.xyz - normal) * (open ? WATER_BENDS : BENDS) + along * (turn * 2 - 0.94) * STRETCH * rough +
                        side * (begin * 2 - 1) * SPREAD * rough);
     float3 ray = reflect(eye, normal);
+    [branch] if (open) {
+        ray = normalize(ray + up * max(0.03 - dot(ray, up), 0));
+        float metres;
+        float3 far_look = FarLook(p.xy, at, ray, up, sky, metres);
+        return float4(far_look, Packed(1, abs(metres)));
+    }
     if (dot(ray, up) <= 0) return 0;
 
     // over the picture, where one over the distance goes evenly
@@ -125,10 +144,11 @@ float4 Reflected(float4 p, out float2 far) {
     far = 0;
     float away = Ahead(p.xy);
     float2 kept = road.Load(int3(p.xy, 0)).rg;
-    float puddle = away < FAR ? Faces(scene, p.xy, up).w : 0;
+    float4 own = away < FAR || kept.r > 1.5 ? Faces(scene, p.xy, up) : 0;
+    float puddle = min(own.w, 1);
     // where the road is dry nothing goes over it, but the reflection around it still tells how it moves
     bool wet_here = puddle > 0 || kept.r > 0;
-    if (puddle <= 0 && !IsRoad(float2(1, kept.g), away)) return 0;
+    if (puddle <= 0 && !IsRoad(float2(max(kept.r, 1), kept.g), away)) return 0;
     float4 sum = 0;
     float wet = 0, places = 1e-3, weights = 0;
     float grain = (last.y - first.y) / 110;
@@ -137,7 +157,7 @@ float4 Reflected(float4 p, out float2 far) {
             int3 at = int3(clamp(p.xy + float2(x, y), first, last), 0);
             float2 there = road.Load(at).rg;
             float weight = IsRoad(there, away) ? 1 : 1e-3;
-            weight *= 1.001 - abs(Faces(scene, at.xy, up).w - puddle);
+            weight *= 1.001 - abs(min(Faces(scene, at.xy, up).w, 1) - puddle);
             // still water shows shapes sharp: its rays hardly differ
             weight *= lerp(1, saturate(1.6 - length(float2(x, y))) + 1e-3, puddle);
             float4 one = found.Load(at);
@@ -146,7 +166,7 @@ float4 Reflected(float4 p, out float2 far) {
             weights += weight;
             // the water over a wider place, for shapes to hold together over the asphalt's grain
             float2 around = road.Load(int3(clamp(p.xy + float2(x + 0.5, y + 0.5) * grain, first, last), 0)).rg;
-            float same = IsRoad(around, around.g) ? 1 : 0;
+            float same = IsRoad(around, around.g) && around.r < 1.5 ? 1 : 0;
             wet += around.r * same;
             places += same;
         }
@@ -157,7 +177,9 @@ float4 Reflected(float4 p, out float2 far) {
                    (0.25 + 0.75 * slant * slant * slant);
     float mirror = 0.34 + 0.66 * slant * slant * slant * slant;  // more than water has, looked at from above
     share = lerp(share, max(share, mirror), puddle);
-    share *= saturate((FAR - away) / (FAR - FADE));
+    // open water is seen into from above, and is all mirror far away
+    if (own.w > 1.5) share = OpenMirror(saturate(max(dot(-normalize(Place(p.xy)), own.xyz), 0.06)));
+    else share *= saturate((FAR - away) / (FAR - FADE));
     metres /= max(sum.a, 1e-4);
     float4 light = sum / weights;
     float bright = max(light.r, max(light.g, light.b));
@@ -165,7 +187,7 @@ float4 Reflected(float4 p, out float2 far) {
     // reflection would be a white block where its shadow belongs
     float whole = bright / max(light.a, 0.05), pale = min(light.r, min(light.g, light.b)) / max(bright, 1e-3);
     float shines = max(smoothstep(0.85, 1.25, whole), 0.8 * smoothstep(0.4, 0.8, 1 - pale));
-    float strong = 0.75 + (0.05 + 0.8 * bright) * shines;
+    float strong = own.w > 1.5 ? 1 + 0.6 * bright * shines : 0.75 + (0.05 + 0.8 * bright) * shines;
     far = float2(metres, bright * strong * share.y);
     return float4(light.rgb * strong, light.a * 0.8) * (wet_here ? share.x : 0);
 }
@@ -235,6 +257,13 @@ void Mark(gpu::RenderContext& context, const gpu::State& state, const float* val
     std::memcpy(&g_view, values, sizeof(g_view));
     gpu::PassInfo pass{.hlsl = kHlsl, .ps = "mark", .in = {depth, picture}, .constants = &g_view, .bytes = kFloats * 4};
     g_marked = view::Fit(g_view.view, *t.picture, pass.rect) && context.RunPass(pass, *g_road);
+}
+
+bool AddWater(gpu::RenderContext& context, gpu::Picture& water) {
+    if (!g_marked || g_road->w != water.w || g_road->h != water.h) return false;
+    gpu::PassInfo pass{
+        .hlsl = kHlsl, .ps = "water", .in = {nullptr, &water}, .constants = &g_view, .bytes = kFloats * 4};
+    return context.RunPass(pass, *g_road);
 }
 
 void Draw(gpu::RenderContext& context, const gpu::State& state) {

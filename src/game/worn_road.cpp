@@ -12,13 +12,17 @@
 #include <utility>
 
 #include "common/effects.h"
+#include "game/potholes_hlsl.h"
+#include "game/real_depth.h"
+#include "game/sun_moon.h"
+#include "game/weather.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
 #include "kernel/kernel.h"
 
 namespace {
 
-constexpr size_t kMark = 0;       // the first of four registers of the vertex programs, which these draws have none of
+constexpr size_t kMark = 0;       // the first of five registers of the vertex programs, which these draws have none of
 constexpr size_t kView = 2;       // D3DTS_VIEW
 constexpr float kMarked = -4097;  // window_rooms.cpp has -4096
 
@@ -92,6 +96,7 @@ float Stones(float2 p) {
     return second - first;
 }
 
+)" POTHOLES_HLSL R"(
 // What the street is made of. Its picture's smaller levels stop before all of it is one pixel, so it is asked for in a few
 // places away from the markings; where those can be anywhere, the darker ones tell
 float3 Bare(float2 uv, bool sides, bool lanes, bool painted) {
@@ -104,6 +109,47 @@ float3 Bare(float2 uv, bool sides, bool lanes, bool painted) {
         if (dot(one, LUMA) < dot(least, LUMA)) least = one;
     }
     return painted ? lerp(least, sum, 0.25) : sum;
+}
+
+// Where the asphalt has broken out: a look goes on down until it meets the bottom or a side. What lies there and how much
+// of the street's own colour is left
+float4 Broken(Street s, Hole hole, float3 ray, float3 bare) {
+    static const int STEPS = 12;
+    float2 slides = ray.xz / max(-ray.y, 0.12);  // along the street for each metre down
+    float water = HoleWater(hole, c[4].y), at = 0, last = 0, here = HoleDepth(hole, s.at), before = here;
+    float out_of_it = saturate((HoleFar(hole, s.at) - 0.97) / 0.06);
+    if (here <= 0) return float4(bare, out_of_it);
+    float end = min(hole.deep, water);
+    [loop] for (int i = 1; i <= STEPS && here > at; i++) {
+        last = at;
+        before = here;
+        at = end * i / STEPS;
+        here = HoleDepth(hole, s.at + slides * at);
+    }
+    bool wet = here > at && water < hole.deep;
+    if (here <= at) at = lerp(last, at, saturate((before - last) / max(before - last + at - here, 1e-5)));
+    float2 found = s.at + slides * at;
+    float bottom = at / hole.deep;
+    float stones = Noise(found / 0.035) * Left(0.035, s.pixel) + 0.5 * (1 - Left(0.035, s.pixel));
+    float lumps = Noise(found / 0.10 + 3) * Left(0.10, s.pixel) + 0.5 * (1 - Left(0.10, s.pixel));
+    // the bed is gravel, paler than the layers of tar at its sides
+    float3 bed = lerp(bare * 0.6, bare * float3(1.0, 0.95, 0.88), smoothstep(0.6, 0.95, bottom));
+    bed *= 0.45 + 0.7 * stones + 0.4 * lumps;
+    // sides that face the light are bright, the others dark
+    float by = max(0.02, s.pixel);
+    float2 falls = float2(HoleDepth(hole, found + float2(by, 0)), HoleDepth(hole, found + float2(0, by))) -
+                   HoleDepth(hole, found);
+    falls += float2(Noise((found + float2(by, 0)) / 0.10 + 3), Noise((found + float2(0, by)) / 0.10 + 3)) * 0.02 - lumps * 0.02;
+    float3 normal = normalize(float3(falls.x, by, falls.y));
+    bed *= 0.3 + 0.75 * saturate(dot(normal, normalize(float3(c[4].z, 1.2, c[4].w))));
+    float dark = 0;
+    [unroll] for (int k = 1; k <= 3; k++) {
+        float up = at * (1 - k / 3.5);
+        dark = max(dark, saturate((up - HoleDepth(hole, found + c[4].zw * (at - up))) / 0.012));
+    }
+    bed *= (1 - 0.6 * dark) * lerp(1, 0.75, bottom);
+    if (wet) bed = bare * 0.3;  // the sky and the lamps in it are of wet_road.cpp
+    return float4(bed, out_of_it);
 }
 
 float4 Worn(float2 uv, float3 seen) {
@@ -200,6 +246,23 @@ float4 Worn(float2 uv, float3 seen) {
         much *= 1 - 0.5 * breaks * (1 - smoothstep(0.03, 0.10 + s.pixel / 0.19, joint));
     }
 
+    Hole hole = (Hole)0;
+    float open = 1;
+    float3 inside = 0;
+    [branch] if (c[4].x > 0 && s.pixel < 0.12) hole = FindHole(s.at);
+    [branch] if (hole.size > 0) {
+        hole.deep *= c[4].x;
+        float3 ray = normalize(float3(dot(c[1].xyz, seen), dot(c[2].xyz, seen), dot(c[3].xyz, seen)));
+        float4 there = Broken(s, hole, ray, bare);
+        inside = there.rgb;
+        open = lerp(1, there.a, left * saturate((0.12 - s.pixel) / 0.04));
+        // it goes on breaking around it
+        float rim = smoothstep(1.45, 1.0, HoleFar(hole, s.at));
+        float joint = Stones(s.at / 0.13 + 0.35 * float2(small, grit));
+        much *= 1 - 0.5 * rim * Left(0.1, s.pixel) * (1 - smoothstep(0.04, 0.14 + s.pixel / 0.13, joint));
+        much *= 1 - 0.12 * rim;
+    }
+
     // oil
     [loop] for (int j = sides ? 4 : 0; j < 4; j++) {
         int2 cell;
@@ -222,7 +285,7 @@ float4 Worn(float2 uv, float3 seen) {
         much *= 1 - 0.42 * Edge(strip, max(s.pixel, 0.03)) * saturate(0.2 / s.pixel) * shown * (0.5 + grit) * left;
     }
     much = lerp(1, much, left);
-    return float4(saturate(lerp(kept.rgb, base, left) * much), kept.a);
+    return float4(saturate(lerp(inside, lerp(kept.rgb, base, left) * much, open)), kept.a);
 }
 )";
 
@@ -309,7 +372,7 @@ bool CanBe(const gpu::State& s) {
 }
 
 bool g_changed = false;
-std::array<std::array<float, 4>, 4> g_kept;
+std::array<std::array<float, 4>, 5> g_kept;
 
 bool Put(std::string& in, std::string_view what, std::string_view by) {
     const size_t at = in.find(what);
@@ -332,6 +395,11 @@ void BeforeDraw(gpu::State& state) {
     const std::array<float, 16>& view = state.transforms[kView];
     for (size_t i = 0; i < 3; i++)
         state.vsc[kMark + 1 + i] = {view[i * 4], view[i * 4 + 1], view[i * 4 + 2], view[12 + i]};
+    // how deep it is broken, with how much water, and how far along the ground the sun's or the moon's light goes for
+    // each metre down
+    const scene::Vec3 way = sun_moon::Now().lights;
+    const float down = std::max(way[1], 0.4f);
+    state.vsc[kMark + 4] = {real_depth::Strength(), weather::Ground(), way[0] / down, way[2] / down};
 }
 
 void AfterDraw(gpu::State& state) {

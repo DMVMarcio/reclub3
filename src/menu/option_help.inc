@@ -358,6 +358,39 @@
   "Verleiht Ziegeln, Fugen und Rissen Tiefe. Lichter und Spiegelungen richten sich danach.",
   "Dà profondità a mattoni, giunti e crepe. Luci e riflessi ne tengono conto.",
   "Dá profundidade a tijolos, juntas e rachaduras. As luzes e os reflexos acompanham."}},
+{"REAL DEPTH", 2,
+ {"Joints, stones, bricks and window recesses near you really go in, and hide and shade one another as you move. Old "
+  "asphalt gets potholes, which rain fills. Wheels do not sink into them.",
+  "Las juntas, piedras, ladrillos y huecos de ventana cercanos se hunden de verdad, y se tapan y dan sombra al moverte. "
+  "El asfalto viejo tiene baches, que la lluvia llena. Las ruedas no se hunden en ellos.",
+  "Les joints, pierres, briques et embrasures proches se creusent vraiment, se cachent et s'ombragent quand vous bougez. "
+  "Le vieil asphalte a des nids-de-poule, que la pluie remplit. Les roues ne s'y enfoncent pas.",
+  "Fugen, Steine, Ziegel und Fensternischen in der Nähe gehen wirklich in die Tiefe, verdecken und beschatten einander. "
+  "Alter Asphalt bekommt Schlaglöcher, die der Regen füllt. Räder sinken nicht ein.",
+  "Giunti, pietre, mattoni e vani delle finestre vicini rientrano davvero, e si coprono e si fanno ombra quando ti muovi. "
+  "Il vecchio asfalto ha buche, che la pioggia riempie. Le ruote non vi affondano.",
+  "Juntas, pedras, tijolos e vãos de janela perto de você afundam de verdade, e se escondem e fazem sombra quando você "
+  "se move. O asfalto velho ganha buracos, que a chuva enche. As rodas não afundam neles."}},
+{"DEPTH STRENGTH", 0,
+ {"Sets how deep joints, stones and potholes go.",
+  "Define la profundidad de juntas, piedras y baches.",
+  "Définit la profondeur des joints, des pierres et des nids-de-poule.",
+  "Legt fest, wie tief Fugen, Steine und Schlaglöcher sind.",
+  "Imposta la profondità di giunti, pietre e buche.",
+  "Define a profundidade das juntas, das pedras e dos buracos."}},
+{"REALISTIC WATER", 1,
+ {"The sea and the canals get waves of many sizes, foam by the shore, and the city, the sky and the moon in them. With "
+  "Ray Traced Road, also what is out of the picture.",
+  "El mar y los canales tienen olas de muchos tamaños, espuma en la orilla y el reflejo de la ciudad, el cielo y la luna. "
+  "Con el ray tracing del asfalto, también lo que queda fuera de la imagen.",
+  "La mer et les canaux ont des vagues de toutes tailles, de l'écume au bord et le reflet de la ville, du ciel et de la "
+  "lune. Avec le ray tracing de la route, même ce qui est hors de l'image.",
+  "Meer und Kanäle bekommen Wellen vieler Größen, Schaum am Ufer und spiegeln Stadt, Himmel und Mond. Mit "
+  "Raytracing-Straße auch, was außerhalb des Bildes liegt.",
+  "Il mare e i canali hanno onde di molte misure, schiuma a riva e il riflesso della città, del cielo e della luna. Con "
+  "il ray tracing della strada, anche ciò che è fuori dall'immagine.",
+  "O mar e os canais ganham ondas de vários tamanhos, espuma na margem e o reflexo da cidade, do céu e da lua. Com o ray "
+  "tracing do asfalto, também o que está fora da imagem."}},
 {"SURFACE DETAIL", 1,
  {"Adds fine grain and stains to asphalt and walls, which look blurred up close without it.",
   "Añade grano fino y manchas al asfalto y las paredes, que sin ello se ven borrosos de cerca.",

@@ -43,6 +43,7 @@
 #include "game/puffs.h"
 #include "game/race_display.h"
 #include "game/rain.h"
+#include "game/real_depth.h"
 #include "game/ray_occlusion.h"
 #include "game/ray_reflections.h"
 #include "game/ray_scene.h"
@@ -54,6 +55,7 @@
 #include "game/sun_moon.h"
 #include "game/sun_rays.h"
 #include "game/tyre_marks.h"
+#include "game/water.h"
 #include "game/wet_road.h"
 #include "game/wide_picture.h"
 #include "game/window_rooms.h"
@@ -74,9 +76,13 @@ public:
         if (const uint32_t tree = foliage::Variant()) return tree;
         if (const uint32_t road = worn_road::Variant(state)) return road;
         if (const uint32_t sign = live_signs::Variant(state)) return sign;
-        return car_paint::Variant(state) ? kPainted : window_rooms::Variant(state);
+        if (car_paint::Variant(state)) return kPainted;
+        return window_rooms::Variant(state) | real_depth::Variant(state);
     }
     std::string Vertex(std::string hlsl, uint32_t variant) const override {
+        if (variant & real_depth::kVariant) {  // one with windows passes on the same
+            return real_depth::Vertex(std::move(hlsl));
+        }
         if (variant == foliage::kVariant) return foliage::Vertex(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Vertex(std::move(hlsl));
         if (variant == live_signs::kVariant) return live_signs::Vertex(std::move(hlsl));
@@ -84,14 +90,21 @@ public:
     }
     uint32_t PixelVariant(const gpu::State& state) const override {
         if (display_shader::Wanted(state)) return kDisplay;
+        if (const uint32_t sheet = water::Variant(state)) return sheet;
         if (const uint32_t tree = foliage::Variant()) return tree;
         if (const uint32_t road = worn_road::Variant(state)) return road;
         if (const uint32_t sign = live_signs::Variant(state)) return sign;
         uint32_t paint = car_paint::Variant(state);
-        return paint ? paint : window_rooms::Variant(state);
+        return paint ? paint : window_rooms::Variant(state) | real_depth::Variant(state);
     }
     std::string Pixel(std::string hlsl, uint32_t variant) const override {
         if (variant == kDisplay) return display_shader::Pixel(std::move(hlsl));
+        if (variant & real_depth::kVariant) {
+            hlsl = real_depth::Pixel(std::move(hlsl));
+            variant &= ~real_depth::kVariant;
+            if (!variant) return hlsl;
+        }
+        if (variant == water::kVariant) return water::Pixel(std::move(hlsl));
         if (variant == foliage::kVariant) return foliage::Pixel(std::move(hlsl));
         if (variant == window_rooms::kVariant) return window_rooms::Pixel(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Pixel(std::move(hlsl));
@@ -107,6 +120,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kAmbientOcclusion:
             return kAmbientOcclusion;
         case scene::kMaterials:
+        case scene::kWater:
         case scene::kTyreMarks:
             return kSurfaces;
         case scene::kCarShadows:
@@ -177,6 +191,7 @@ public:
         ambient_occlusion::Reset();
         materials::Reset();
         wet_road::Reset();
+        water::Reset();
         city_lights::Reset();
         light_beams::Reset();
         clouds::Reset();
@@ -273,6 +288,9 @@ public:
                 break;
             case scene::kCarShadows:
                 car_shadow::Draw(context, state, values, count);
+                break;
+            case scene::kWater:
+                water::Draw(context, state, values, count);
                 break;
             case scene::kWetRoad:
                 wet_road::Mark(context, state, values, count);
@@ -410,17 +428,21 @@ public:
         wide_picture::Draw(state, vertices, stride);
         gauges::Draw(state, vertices, stride);
         scene_pass::BeforeDraw(state);
+        water::BeforeDraw(state);
         car_paint::BeforeDraw(state);
         window_rooms::BeforeDraw(state);
         worn_road::BeforeDraw(state);
+        real_depth::BeforeDraw(state);
         live_signs::BeforeDraw(state);
         return kept;
     }
     void TitleDrawn(gpu::State& state) override {
         live_signs::AfterDraw(state);
+        real_depth::AfterDraw(state);
         worn_road::AfterDraw(state);
         window_rooms::AfterDraw(state);
         car_paint::AfterDraw(state);
+        water::AfterDraw(state);
         scene_pass::AfterDraw(state);
         gauges::Drawn(state);
         key_prompts::Drawn(state);

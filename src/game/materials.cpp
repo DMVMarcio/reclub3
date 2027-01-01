@@ -15,8 +15,12 @@
 
 #include "common/effects.h"
 #include "game/city_shape.h"
+#include "game/potholes_hlsl.h"
 #include "game/rain.h"
+#include "game/real_depth.h"
 #include "game/view.h"
+#include "game/water.h"
+#include "game/waves_hlsl.h"
 #include "game/weather.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
@@ -35,13 +39,16 @@ struct Constants {
     float soaked, spots;  // how wet the ground is, 0 to 1, and whether drops make it so
     float falls;          // how hard it rains
     float bare, wet;      // how bright the ground is dry and wet, next to the game's; both 1 when rain does not change
-    float unused[3];
+    float holes;          // how deep the street is broken, 0 when it is not
+    float waves, sea;     // of water.cpp: seconds, 0 for none, and 1 for the open sea
 };
 constexpr uint32_t kFloats = sizeof(Constants) / sizeof(float);
 
 const char* const kHlsl = VIEW_HLSL(
     "float3 right_; float relief; float3 over; float grain; float3 back; float puddles; float3 place; "
-    "float rings;" COVER_CONSTANTS "float soaked; float spots; float falls; float bare; float wet;") FACES_HLSL R"(
+    "float rings;" COVER_CONSTANTS
+    "float soaked; float spots; float falls; float bare; float wet; float holes; float waves; float sea;") FACES_HLSL
+    R"(
 Texture2D<float4> tops : register(t3);  // of `find`
 )" COVER_HLSL R"(
 Texture2D<float4> scene : register(t1);
@@ -68,7 +75,7 @@ float Noise(float2 p) {
 // how much of a noise with cells of `size` metres is left where a pixel covers `pixel`
 float Left(float size, float pixel) { return saturate(1.5 - 1.6 * pixel / size); }
 
-)" RINGS_HLSL R"(
+)" RINGS_HLSL POTHOLES_HLSL WAVES_HLSL R"(
 struct Surface {
     float3 at, normal;      // as the camera sees them
     float3 across, along;   // to the next pixel
@@ -139,11 +146,34 @@ float Puddle(Surface s, float2 p) {
                    lerp(0.5, Noise(s.flat / 0.6 + 5), Left(0.6, s.pixel)) * 0.18;
     // water runs off a slope
     float steep = saturate((0.9985 - World(s.normal).y) / 0.006);
-    return wet * smoothstep(0, 0.035 + 0.1 * s.pixel, height - puddles - 0.3 * steep) * saturate((FAR + s.at.z) / (FAR - FADE));
+    float stands = smoothstep(0, 0.035 + 0.1 * s.pixel, height - puddles - 0.3 * steep);
+    [branch] if (holes > 0 && soaked > 0 && s.pixel < 0.12) {
+        Hole hole = FindHole(s.flat);
+        if (hole.size > 0) stands = max(stands, smoothstep(0, 0.012, HoleDepth(hole, s.flat) - HoleWater(hole, soaked)));
+    }
+    return wet * stands * saturate((FAR + s.at.z) / (FAR - FADE));
+}
+
+// the waves of the sea and canals: a mirror twice over
+float4 Water(float2 p, float away) {
+    float3 at = Place(p), world = place + World(at);
+    float covers = away * wide / scale.x / sqrt(max(-normalize(World(at)).y, 0.02));
+    float2 slope = WavesAt(world.xz, waves, covers, sea).slope;
+    [branch] if (rings > 0 && covers < 0.03 && !Covered(world)) slope -= Rings(world.xz, rings) * sqrt(falls) * 0.11;
+    float3 leans = normalize(float3(-slope.x, 1, -slope.y));
+    return float4(Packed(float3(dot(leans, right_), dot(leans, over), dot(leans, back))), 1, 2);
+}
+// that drawn after `find`, which `road` has here with metres ahead in its last number
+float4 water(float4 p : SV_Position) : SV_Target {
+    float away = road.Load(int3(p.xy, 0)).a;
+    if (away <= 0) discard;
+    return Water(p.xy, away);
 }
 
 float4 find(float4 p : SV_Position) : SV_Target {
     float away = Ahead(p.xy);
+    float2 marked = road.Load(int3(p.xy, 0)).rg;
+    [branch] if (waves > 0 && marked.r > 1.5 && abs(marked.g - away) < 0.02 + 0.01 * away) return Water(p.xy, away);
     if (away > FAR) return 0;
     Surface s = Find(p.xy);
     float left = saturate((FAR - away) / (FAR - FADE));
@@ -190,6 +220,7 @@ float4 paint(float4 p : SV_Position) : SV_Target {
     if (away > FAR) return 0;
     Surface s = Find(p.xy);
     float4 kept = faces.Load(int3(p.xy, 0));
+    if (kept.w > 1.5) return 0;  // painted by water.cpp
     float3 seen = scene.Load(int3(p.xy, 0)).rgb;
     float left = saturate((FAR - away) / (FAR - FADE)), much = 1;
     // the city's light comes from above: edges that face up catch it
@@ -222,6 +253,12 @@ constexpr float kDryInRain = 1.25f, kWetInClouds = 0.78f;
 
 gpu::Picture* g_faces = nullptr;
 bool g_found = false;
+Constants g_view;  // of the last view, fitted
+
+// the roofs, when rain makes a difference under them
+gpu::Picture* Tops(gpu::RenderContext& context) {
+    return g_view.rings > 0 || g_view.bare != g_view.wet ? city_shape::Tops(context, g_view.cover) : nullptr;
+}
 
 }  // namespace
 
@@ -229,7 +266,7 @@ namespace materials {
 
 bool Wanted() {
     return effects::g_surface_relief || effects::g_surface_grain || weather::Changes() ||
-           (effects::g_puddles && wet_road::Wanted());
+           ((effects::g_puddles || water::Wanted()) && wet_road::Wanted());
 }
 
 void Send(const scene::Camera& c) {
@@ -240,7 +277,10 @@ void Send(const scene::Camera& c) {
                      .spots = weather::Spots(),
                      .falls = weather::Falls(),
                      .bare = 1,
-                     .wet = 1};
+                     .wet = 1,
+                     .holes = effects::g_worn_road ? real_depth::Strength() : 0,
+                     .waves = water::Seconds(),
+                     .sea = water::Sea()};
     if (weather::Changes()) (weather::Now() == weather::kRainy ? values.bare = kDryInRain : values.wet = kWetInClouds);
     if (effects::g_puddles && wet_road::Wanted())
         values.puddles = std::lerp(kPuddlesDry, kPuddlesRain, std::sqrt(weather::Ground()));  // they dry last
@@ -257,7 +297,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::TargetBase* picture = context.FindTarget(state.rt, false);
     gpu::TargetBase* depth = context.FindTarget(state.zs, true);
     if (count != kFloats || !picture || !depth || picture->w != depth->w || picture->h != depth->h) return;
-    Constants c{};
+    Constants& c = g_view;
     std::memcpy(&c, values, sizeof(c));
     gpu::Picture* road = wet_road::Road();
     if (!road || road->w != picture->w || road->h != picture->h) {
@@ -268,7 +308,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     gpu::Picture* seen = context.CopyTarget(*picture);
     if (!ahead || !seen || !view::Ensure(context, g_faces, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
         return;
-    gpu::Picture* tops = c.rings > 0 || c.bare != c.wet ? city_shape::Tops(context, c.cover) : nullptr;
+    gpu::Picture* tops = Tops(context);
     gpu::PassInfo pass{
         .hlsl = kHlsl, .ps = "find", .in = {ahead, seen, road, tops}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *picture, pass.rect) || !context.RunPass(pass, *g_faces)) return;
@@ -277,6 +317,16 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     pass.in[3] = g_faces;
     pass.blend = gpu::PassBlend::Over;
     context.RunPass(pass, *picture);
+}
+
+void AddWater(gpu::RenderContext& context, gpu::Picture& depth, gpu::Picture& water) {
+    if (!g_found || g_faces->w != water.w || g_faces->h != water.h) return;
+    gpu::PassInfo pass{.hlsl = kHlsl,
+                       .ps = "water",
+                       .in = {&depth, nullptr, &water, Tops(context)},
+                       .constants = &g_view,
+                       .bytes = sizeof(g_view)};
+    context.RunPass(pass, *g_faces);
 }
 
 gpu::Picture* Faces() { return g_found ? g_faces : nullptr; }

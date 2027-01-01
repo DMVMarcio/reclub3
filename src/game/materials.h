@@ -11,6 +11,8 @@ void Send(const scene::Camera& camera);
 
 // render thread
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);
+// tells it where the sea and canals are, for their waves: metres ahead in the last number, 0 elsewhere
+void AddWater(gpu::RenderContext& context, gpu::Picture& depth, gpu::Picture& water);
 // what later passes go by, until the view is done, or null: which way each pixel of the city faces with its relief, as
 // the camera sees it (FACES_HLSL), metres ahead, and how much of a puddle it is
 gpu::Picture* Faces();

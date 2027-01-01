@@ -41,6 +41,7 @@
 #include "game/sun_rays.h"
 #include "game/tyre_marks.h"
 #include "game/weather.h"
+#include "game/water.h"
 #include "game/wet_road.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -52,6 +53,7 @@ namespace {
 
 // of the city's phases (0x92960): the first one after the ground's, and the one after the game's own shadows
 constexpr uint32_t kCarPhase = 0x10, kLastPhase = 0x800;
+constexpr uint32_t kAfterClear = 0x80;     // the one after glass and fences
 constexpr uint32_t kMakeSpace = 0x416850;  // D3DDevice_MakeSpace, stdcall()
 
 constexpr uint32_t kClear = 0x2D1850;  // cdecl(what, color, depth, stencil)
@@ -210,6 +212,11 @@ void AfterParticles(X86Context& ctx, uint8_t*) {
 // before each phase of the city, its bit in ebp
 void BeforeCityPhase(X86Context& ctx, uint8_t*) {
     if (ctx.ebp == kLastPhase) car_shadow::EndFrame();
+    // some of the water comes with the ground, before the passes below, and the rest with glass
+    if ((ctx.ebp == kCarPhase || ctx.ebp == kAfterClear) && water::Any()) {
+        SendDrawing(ctx);
+        As(kSurfaces, [&] { water::Send(ReadCamera()); });
+    }
     if (ctx.ebp != kCarPhase) return;
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
         As(kSkyLight, [&] { city_shape::Gather(ctx); });

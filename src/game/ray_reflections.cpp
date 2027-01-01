@@ -4,6 +4,7 @@
 #include "game/materials.h"
 #include "game/ray_look_hlsl.h"
 #include "game/ray_scene.h"
+#include "game/waves_hlsl.h"
 
 namespace {
 
@@ -14,6 +15,7 @@ struct Constants {
 
 const std::string kHlsl = RAY_VIEW_HLSL("float3 sky; float un4;") FACES_HLSL SKY_OVER_HLSL R"(
 Texture2D<float4> scene : register(t1);
+)" OPEN_WATER_HLSL R"(
 Texture2D<float4> road : register(t2);  // how wet, and metres ahead
 
 Texture2D<float4> faces : register(t3);  // of materials.cpp
@@ -21,6 +23,7 @@ Texture2D<float4> faces : register(t3);  // of materials.cpp
 static const float FAR = 180, REACH = 200;           // metres ahead, and that a ray goes
 static const float STRETCH = 0.009, SPREAD = 0.002;  // how rough the water is, along the view and across it
 static const float BENDS = 0.12;                      // how much of the relief a reflection follows
+static const float WATER_BENDS = 0.5;                 // and of the waves of open water
 static const float COVERS = 0.3;                      // how much a reflection takes the place of the console's
 static const float CARS = 80, CARS_FADE = 50;        // metres ahead, where cars no longer reflect
 )" RAY_LOOK_HLSL R"(
@@ -29,22 +32,36 @@ void find(float4 p : SV_Position) {
     float2 kept = road.Load(int3(p.xy, 0)).rg;
     float4 face = faces.Load(int3(p.xy, 0));
     float away = Ahead(p.xy);
-    if ((kept.r > 0 || face.w > 0) && away < FAR && abs(kept.g - away) < 0.02 + 0.01 * away) {
+    if ((kept.r > 0 || face.w > 0) && (away < FAR || kept.r > 1.5) && abs(kept.g - away) < 0.02 + 0.01 * away) {
         float3 at = Place(p.xy), eye = normalize(at), normal = Normal(p.xy, at), up = Seen(float3(0, 1, 0));
         if (dot(normal, up) > 0.7) {
             // sixteen rays in each 4 x 4 pixels, which are averaged later: water draws lights out towards the viewer
             float3 side = normalize(cross(eye, normal)), along = cross(normal, side);
-            float3 leans = face.z > 0 ? (Unpacked(face.xy) - normal) * BENDS : 0;
+            float3 leans = face.z > 0 ? (Unpacked(face.xy) - normal) * (face.w > 1.5 ? WATER_BENDS : BENDS) : 0;
+            bool open = face.w > 1.5;  // water.cpp's
+            face.w = min(face.w, 1);
             float rough = 1 - 0.9 * face.w;  // still water is a mirror
             float3 bent = normalize(normal + leans + along * (Turn(p.xy) * 2 - 0.94) * STRETCH * rough +
                                     side * (Begin(p.xy) * 2 - 1) * SPREAD * rough);
             float3 ray = reflect(eye, bent);
+            if (open) ray = normalize(ray + up * max(0.03 - dot(ray, up), 0));
             if (dot(ray, up) > 0) {
                 float3 from = Above(at, normal), way = World(ray);
-                Hit hit = Follow(from, way, 0, REACH);
-                if (hit.away >= 0) {
+                float metres = -1;
+                float3 far_look = 0;
+                // over open water the picture comes first, for the shape of the city ends near and a bay does not. Rays
+                // tell what is out of the picture
+                [branch] if (open) far_look = FarLook(p.xy, at, ray, up, sky, metres);
+                Hit hit = (Hit)0;
+                hit.away = -1;
+                [branch] if (metres < 0 && away < FAR) hit = Follow(from, way, 0, REACH);
+                if (open && hit.away < 0) {
+                    found = float4(far_look, Packed(1, abs(metres)));
+                } else if (hit.away >= 0) {
                     float share = saturate(2 - 2 * hit.away / REACH);
                     found = float4(Look(hit, from, way) * share, Packed(share, hit.away));
+                    // what goes as the ray gets long gives way to the sky
+                    if (open) found = float4(found.rgb + far_look * (1 - share), Packed(1, hit.away));
                 } else if (face.w > 0) {
                     found = float4(SkyOver(sky, way.y) * face.w, Packed(face.w, REACH));
                 }
