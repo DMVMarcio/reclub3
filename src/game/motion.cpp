@@ -13,6 +13,7 @@
 #include "game/city_parts.h"
 #include "game/frame_between.h"
 #include "game/mod_objects.h"
+#include "game/motion_hlsl.h"
 #include "game/motion_blur.h"
 #include "game/race_cars.h"
 
@@ -117,19 +118,8 @@ motion::Wheel Rolling(const Camera& now, const race_cars::Wheel& wheel) {
     return out;
 }
 
-const char* const kHlsl = VIEW_HLSL(R"(
-    float2 jitter; float2 slopes;
-    float4 own[3]; float4 before[3];
-    float4 low; float4 high_;
-    float4 city_own[3]; float4 city_before[3];
-)") R"(
+const char* const kHlsl = MOTION_HLSL R"(
 Texture2D<float2> mirrored : register(t1);  // metres to what the road reflects, and how bright it is
-Texture2D<float2> ways : register(t1);      // what Draw made
-
-// Three rows by themselves and never one call within another: given arrays, Microsoft's compiler makes the inner call of
-// By(b, By(a, v)) wrong by metres
-#define BY(rows, v) By(rows[0], rows[1], rows[2], v)
-float3 By(float4 x, float4 y, float4 z, float4 v) { return float3(dot(x, v), dot(y, v), dot(z, v)); }
 
 float2 move(float4 p : SV_Position) : SV_Target {
     float2 at = p.xy - jitter;
@@ -142,20 +132,6 @@ float2 move(float4 p : SV_Position) : SV_Target {
     float3 was = float3(dot(before[0], mine), dot(before[1], mine), dot(before[2], mine));
     if (was.z > -0.05) return 0;
     return middle + was.xy / -was.z / slopes * scale - at;
-}
-
-// FSR 3 tells two surfaces apart from about 4 % of their distance on
-static const float NEARER = 0.92, OWN = 0.5;  // pixels off the city's movement: this moves by itself
-float apart(float4 p : SV_Position) : SV_Target {
-    float d = depth.Load(int3(p.xy, 0)).r;
-    float2 at = p.xy - jitter;
-    float4 here = float4(float3((at - middle) / scale * float2(wide, high), -1) * Ahead(p.xy), 1);
-    float4 mine = float4(dot(own[0], here), dot(own[1], here), dot(own[2], here), 1);
-    float3 was = float3(dot(before[0], mine), dot(before[1], mine), dot(before[2], mine));
-    if (was.z > -0.05) return d;
-    float2 city = middle + was.xy / -was.z / slopes * scale - at;
-    if (length(ways.Load(int3(p.xy, 0)) - city) < OWN) return d;
-    return saturate((d + depth_scale - 1) / NEARER - (depth_scale - 1));
 }
 
 // What the road reflects moves as something under it would, not as the road does
@@ -177,14 +153,6 @@ float2 mirror(float4 p : SV_Position) : SV_Target {
     return middle + was.xy / -was.z / slopes * scale - at;
 }
 )";
-
-struct Constants {
-    view::View view;
-    float jitter[2], slopes[2];
-    motion::Body body;
-    float city[2][3][4];
-};
-static_assert(sizeof(Constants) <= gpu::kPassBytes);
 
 }  // namespace
 
@@ -322,14 +290,6 @@ bool Mirror(gpu::RenderContext& context, gpu::Picture& depth, const view::View& 
         if (!context.RunPass(pass, out)) return false;
     }
     return true;
-}
-
-bool Apart(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
-           const Movement& movement, const Body& city, gpu::Picture& ways, gpu::Picture& out) {
-    const Constants c{
-        .view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}, .body = city};
-    return context.RunPass({.hlsl = kHlsl, .ps = "apart", .in = {&depth, &ways}, .constants = &c, .bytes = sizeof(c)},
-                           out);
 }
 
 bool Bounds(const view::View& v, const float own[3][4], const float low[3], const float high[3],

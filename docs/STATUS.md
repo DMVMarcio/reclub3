@@ -454,6 +454,9 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
   synchronization has nothing against FSR 3 while driving; with DLSS's generation, looked at in the menus only, it names hazards inside
   NVIDIA's own commands.
 - With FSR 3 and DLSS on, 300 pictures in a row while driving, on Vulkan and Direct3D 12: no wall goes dark in one of each 18 any more.
+- The outline of the player's car that FSR 3's frame generation left on the road: gone in the pictures made on Direct3D 12 and Vulkan,
+  straight on at 30 and 50 fps of the game's own, also in a crash seen from above. DLSS's on Vulkan show none either. It costs the graphics
+  card less than 0.1 ms.
 - After it, a race with Original and with Complete on the three renderers: the same picture, and Original's clock at 60 fps goes 9.9 s in 10.
   Two texture packs, one of 4684 images, which now arrive over several frames: whole in the menus and the city.
 - Not measured: integrated graphics cards and cards of AMD and Intel, a monitor with HDR on, and how the delay feels.

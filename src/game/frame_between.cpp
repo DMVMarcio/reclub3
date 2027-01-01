@@ -15,6 +15,7 @@
 #include "app/app.h"
 #include "common/frame_generation.h"
 #include "game/frame_time.h"
+#include "game/frame_ways.h"
 #include "gpu/backend_common.h"
 #include "upscale/dlss_frames.h"
 #include "upscale/dlss_pictures.h"
@@ -54,7 +55,7 @@ float display(float4 p : SV_Position) : SV_Target {
 )";
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;
 
-gpu::Picture *g_depth = nullptr, *g_scene = nullptr, *g_shown = nullptr, *g_display = nullptr;
+gpu::Picture *g_depth = nullptr, *g_scene = nullptr, *g_shown = nullptr, *g_display = nullptr, *g_vehicles = nullptr;
 std::array<gpu::Picture*, gpu::MadePictures::kMost> g_between{};
 temporal::Frame g_frame{};  // told by Take
 bool g_told = false;        // for the present to come
@@ -171,8 +172,8 @@ dlss_frames::Camera CameraOf(const frame_between::Scene& s) {
         there[3][3] = back[3][3] = 1;
     };
     Rows to_city, from_city, to_before, from_before, a, b;
-    turned(s.city.own, to_city, from_city);
-    turned(s.city.before, to_before, from_before);
+    turned(s.bodies[0].own, to_city, from_city);
+    turned(s.bodies[0].before, to_before, from_before);
     dlss_frames::Camera out{};
     std::memcpy(out.to_clip, now.to, sizeof(Rows));
     std::memcpy(out.from_clip, now.from, sizeof(Rows));
@@ -183,9 +184,9 @@ dlss_frames::Camera CameraOf(const frame_between::Scene& s) {
     Times(a, from_city, b);
     Times(b, now.to, out.from_last_clip);
     for (int i = 0; i < 3; i++) {
-        out.right[i] = s.city.own[i][0];
-        out.up[i] = s.city.own[i][1];
-        out.forward[i] = -s.city.own[i][2];
+        out.right[i] = s.bodies[0].own[i][0];
+        out.up[i] = s.bodies[0].own[i][1];
+        out.forward[i] = -s.bodies[0].own[i][2];
     }
     out.aspect = s.view.wide / s.view.high;
     return out;
@@ -229,14 +230,17 @@ void Take(gpu::RenderContext& context, const Scene& s) {
     const uint32_t w = s.motion->w, h = s.motion->h;
     const temporal::Size to = Shown(s.picture.w, s.picture.h);
     if (!view::Ensure(context, g_depth, w, h, DXGI_FORMAT_R32_FLOAT) ||
+        !view::Ensure(context, g_vehicles, (w + 3) / 4, (h + 3) / 4, DXGI_FORMAT_R16G16B16A16_FLOAT) ||
         !view::Ensure(context, g_scene, to.w, to.h, kColour)) {
         return;
     }
     gpu::Picture* finished = context.ReadTarget(s.picture);
     if (!finished || !Copy(context, *finished, *g_scene)) return;
-    const bool deep = g_library || g_dlss
-                          ? context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {s.depth}}, *g_depth)
-                          : motion::Apart(context, *s.depth, s.view, s.jitter, s.movement, s.city, *s.motion, *g_depth);
+    const bool deep =
+        g_library || g_dlss
+            ? context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {s.depth}}, *g_depth)
+            : frame_ways::Apart(context, *s.depth, s.view, s.jitter, s.movement, s.bodies[0], *s.motion, *g_depth) &&
+                  frame_ways::Settle(context, *s.depth, s.view, s.jitter, s.movement, s.bodies, *g_vehicles, *s.motion);
     if (!deep) return;
     const temporal::Device device = temporal::DeviceOf(context);
     if (!device) return;
@@ -321,7 +325,7 @@ void Settings() {
 }
 
 void Reset(gpu::RenderContext& context) {
-    g_depth = g_scene = g_shown = g_display = nullptr;
+    g_depth = g_scene = g_shown = g_display = g_vehicles = nullptr;
     g_between = {};
     g_second = false;
     g_told = false;

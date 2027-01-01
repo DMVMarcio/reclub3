@@ -31,7 +31,7 @@ Living changelog maintained continuously across chats and AI agents.
 - Walls, trains and streets seen from the side no longer flash dark for a moment with FSR 3 or DLSS on.
 - No thin dark lines beside the small map.
 - Low mist and light beams no longer darken the right and bottom edges of the picture.
-- Frame generation no longer leaves pieces of the player's car behind and in front of it, nor tears the reflections in puddles.
+- Frame generation no longer leaves pieces or the outline of the player's car on the road behind it, nor tears the reflections in puddles.
 
 ---
 

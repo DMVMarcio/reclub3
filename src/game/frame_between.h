@@ -18,7 +18,7 @@ struct Scene {
     view::View view;               // of the depth
     const float* jitter;
     const motion::Movement& movement;
-    const motion::Body& city;  // how the camera moved
+    const motion::Body* bodies;  // `movement` tells how many; how the camera moved comes first
 };
 void Take(gpu::RenderContext& context, const Scene& scene);
 gpu::MadePictures Make(gpu::RenderContext& context, gpu::Picture& shown);

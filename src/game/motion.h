@@ -55,10 +55,6 @@ bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fi
 // over it, the road where it reflects: that moves as what it shows does. `mirrored` is wet_road.h's
 bool Mirror(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
             const Movement& movement, const Body* bodies, gpu::Picture& mirrored, gpu::Picture& out);
-// a depth for FSR 3's frame generation, whose vehicles stand out from the city: closer than a few centimetres to the road
-// it takes the one for the other, and a second bumper trails behind the car. `ways` is Draw's
-bool Apart(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
-           const Movement& movement, const Body& city, gpu::Picture& ways, gpu::Picture& out);
 // the pixels a box may show in, `own` as in the two above; false when none
 bool Bounds(const view::View& view, const float own[3][4], const float low[3], const float high[3],
             const gpu::Picture& out, int32_t rect[4]);
