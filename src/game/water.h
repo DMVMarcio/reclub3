@@ -25,6 +25,7 @@ void SendHaze();                          // after any mist and fog, which the s
 
 // on the render thread
 uint32_t Variant(const gpu::State& state);
+bool IsSurf(const gpu::State& state);  // the strip a beach's waves come on, as the game or we draw it
 std::string Vertex(std::string hlsl);
 std::string Pixel(std::string hlsl, uint32_t variant);
 void DrawUnder(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count);

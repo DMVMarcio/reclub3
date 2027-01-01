@@ -3,8 +3,9 @@
 // The waves that run up a beach and back, for water.cpp to draw the strip of the city that they come and go on. After
 // WAVES_HLSL, whose Hills they are made with.
 //
-// SurfAt: `world` is a place of the beach, x and z in metres, `up` the way from the sea to the land there, `deep` how many
-// metres it is from where the strip begins, in the sea, `wide` how many the strip has, `pixel` the metres one covers.
+// SurfAt: `world` is a place of the beach, x and z in metres, `up` the way from the sea to the land, `deep` how many metres
+// it is from where the strip begins, in the sea, `wide` how many the strip has, `pixel` the metres one covers. The strip
+// is made of straight pieces: `up` and `wide` have to be the same in all of them, or the foam would break between two.
 #define SURF_HLSL                                                                                                      \
     R"(
 struct Surf {
@@ -51,7 +52,7 @@ Surf SurfAt(float2 world, float2 up, float deep, float wide, float seconds, floa
         }
         // the sand shines where one was, and dries
         float gone = (now - which) * EVERY - 0.38 * LASTS * EVERY;
-        if (gone > 0) s.wet = max(s.wet, smoothstep(-0.15, 0.25, reach + ragged - deep) * exp(-gone / 7));
+        if (gone > 0) s.wet = max(s.wet, smoothstep(-0.2, 0.9, reach + ragged - deep) * exp(-gone / 7));
     }
     s.water = max(s.water, smoothstep(0.3, -0.1, deep - base));
     s.wet = max(s.wet, s.water);

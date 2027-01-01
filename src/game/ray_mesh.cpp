@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "game/water.h"
 #include "gpu/shaders.h"
 
 namespace {
@@ -119,6 +120,8 @@ namespace ray_mesh {
 bool Solid(const gpu::State& s, uint32_t& flags, float& hole) {
     auto simple = [&](uint32_t method) { return s.simple[method >> 2]; };
     if (!simple(gpu::kMZWriteEnable) || !simple(gpu::kMColorWriteEnable) || !s.rs[gpu::kRsZEnable]) return false;
+    // it lies as good as in the sand, and would hide the light from it where its picture has foam
+    if (water::IsSurf(s)) return false;
     uint32_t from = simple(gpu::kMSrcBlend), to = simple(gpu::kMDestBlend);
     if (!simple(gpu::kMBlendEnable) || (from == kOne && to == kZero)) {
         uint32_t test = simple(gpu::kMAlphaFunc), limit = simple(gpu::kMAlphaRef);

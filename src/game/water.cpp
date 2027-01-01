@@ -136,21 +136,23 @@ float4 keep(float4 p : SV_Position) : SV_Target {
     float4 seen = scene.Load(int3(p.xy, 0));
     int what = Marked(seen);
     // where the two meet, or something else, a pixel may have some of both: it goes by one beside it
-    [branch] if (what == 0 && abs(seen.a * 255 - 1.5) < 1) {
+    bool mixed = what != 1 && abs(seen.a * 255 - 1.5) < 1;
+    [branch] if (mixed) {
         static const float2 BESIDE[] = {float2(0, 1), float2(0, -1), float2(1, 0), float2(-1, 0)};
         for (int i = 0; i < 4; i++) {
             float4 other = scene.Load(int3(p.xy + BESIDE[i], 0));
             int its = Marked(other);
-            [flatten] if (its != 0 && what != 1) {
+            [flatten] if (its == 1 && what != 1 || its == 2 && what == 0) {
                 what = its;
                 seen = other;
             }
         }
     }
     if (what == 0) return 0;
-    // far away the depth is too coarse for a direction, and the hue tells enough: the sea goes on to the horizon
+    // far away the depth is too coarse for a direction, and the hue tells enough: the sea goes on to the horizon. Nor does
+    // the step between the two tell one, where it is lower than a pixel
     float away = Ahead(p.xy);
-    if (what == 1 && away < 80 && World(Normal(p.xy, Place(p.xy))).y < 0.9) return 0;
+    if (what == 1 && !mixed && away < 25 && World(Normal(p.xy, Place(p.xy))).y < 0.9) return 0;
     float deep = Deep(p.xy, away), foam = what == 2 ? seen.r : 0, comes = what == 2 ? Comes(seen, deep) : 1;
     return float4(comes <= 0 ? -1 : Surface(deep * comes) * comes * (1 - 0.8 * foam) * (1 - Air(p.xy)), max(seen.g - LEAST, 0), what == 2 ? 1 + foam : 0,
                   away);
@@ -208,11 +210,11 @@ float4 paint(float4 p : SV_Position) : SV_Target {
 
     // the bottom shows through, moved by the waves
     float deep = Deep(p.xy, water.a);
-    float sand = sea == 1 ? 0.62 : 1;  // wet sand is dark, under the sea too
+    float sand = sea == 1 ? 0.74 : 1;  // wet sand is dark, under the sea too
     [branch] if (water.b > 0) {
         float come = scene.Load(int3(p.xy, 0)).b, comes = Comes(float4(0, 0, come, 0), deep);
         deep *= comes;
-        sand = 1 - 0.38 * saturate(come / 0.45);
+        sand = 1 - 0.26 * saturate(come / 0.45);
     }
     float2 moved = clamp(p.xy + w.slope * min(deep, 1) * 0.35 / pixel, first, last);
     float4 bottom = below.Load(int3(moved, 0));
@@ -291,7 +293,7 @@ gpu::Picture* g_water = nullptr;  // `keep`
 gpu::Picture* g_under = nullptr;
 
 bool IsFoam(const gpu::State& state) {
-    return water::Wanted() && state.textures[0] && !state.textures[1] && state.simple[gpu::kMBlendEnable / 4] &&
+    return state.textures[0] && !state.textures[1] && state.simple[gpu::kMBlendEnable / 4] &&
            state.simple[gpu::kMZWriteEnable / 4] && std::ranges::binary_search(kFoam, picture_key::Of(state, 0));
 }
 
@@ -334,7 +336,7 @@ void BeforeDraw(gpu::State& state) {
     g_changed = false;
     // as the game has it, clear water is no wall for a ray
     if (ray_blocks::Teaching()) return;
-    const bool foam = IsFoam(state);
+    const bool foam = Wanted() && IsFoam(state);
     g_changed = foam || (g_drawing && state.textures[0] && state.textures[1]);
     if (!g_changed) return;
     if (!std::exchange(g_begun, true)) scene::BeforeWater();
@@ -390,6 +392,8 @@ void SendHaze() {
     d3d::Post(scene::kSeaHaze);
 }
 
+bool IsSurf(const gpu::State& state) { return Variant(state) == kFoamVariant || IsFoam(state); }
+
 uint32_t Variant(const gpu::State& state) {
     return state.vsc[0][0] == kMarked ? kVariant : state.vsc[0][0] == kMarkedFoam ? kFoamVariant : 0;
 }
@@ -413,8 +417,8 @@ float2 from = float2(dot(c[1].xyz, seen), dot(c[2].xyz, seen)), world = from + f
 float2 by_x = ddx(from), by_y = ddy(from);  // finer than the world's, whose numbers are large
 float shore = 1 - tc0.y, shore_x = ddx(shore), shore_y = ddy(shore), area = by_x.x * by_y.y - by_x.y * by_y.x;
 float2 up = float2(shore_x * by_y.y - shore_y * by_x.y, shore_y * by_x.x - shore_x * by_y.x) / (abs(area) > 1e-9 ? area : 1e-9);
-float steep = clamp(length(up), 0.03, 0.3);
-Surf surf = SurfAt(world, up / max(length(up), 1e-6), shore / steep, 1 / steep, c[3].x, sqrt(abs(area)));
+float wide = 9;  // as the beach's pieces have it, 7 to 11
+Surf surf = SurfAt(world, float2(up.x < 0 ? -1 : 1, 0), shore * wide, wide, c[3].x, sqrt(abs(area)));  // it lies along z
 return float4(surf.foam, )" +
                 std::string(kLeast) +
                 " + 0.3 * dot(v0.rgb, float3(0.3, 0.59, 0.11)), surf.water > 0 ? 0.5 + 0.5 * surf.water : 0.45 * "
