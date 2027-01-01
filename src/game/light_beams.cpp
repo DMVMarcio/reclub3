@@ -99,7 +99,7 @@ float4 lay(float4 p : SV_Position) : SV_Target {
         for (int x = 0; x < 5; x++) {
             int2 there = corner + int2(x, y);
             float2 whole = there * 2 + 0.5;
-            if (any(whole < first - 1) || any(whole > last + 1)) continue;
+            if (any(whole < first - 1) || any(whole > last)) continue;
             // the first and last of the row by how far the pixel is between them: no steps from one pixel to the next
             float2 share = float2(x == 0 ? 1 - part.x : x == 4 ? part.x : 1, y == 0 ? 1 - part.y : y == 4 ? part.y : 1);
             float other = min(Ahead(Whole(there + 0.5)), 500);
