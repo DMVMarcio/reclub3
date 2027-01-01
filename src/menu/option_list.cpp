@@ -42,11 +42,11 @@ struct LanguageName {
     uint32_t id;
     const char* name;
 };
-// what there is to choose: elsewhere Vulkan draws, and the window takes no HDR
+// what there is to choose: elsewhere Vulkan draws
 #ifdef _WIN32
-constexpr bool kRenderers = true, kHdr = true;
+constexpr bool kRenderers = true;
 #else
-constexpr bool kRenderers = false, kHdr = false;
+constexpr bool kRenderers = false;
 #endif
 
 constexpr LanguageName kLanguages[] = {{language::English, "ENGLISH"}, {language::Spanish, "SPANISH"},
@@ -109,7 +109,7 @@ void AddHdr(std::vector<Option>& out) {
     static constexpr uint32_t kPeaks[] = {0, 300, 400, 500, 600, 700, 800, 1000, 1200, 1500, 2000, 3000, 4000};
     static constexpr uint32_t kWhites[] = {0, 80, 100, 120, 140, 160, 180, 200, 220, 250, 280, 320, 360, 400, 500};
     static constexpr uint32_t kHighlights[] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
-    if (!kHdr || !app::Get().hdr_output || !(g_no_renderer || gpu::HdrOn())) return;
+    if (!app::Get().hdr_output || !(g_no_renderer || gpu::HdrOn())) return;
     out.push_back(Nits("HDR PEAK BRIGHTNESS", gpu::g_hdr_taste.peak, kPeaks));
     out.push_back(Nits("HDR WHITE LEVEL", gpu::g_hdr_taste.white, kWhites));
     out.push_back(Percent("HDR HIGHLIGHTS", gpu::g_hdr_taste.highlights, kHighlights));
@@ -246,7 +246,7 @@ void AddPanelRows(std::vector<Option>& out, std::initializer_list<const char*> l
     std::vector<app::panel::MenuRow> all = app::panel::SettingsRows();
     for (const char* label : labels) {
         const std::string_view name = label;
-        if ((!kHdr && name == "HDR OUTPUT") || (!kRenderers && name == "RENDERER")) continue;
+        if (!kRenderers && name == "RENDERER") continue;
         auto row = std::ranges::find(all, label, &app::panel::MenuRow::label);
         if (row == all.end()) continue;
         out.push_back({label, row->value, [label](int step) { app::panel::StepSettingsRow(label, step); }});

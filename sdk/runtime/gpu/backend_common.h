@@ -387,6 +387,8 @@ private:
 #ifdef _WIN32
     Microsoft::WRL::ComPtr<IDXGIFactory4> factory_;  // one made before Windows HDR was switched no longer tells
     HMONITOR mon_ = nullptr;
+#else
+    float headroom_ = 0;
 #endif
     HdrDisplay display_;
 };

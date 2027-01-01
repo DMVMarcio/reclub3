@@ -19,6 +19,9 @@
 #include "gpu/render_hooks.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
+#ifndef _WIN32
+#include "linux/vulkan_window.h"
+#endif
 
 namespace gpu {
 
@@ -1140,8 +1143,18 @@ const HdrDisplay& HdrWatch::Update() {
 }
 
 #else
-// HDR of a desktop of Linux is not asked for yet: the picture stays as it is
-const HdrDisplay& HdrWatch::Update() { return display_; }
+const HdrDisplay& HdrWatch::Update() {
+    const float headroom = HdrHeadroom();
+    if (headroom == headroom_) return display_;
+    headroom_ = headroom;
+    // Wayland takes HDR10's 203 nits for white, and shows it as bright as the rest of the desktop
+    constexpr float kWhite = 203;
+    display_ = {.on = headroom > 1, .paper = kWhite};
+    if (display_.on) display_.peak = std::min(kWhite * headroom, kMaxPeakNits);
+    g_hdr_on = display_.on;
+    LOGR("Display HDR: %s, peak %.0f nits", display_.on ? "on" : "off", display_.peak);
+    return display_;
+}
 #endif
 
 bool HdrOn() { return g_hdr_on; }

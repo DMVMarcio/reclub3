@@ -243,6 +243,12 @@ void Letters(HWND w, const char* text) {
 
 std::vector<std::wstring>* g_dropping = nullptr;
 
+std::atomic<float> g_headroom{1};
+
+void ReadHeadroom(HWND w) {
+    g_headroom = SDL_GetFloatProperty(SDL_GetWindowProperties(w->sdl), SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1);
+}
+
 void Translate(const SDL_Event& e) {
     HWND w = Of(e.window.windowID);  // every event with a window has it here
     switch (e.type) {
@@ -261,7 +267,10 @@ void Translate(const SDL_Event& e) {
     if (!w) return;
     switch (e.type) {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED: Post(w, WM_CLOSE, 0, 0); break;
-        case SDL_EVENT_WINDOW_SHOWN: w->visible = true; break;
+        case SDL_EVENT_WINDOW_SHOWN:
+            w->visible = true;
+            [[fallthrough]];
+        case SDL_EVENT_WINDOW_HDR_STATE_CHANGED: ReadHeadroom(w); break;
         case SDL_EVENT_WINDOW_HIDDEN: w->visible = false; break;
         case SDL_EVENT_WINDOW_MINIMIZED:
             w->minimized = true;
@@ -449,6 +458,7 @@ HWND CreateWindowExW(DWORD, const wchar_t* type, const wchar_t* title, LONG_PTR 
         return nullptr;
     }
     GiveIcon(made->sdl);
+    ReadHeadroom(made);
     made->style = style & ~WS_VISIBLE;
     g_windows.push_back(made);
     if (x != CW_USEDEFAULT) SDL_SetWindowPosition(made->sdl, x, y);
@@ -856,3 +866,5 @@ void SetWindowCaption(HWND window, bool is) {
         return static_cast<HWND>(at)->caption ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
     }, window);
 }
+
+float HdrHeadroom() { return g_headroom; }
