@@ -51,6 +51,7 @@ enum Command : uint32_t {
     kGlowBlur,
     kFrameNumber,
     kWater,
+    kUnderWater,
     kPart
 };
 
@@ -68,5 +69,8 @@ struct Camera {
     // metres ahead of the camera: depth_offset / (depth_scale - 1 + r), r the renderer's depth, which is reversed
     float depth_scale, depth_offset;
 };
+
+// on the game's thread, before the first water of a view is drawn
+void BeforeWater();
 
 }  // namespace scene

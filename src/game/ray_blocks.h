@@ -23,6 +23,8 @@ struct Order {
 // game thread, while the city is drawn: props as far as is asked for, and blocks beside the metres around them
 void Teach(X86Context& ctx, const scene::Camera& camera, float blocks, float props);
 
+bool Teaching();  // what is drawn now is for the rays alone
+
 // render thread: what became of a block, and that all of them are gone
 void Answer(uint32_t block, bool known);
 void ForgetAll();

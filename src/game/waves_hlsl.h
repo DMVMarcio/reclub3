@@ -9,8 +9,9 @@ struct Waves {
     float height;  // 0 in a trough to about 1 on a crest
     float lost;    // the slopes of those too small for a pixel, squared: how rough it is instead
 };
-// Waves of many lengths, each at the speed water gives it, with crests narrower than troughs. The short ones ride on
-// the long. `sea`: 1 for the open sea, 0 for a canal; `pixel`: metres one covers
+// Waves of many lengths, each at the speed water gives it, with crests narrower than troughs. The long ones are
+// rows, and the short, which ride on them, hills without a pattern, as rows of those would draw lines. `sea`: 1 for the
+// open sea, 0 for a canal; `pixel`: metres one covers
 //
 // San Diego's sea rises from some 350 m on to over 20 m, like a wall, for no end of it to show. OnSea tells the place on a
 // flat one that a look from `from` to `world` has instead, farther and farther up to the top of that, and in `pixel` the
@@ -26,28 +27,64 @@ float2 OnSea(float3 from, float3 world, float one, float sea, out float pixel) {
     pixel = reach * one / sqrt(max(down, 0.005));
     return from.xz + way.xz / along * reach;
 }
+// hills and dales with no pattern, one to a unit: how high, about -0.6 to 0.6, and how that changes along each way
+float2 Lean(int2 cell) {
+    uint h = uint(cell.x) * 0x9E3779B1u ^ uint(cell.y) * 0x85EBCA77u;
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    h ^= h >> 13;
+    return float2(h & 0xFFFF, h >> 16) / 32767.5 - 1;
+}
+float3 Hills(float2 at) {
+    float2 cell = floor(at), f = at - cell;
+    int2 c = int2(cell);
+    float2 u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1);
+    float2 ga = Lean(c), gb = Lean(c + int2(1, 0)), gc = Lean(c + int2(0, 1)), gd = Lean(c + int2(1, 1));
+    float va = dot(ga, f), vb = dot(gb, f - float2(1, 0)), vc = dot(gc, f - float2(0, 1)), vd = dot(gd, f - 1);
+    return float3(va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * (va - vb - vc + vd),
+                  ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) +
+                      du * (u.yx * (va - vb - vc + vd) + float2(vb, vc) - va));
+}
 Waves WavesAt(float2 at, float seconds, float pixel, float sea) {
     Waves w = (Waves)0;
     float size = lerp(3.2, 22, sea), steep = lerp(0.050, 0.072, sea), most = 0;
     // wind comes in gusts, and leaves some of it smooth
     float gust = 0.72 + 0.28 * sin(at.x * 0.061 + 2.1 * sin(at.y * 0.043 + seconds * 0.05) + seconds * 0.07);
-    for (int i = 0; i < 14; i++) {
+    // no crest is straight
+    float3 bend = Hills(at / (size * 1.9) + seconds * 0.02);
+    at += size * 0.14 * bend.yz;
+    for (int i = 0; i < 12; i++) {
+        bool swell = i < (sea > 0.5 ? 4 : 2);
         float2 way;
         // the long ones go with the wind, and the shorter the more any way
         sincos(0.9 + (frac(i * 0.618 + 0.3) - 0.5) * min(lerp(3.5, 1.6, sea) + i * 0.45, 6.2), way.y, way.x);
-        float k = 6.2832 / size, phase = dot(way, at) * k + seconds * sqrt(9.8 * k) + i * 2.3;
-        float crest = exp(sin(phase) - 1), leans = crest * cos(phase);
-        // they come in groups, and a crest ends somewhere
-        float group = 0.55 + 0.45 * sin(dot(float2(way.y, -way.x), at) * k * 0.31 + i * 1.7) *
-                                 sin(dot(way, at) * k * 0.17 - seconds * 0.4 + i * 2.9);
-        float left = saturate(size / (3 * pixel) - 0.4) * group, much = steep * (i < 4 ? 1 : gust);
-        w.slope += way * leans * 1.7 * much * left;
-        w.height += crest * size * left;
+        float2 side = float2(-way.y, way.x);
+        float k = 6.2832 / size, left = saturate(size / (3 * pixel) - 0.4), much = steep * (swell ? 1 : gust), crest = 0;
+        float2 leans = 0;
+        [branch] if (left <= 0) {
+            // too small to be seen here, and so are the rest
+        } else if (swell) {
+            // they come in groups, and a crest ends somewhere
+            float group = 0.55 + 0.45 * sin(bend.x * 7 + i * 2.1 + dot(side, at) * k * 0.13);
+            float phase = dot(way, at) * k + seconds * sqrt(9.8 * k) + i * 2.3;
+            crest = exp(sin(phase) - 1) * group;
+            leans = way * crest * cos(phase) * 1.7;
+        } else {
+            // The same few waves over and over would draw lines: the short ones are hills that the wind drives, longer
+            // across it, each size its own way
+            float2 cell = size * float2(0.5, 1.15);
+            float3 hill = Hills(float2(dot(way, at) + seconds * sqrt(9.8 / k), dot(side, at)) / cell + i * 17.7);
+            float high = max(0.5 + 0.9 * hill.x, 0);
+            crest = 1.5 * high * high;
+            leans = (way * hill.y + side * hill.z * (cell.x / cell.y)) * high * 1.2;
+        }
+        [flatten] if (left > 0) {
+            w.slope += leans * much * left;
+            w.height += crest * size * left;
+            at += leans * (swell ? 0.16 : 0.05) / k;
+        }
         most += size;
-        w.lost += 0.35 * much * much * (1 - left / group);
-        // no crest is straight: else short ones make a net
-        at += way * leans * 0.28 / k + 0.10 * size * sin(at.yx * 1.7 / size + float2(i * 1.9, i * 2.7 + seconds * 0.3));
-        size *= 0.72;
+        w.lost += 0.35 * much * much * (1 - left);
+        size *= swell ? 0.72 : 0.66;
     }
     w.height /= most;
     return w;

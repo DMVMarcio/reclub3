@@ -3,10 +3,16 @@
 // rest is painted over the picture twice in each view, after the ground and after glass, as the game draws water with
 // both. Reflections come with those of the wet road.
 //
+// What lies under the sheet is kept before the first of it is drawn (`under`), and shows through where the water is
+// shallow. At San Diego's beach the sheet ends in a straight line, a metre over the sand, and from there on a strip of
+// the city's own goes up to it, with a picture of foam that comes and goes. That one is taken for water too, as far as
+// the foam has come, and tells how much there is of both instead of the hue.
+//
 // Fences and glass go over water before that. So the sheet is drawn in one hue and one alpha, and where the picture no
 // longer has both, something covers it.
 #include "game/water.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string_view>
@@ -15,6 +21,8 @@
 #include "common/effects.h"
 #include "game/net_session.h"
 #include "game/materials.h"
+#include "game/picture_key.h"
+#include "game/ray_blocks.h"
 #include "game/ray_look_hlsl.h"
 #include "game/sun_moon.h"
 #include "game/view.h"
@@ -29,11 +37,22 @@ using namespace kernel;
 
 namespace {
 
-constexpr float kMarked = -4100;  // in the first register of the vertex programs, which the city does without
+constexpr float kMarked = -4100,
+                kMarkedFoam = -4101;  // in the first register of the vertex programs, which the city does without
 // In the picture's alpha, where the console has how wet the road is: hardly at all, for it adds its reflections by that
 constexpr const char* kMark = "1.0 / 255";
+constexpr const char* kFoamMark = "2.0 / 255";
 // Water the console leaves in the dark is still to be told by its hue, so this much is added to all of it
 constexpr const char* kLeast = "0.03";
+// the pictures of the strips of foam at San Diego's beach, one after another, by picture_key.h
+constexpr uint64_t kFoam[] = {
+    0x01443a1b2195bc97, 0x08dcf1020e3609ee, 0x17e288c2b5a61197, 0x1aa1f0cedd1a8207, 0x1c56e88ebfb6f626,
+    0x1fa19ebf03665fd7, 0x2920043154236316, 0x29c87d32e4eba40c, 0x2a0b4f454f45971f, 0x3139bd05d76be97a,
+    0x4dd21f5b8330e547, 0x696439111f56edd1, 0x6a1d52b48c7e45ee, 0x7146d697938338de, 0x72e3db3f66dedf84,
+    0x74aeb04fbc6e4c17, 0x79f9989ea2a02e58, 0x7c80fb6ec8e95807, 0x85bde61372bf676d, 0x9f4a3fd6190d0575,
+    0xa9bcee0c382a7ddb, 0xae26e41cc6b6559e, 0xb0e934a77690f798, 0xbb1848664221c3ca, 0xd2a258007bda7f4d,
+    0xdfa37c6f4097cd62, 0xee2fff7352b1fe46, 0xf91a6114f5d15fb2, 0xf9d7b5b8b3608b08, 0xff5a5d93e7d0844f,
+};
 constexpr uint32_t kAllColours = 0x01010101;  // D3DCOLORWRITEENABLE, as the chip has it
 
 struct Constants {
@@ -56,6 +75,9 @@ Texture2D<float4> kept : register(t2);  // what `keep` made: the game's own colo
 
 static const float LEAST = 0.03;  // kLeast
 
+// what was there before the water: its colour, and metres ahead
+Texture2D<float4> below : register(t3);
+
 bool IsWater(float2 at) { return kept.Load(int3(at, 0)).a > 0; }
 )" OPEN_WATER_HLSL R"(
 
@@ -74,19 +96,55 @@ float Noise(float2 p) {
     return lerp(lerp(Random(c), Random(c + int2(1, 0)), f.x), lerp(Random(c + int2(0, 1)), Random(c + 1), f.x), f.y);
 }
 
+float4 under(float4 p : SV_Position) : SV_Target {
+    return float4(scene.Load(int3(p.xy, 0)).rgb, min(Ahead(p.xy), 60000));
+}
+
+// metres of water straight down to what was there before it, from a place of its surface `away` metres ahead
+float Deep(float2 p, float away) {
+    float down = -World(Place(p)).y * (below.Load(int3(p, 0)).a / away - 1);
+    // depth is coarse far off
+    return max(down, 0) + 4 * smoothstep(120, 300, away);
+}
+// what is only wet does not mirror yet, and the sheet has no edge
+float Surface(float deep) { return smoothstep(0, 0.10, deep); }
+
+// how much of the water has come to a place of the beach `deep` metres under it. Out in the sea it is all there
+float Comes(float4 seen, float deep) { return smoothstep(0.5, 0.75, max(seen.b, smoothstep(0.35, 0.8, deep))); }
+
+// which water the picture has at a pixel: 0 for none, 1 for a sheet of it, 2 for a beach's
+int Marked(float4 seen) {
+    if (seen.g < LEAST - 1.5 / 255) return 0;
+    if (abs(seen.a * 255 - 2) < 0.4) return 2;
+    return abs(seen.a * 255 - 1) < 0.4 && all(abs(seen.rb - seen.g * float2(0.5, 1)) < 2.6 / 255) ? 1 : 0;
+}
+
+// How much of a surface there is, how bright the console has it, on a beach 1 and how much foam, and metres ahead. The
+// first is below 0 for sand that the water has not come to, which is lit as any other
 float4 keep(float4 p : SV_Position) : SV_Target {
     float4 seen = scene.Load(int3(p.xy, 0));
-    if (abs(seen.a * 255 - 1) > 0.4 || seen.g < LEAST - 1.5 / 255) return 0;
-    float away = Ahead(p.xy);
-    if (any(abs(seen.rb - seen.g * float2(0.5, 1)) > 2.6 / 255)) return 0;
+    int what = Marked(seen);
+    // where the two meet a pixel may have some of both
+    [branch] if (what == 0 && abs(seen.a * 255 - 1.5) < 0.9) {
+        float4 over_ = scene.Load(int3(p.xy - float2(0, 1), 0)), below_ = scene.Load(int3(p.xy + float2(0, 1), 0));
+        float4 left = scene.Load(int3(p.xy - float2(1, 0), 0)), right = scene.Load(int3(p.xy + float2(1, 0), 0));
+        if (Marked(over_) * Marked(below_) == 2) seen = Marked(over_) == 1 ? over_ : below_;
+        else if (Marked(left) * Marked(right) == 2) seen = Marked(left) == 1 ? left : right;
+        what = Marked(seen);
+    }
+    if (what == 0) return 0;
     // far away the depth is too coarse for a direction, and the hue tells enough: the sea goes on to the horizon
-    if (away < 200 && World(Normal(p.xy, Place(p.xy))).y < 0.9) return 0;
-    return float4(max(seen.rgb - LEAST * float3(0.5, 1, 1), 0), away);
+    float away = Ahead(p.xy);
+    if (what == 1 && away < 80 && World(Normal(p.xy, Place(p.xy))).y < 0.9) return 0;
+    float deep = Deep(p.xy, away), foam = what == 2 ? seen.r : 0, comes = what == 2 ? Comes(seen, deep) : 1;
+    return float4(comes <= 0 ? -1 : Surface(deep * comes) * comes * (1 - 0.8 * foam), max(seen.g - LEAST, 0), what == 2 ? 1 + foam : 0,
+                  away);
 }
 
 // how near a shore or a wall is, 0 to 1 beside it
 float Shore(float3 at, float3 world, float pixel) {
     float near = 0;
+    [branch] if (pixel >= 0.5) return 0;  // too far for foam to be seen
     [loop] for (int i = 0; i < 16; i++) {
         float2 turned;
         sincos(i * 2.4, turned.y, turned.x);
@@ -97,7 +155,11 @@ float Shore(float3 at, float3 world, float pixel) {
         if (any(pixel_there < first) || any(pixel_there > last) || kept.Load(int3(pixel_there, 0)).a > 0) continue;
         float3 there = place + World(Place(pixel_there)) - world;
         if (abs(there.y) < 0.02 || abs(there.y) > 0.9 || length(there.xz) > 3) continue;
-        near = max(near, 1 - length(there.xz) / 2.8);
+        // as far as where its plane comes out of the water, as what each try finds differs by steps
+        float3 faces = World(Normal(pixel_there, Place(pixel_there)));
+        float across = length(faces.xz);
+        if (across < 0.2) continue;
+        near = max(near, 1 - clamp(abs(dot(faces, there)) / across, 0, length(there.xz)) / 2.8);
     }
     return near * saturate(2 - 4 * pixel);
 }
@@ -105,6 +167,7 @@ float Shore(float3 at, float3 world, float pixel) {
 float4 paint(float4 p : SV_Position) : SV_Target {
     float4 water = kept.Load(int3(p.xy, 0));
     if (water.a <= 0) discard;
+    water.r = max(water.r, 0);
     float3 at = Place(p.xy), world = place + World(at), eye = normalize(World(at));
     float pixel;
     float2 flat_ = OnSea(place, world, wide / scale.x, sea, pixel);
@@ -117,22 +180,33 @@ float4 paint(float4 p : SV_Position) : SV_Target {
     float3 body = level * lerp(float3(0.80, 1.00, 0.97), float3(0.42, 0.98, 1.24), sea);
     body = max(body, 0) * (0.30 + lerp(0.30, 0.45, sea) * saturate(w.height * 2.6 - 0.2) + 1.6 * saturate(dot(w.slope, eye.xz) + 0.04));
 
-    float shore = Shore(at, world, pixel);
+    float shore = water.b > 0 ? 0 : Shore(at, world, pixel);
     [branch] if (shore > 0) {
         // it laps: lines of foam that come in and leave
         float2 drift = world.xz + 0.12 * seconds * float2(0.7, 0.4);
         float bits = 0.55 * Noise(drift / 0.33) + 0.3 * Noise(drift / 0.12 + 9) + 0.15 * Noise(drift / 0.05);
         float comes = 0.5 + 0.5 * sin(seconds * 0.8 + 3 * Noise(world.xz / 5));
         float line_ = exp(-pow((shore - 0.62 - 0.28 * comes) / 0.12, 2)) + 0.8 * smoothstep(0.75, 1, shore);
-        float foam = smoothstep(0.42, 0.75, bits + 0.32 * line_ - 0.12) * saturate(line_ + 0.3 * shore);
+        float foam = smoothstep(0.42, 0.80, bits + 0.22 * line_ - 0.12) * saturate(line_ + 0.3 * shore);
         body = lerp(body, (level + 0.05) * 2.1, foam * lerp(0.24, 0.85, sea));
     }
+
+    // the bottom shows through, moved by the waves
+    float deep = Deep(p.xy, water.a);
+    if (water.b > 0) deep *= Comes(scene.Load(int3(p.xy, 0)), deep);
+    float2 moved = clamp(p.xy + w.slope * min(deep, 1) * 0.35 / pixel, first, last);
+    float4 bottom = below.Load(int3(moved, 0));
+    if (bottom.a < water.a || kept.Load(int3(moved, 0)).a <= 0) bottom = below.Load(int3(p.xy, 0));
+    float3 passes = exp(-deep * 1.4 * lerp(float3(2.0, 1.2, 1.4), float3(1.7, 0.75, 0.65), sea));
+    body = lerp(body, bottom.rgb, passes);
+    float3 tint = lerp(1, sky / max(max(sky.r, max(sky.g, sky.b)), 0.01), 0.25);
+    body = lerp(body, (level + 0.03) * 2.3 * tint, saturate(water.b - 1));
 
     [branch] if (own > 0) {
         float mirror = OpenMirror(max(faces, 0.04 + 0.5 * sqrt(w.lost))), metres;
         float3 ray = reflect(eye, normalize(lerp(float3(0, 1, 0), normal, 0.5)));
         ray.y = max(ray.y, 0.03);
-        body = lerp(body, FarLook(p.xy, at, normalize(Eyes(ray)), Eyes(float3(0, 1, 0)), sky, metres), mirror * 0.9);
+        body = lerp(body, FarLook(p.xy, at, normalize(Eyes(ray)), Eyes(float3(0, 1, 0)), sky, metres), mirror * 0.9 * water.r);
     }
 
     // the path of the sun or the moon
@@ -140,7 +214,7 @@ float4 paint(float4 p : SV_Position) : SV_Target {
     float rough = 0.0012 + 0.9 * w.lost, along = saturate(dot(normal, half_way));
     float spread = along * along * (rough - 1) + 1;
     float glint = rough / (3.1416 * spread * spread);
-    body += colour * shines * min(glint * 0.05, 1.6) * smoothstep(-0.02, 0.05, way.y);
+    body += colour * shines * min(glint * 0.05, 1.6) * smoothstep(-0.02, 0.05, way.y) * water.r;
     return float4(body, 0);  // for the console, no wet road
 }
 )";
@@ -149,9 +223,17 @@ bool g_drawing = false;  // the game's water, on the game's thread
 bool g_changed = false;
 std::array<float, 4> g_kept_register;
 uint32_t g_kept_writes, g_kept_blend;
-bool g_any = false;  // some was drawn since the last Send
+bool g_any = false;    // some was drawn since the last Send
+bool g_begun = false;  // what is under it was kept since the last Send
+scene::Vec3 g_up;      // as the camera has it
 
 gpu::Picture* g_water = nullptr;  // `keep`
+gpu::Picture* g_under = nullptr;
+
+bool IsFoam(const gpu::State& state) {
+    return water::Wanted() && state.textures[0] && !state.textures[1] && state.simple[gpu::kMBlendEnable / 4] &&
+           state.simple[gpu::kMZWriteEnable / 4] && std::ranges::binary_search(kFoam, picture_key::Of(state, 0));
+}
 
 // what it was before
 uint32_t SetSimple(gpu::State& state, uint32_t method, uint32_t value) {
@@ -189,10 +271,15 @@ float Sea() {
 }
 
 void BeforeDraw(gpu::State& state) {
-    g_changed = g_drawing && state.textures[0] && state.textures[1];
+    g_changed = false;
+    // as the game has it, clear water is no wall for a ray
+    if (ray_blocks::Teaching()) return;
+    const bool foam = IsFoam(state);
+    g_changed = foam || (g_drawing && state.textures[0] && state.textures[1]);
     if (!g_changed) return;
+    if (!std::exchange(g_begun, true)) scene::BeforeWater();
     g_any = true;
-    g_kept_register = std::exchange(state.vsc[0], {kMarked, 0, 0, 0});
+    g_kept_register = std::exchange(state.vsc[0], {foam ? kMarkedFoam : kMarked, g_up[0], g_up[1], g_up[2]});
     // the picture's alpha, which the console keeps for wet roads, tells where it is until `keep` is done
     g_kept_blend = SetSimple(state, gpu::kMBlendEnable, 0);
     g_kept_writes = SetSimple(state, gpu::kMColorWriteEnable, kAllColours);
@@ -205,8 +292,14 @@ void AfterDraw(gpu::State& state) {
     SetSimple(state, gpu::kMColorWriteEnable, g_kept_writes);
 }
 
+void Begin(const scene::Camera& c) {
+    g_up = {c.right[1], c.up[1], c.back[1]};
+    const view::View values = view::Of(c);
+    d3d::Post(scene::kUnderWater, reinterpret_cast<const float*>(&values), sizeof(values) / sizeof(float));
+}
+
 void Send(const scene::Camera& c) {
-    g_any = false;
+    g_any = g_begun = false;
     const sun_moon::Body body = sun_moon::Now();
     Constants values{
         .view = view::Of(c),
@@ -223,10 +316,35 @@ void Send(const scene::Camera& c) {
     d3d::Post(scene::kWater, reinterpret_cast<const float*>(&values), kFloats);
 }
 
-uint32_t Variant(const gpu::State& state) { return state.vsc[0][0] == kMarked ? kVariant : 0; }
+uint32_t Variant(const gpu::State& state) {
+    return state.vsc[0][0] == kMarked ? kVariant : state.vsc[0][0] == kMarkedFoam ? kFoamVariant : 0;
+}
 
-std::string Pixel(std::string hlsl) {
+std::string Vertex(std::string hlsl) {
+    Put(hlsl, "    o.tc2 = oT2;\n", "    o.tc2 = float4(vp, 1);\n");
+    return hlsl;
+}
+
+std::string Pixel(std::string hlsl, uint32_t variant) {
     Put(hlsl, "alphatest(outc.a);", "");
+    // the sea's end stands over the horizon, like a wall before the sky
+    Put(hlsl, "float4 tc0 = i.tc0", "if (dot(i.tc2.xyz, c[0].yzw) > 0) discard;\n    float4 tc0 = i.tc0");
+    if (variant == kFoamVariant) {
+        // Its picture has the sea at the foot, and above it the foam, up to where the wave has come. There is water below
+        // any of it. The light is as the water beside has it
+        Put(hlsl, "return outc;",
+            R"(float come = 0;
+for (int one = 0; one < 12; one++) {
+    float there = 0;
+    for (int by = 0; by < 4; by++)
+        there += tex0.SampleLevel(smp0, float2(tc0.x + (by - 1.5) * 0.02, max(tc0.y - one / 12.0, 0.01)), 0).a / 4;
+    come = max(come, there);
+}
+return float4(outc.a, )" +
+                std::string(kLeast) + " + 0.3 * dot(v0.rgb, float3(0.3, 0.59, 0.11)), smoothstep(0.15, 0.6, come), " +
+                kFoamMark + ");");
+        return hlsl;
+    }
     // how bright the second picture is, all of it together, in the light that the game gives the place
     Put(hlsl, "return outc;",
         R"(outc = 0;
@@ -234,6 +352,22 @@ for (int one = 0; one < 9; one++) outc.rgb += tex1.SampleLevel(smp1, float2(one 
 return float4(float3(0.5, 1, 1) * ()" +
             std::string(kLeast) + " + dot(outc.rgb * v0.rgb, float3(0.3, 0.59, 0.11))), " + kMark + ");");
     return hlsl;
+}
+
+void DrawUnder(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
+    gpu::TargetBase* picture = context.FindTarget(state.rt, false);
+    gpu::TargetBase* depth = context.FindTarget(state.zs, true);
+    Constants c{};
+    if (count != sizeof(c.view) / sizeof(float) || !picture || !depth || picture->w != depth->w ||
+        picture->h != depth->h)
+        return;
+    std::memcpy(&c.view, values, sizeof(c.view));
+    gpu::Picture* ahead = context.ReadTarget(*depth);
+    gpu::Picture* seen = context.ReadTarget(*picture);
+    if (!ahead || !seen || !view::Ensure(context, g_under, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
+        return;
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "under", .in = {ahead, seen}, .constants = &c, .bytes = sizeof(c)};
+    if (view::Fit(c.view, *picture, pass.rect)) context.RunPass(pass, *g_under);
 }
 
 void Draw(gpu::RenderContext& context, const gpu::State& state, const float* values, uint32_t count) {
@@ -244,10 +378,12 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     std::memcpy(&c, values, sizeof(c));
     gpu::Picture* ahead = context.ReadTarget(*depth);
     gpu::Picture* seen = context.CopyTarget(*picture);
-    if (!ahead || !seen || !view::Ensure(context, g_water, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
+    if (!ahead || !seen || !g_under || g_under->w != picture->w || g_under->h != picture->h ||
+        !view::Ensure(context, g_water, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
         return;
     wet_road::ReadSky(state, c.sky);
-    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "keep", .in = {ahead, seen}, .constants = &c, .bytes = sizeof(c)};
+    gpu::PassInfo pass{
+        .hlsl = kHlsl, .ps = "keep", .in = {ahead, seen, nullptr, g_under}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *picture, pass.rect) || !context.RunPass(pass, *g_water)) return;
     c.own = wet_road::AddWater(context, *g_water) ? 0.0f : 1.0f;
     materials::AddWater(context, *ahead, *g_water);
@@ -256,6 +392,6 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     context.RunPass(pass, *picture);
 }
 
-void Reset() { g_water = nullptr; }
+void Reset() { g_water = g_under = nullptr; }
 
 }  // namespace water

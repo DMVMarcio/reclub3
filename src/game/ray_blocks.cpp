@@ -50,6 +50,7 @@ std::vector<Block> g_blocks;  // of the list, with a shape
 std::unordered_map<uint32_t, Known> g_known;
 std::vector<Block> g_wanted;
 uint32_t g_frame = 0;
+bool g_teaching = false;
 
 std::mutex g_lock;
 std::vector<std::pair<uint32_t, bool>> g_answers;
@@ -180,11 +181,15 @@ void Teach(X86Context& ctx, const scene::Camera& camera, float blocks, float pro
         it->second.asked = g_frame;
         it->second.tries++;
         Post(Order::kLearn, b);
+        g_teaching = true;
         Draw(ctx, b);
+        g_teaching = false;
         CallGuest(ctx, kMakeSpace, {});
         Post(Order::kLearned, b);
     }
 }
+
+bool Teaching() { return g_teaching; }
 
 void Answer(uint32_t block, bool known) {
     std::lock_guard lock(g_lock);

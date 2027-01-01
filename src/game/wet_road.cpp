@@ -57,11 +57,12 @@ static const float IN_DRY = 0.5;            // of the reflections, times what th
 static const float WETNESS = 8;             // makes the console's faint alpha a share of the light
 
 float4 mark(float4 p : SV_Position) : SV_Target { return float4(scene.Load(int3(p.xy, 0)).a, Ahead(p.xy), 0, 1); }
-// 2 for the sea and canals, which `scene` has here with metres ahead in its last number
+// 2 for the sea and canals, less to 1.6 where there is hardly any water: `scene` has here how much, 0 to 1, and metres
+// ahead in its last number
 float4 water(float4 p : SV_Position) : SV_Target {
-    float away = scene.Load(int3(p.xy, 0)).a;
-    if (away <= 0) discard;
-    return float4(2, away, 0, 1);
+    float4 open = scene.Load(int3(p.xy, 0));
+    if (open.a <= 0 || open.r < 0) discard;
+    return float4(1.6 + 0.4 * open.r, open.a, 0, 1);
 }
 
 // of the city's faces, if they are of what is at the pixel: which way it faces, and how much of a puddle it is
@@ -184,7 +185,7 @@ float4 Reflected(float4 p, out float2 far) {
     float mirror = 0.34 + 0.66 * slant * slant * slant * slant;  // more than water has, looked at from above
     share = lerp(share, max(share, mirror), puddle);
     // open water is seen into from above, and is all mirror far away
-    if (own.w > 1.5) share = OpenMirror(saturate(max(dot(-normalize(Place(p.xy)), own.xyz), 0.06)));
+    if (own.w > 1.5) share = OpenMirror(saturate(max(dot(-normalize(Place(p.xy)), own.xyz), 0.06))) * saturate((kept.r - 1.6) / 0.4);
     else share *= saturate((FAR - away) / (FAR - FADE));
     metres /= max(sum.a, 1e-4);
     float4 light = sum / weights;

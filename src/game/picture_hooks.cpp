@@ -73,6 +73,7 @@ constexpr uint32_t kDisplay = 1, kPainted = 1;
 class Shaders final : public gpu::ShaderHooks {
 public:
     uint32_t VertexVariant(const gpu::State& state) const override {
+        if (const uint32_t sheet = water::Variant(state)) return sheet;
         if (const uint32_t tree = foliage::Variant()) return tree;
         if (const uint32_t road = worn_road::Variant(state)) return road;
         if (const uint32_t sign = live_signs::Variant(state)) return sign;
@@ -83,6 +84,7 @@ public:
         if (variant & real_depth::kVariant) {  // one with windows passes on the same
             return real_depth::Vertex(std::move(hlsl));
         }
+        if (variant == water::kVariant || variant == water::kFoamVariant) return water::Vertex(std::move(hlsl));
         if (variant == foliage::kVariant) return foliage::Vertex(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Vertex(std::move(hlsl));
         if (variant == live_signs::kVariant) return live_signs::Vertex(std::move(hlsl));
@@ -104,7 +106,7 @@ public:
             variant &= ~real_depth::kVariant;
             if (!variant) return hlsl;
         }
-        if (variant == water::kVariant) return water::Pixel(std::move(hlsl));
+        if (variant == water::kVariant || variant == water::kFoamVariant) return water::Pixel(std::move(hlsl), variant);
         if (variant == foliage::kVariant) return foliage::Pixel(std::move(hlsl));
         if (variant == window_rooms::kVariant) return window_rooms::Pixel(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Pixel(std::move(hlsl));
@@ -121,6 +123,7 @@ frame_parts::Part PartOf(uint32_t id) {
             return kAmbientOcclusion;
         case scene::kMaterials:
         case scene::kWater:
+        case scene::kUnderWater:
         case scene::kTyreMarks:
             return kSurfaces;
         case scene::kCarShadows:
@@ -291,6 +294,9 @@ public:
                 break;
             case scene::kWater:
                 water::Draw(context, state, values, count);
+                break;
+            case scene::kUnderWater:
+                water::DrawUnder(context, state, values, count);
                 break;
             case scene::kWetRoad:
                 wet_road::Mark(context, state, values, count);

@@ -166,8 +166,9 @@ float4 Water(float2 p, float away) {
 }
 // that drawn after `find`, which `road` has here with metres ahead in its last number
 float4 water(float4 p : SV_Position) : SV_Target {
-    float away = road.Load(int3(p.xy, 0)).a;
-    if (away <= 0) discard;
+    float4 open = road.Load(int3(p.xy, 0));
+    float away = open.a;
+    if (away <= 0 || open.r < 0) discard;
     return Water(p.xy, away);
 }
 

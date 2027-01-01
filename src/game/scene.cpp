@@ -106,6 +106,10 @@ void SendDrawing(X86Context& ctx) { CallGuest(ctx, kMakeSpace, {}); }
 
 }  // namespace
 
+void scene::BeforeWater() {
+    As(kSurfaces, [&] { water::Begin(ReadCamera()); });
+}
+
 // a view's picture is cleared and nothing is drawn in it. The clear of its depth goes again, for the copy now in use.
 // Not right after the clear: the camera sets its angle a little later, another one while the view goes from one camera to
 // the next
