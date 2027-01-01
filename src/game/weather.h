@@ -18,6 +18,9 @@ inline Kind Now() {
 // seconds of play, which stand still in a pause
 inline float Seconds() { return kernel::G<float>(0x53475C); }
 
+// what a mod asks for of the next cities, over what the game draws: an hour and a kind, -1 for the game's own
+inline int g_next_hour = -1, g_next_kind = -1;
+
 bool Changes();  // whether it does so in this city
 void Step();     // a view begins
 

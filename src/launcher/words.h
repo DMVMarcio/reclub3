@@ -143,6 +143,8 @@ enum Word {
     ModFiles,
     ModHasFiles,
     ModHasTextures,
+    ModHasScripts,
+    ModHasFreeScripts,
     ModHasModels,
     ModModelsFailed,
     ModHasPs2,

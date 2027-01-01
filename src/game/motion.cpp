@@ -12,6 +12,7 @@
 #include "common/upscaling.h"
 #include "game/city_parts.h"
 #include "game/frame_between.h"
+#include "game/mod_objects.h"
 #include "game/motion_blur.h"
 #include "game/race_cars.h"
 
@@ -252,6 +253,8 @@ std::vector<float> Of(const Camera& now) {
         add(it, ReadPose(it + kTrainAxes),
             {{-kTrainHalfWidth, kOverGround, -kTrainHalfLength}, {kTrainHalfWidth, kTrainHeight, kTrainHalfLength}});
     });
+    for (const mod_objects::Moving& it : mod_objects::Moved())
+        add(0xF0000000 | it.id, {it.axes, it.place}, {it.low, it.high});  // no address of the console's
     std::reverse(bodies.begin() + 1, bodies.end());
 
     const float step = G<float>(kFrameSeconds);

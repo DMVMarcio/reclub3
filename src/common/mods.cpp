@@ -30,6 +30,8 @@ constexpr std::array<std::wstring_view, 16> kDiscFolders = {
 constexpr std::array<std::wstring_view, 15> kXbox = {L".xbpf", L".xbpmap", L".xbck", L".xsb",  L".xwb",
                                                      L".dat",  L".bik",    L".csv",  L".tune", L".race",
                                                      L".veh",  L".cfg",    L".xml",  L".skel", L".anim"};
+// what scripts use lies in these, and is no texture of the game
+constexpr std::array<std::wstring_view, 4> kOwnFolders = {L"scripts", L"models", L"sounds", L"images"};
 constexpr std::array<std::wstring_view, 6> kPs2 = {L".pck", L".bnk", L".pnach", L".elf", L".irx", L".vag"};
 constexpr std::wstring_view kSoundList = L".td";  // beside a bank of sounds, on both
 constexpr std::array<std::wstring_view, 3> kPictureFolders = {L"textures", L"replacements", L"replacement"};
@@ -52,7 +54,7 @@ bool In(const std::array<std::wstring_view, N>& all, const std::wstring& one) {
 }
 
 bool Known(const std::wstring& folder) {
-    return folder == kAssets || In(kDiscFolders, folder) || In(kPictureFolders, folder);
+    return folder == kAssets || In(kDiscFolders, folder) || In(kPictureFolders, folder) || In(kOwnFolders, folder);
 }
 
 // those of a folder's files, and how many bytes they have
@@ -84,12 +86,14 @@ void Read(Mod& mod) {
     Mod fresh{.folder = mod.folder, .on = mod.on, .linked = mod.linked, .there = fs::is_directory(root, ec)};
     fresh.name = paths::Utf8(root.filename());
     if (fresh.there) {
+        bool memory = false;
         if (std::ifstream file(root / L"mod.toml"); file) try {
                 const toml::table about = toml::parse(file);
                 fresh.name = about["name"].value_or(fresh.name);
                 fresh.author = about["author"].value_or(fresh.author);
                 fresh.version = about["version"].value_or(fresh.version);
                 fresh.text = about["description"].value_or(fresh.text);
+                memory = about["memory"].value_or(false);
             } catch (const toml::parse_error& e) {
                 LOGW("mods: %s has a mod.toml that cannot be read: %s", mod.folder.c_str(),
                      std::string(e.description()).c_str());
@@ -100,6 +104,8 @@ void Read(Mod& mod) {
         if (!around.empty())
             for (fs::path& file : files) file = file.lexically_relative(around);
         fresh.has = Judge(files);
+        fresh.has.around = around;
+        fresh.has.memory = memory;
         fresh.has.root = around / fresh.has.root;
         fresh.has.pictures = around / fresh.has.pictures;
         if (fresh.has.ps2_models) {
@@ -137,6 +143,10 @@ Contents Judge(const std::vector<fs::path>& files) {
         const std::wstring first = file.has_parent_path() ? Lower(*file.begin()) : L"";
         const std::wstring name = Lower(file.filename()), ending = Lower(file.extension());
         if (first == kAssets) out.root = *file.begin();
+        if (In(kOwnFolders, first)) {
+            out.scripts |= first == kOwnFolders[0] && name == L"main.lua" && !file.parent_path().has_parent_path();
+            continue;
+        }
         if (ending == L".png" || ending == L".dds") {
             if (In(kPictureFolders, first)) {
                 out.textures = true;

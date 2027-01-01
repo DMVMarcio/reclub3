@@ -1,6 +1,10 @@
 #include "game/race_cars.h"
 
+#include <algorithm>
+#include <bit>
+
 #include "game/city_parts.h"
+#include "game/menus.h"
 
 using city_parts::Read;
 using kernel::R32;
@@ -68,6 +72,17 @@ const Car* Followed(const std::vector<Car>& cars, const Vec3& viewer) {
         if (Dot(to, to) < nearest) nearest = Dot(to, to), followed = &car;
     }
     return followed;
+}
+
+// see the damage of cars in game-internals.md
+void Hurt(X86Context& ctx, uint32_t car, float dent, float scratch) {
+    constexpr uint32_t kLooks = 0xC, kCustom = 0x2F0, kZones = 0x1828, kHurtZone = 0xEF6E0, kMostZones = 64;
+    const uint32_t looks = city_parts::ValidStruct(car) ? R32(car + kLooks) : 0;
+    const uint32_t custom = city_parts::ValidStruct(looks) ? R32(looks + kCustom) : 0;
+    if (!city_parts::ValidStruct(custom)) return;
+    for (uint32_t zone = 0; zone < std::min(R32(custom + kZones), kMostZones); zone++)
+        menus::ThisCall(ctx, kHurtZone, custom,
+                        {zone, std::bit_cast<uint32_t>(dent), std::bit_cast<uint32_t>(scratch), 0});
 }
 
 std::vector<Car> List() {

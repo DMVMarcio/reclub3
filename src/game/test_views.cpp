@@ -10,6 +10,7 @@
 #include "game/net_session.h"
 #include "game/race_cars.h"
 #include "game/sun_moon.h"
+#include "game/weather.h"
 #include "input/script.h"
 #include "xdk/hle.h"
 
@@ -24,10 +25,13 @@ constexpr uint32_t kConditions[] = {0x53F2E0, 0x53F2E4}, kHour = 4, kWeather = 8
 
 void ForceSky() {
     static const char* const text = std::getenv("MC3_SKY");
-    uint32_t hour = 0, weather = 0;
-    if (!text || std::sscanf(text, "%u %u", &hour, &weather) != 2) return;
-    for (uint32_t at : kConditions)
-        if (uint32_t conditions = R32(at)) W32(conditions + kHour, hour), W32(conditions + kWeather, weather);
+    int hour = weather::g_next_hour, kind = weather::g_next_kind;
+    if (text) std::sscanf(text, "%d %d", &hour, &kind);
+    for (uint32_t at : kConditions) {
+        const uint32_t conditions = R32(at);
+        if (conditions && hour >= 0) W32(conditions + kHour, uint32_t(hour));
+        if (conditions && kind >= 0) W32(conditions + kWeather, uint32_t(kind));
+    }
 }
 
 // the item of a list parted by semicolons, empty past its end
@@ -83,12 +87,8 @@ void test_views::Hurt(X86Context& ctx) {
     const auto cars = race_cars::List();
     if (cars.empty()) return;
     done = true;
-    // see the damage of cars in game-internals.md; a zone keeps half of what it is given
-    constexpr uint32_t kCar = 0xFFFFFFFC, kLooks = 0xC, kCustom = 0x2F0, kZones = 0x1828, kHurtZone = 0xEF6E0;
-    const uint32_t custom = R32(R32(R32(cars[0].drawing + kCar) + kLooks) + kCustom);
-    for (uint32_t zone = 0; zone < R32(custom + kZones); zone++)
-        menus::ThisCall(ctx, kHurtZone, custom,
-                        {zone, std::bit_cast<uint32_t>(dent), std::bit_cast<uint32_t>(scratch), 0});
+    constexpr uint32_t kCar = 0xFFFFFFFC;
+    race_cars::Hurt(ctx, R32(cars[0].drawing + kCar), dent, scratch);
 }
 
 // the city is put together, and later its sky and lights

@@ -81,6 +81,13 @@ std::map<uint32_t, Fall> g_falls;  // by person
 std::map<uint32_t, Vehicle::At> g_were;  // the vehicles in the last update
 std::vector<Vehicle> g_vehicles;
 
+std::vector<uint32_t> g_lists;  // the game keeps them in two lists, updated one after the other
+struct Knocked {
+    Vec3 velocity;
+    int rounds = 0;  // of both lists that it has seen
+};
+std::map<uint32_t, Knocked> g_knocked;  // by something else than a car, in the next update
+
 float Seconds() { return frame_rate::ConsoleFrames() / 30; }
 
 void SeeVehicles() {
@@ -185,11 +192,11 @@ void PutAt(X86Context& ctx, uint32_t person, const Vec3& place) {
     ThisCall(ctx, kSetDetail, person, {});
 }
 
-void Begin(X86Context& ctx, uint32_t person) {
+void Begin(X86Context& ctx, uint32_t person, const Vec3* thrown) {
     const Pose pose = Animated(ctx, person);
     const Vec3 speed = Read(person + kMoved) * (1 / Seconds());
     Fall fall{.shape = ShapeOf(person), .shown = pose};
-    fall.body.emplace(pose, fall.shape, Dot(speed, speed) < 64 ? speed : Vec3{});
+    fall.body.emplace(pose, fall.shape, thrown ? *thrown : Dot(speed, speed) < 64 ? speed : Vec3{});
     fall.ground.fill(GF(person + kPlace + 4));
     g_falls.insert_or_assign(person, std::move(fall));
 }
@@ -328,11 +335,14 @@ void Update(X86Context& ctx, uint32_t people) {
             continue;
         }
         if (fall == g_falls.end() || !fall->second.body) {
-            if (Hit(Read(person + kPlace)) && HasOurBones(person)) {
+            const auto knock = g_knocked.find(person);
+            const Vec3* const thrown = knock != g_knocked.end() ? &knock->second.velocity : nullptr;
+            if ((thrown || (effects::g_people_falls && Hit(Read(person + kPlace)))) && HasOurBones(person)) {
                 const Pose shown = fall != g_falls.end() ? fall->second.shown : Pose{};
                 const bool again = fall != g_falls.end();
-                Begin(ctx, person);
-                if (again) g_falls.at(person).body.emplace(shown, g_falls.at(person).shape, Vec3{});
+                Begin(ctx, person, thrown);
+                if (again) g_falls.at(person).body.emplace(shown, g_falls.at(person).shape, thrown ? *thrown : Vec3{});
+                if (thrown) g_knocked.erase(knock);
                 fall = g_falls.find(person);
             }
         }
@@ -354,17 +364,36 @@ void Update(X86Context& ctx, uint32_t people) {
 }  // namespace
 
 namespace people_falls {
-void Forget() { g_falls.clear(), g_were.clear(), g_vehicles.clear(); }
+std::vector<Person> All() {
+    std::vector<Person> out;
+    for (const uint32_t people : g_lists) {
+        const uint32_t first = R32(people + kPeople), count = G<uint16_t>(people + kCount);
+        for (uint32_t i = 0; first && i < count; i++) {
+            const uint32_t person = R32(first + i * 4);
+            if (!person || (R32(person + kFlags) & (kWaits | kActs))) continue;
+            out.push_back({person, Read(person + kPlace), Read(person + kMatrix + 24)});
+        }
+    }
+    return out;
+}
+
+void Knock(uint32_t person, const Vec3& velocity) { g_knocked.insert_or_assign(person, Knocked{velocity}); }
+
+void Forget() { g_falls.clear(), g_were.clear(), g_vehicles.clear(), g_knocked.clear(), g_lists.clear(); }
 }  // namespace people_falls
 
 // An update of everybody who walks: thiscall(...)
 X86_EXTERN_FUNC(__imp__sub_00226100);
 X86_FUNC(sub_00226100) {
     const uint32_t people = ctx.ecx;
-    if (effects::g_people_falls)
+    const bool knocks = !g_knocked.empty() || !g_falls.empty();
+    if (!g_lists.empty() && people == g_lists.front())
+        std::erase_if(g_knocked, [](auto& knock) { return ++knock.second.rounds > 1; });
+    if (effects::g_people_falls || knocks)
         Update(ctx, people);
     else if (!g_falls.empty())
         people_falls::Forget();
+    if (std::ranges::find(g_lists, people) == g_lists.end()) g_lists.push_back(people);
     __imp__sub_00226100(ctx, base);
 }
 

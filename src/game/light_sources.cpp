@@ -17,6 +17,7 @@
 #include "game/light_beams.h"
 #include "game/litter_pass.h"
 #include "game/live_signs.h"
+#include "game/mod_objects.h"
 #include "game/low_mist.h"
 #include "game/menus.h"
 #include "game/puffs.h"
@@ -270,6 +271,7 @@ std::vector<Light> Take(X86Context& ctx, const Camera& camera) {
     AddRaceCars(camera, all);
     AddCity(ctx, camera, all);
     live_signs::Add(camera, all);
+    mod_objects::AddLights(all);
     return all;
 }
 

@@ -20,6 +20,7 @@
 #include "common/effects.h"
 #include "common/ray_tracing.h"
 #include "game/picture_holes.h"
+#include "game/mod_objects.h"
 #include "game/ray_blocks.h"
 #include "game/ray_mesh.h"
 #include "game/sky_light.h"
@@ -342,7 +343,7 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     if (!g_open || s.rt.data != g_target) return;
     // what the city is drawn with has no directions of its surfaces: its light is painted
     constexpr uint32_t kNormals = 1u << 2;
-    const bool car = (s.vs_handle & 1) && (a.regs & kNormals);
+    const bool car = ((s.vs_handle & 1) && (a.regs & kNormals)) || mod_objects::Drawing();
     if (!car && !g_learning) return;  // of the city, which is learned by itself
     g_drawn++;
     uint32_t flags = 0;
@@ -355,10 +356,12 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
     Thing thing{.shape = key};
     Place(s, thing.rows);
     if (!g_learning && !g_seen.insert(gpu::Hash(thing.rows, sizeof(thing.rows), key)).second) return;
-    if (bones) {
+    if (bones || mod_objects::Bends()) {
+        const float* const m = thing.rows;
         // the matrices of a person's bones place it in the world by themselves
-        const Vec3 to = Vec3{bones[0][3], bones[1][3], bones[2][3]} - g_camera.place;
-        if (Dot(to, to) < kPeopleNear * kPeopleNear) AddPerson(a, bones, thing);
+        const Vec3 at = bones ? Vec3{bones[0][3], bones[1][3], bones[2][3]} : Vec3{m[3], m[7], m[11]},
+                   to = at - g_camera.place;
+        if (!bones || Dot(to, to) < kPeopleNear * kPeopleNear) AddPerson(a, bones, thing);
         return;
     }
     if (!g_shapes.contains(key)) {

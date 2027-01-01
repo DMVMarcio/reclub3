@@ -50,6 +50,7 @@ std::string Holds(const Mod& mod) {
     auto add = [&](const std::string& line) { out += (out.empty() ? "" : "\n\n") + line; };
     if (mod.has.files) add(words::Get(words::ModHasFiles));
     if (mod.has.textures) add(words::Get(words::ModHasTextures));
+    if (mod.has.scripts) add(words::Get(mod.has.memory ? words::ModHasFreeScripts : words::ModHasScripts));
     if (mod.has.ps2_models > mod.failed)
         add(words::With(words::ModHasModels, std::to_string(mod.has.ps2_models - mod.failed)));
     if (mod.failed) add(words::With(words::ModModelsFailed, std::to_string(mod.failed)));

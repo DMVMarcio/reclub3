@@ -50,6 +50,9 @@
 #include "menu/fine_pictures.h"
 #include "menu/overlay.h"
 #include "menu/panel/game_panel.h"
+#include "modding/keys.h"
+#include "modding/runtime.h"
+#include "modding/screen.h"
 
 namespace {
 
@@ -77,6 +80,7 @@ void PadHook(int port, input::Pad& pad) {
         controller::Apply(pad);
     }
     app::panel::Pad(port, pad);
+    if (port == 0) modding::keys::Apply(pad);
     look::Seen(port, pad);
     if (port == 0 && !menus::InFront()) photo_camera::Pad(pad);
 }
@@ -106,6 +110,7 @@ void SaveTables(void* settings) {
 void DrawUi(double fps) {
     app::panel::Draw(fps);
     controls_screen::Draw();
+    modding::screen::Draw();
     overlay::Draw();
     game_panel::Draw();
     pointer::SetPanelOpen(game_panel::Taking());
@@ -113,6 +118,7 @@ void DrawUi(double fps) {
 
 bool Message(void* window, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result) {
     *result = 0;
+    modding::keys::Message(window, msg, wp, lp, app::panel::IsOpen() || game_panel::Taking());
     if (game_panel::Message(msg, wp, lp)) return true;
     look::Message(window, msg, wp, lp);
     if (photo_camera::Message(msg, wp, lp)) return true;
@@ -223,6 +229,7 @@ const app::GameInfo app::kGame = {
                 {"effect_sun_shadows", &effects::g_sun_shadows, nullptr},
                 {"effect_sky_beams", &effects::g_sky_beams, nullptr},
                 {"effect_sun_rays", &effects::g_sun_rays, nullptr},
+                {"mod_scripts", &modding::g_enabled, nullptr},
                 {"effect_low_mist", &effects::g_low_mist, nullptr},
                 {"effect_night_sky", &effects::g_night_sky, nullptr},
                 {"effect_steam", &effects::g_steam, nullptr},

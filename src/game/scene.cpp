@@ -26,6 +26,8 @@
 #include "game/litter_pass.h"
 #include "game/low_mist.h"
 #include "game/materials.h"
+#include "game/mod_objects.h"
+#include "game/mod_world.h"
 #include "game/night_sky.h"
 #include "game/paint_map.h"
 #include "game/puffs.h"
@@ -43,6 +45,7 @@
 #include "game/weather.h"
 #include "game/water.h"
 #include "game/wet_road.h"
+#include "modding/runtime.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
@@ -224,6 +227,13 @@ void BeforeCityPhase(X86Context& ctx, uint8_t*) {
         As(kSurfaces, [&] { water::Send(ReadCamera()); });
     }
     if (ctx.ebp != kCarPhase) return;
+    if (modding::Any()) {
+        mod_world::Seen(ReadCamera());
+        if (mod_objects::Any()) {
+            SendDrawing(ctx);
+            mod_objects::Send(ctx, ReadCamera());
+        }
+    }
     if (sky_light::Any() || sun_rays::Wanted() || rain::Wanted() || low_mist::Wanted() || grass::Wanted())
         As(kSkyLight, [&] { city_shape::Gather(ctx); });
     const bool rays = ray_tracing::Any(), casters = sun_casters::Wanted();

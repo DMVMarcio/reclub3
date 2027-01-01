@@ -37,6 +37,7 @@
 #include "game/key_prompts.h"
 #include "game/made_pictures.h"
 #include "game/materials.h"
+#include "game/mod_objects.h"
 #include "game/night_sky.h"
 #include "game/menu_wall.h"
 #include "game/paint_map.h"
@@ -73,6 +74,7 @@ constexpr uint32_t kDisplay = 1, kPainted = 1;
 class Shaders final : public gpu::ShaderHooks {
 public:
     uint32_t VertexVariant(const gpu::State& state) const override {
+        if (mod_objects::Drawing()) return mod_objects::kVariant;
         if (const uint32_t sheet = water::Variant(state)) return sheet;
         if (const uint32_t tree = foliage::Variant()) return tree;
         if (const uint32_t road = worn_road::Variant(state)) return road;
@@ -85,12 +87,14 @@ public:
             return real_depth::Vertex(std::move(hlsl));
         }
         if (variant == water::kVariant || variant == water::kFoamVariant) return water::Vertex(std::move(hlsl));
+        if (variant == mod_objects::kVariant) return mod_objects::Vertex(std::move(hlsl));
         if (variant == foliage::kVariant) return foliage::Vertex(std::move(hlsl));
         if (variant == worn_road::kVariant) return worn_road::Vertex(std::move(hlsl));
         if (variant == live_signs::kVariant) return live_signs::Vertex(std::move(hlsl));
         return variant == kPainted ? car_paint::Vertex(std::move(hlsl)) : window_rooms::Vertex(std::move(hlsl));
     }
     uint32_t PixelVariant(const gpu::State& state) const override {
+        if (mod_objects::Drawing()) return 0;
         if (display_shader::Wanted(state)) return kDisplay;
         if (const uint32_t sheet = water::Variant(state)) return sheet;
         if (const uint32_t tree = foliage::Variant()) return tree;
@@ -241,6 +245,8 @@ public:
     }
     bool Geometry(const gpu::State& state, gpu::Assembled& geometry) override {
         draws_++;
+        const bool ours = mod_objects::Drawing();
+        if (ours) mod_objects::Dress(geometry);
         if (city_shape::Take(state, geometry)) return false;
         if (ray_tracing::Any()) {
             cost::Scope rays(cost::kRenderer, frame_parts::kRayScene);
@@ -248,6 +254,7 @@ public:
         }
         sun_casters::Draw(state, geometry);
         if (sun_casters::Learning() && !ray_scene::Learning()) return false;
+        if (ours) return true;
         if (foliage::Watched()) {
             cost::Scope trees(cost::kRenderer, frame_parts::kTrees);
             foliage::Draw(state, geometry);
@@ -270,6 +277,7 @@ public:
         if (scene_pass::Mine(state.rt.data)) scene_pass::Shift(view, flat_);
     }
     void Constants(float (*registers)[4], gpu::DrawConstants&, const gpu::TargetBase*, uint32_t) override {
+        if (mod_objects::Drawing()) return mod_objects::Constants(registers);
         car_paint::Constants(registers);
         foliage::Constants(registers);
         live_signs::Constants(registers);
@@ -283,6 +291,9 @@ public:
                 break;
             case scene::kFrameNumber:
                 frame_between::Drawing(values);
+                break;
+            case scene::kModPiece:
+                mod_objects::Begin(values, count);
                 break;
             case scene::kAmbientOcclusion:
                 ambient_occlusion::Draw(context, state, values, count);

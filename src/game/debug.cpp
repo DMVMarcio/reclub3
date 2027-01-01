@@ -8,6 +8,7 @@
 #include "common/party.h"
 #include "common/sandbox.h"
 #include "game/menus.h"
+#include "game/mod_world.h"
 #include "game/net_room.h"
 #include "game/volumes.h"
 #include "input/script.h"
@@ -83,4 +84,5 @@ void WatchStage(X86Context& ctx, uint8_t*) {
     net_room::Tick(ctx, stage, screen);
     sandbox::Tick(ctx, stage);
     volumes::Tick(ctx);
+    mod_world::Tick(ctx, stage);
 }

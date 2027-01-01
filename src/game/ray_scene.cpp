@@ -13,6 +13,7 @@
 #include "common/ray_tracing.h"
 #include "game/frame_time.h"
 #include "game/picture_holes.h"
+#include "game/mod_objects.h"
 #include "game/ray_blocks.h"
 #include "game/ray_mesh.h"
 #include "gpu/shaders.h"
@@ -265,7 +266,7 @@ void Draw(const gpu::State& s, const gpu::Assembled& a) {
         static ray_mesh::Mesh made;
         if (!g_world.Room()) return;
         if (!ray_mesh::Read(a, bones, made)) return;
-        g_world.Add(mesh, made.vertices, made.triangles, bones != nullptr);
+        g_world.Add(mesh, made.vertices, made.triangles, bones != nullptr || mod_objects::Bends());
         if (!g_world.Has(mesh)) return;
     }
     if (g_learning) {

@@ -7,9 +7,12 @@
 #include "game/menu_wall.h"
 #include "input/script.h"
 #include "kernel/memory.h"
+#include "menu/fonts.h"
 #include "menu/game_font.h"
 #include "menu/overlay.h"
 #include "menu/panel/game_panel.h"
+#include "modding/runtime.h"
+#include "modding/screen.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -44,6 +47,7 @@ X86_EXTERN_FUNC(__imp__sub_001A1950);
 X86_FUNC(sub_001A1950) {
     mods::JoinTexts();
     overlay::LoadFonts();  // before the other adds its own and makes the texture
+    if (modding::Any()) modding::screen::LoadFont(fonts::SemiBold());
     game_panel::LoadFonts();
     game_font::Load();
     menu_wall::LoadTexture();

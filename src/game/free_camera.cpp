@@ -24,6 +24,7 @@
 #include "app/panel.h"
 #include "game/city_rays.h"
 #include "game/menus.h"
+#include "game/mod_world.h"
 #include "game/scene.h"
 #include "game/test_views.h"
 #include "input/look.h"
@@ -343,6 +344,14 @@ bool UpdatePhotoCam(Player& p, uint32_t cameras) {
 // the game's camera of a player turned as asked, and what to show in its place; false for the game's own
 bool Turn(X86Context& ctx, Player& p, uint32_t cameras) {
     if (R32(cameras + kPlayer) == 0 && UpdatePhotoCam(p, cameras)) return true;
+    if (const auto asked = mod_world::Camera(); asked && R32(cameras + kPlayer) == 0) {
+        const uint32_t view = R32(cameras + kView), shown = view ? R32(view + kShown) : 0;
+        if (shown) {
+            p.camera = shown;
+            p.view = *asked;
+            return true;
+        }
+    }
     auto now = std::chrono::steady_clock::now();
     float seconds = std::min(std::chrono::duration<float>(now - p.last).count(), 0.1f);
     p.last = now;

@@ -18,8 +18,11 @@ struct Contents {
     uint32_t ps2_models = 0;          // files of the PlayStation 2 version, which ps2/convert.h makes the Xbox's
     bool ps2_texts = false;           // its tables of texts, see mod_texts.h
     std::set<std::string> ps2_files;  // the endings of others of that version, of no use here
+    bool scripts = false;             // scripts/main.lua, for src/modding
+    bool memory = false;              // and its mod.toml asks for the console's memory
+    std::filesystem::path around;     // folders around the whole mod, as an archive unpacked by hand has
 
-    bool Any() const { return files || textures || ps2_models || ps2_texts; }
+    bool Any() const { return files || textures || ps2_models || ps2_texts || scripts; }
 };
 Contents Judge(const std::vector<std::filesystem::path>& files);  // by their paths in the mod
 // folders around a whole mod, as archives have, that are no part of it

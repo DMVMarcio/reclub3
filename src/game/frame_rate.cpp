@@ -149,6 +149,8 @@ X86_FUNC(sub_0020B6F0) {
         G<float>(kFixedStep) = g_console_step;
     }
     if (std::optional<float> recorded = replay::NextStep()) G<float>(kFixedStep) = *recorded;
+    // never longer than the console's, whose physics this is
+    if (frame_rate::g_pace != 1) G<float>(kFixedStep) = std::min(step * frame_rate::g_pace, float(kConsoleStep));
     if (net_start::Waiting()) G<float>(kFixedStep) = 0.0f;
     was_console = frame_rate::g_console;
     float before = GF(kGameClock);
