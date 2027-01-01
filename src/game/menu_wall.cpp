@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "app/app.h"
+#include "game/kept_state.h"
 #include "game/menus.h"
 #include "gpu/simple_dirty.h"
 #include "kernel/memory.h"
@@ -43,9 +44,8 @@ constexpr uint32_t kCovering = 0x03030000 | 0x4000 | 1;  // 0x4000: the two fact
 
 constexpr uint32_t kClear = 0x4156A0;  // stdcall(rectangles, them, what, color, z, stencil)
 constexpr uint32_t kClearColor = 0xF0;
-constexpr uint32_t kDrawIndexedUp = 0x4176E0;  // stdcall(primitive, count, indices, vertices, stride)
-constexpr uint32_t kRenderState = 0x422AE0, kTextureState = 0x4228E0;  // the library's own copies, read by each draw
-constexpr uint32_t kTriangles = 5, kScreenColorTexture = 0x144;        // D3DFVF_XYZRHW | DIFFUSE | TEX1
+constexpr uint32_t kDrawIndexedUp = 0x4176E0;                    // stdcall(primitive, count, indices, vertices, stride)
+constexpr uint32_t kTriangles = 5, kScreenColorTexture = 0x144;  // D3DFVF_XYZRHW | DIFFUSE | TEX1
 
 struct Vertex {
     float x, y, z, rhw;
@@ -66,48 +66,28 @@ uint32_t Allocate(uint32_t bytes) {
 
 uint32_t Argb(ImU32 c) { return (c & 0xFF00FF00) | (c & 0xFF) << 16 | (c >> 16 & 0xFF); }
 
-// drawing over a texture without depth, for as long as this lives; then the game finds its states as they were
-class FlatState {
+// drawing over a texture without depth, for as long as this lives
+class FlatState : public KeptState {
 public:
-    FlatState() : state_(d3d::State()) {
-        kept_ = state_;
-        std::memcpy(render_.data(), HostPtr(kRenderState), sizeof(render_));
-        std::memcpy(texture_.data(), HostPtr(kTextureState), sizeof(texture_));
-        constexpr uint32_t kAdd = 0x8006, kSmooth = 0x1D01, kSolid = 0x1B02;
+    FlatState() {
+        constexpr uint32_t kAdd = 0x8006, kSmooth = 0x1D01, kSolid = 0x1B02, kClamp = 3;
         using Setting = std::pair<uint32_t, uint32_t>;
         for (auto [method, value] : {Setting{gpu::kMAlphaTestEnable, 0u}, Setting{gpu::kMBlendEnable, 1u},
                                      Setting{gpu::kMBlendOp, kAdd}, Setting{gpu::kMZWriteEnable, 0u},
                                      Setting{gpu::kMShadeMode, kSmooth}, Setting{gpu::kMPsCombinerCount, 0u}})
-            state_.simple[method / 4] = value;
+            Simple(method, value);
         gpu::MarkAllSimple();
         for (auto [index, value] :
              {Setting{gpu::kRsFogEnable, 0u}, Setting{gpu::kRsLighting, 0u}, Setting{gpu::kRsSpecularEnable, 0u},
               Setting{gpu::kRsZEnable, 0u}, Setting{gpu::kRsStencilEnable, 0u}, Setting{gpu::kRsCullMode, 0u},
               Setting{gpu::kRsFillMode, kSolid}})
-            W32(kRenderState + index * 4, value);
-        constexpr uint32_t kClamp = 3, kLinear = 2, kDisable = 1, kModulate = 4, kTexture = 2, kDiffuse = 0,
-                           kCurrent = 1;
-        std::array<uint32_t, gpu::kTssCount> stage{};
-        stage[gpu::kTssAddressU] = stage[gpu::kTssAddressV] = stage[gpu::kTssAddressW] = kClamp;
-        stage[gpu::kTssMagFilter] = stage[gpu::kTssMinFilter] = kLinear;
-        stage[gpu::kTssColorOp] = stage[gpu::kTssAlphaOp] = kModulate;
-        stage[gpu::kTssColorArg1] = stage[gpu::kTssAlphaArg1] = kTexture;
-        stage[gpu::kTssColorArg2] = stage[gpu::kTssAlphaArg2] = kDiffuse;
-        stage[gpu::kTssResultArg] = kCurrent;
-        std::memcpy(HostPtr(kTextureState), stage.data(), sizeof(stage));
-        W32(kTextureState + (gpu::kTssCount + gpu::kTssColorOp) * 4, kDisable);
-        W32(kTextureState + (gpu::kTssCount + gpu::kTssAlphaOp) * 4, kDisable);
+            Render(index, value);
+        OneTexture(kClamp, 0);
         state_.ps = nullptr;
         state_.vs = nullptr;
         state_.vs_handle = kScreenColorTexture;
         state_.textures = {g_texture, 0, 0, 0};
         state_.scissor_count = 0;
-    }
-    ~FlatState() {
-        std::memcpy(HostPtr(kRenderState), render_.data(), sizeof(render_));
-        std::memcpy(HostPtr(kTextureState), texture_.data(), sizeof(texture_));
-        state_ = kept_;
-        gpu::MarkAllSimple();
     }
     // The console has one pair of factors for colour and alpha, and what is already covered must stay so under
     // something half transparent: each takes a draw of its own
@@ -119,14 +99,6 @@ public:
         state_.simple[gpu::kMDestBlend / 4] = kInvSrcAlpha;
         gpu::MarkAllSimple();
     }
-    FlatState(const FlatState&) = delete;
-    FlatState& operator=(const FlatState&) = delete;
-
-private:
-    gpu::State& state_;
-    static inline gpu::State kept_;  // too large for the stack
-    std::array<uint32_t, gpu::kRsMax> render_;
-    std::array<uint32_t, 4 * gpu::kTssCount> texture_;
 };
 
 // size: what the list was laid out on, spread over the whole texture
