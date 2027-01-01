@@ -62,6 +62,7 @@ Record **ONLY** instructions explicitly intended to govern future work. Do not i
 - `[Format]` clang-format on `src/` only, never on `sdk/`: `./dev.ps1 -Exec "clang-format -i src/input/keyboard.cpp"`; check with `./dev.ps1 -Exec "clang-format --dry-run -Werror src/input/keyboard.cpp"`. Format only the files changed in the task.
 - `[Canonical Code]` Reuse the runtime's helpers and our tools before writing new ones (see the `canonical-design` skill).
 - `[Structure]` Place and compose files as recorded in `project-structure.md`; keep `sdk/` diffs minimal.
+- `[Tests Out of Sight]` Test runs never open on the user's screen, change the monitor's resolution or come to the front: `tools/run.ps1` keeps them on a desktop of their own.
 - `[Validation Scope]` Match checks to the actual impact, per the central matrix, and stop when they pass.
 
 ---
@@ -75,7 +76,7 @@ Run from the repository root in PowerShell.
 | `./dev.ps1` | Configure and build all into `out/build/release` (about 20 s incremental, 265 s from scratch) |
 | `./dev.ps1 -Target MC3` | Build one target (`MC3`, `MC3_code`, `xbe_recomp`, `xbe_symbols`) |
 | `./dev.ps1 -Exec "<cmd>"` | Run a command inside the toolchain environment |
-| `./tools/run.ps1 -Shots 10,30 [-Capture 20]` | Run the port, take window pictures, show the log, close it |
+| `./tools/run.ps1 -Shots 10,30 [-Capture 20]` | Run the port out of sight, take pictures, show the log, close it (`-Visible` shows it on the screen) |
 | `./tools/scenarios.ps1 -Inputs @{name="12:start ..."} -Shots 42,50` | Several scripted runs at once in `out/test/<name>` |
 | `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$rain`, `$race`, `$tokyo`), in the city after about 15 s |
 | `./tools/renderers.ps1 -Shots 60,64` | The same scripted input on D3D12, D3D11 and Vulkan |
@@ -90,6 +91,6 @@ Run from the repository root in PowerShell.
 | `python tools/example_mod.py` | Make the models and sounds of `examples/mods/colossus` (needs numpy) |
 | `python tools/pcsx2_names.py <pack>` | Table from PCSX2's texture names to our keys (about 90 s) |
 
-Environment variables: `MC3_INPUT` (scripted input), `MC3_HURRY=0` (no hurry through the menus), `MC3_CITY`, `MC3_SKY`, `MC3_SHOWER`, `MC3_LOOK`, `MC3_LOOK_AT` (what a run sees), `MC3_HURT="<dent> <scratch>"` (a damaged car), `MC3_WEAR="<dirt> <heat>"` (dirty cars with hot brakes), `MC3_GARAGE=1` (from the city straight to the garage), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
+Environment variables: `MC3_INPUT` (scripted input), `MC3_HURRY=0` (no hurry through the menus), `MC3_CITY`, `MC3_SKY`, `MC3_SHOWER`, `MC3_LOOK`, `MC3_LOOK_AT` (what a run sees), `MC3_HURT="<dent> <scratch>"` (a damaged car), `MC3_WEAR="<dirt> <heat>"` (dirty cars with hot brakes), `MC3_GARAGE=1` (from the city straight to the garage), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_SHOTS="17,18"` with `XBE_SHOT_DIR` (the renderer writes its own pictures), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.
 
 There is no automated unit test suite; behavior is checked with scripted runs (`port-testing` skill).

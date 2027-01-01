@@ -18,7 +18,9 @@ $Inputs.GetEnumerator() | ForEach-Object -ThrottleLimit 4 -Parallel {
     Copy-Item "$from\ReClub3.exe", "$from\ReClub3.dll", "$from\dxcompiler.dll", "$from\dxil.dll", "$from\settings.toml" $to -Force
     Copy-Item "$from\amd_fidelityfx_dx12.dll", "$from\nvngx_dlss*.dll", "$from\sl.*.dll" $to -Force -ErrorAction SilentlyContinue
     Copy-Item "$from\hdd\*" "$to\$disk" -Recurse -Force
-    foreach ($line in ($using:Settings)[$n]) {
+    # never the player's own full screen, which changes the monitor's resolution for a copy of another size
+    foreach ($line in @("display_mode = 'windowed'") + ($using:Settings)[$n]) {
+        if (-not $line) { continue }
         $key = ($line -split "=")[0].Trim()
         $kept = @(Get-Content "$to\settings.toml" | Where-Object { $_ -notmatch "^$key\s*=" })
         @($line) + $kept | Set-Content "$to\settings.toml"
