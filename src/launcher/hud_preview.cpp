@@ -1,8 +1,5 @@
 #include "launcher/hud_preview.h"
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -11,16 +8,14 @@
 #include <numbers>
 #include <string>
 #include <vector>
-#include <wrl/client.h>
 
 #include "common/hud.h"
+#include "launcher/canvas.h"
 #include "menu/ui.h"
-#include "launcher/window.h"
 #include "menu/gauge_art.h"
 
 using namespace ui;
 using gauge_art::Gauge;
-using Microsoft::WRL::ComPtr;
 
 namespace launcher::hud_preview {
 
@@ -57,7 +52,7 @@ constexpr ImVec4 kColor{0.96f, 0.62f, 0.04f, 1};  // the game's own for a new pl
 constexpr int kFine = 8, kCoarse = 1;
 
 struct Dials {
-    ComPtr<ID3D11ShaderResourceView> speed[2], revs;  // miles, kilometres
+    canvas::Picture speed[2], revs;  // miles, kilometres
 };
 struct Drawn {
     std::vector<uint32_t> speed[2], revs;
@@ -65,7 +60,7 @@ struct Drawn {
 Dials g_dials[2];  // as the console has them, and finer
 std::future<Drawn> g_drawing[2];
 
-// in the player's colour, for a DXGI_FORMAT_B8G8R8A8_UNORM. The console's are shown in fewer pixels than they are drawn
+// in the player's colour, ARGB. The console's are shown in fewer pixels than they are drawn
 std::vector<uint32_t> Colored(const gauge_art::Picture& from) {
     std::vector<uint32_t> out(from.own.size());
     const float color[] = {kColor.z, kColor.y, kColor.x};
@@ -79,19 +74,10 @@ std::vector<uint32_t> Colored(const gauge_art::Picture& from) {
     return out;
 }
 
-ComPtr<ID3D11ShaderResourceView> Upload(const std::vector<uint32_t>& pixels) {
-    ComPtr<ID3D11ShaderResourceView> view;
-    if (pixels.empty()) return view;
-    UINT side = UINT(std::lround(std::sqrt(double(pixels.size()))));
-    D3D11_TEXTURE2D_DESC desc{side, side, 0, 1, DXGI_FORMAT_B8G8R8A8_UNORM, {1, 0}};
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-    ComPtr<ID3D11Texture2D> texture;
-    if (FAILED(window::Device()->CreateTexture2D(&desc, nullptr, &texture))) return view;
-    window::Context()->UpdateSubresource(texture.Get(), 0, nullptr, pixels.data(), side * 4, 0);
-    if (SUCCEEDED(window::Device()->CreateShaderResourceView(texture.Get(), nullptr, &view)))
-        window::Context()->GenerateMips(view.Get());
-    return view;
+canvas::Picture Upload(const std::vector<uint32_t>& pixels) {
+    if (pixels.empty()) return {};
+    const uint32_t side = uint32_t(std::lround(std::sqrt(double(pixels.size()))));
+    return canvas::Upload(pixels.data(), side, side, true);
 }
 
 const Dials* Get(bool sharp) {
@@ -128,10 +114,10 @@ struct Place {
 };
 
 // part of one of the pictures of 128 by 128, its middle at a place
-void Cut(ImDrawList* list, const Place& p, ID3D11ShaderResourceView* view, ImVec2 at, ImVec2 from, ImVec2 to,
+void Cut(ImDrawList* list, const Place& p, const canvas::Picture& picture, ImVec2 at, ImVec2 from, ImVec2 to,
          float scale) {
     ImVec2 half{(to.x - from.x) / 2 * p.unit * p.wide * scale, (to.y - from.y) / 2 * p.unit * scale};
-    list->AddImage(view, {at.x - half.x, at.y - half.y}, at + half, {from.x / 128, from.y / 128},
+    list->AddImage(picture.id, {at.x - half.x, at.y - half.y}, at + half, {from.x / 128, from.y / 128},
                    {to.x / 128, to.y / 128}, Paint({1, 1, 1, 1}));
 }
 
@@ -154,15 +140,15 @@ void Gauges(ImDrawList* list, const Place& p, const Display& d, float time) {
     ImVec2 speed = p.At(1, 1, 74, 51);
     // the pictures of the game are of 640 by 480, shown wider: a dial of 108 is one of 104 there
     constexpr float kScale = 0.96f;
-    Cut(list, p, dials->speed[d.kmh].Get(), speed, {0.5f, 17}, {110, 127}, kScale);
+    Cut(list, p, dials->speed[d.kmh], speed, {0.5f, 17}, {110, 127}, kScale);
     ImVec2 pivot{speed.x - 0.05f * p.unit * p.wide, speed.y + 4.4f * p.unit};
     Needle(list, p, pivot, -130 + 249 * pace, 36, 1.7f, Paint({0.02f, 0.02f, 0.02f, 1}));
     ImVec2 lower = p.At(1, 1, 72, 137);
-    Cut(list, p, dials->revs.Get(), lower, {0.5f, 49.5f}, {78.5f, 127}, 0.76f);
+    Cut(list, p, dials->revs, lower, {0.5f, 49.5f}, {78.5f, 127}, 0.76f);
     Needle(list, p, lower, -135 + 264 * revs, 20, 1.1f, Paint({0.95f, 0.95f, 0.95f, 1}));
     ImVec2 lamp = p.At(1, 1, 22, 98);
-    Cut(list, p, dials->revs.Get(), lamp, {1, 2}, {40, 40}, 0.80f);
-    Cut(list, p, dials->revs.Get(), lamp, {64, 19.5f}, {84.5f, 34}, 0.80f);
+    Cut(list, p, dials->revs, lamp, {1, 2}, {40, 40}, 0.80f);
+    Cut(list, p, dials->revs, lamp, {64, 19.5f}, {84.5f, 34}, 0.80f);
 }
 
 void Map(ImDrawList* list, const Place& p, const Display& d, float time) {

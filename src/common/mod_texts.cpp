@@ -92,7 +92,7 @@ std::string StampOf(const std::vector<fs::path>& mods) {
         std::error_code ec;
         const auto when = fs::last_write_time(file, ec);
         if (ec) return;
-        out += '\n' + paths::Utf8(file) + ' ' + std::to_string(when.time_since_epoch().count()) + ' ' +
+        out += '\n' + paths::Utf8(file) + ' ' + std::to_string(int64_t(when.time_since_epoch().count())) + ' ' +
                std::to_string(fs::file_size(file, ec));
     };
     for (const fs::path& mod : mods)

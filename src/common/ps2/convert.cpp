@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cwctype>
-#include <execution>
 #include <fstream>
 #include <iterator>
 #include <set>
@@ -11,6 +10,7 @@
 #include <vector>
 
 #include "common/game_disc.h"
+#include "common/parallel.h"
 #include "common/paths.h"
 #include "common/ps2/image.h"
 #include "common/ps2/mesh.h"
@@ -305,7 +305,7 @@ Report ConvertFolder(const fs::path& mod, const fs::path& to) {
     g_progress.all = uint32_t(jobs.size());
     if (!jobs.empty()) {
         const GameDisc disc;
-        std::for_each(std::execution::par, jobs.begin(), jobs.end(), [&](Job& job) {
+        parallel::Each(jobs, [&](Job& job) {
             Make(job, to, disc);
             ++g_progress.done;
         });

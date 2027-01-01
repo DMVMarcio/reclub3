@@ -1,13 +1,8 @@
 #pragma once
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <d3d11.h>
-
 #include <filesystem>
 #include <vector>
 
-// The launcher's window with its Direct3D 11 device and ImGui, all of it gone when it closes: the game makes its own.
+// The launcher's window with ImGui and what it is drawn with (canvas.h), all of it gone when it closes: the game makes its own.
 namespace launcher::window {
 
 constexpr float kWidth = 1180, kHeight = 720;  // the layout's units; filling a screen there may be more of either
@@ -28,12 +23,11 @@ std::vector<std::filesystem::path> Dropped();  // files the player let go of ove
 void Minimize();
 bool Full();  // it fills the monitor
 void Fill(bool on);
-void DragAfterFrame();  // the player holds the title bar
+void OverTitle(bool is);  // the pointer: what Linux has to know before the title bar is held
+void DragAfterFrame();    // the player holds it
 void Leave();
 bool Lost();  // the graphics card went away, and the picture with it
 
-ID3D11Device* Device();
-ID3D11DeviceContext* Context();
 void* Handle();  // HWND
 bool InFront();  // of the other windows
 

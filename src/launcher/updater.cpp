@@ -8,20 +8,15 @@
 #endif
 #include <windows.h>
 
-#include <miniz.h>
 #include <shellapi.h>
-#include <winhttp.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -29,6 +24,8 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "launcher/https.h"
+#include "launcher/update_package.h"
 #include "launcher/window.h"
 #include "launcher/words.h"
 #include "menu/ui.h"
@@ -42,13 +39,6 @@ namespace {
 namespace fs = std::filesystem;
 
 enum class Phase { Idle, Checking, Available, Downloading, Extracting, ReadyToRestart, Failed, UpToDate };
-
-struct Closer {
-    HINTERNET h = nullptr;
-    ~Closer() {
-        if (h) WinHttpCloseHandle(h);
-    }
-};
 
 struct Info {
     std::string version;
@@ -66,9 +56,9 @@ std::string g_error;
 std::atomic<Phase> g_phase = Phase::Idle;
 std::atomic<bool> g_started = false;
 std::atomic<bool> g_open = false;
-std::atomic<bool> g_cancel = false;
-std::atomic<uint64_t> g_done = 0, g_whole = 0;
-std::atomic<float> g_speed = 0;
+https::Transfer g_transfer;
+
+std::string Agent() { return std::string("ReClub3/") + kCurrentVersion; }
 
 bool ManagedByRecompLauncher() {
     const char* env = std::getenv("RECOMPLAUNCHER");
@@ -184,201 +174,14 @@ uint64_t JsonUint(const std::string& json, size_t start, const std::string& key,
     return val;
 }
 
-bool SplitUrl(const std::string& url, std::wstring& host, std::wstring& path, INTERNET_PORT& port, bool& secure) {
-    std::wstring wurl = Utf8ToWide(url);
-    URL_COMPONENTS uc{};
-    uc.dwStructSize = sizeof(uc);
-    wchar_t host_buf[512] = {};
-    wchar_t path_buf[2048] = {};
-    uc.lpszHostName = host_buf;
-    uc.dwHostNameLength = DWORD(std::size(host_buf));
-    uc.lpszUrlPath = path_buf;
-    uc.dwUrlPathLength = DWORD(std::size(path_buf));
-    if (!WinHttpCrackUrl(wurl.c_str(), DWORD(wurl.size()), 0, &uc)) return false;
-    host = host_buf;
-    path = path_buf;
-    if (uc.lpszExtraInfo && uc.dwExtraInfoLength) path += uc.lpszExtraInfo;
-    port = uc.nPort;
-    secure = (uc.nScheme == INTERNET_SCHEME_HTTPS);
-    return true;
-}
-
-bool HttpGetString(const std::wstring& host, const std::wstring& path, std::string& out, DWORD& status_out) {
-    constexpr int kTimeout = 8000;
-    const std::wstring ua = L"ReClub3/" + Utf8ToWide(kCurrentVersion);
-    Closer session{WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
-    if (!session.h) return false;
-    WinHttpSetTimeouts(session.h, kTimeout, kTimeout, kTimeout, kTimeout);
-    Closer conn{WinHttpConnect(session.h, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0)};
-    if (!conn.h) return false;
-    Closer req{WinHttpOpenRequest(conn.h, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                  WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)};
-    if (!req.h) return false;
-    const wchar_t* headers = L"Accept: application/vnd.github+json\r\n";
-    if (!WinHttpSendRequest(req.h, headers, DWORD(-1), nullptr, 0, 0, 0) || !WinHttpReceiveResponse(req.h, nullptr))
-        return false;
-    DWORD sz = sizeof(DWORD);
-    status_out = 0;
-    WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status_out, &sz,
-                        nullptr);
-    if (status_out != 200) return false;
-    out.clear();
-    std::vector<char> buf(1 << 14);
-    for (DWORD got = 0;;) {
-        if (!WinHttpReadData(req.h, buf.data(), DWORD(buf.size()), &got)) return false;
-        if (!got) break;
-        out.append(buf.data(), got);
-        if (out.size() > (2u << 20)) return false;
-    }
-    return true;
-}
-
-bool HttpDownloadFile(const std::string& start_url, const fs::path& dest) {
-    std::string url = start_url;
-    constexpr int kTimeout = 20000;
-    const std::wstring ua = L"ReClub3/" + Utf8ToWide(kCurrentVersion);
-    for (int hops = 0; hops < 6; hops++) {
-        std::wstring host, path;
-        INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT;
-        bool secure = true;
-        if (!SplitUrl(url, host, path, port, secure)) return false;
-        Closer session{WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
-        if (!session.h) return false;
-        WinHttpSetTimeouts(session.h, kTimeout, kTimeout, kTimeout, kTimeout);
-        Closer conn{WinHttpConnect(session.h, host.c_str(), port, 0)};
-        if (!conn.h) return false;
-        DWORD flags = secure ? WINHTTP_FLAG_SECURE : 0;
-        Closer req{WinHttpOpenRequest(conn.h, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                      WINHTTP_DEFAULT_ACCEPT_TYPES, flags)};
-        if (!req.h) return false;
-        DWORD opt = WINHTTP_DISABLE_REDIRECTS;
-        WinHttpSetOption(req.h, WINHTTP_OPTION_DISABLE_FEATURE, &opt, sizeof(opt));
-        if (!WinHttpSendRequest(req.h, nullptr, 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(req.h, nullptr))
-            return false;
-        DWORD status = 0, sz = sizeof(DWORD);
-        WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz,
-                            nullptr);
-        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-            DWORD len = 0;
-            WinHttpQueryHeaders(req.h, WINHTTP_QUERY_LOCATION, nullptr, nullptr, &len, nullptr);
-            if (!len) return false;
-            std::wstring loc(len / sizeof(wchar_t), L'\0');
-            if (!WinHttpQueryHeaders(req.h, WINHTTP_QUERY_LOCATION, nullptr, loc.data(), &len, nullptr)) return false;
-            while (!loc.empty() && loc.back() == L'\0') loc.pop_back();
-            int n = WideCharToMultiByte(CP_UTF8, 0, loc.data(), int(loc.size()), nullptr, 0, nullptr, nullptr);
-            url.assign(size_t(n), '\0');
-            WideCharToMultiByte(CP_UTF8, 0, loc.data(), int(loc.size()), url.data(), n, nullptr, nullptr);
-            continue;
-        }
-        if (status != 200) return false;
-        DWORD content_len = 0;
-        sz = sizeof(DWORD);
-        if (WinHttpQueryHeaders(req.h, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &content_len,
-                                &sz, nullptr) &&
-            content_len > 0) {
-            g_whole = content_len;
-        }
-        std::ofstream file(dest, std::ios::binary);
-        if (!file) return false;
-        std::vector<char> buf(1 << 16);
-        auto t0 = std::chrono::steady_clock::now();
-        for (DWORD got = 0;;) {
-            if (g_cancel || !WinHttpReadData(req.h, buf.data(), DWORD(buf.size()), &got)) return false;
-            if (!got) break;
-            if (!file.write(buf.data(), got)) return false;
-            g_done += got;
-            float elapsed = std::max(std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count(), 0.1f);
-            g_speed = float(g_done) / elapsed;
-        }
-        file.close();
-        return bool(file);
-    }
-    return false;
-}
-
-bool ExtractZip(const fs::path& zip_path, const fs::path& out_dir) {
-    mz_zip_archive zip{};
-    const auto u8 = zip_path.u8string();
-    const std::string path_str(reinterpret_cast<const char*>(u8.data()), u8.size());
-    if (!mz_zip_reader_init_file(&zip, path_str.c_str(), 0)) return false;
-    const mz_uint count = mz_zip_reader_get_num_files(&zip);
-    std::error_code ec;
-    for (mz_uint i = 0; i < count; i++) {
-        if (g_cancel) {
-            mz_zip_reader_end(&zip);
-            return false;
-        }
-        mz_zip_archive_file_stat st{};
-        if (!mz_zip_reader_file_stat(&zip, i, &st)) continue;
-        std::string rel = st.m_filename;
-        std::replace(rel.begin(), rel.end(), '/', '\\');
-        if (rel.empty() || rel.find("..") != std::string::npos) continue;
-        fs::path target = out_dir / fs::path(Utf8ToWide(rel));
-        if (mz_zip_reader_is_file_a_directory(&zip, i)) {
-            fs::create_directories(target, ec);
-            continue;
-        }
-        fs::create_directories(target.parent_path(), ec);
-        const auto tu8 = target.u8string();
-        const std::string tstr(reinterpret_cast<const char*>(tu8.data()), tu8.size());
-        if (!mz_zip_reader_extract_to_file(&zip, i, tstr.c_str(), 0)) {
-            mz_zip_reader_end(&zip);
-            return false;
-        }
-    }
-    mz_zip_reader_end(&zip);
-    return true;
-}
-
-bool LaunchApplyScript(const fs::path& extracted_dir, const fs::path& tmp_dir) {
-    const fs::path exe_dir = app::ExeDir();
-    wchar_t exe_buf[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
-    const fs::path exe_path(exe_buf);
-    const DWORD pid = GetCurrentProcessId();
-
-    const fs::path cmd_path = tmp_dir / L"apply_update.cmd";
-    // Preserve user data: only overwrite program files shipped in the zip (never assets/hdd/saves/settings/mods).
-    std::ofstream f(cmd_path);
-    if (!f) return false;
-    auto esc = [](const std::wstring& w) {
-        int n = WideCharToMultiByte(CP_ACP, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr);
-        std::string s(size_t(std::max(0, n)), '\0');
-        if (n > 0) WideCharToMultiByte(CP_ACP, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr);
-        return s;
-    };
-    const std::string src = esc(extracted_dir.wstring());
-    const std::string dst = esc(exe_dir.wstring());
-    const std::string exe = esc(exe_path.wstring());
-    const std::string tmp = esc(tmp_dir.wstring());
-    f << "@echo off\n";
-    f << ":waitloop\n";
-    f << "tasklist /FI \"PID eq " << pid << "\" 2>nul | find \"" << pid << "\" >nul\n";
-    f << "if not errorlevel 1 (\n";
-    f << "  timeout /t 1 /nobreak >nul\n";
-    f << "  goto waitloop\n";
-    f << ")\n";
-    f << "robocopy \"" << src << "\" \"" << dst
-      << "\" /E /IS /IT /R:5 /W:1 /XD assets hdd save_packs addons mods textures logs CrashDumps /XF settings.toml "
-         ">nul\n";
-    f << "start \"\" \"" << exe << "\"\n";
-    f << "rmdir /s /q \"" << tmp << "\" 2>nul\n";
-    f.close();
-    if (!f) return false;
-
-    const std::wstring params = L"/C \"" + cmd_path.wstring() + L"\"";
-    HINSTANCE res = ShellExecuteW(nullptr, L"open", L"cmd.exe", params.c_str(), exe_dir.c_str(), SW_HIDE);
-    return reinterpret_cast<intptr_t>(res) > 32;
-}
-
 void CheckWork() {
     std::string body;
-    DWORD status = 0;
-    if (!HttpGetString(kRepoApiHost, kRepoApiPath, body, status)) {
+    uint32_t status = 0;
+    if (!https::Get(kRepoApiHost, kRepoApiPath, Agent(), body, status)) {
         if (status == 404)
             LOGR("updater: no GitHub release published yet");
         else if (status)
-            LOGR("updater: GitHub API returned HTTP %lu", status);
+            LOGR("updater: GitHub API returned HTTP %u", status);
         g_phase = Phase::UpToDate;
         return;
     }
@@ -388,7 +191,7 @@ void CheckWork() {
     info.notes = JsonString(body, 0, "body");
     info.html_url = JsonString(body, 0, "html_url");
 
-    // Pick Windows x64 zip asset
+    // the file made for this system
     const size_t assets_pos = body.find("\"assets\"");
     if (assets_pos != std::string::npos) {
         size_t cursor = assets_pos;
@@ -401,13 +204,11 @@ void CheckWork() {
             std::string lower = name;
             std::transform(lower.begin(), lower.end(), lower.begin(),
                            [](unsigned char c) { return char(std::tolower(c)); });
-            if (lower.ends_with(".zip") &&
-                (lower.find("windows") != std::string::npos || lower.find("win") != std::string::npos ||
-                 lower.find("reclub3") != std::string::npos || lower.find("mc3") != std::string::npos)) {
+            if (const auto fit = update_package::FitOf(lower); fit != update_package::Fit::None) {
                 info.asset_name = name;
                 info.asset_url = JsonString(body, obj, "browser_download_url", limit);
                 info.asset_size = JsonUint(body, obj, "size", limit);
-                if (lower.find("windows") != std::string::npos && lower.find("x64") != std::string::npos) break;
+                if (fit == update_package::Fit::Yes) break;
             }
             cursor = obj + 6;
         }
@@ -438,36 +239,36 @@ void DownloadWork() {
         g_phase = Phase::Failed;
         return;
     }
-    g_done = 0;
-    g_whole = info.asset_size;
-    g_speed = 0;
-    g_cancel = false;
+    g_transfer.done = 0;
+    g_transfer.whole = info.asset_size;
+    g_transfer.speed = 0;
+    g_transfer.cancel = false;
 
     std::error_code ec;
     const fs::path tmp = app::ExeDir() / L"update_tmp";
     fs::remove_all(tmp, ec);
     fs::create_directories(tmp, ec);
-    const fs::path zip_path = tmp / L"update.zip";
+    const fs::path package = tmp / update_package::kFile;
     const fs::path extracted = tmp / L"extracted";
 
-    if (!HttpDownloadFile(info.asset_url, zip_path)) {
+    if (!https::Download(info.asset_url, Agent(), package, g_transfer)) {
         std::lock_guard lock(g_mu);
-        g_error = g_cancel ? "" : words::Get(words::UpdateNoDownload);
-        g_phase = g_cancel ? Phase::Available : Phase::Failed;
+        g_error = g_transfer.cancel ? "" : words::Get(words::UpdateNoDownload);
+        g_phase = g_transfer.cancel ? Phase::Available : Phase::Failed;
         fs::remove_all(tmp, ec);
         return;
     }
     g_phase = Phase::Extracting;
-    if (!ExtractZip(zip_path, extracted)) {
+    if (!update_package::Extract(package, extracted, g_transfer.cancel)) {
         std::lock_guard lock(g_mu);
         g_error = words::Get(words::UpdateNoExtract);
         g_phase = Phase::Failed;
         fs::remove_all(tmp, ec);
         return;
     }
-    fs::remove(zip_path, ec);
+    fs::remove(package, ec);
 
-    // If zip wrapped everything inside a single top-level folder, unwrap it.
+    // If the package wrapped everything inside a single top-level folder, unwrap it.
     fs::path payload = extracted;
     int entries = 0;
     fs::path only;
@@ -477,7 +278,7 @@ void DownloadWork() {
     }
     if (entries == 1 && fs::is_directory(only, ec)) payload = only;
 
-    if (!LaunchApplyScript(payload, tmp)) {
+    if (!update_package::Apply(payload, tmp)) {
         std::lock_guard lock(g_mu);
         g_error = words::Get(words::UpdateNoStart);
         g_phase = Phase::Failed;
@@ -505,7 +306,7 @@ void Start() {
     std::thread(CheckWork).detach();
 }
 
-void Cancel() { g_cancel = true; }
+void Cancel() { g_transfer.cancel = true; }
 
 bool Open() { return g_open.load(); }
 
@@ -580,7 +381,7 @@ void Dialog() {
     const float y = from.y + size.y - S(68);
     ImGui::BeginDisabled(!open);
     if (busy) {
-        const uint64_t done = g_done.load(), whole_b = g_whole.load();
+        const uint64_t done = g_transfer.done.load(), whole_b = g_transfer.whole.load();
         const float frac = phase == Phase::Extracting ? 1.0f : (whole_b ? float(double(done) / double(whole_b)) : 0.0f);
         std::string status;
         if (phase == Phase::Extracting) {
@@ -589,13 +390,13 @@ void Dialog() {
             char buf[96];
             constexpr double kMb = 1 << 20;
             std::snprintf(buf, sizeof(buf), "%.1f / %.1f MB  (%.1f MB/s)", double(done) / kMb, double(whole_b) / kMb,
-                          double(g_speed.load()) / kMb);
+                          double(g_transfer.speed.load()) / kMb);
             status = buf;
         }
         Write(list, kSmall, {x, from.y + S(292)}, Paint(kText), status);
         Progress(list, {x, from.y + S(316)}, {inner, S(8)}, Ease("##upd_prog", frac, 8));
         if (ui::Button("##upd_cancel", {x, y}, S(160, 42), words::Get(words::Cancel), Look::Quiet)) {
-            g_cancel = true;
+            g_transfer.cancel = true;
         }
     } else if (phase == Phase::Failed) {
         WriteLine(list, kSmall, {x, from.y + S(300)}, Paint(kRed), err, inner);

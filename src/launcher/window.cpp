@@ -7,14 +7,14 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
-#include <backends/imgui_impl_dx11.h>
 #include <backends/imgui_impl_win32.h>
+#ifdef _WIN32
 #include <dwmapi.h>
-#include <dxgi1_3.h>
+#endif
 #include <imgui.h>
-#include <wrl/client.h>
 
 #include <algorithm>
 #include <cmath>
@@ -26,11 +26,10 @@
 #include "common/launcher_setting.h"
 #include "core/input.h"
 #include "core/log.h"
+#include "launcher/canvas.h"
 #include "launcher/script.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
-
-using Microsoft::WRL::ComPtr;
 
 namespace launcher::window {
 
@@ -43,13 +42,9 @@ struct State {
     HWND hwnd = nullptr;
     void (*frame)() = nullptr;
     void (*fonts)() = nullptr;
-    ComPtr<ID3D11Device> device;
-    ComPtr<ID3D11DeviceContext> context;
-    ComPtr<IDXGISwapChain1> chain;
-    ComPtr<ID3D11RenderTargetView> target;
     float scale = 1;
     bool full = false;
-    bool stale = true, resized = false, drag = false, leaving = false, lost = false, drawing = false, start = false;
+    bool stale = true, drag = false, leaving = false, lost = false, drawing = false, start = false;
     std::vector<std::filesystem::path> dropped;
 };
 State g;
@@ -64,22 +59,28 @@ float ScaleFor(HWND hwnd, float dpi) {
 }
 
 void Corners(bool round) {  // Windows 11; older ones keep square corners
+#ifdef _WIN32
     DWM_WINDOW_CORNER_PREFERENCE corners = round ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
     DwmSetWindowAttribute(g.hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+#else
+    (void)round;
+#endif
 }
 
 float DpiForWindowCompat(HWND hwnd) {
     using GetDpiForWindowFn = UINT(WINAPI*)(HWND);
-    static const auto fn = reinterpret_cast<GetDpiForWindowFn>(
-        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+    static const auto fn =
+        reinterpret_cast<GetDpiForWindowFn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
     if (fn) {
         if (UINT dpi = fn(hwnd)) return float(dpi);
     }
+#ifdef _WIN32
     if (HDC dc = GetDC(hwnd)) {
         int dpi = GetDeviceCaps(dc, LOGPIXELSY);
         ReleaseDC(hwnd, dc);
         if (dpi > 0) return float(dpi);
     }
+#endif
     return 96.0f;
 }
 
@@ -116,7 +117,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (ImGui::GetCurrentContext() && ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
     switch (msg) {
         case WM_SIZE:
-            g.resized = true;
+            canvas::Resized();
             return 0;
         case WM_DPICHANGED:
             Place(float(HIWORD(wp)), false);
@@ -150,7 +151,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 bool MakeWindow() {
-    HINSTANCE inst = GetModuleHandleW(nullptr);
+    HMODULE inst = GetModuleHandleW(nullptr);
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
@@ -174,40 +175,6 @@ bool MakeWindow() {
     g.full = g_full_screen;
     Corners(!g.full);
     Place(DpiForWindowCompat(g.hwnd), true);
-    return true;
-}
-
-bool MakeDevice() {
-    HRESULT last_hr = S_OK;
-    for (D3D_DRIVER_TYPE type : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
-        constexpr D3D_FEATURE_LEVEL kLevel = D3D_FEATURE_LEVEL_11_0;
-        last_hr = D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, &kLevel, 1,
-                                    D3D11_SDK_VERSION, &g.device, nullptr, &g.context);
-        if (SUCCEEDED(last_hr)) break;
-        LOGW("launcher: D3D11CreateDevice(type=%d) failed (hr=0x%08lX)", int(type), static_cast<unsigned long>(last_hr));
-    }
-    if (!g.device) {
-        LOGE("launcher: no Direct3D 11 device available (last hr=0x%08lX)", static_cast<unsigned long>(last_hr));
-        return false;
-    }
-    ComPtr<IDXGIFactory2> factory;
-    HRESULT hr = CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
-    if (FAILED(hr)) {
-        LOGE("launcher: CreateDXGIFactory2 failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
-        return false;
-    }
-    DXGI_SWAP_CHAIN_DESC1 desc{};
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    desc.BufferCount = 2;
-    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    hr = factory->CreateSwapChainForHwnd(g.device.Get(), g.hwnd, &desc, nullptr, nullptr, &g.chain);
-    if (FAILED(hr)) {
-        LOGE("launcher: CreateSwapChainForHwnd failed (hr=0x%08lX)", static_cast<unsigned long>(hr));
-        return false;
-    }
-    factory->MakeWindowAssociation(g.hwnd, DXGI_MWA_NO_ALT_ENTER);
     return true;
 }
 
@@ -236,34 +203,24 @@ void FeedController() {
     stick(ImGuiKey_GamepadLStickDown, -pad.ly);
 }
 
-bool MakeTarget() {
-    if (std::exchange(g.resized, false)) {
-        g.target = nullptr;
-        g.context->ClearState();
-        if (FAILED(g.chain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, 0))) return false;
-    }
-    if (g.target) return true;
-    ComPtr<ID3D11Texture2D> back;
-    return SUCCEEDED(g.chain->GetBuffer(0, IID_PPV_ARGS(&back))) &&
-           SUCCEEDED(g.device->CreateRenderTargetView(back.Get(), nullptr, &g.target));
-}
-
 }  // namespace
 
 bool Open(void (*frame)(), void (*fonts)()) {
     g = State{.frame = frame, .fonts = fonts};
-    if (!MakeWindow() || !MakeDevice()) {
-        LOGR("launcher: no window or no Direct3D 11, the game starts without it");
+    const bool there = MakeWindow();
+    if (there) {
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+        ImGui_ImplWin32_Init(g.hwnd);
+    }
+    if (!there || !canvas::Open(g.hwnd)) {
+        LOGR("launcher: no window or nothing to draw it with, the game starts without it");
         Close();
         return false;
     }
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    ImGui_ImplWin32_Init(g.hwnd);
-    ImGui_ImplDX11_Init(g.device.Get(), g.context.Get());
     // the first frame before the window shows, and a test run leaves the focus where it is
     g.frame();
     ShowWindow(g.hwnd, script::Running() ? SW_SHOWNOACTIVATE : SW_SHOW);
@@ -273,7 +230,7 @@ bool Open(void (*frame)(), void (*fonts)()) {
 
 void Close() {
     if (ImGui::GetCurrentContext()) {
-        ImGui_ImplDX11_Shutdown();
+        canvas::Close();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
     }
@@ -283,11 +240,13 @@ void Close() {
 }
 
 bool Pump() {
+#ifdef _WIN32
     if (std::exchange(g.drag, false)) {
         ReleaseCapture();
         SendMessageW(g.hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
         ImGui::GetIO().AddMouseButtonEvent(0, false);  // Windows took the release
     }
+#endif
     // out of sight or behind another window it costs next to nothing
     if (IsIconic(g.hwnd))
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 200, QS_ALLINPUT);
@@ -302,16 +261,13 @@ bool Pump() {
 
 bool Begin() {
     if (float dpi = script::Dpi()) Place(dpi, false);
-    if (IsIconic(g.hwnd) || !MakeTarget()) return false;
+    if (IsIconic(g.hwnd) || !canvas::Begin()) return false;
     g.drawing = true;
-    float black[4] = {0, 0, 0, 1};
-    g.context->ClearRenderTargetView(g.target.Get(), black);
-    g.context->OMSetRenderTargets(1, g.target.GetAddressOf(), nullptr);
     if (std::exchange(g.stale, false)) {
-        ImGui_ImplDX11_InvalidateDeviceObjects();
+        canvas::ForgetLetters();
         g.fonts();
     }
-    ImGui_ImplDX11_NewFrame();
+    canvas::NewFrame();
     ImGui_ImplWin32_NewFrame();
     FeedController();
     if (script::Feed(g.scale)) g.start = true;
@@ -321,9 +277,7 @@ bool Begin() {
 
 void End() {
     ImGui::Render();
-    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-    g.context->OMSetRenderTargets(0, nullptr, nullptr);
-    if (FAILED(g.chain->Present(1, 0))) g.lost = g.leaving = true;
+    if (!canvas::End()) g.lost = g.leaving = true;
     g.drawing = false;
 }
 
@@ -346,11 +300,16 @@ std::vector<std::filesystem::path> Dropped() {
 }
 
 void Minimize() { ShowWindow(g.hwnd, SW_MINIMIZE); }
+void OverTitle(bool is) {
+#ifdef _WIN32
+    (void)is;
+#else
+    SetWindowCaption(g.hwnd, is && !g.full);
+#endif
+}
 void DragAfterFrame() { g.drag = !g.full; }
 void Leave() { g.leaving = true; }
 bool Lost() { return g.lost; }
-ID3D11Device* Device() { return g.device.Get(); }
-ID3D11DeviceContext* Context() { return g.context.Get(); }
 void* Handle() { return g.hwnd; }
 bool InFront() { return GetForegroundWindow() == g.hwnd; }
 

@@ -2,6 +2,9 @@
 
 cmake_minimum_required(VERSION 3.25)
 project(reclub3 LANGUAGES C CXX)
+if(NOT WIN32)
+    enable_language(ASM)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +26,12 @@ include(${SDK}/cmake/XbeRecomp.cmake)
 
 file(GLOB XBE_HOST_SOURCES CONFIGURE_DEPENDS src/*/*.cpp src/*/*/*.cpp)
 list(FILTER XBE_HOST_SOURCES EXCLUDE REGEX "/src/(game|upscale/fsr3)/")
+# what one system alone has stands in folders of its name; Linux has no Direct3D
+if(WIN32)
+    list(FILTER XBE_HOST_SOURCES EXCLUDE REGEX "/src/[a-z]+/linux/")
+else()
+    list(FILTER XBE_HOST_SOURCES EXCLUDE REGEX "/src/([a-z]+/windows/|raytracing/d3d12_card)")
+endif()
 
 # partitions as xbe_symbols wrote them into config/game.toml
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS config/game.toml)
@@ -43,6 +52,9 @@ if(WIN32)
     # only the name of the symbols goes in the executable, not the folder of whoever built it
     target_link_options(ReClub3 PRIVATE "LINKER:/PDBALTPATH:%_PDB%")
 endif()
+if(NOT WIN32)
+    configure_file(src/reclub3.png ${CMAKE_BINARY_DIR}/lib/icon.png COPYONLY)
+endif()
 include(cmake/Miniz.cmake)
 add_miniz(ReClub3)
 include(cmake/AudioDecoders.cmake)
@@ -51,8 +63,10 @@ add_audio_decoders(src/common/music/song_file.cpp)
 set_source_files_properties(src/common/ps2/blocks.cpp PROPERTIES INCLUDE_DIRECTORIES "${stb_dxt_SOURCE_DIR}")
 include(cmake/Modding.cmake)
 add_modding(ReClub3)
-include(cmake/Upscalers.cmake)
-add_upscalers(ReClub3)
+if(WIN32)
+    include(cmake/Upscalers.cmake)
+    add_upscalers(ReClub3)
+endif()
 # the letters of the launcher and the overlay go into the executable
 set_source_files_properties(src/menu/fonts.cpp PROPERTIES COMPILE_DEFINITIONS
     MC3_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/src/menu/fonts/")

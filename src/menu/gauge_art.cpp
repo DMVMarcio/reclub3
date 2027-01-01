@@ -17,7 +17,9 @@
 using std::max, std::min;  // gdiplus.h expects those of windows.h
 #include <gdiplus.h>
 
+#ifdef _WIN32
 #pragma comment(lib, "gdiplus")
+#endif
 
 namespace gauge_art {
 

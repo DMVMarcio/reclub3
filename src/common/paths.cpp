@@ -18,7 +18,7 @@ bool Same(const fs::path& a, const fs::path& b) {
     if (fs::equivalent(a, b, ec) && !ec) return true;
     auto plain = [](const fs::path& p) {
         std::wstring text = p.lexically_normal().make_preferred().wstring();
-        while (text.ends_with(L'\\')) text.pop_back();
+        while (text.ends_with(wchar_t(fs::path::preferred_separator))) text.pop_back();
         return text;
     };
     return !_wcsicmp(plain(a).c_str(), plain(b).c_str());

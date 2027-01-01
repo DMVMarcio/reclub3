@@ -15,6 +15,7 @@ struct Card {
     int frames = 0;            // pictures DLSS can make between two frames on it, likewise
 };
 
+Card Ask();  // here and now, as Windows or Linux tell it
 void Start();
 bool Known();
 const Card& Get();  // empty until known

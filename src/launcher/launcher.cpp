@@ -371,7 +371,9 @@ void DrawFrame() {
     OpenPage(from, {whole.x - Aside(whole.x) * 2 - S(kSide * 2), whole.y - S(kTop + kBar + 16)});
     ImGui::PopStyleVar(2);
     ImGui::EndDisabled();
-    if (io.MousePos.y < S(kTitle) && !ImGui::IsAnyItemHovered() && !Covered()) {
+    const bool title = io.MousePos.y < S(kTitle) && !ImGui::IsAnyItemHovered() && !Covered();
+    window::OverTitle(title);
+    if (title) {
         if (ImGui::IsMouseDoubleClicked(0))
             window::Fill(!window::Full());
         else if (ImGui::IsMouseClicked(0))

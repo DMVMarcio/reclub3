@@ -1,2 +1,6 @@
 * text=auto
 *.bat text eol=crlf
+# run by Linux, also out of a working copy of Windows
+*.sh text eol=lf
+*.awk text eol=lf
+*.version text eol=lf

@@ -358,15 +358,4 @@ std::unique_ptr<Card> MakeD3D12Card(gpu::RenderContext& context) {
     return std::make_unique<D3D12Card>(std::move(device));
 }
 
-std::unique_ptr<Card> MakeCard(gpu::RenderContext& context) {
-    switch (context.Api()) {
-        case app::Renderer::D3D12:
-            return MakeD3D12Card(context);
-        case app::Renderer::Vulkan:
-            return MakeVulkanCard(context);
-        default:
-            return nullptr;
-    }
-}
-
 }  // namespace rays

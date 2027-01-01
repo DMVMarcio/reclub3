@@ -17,6 +17,13 @@
 #define STB_VORBIS_NO_PUSHDATA_API
 #include <stb_vorbis.c>
 
+#ifndef _WIN32
+// a path's characters are bytes there
+#define drmp3_init_file_w drmp3_init_file
+#define drwav_init_file_w drwav_init_file
+#define drflac_open_file_w drflac_open_file
+#endif
+
 namespace song_file {
 
 namespace {

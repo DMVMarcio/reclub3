@@ -1,20 +1,13 @@
 #include "launcher/scene.h"
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <d3dcompiler.h>
 #include <imgui.h>
-#include <wrl/client.h>
 
 #include <algorithm>
 #include <chrono>
 #include <future>
+#include <memory>
 
-#include "core/log.h"
-#include "launcher/window.h"
-
-using Microsoft::WRL::ComPtr;
+#include "launcher/canvas.h"
 
 namespace launcher::scene {
 
@@ -150,47 +143,25 @@ struct Constants {
     float up, rest[3];
 };
 
-struct Code {
-    ComPtr<ID3DBlob> corner, night;
-};
-
 struct State {
-    std::future<Code> code;
-    ComPtr<ID3D11VertexShader> corner;
-    ComPtr<ID3D11PixelShader> night;
-    ComPtr<ID3D11Buffer> constants;
+    std::future<canvas::Shaders> code;
+    std::unique_ptr<canvas::Pass> night;
     Constants c{};
 };
 State g;
 
-ComPtr<ID3DBlob> Compile(const char* entry, const char* profile) {
-    ComPtr<ID3DBlob> code, errors;
-    D3DCompile(kShader, sizeof(kShader) - 1, "scene", nullptr, nullptr, entry, profile, D3DCOMPILE_OPTIMIZATION_LEVEL3,
-               0, &code, &errors);
-    if (!code) LOGR("launcher: %s", errors ? static_cast<const char*>(errors->GetBufferPointer()) : "no shader");
-    return code;
-}
-
 bool Ready() {
     if (g.night) return true;
     if (!g.code.valid() || g.code.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
-    Code code = g.code.get();
-    if (!code.corner || !code.night) return false;
-    ID3D11Device* device = window::Device();
-    D3D11_BUFFER_DESC desc{};
-    desc.ByteWidth = sizeof(Constants);
-    desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    device->CreateBuffer(&desc, nullptr, &g.constants);
-    device->CreateVertexShader(code.corner->GetBufferPointer(), code.corner->GetBufferSize(), nullptr, &g.corner);
-    device->CreatePixelShader(code.night->GetBufferPointer(), code.night->GetBufferSize(), nullptr, &g.night);
-    return g.constants && g.corner && g.night;
+    const canvas::Shaders code = g.code.get();
+    if (code) g.night = canvas::Make(code, sizeof(Constants));
+    return g.night != nullptr;
 }
 
 }  // namespace
 
 void Start() {
-    g.code =
-        std::async(std::launch::async, [] { return Code{Compile("Corner", "vs_5_0"), Compile("Night", "ps_5_0")}; });
+    g.code = std::async(std::launch::async, [] { return canvas::Compile(kShader, "Corner", "Night"); });
 }
 
 void Draw(float width, float height, float behind, float rush) {
@@ -209,19 +180,7 @@ void Draw(float width, float height, float behind, float rush) {
     c.behind = behind;
     c.rush = rush;
     c.up = std::min(c.up + step * 1.6f, 1.0f);
-    ID3D11DeviceContext* context = window::Context();
-    context->UpdateSubresource(g.constants.Get(), 0, nullptr, &c, 0, 0);
-    D3D11_VIEWPORT view{0, 0, width, height, 0, 1};
-    context->RSSetViewports(1, &view);
-    context->RSSetState(nullptr);
-    context->OMSetBlendState(nullptr, nullptr, ~0u);
-    context->OMSetDepthStencilState(nullptr, 0);
-    context->IASetInputLayout(nullptr);
-    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    context->VSSetShader(g.corner.Get(), nullptr, 0);
-    context->PSSetShader(g.night.Get(), nullptr, 0);
-    context->PSSetConstantBuffers(0, 1, g.constants.GetAddressOf());
-    context->Draw(3, 0);
+    canvas::Draw(*g.night, &c, width, height);
 }
 
 void Stop() { g = State{}; }
