@@ -8,6 +8,9 @@ namespace menu_list {
 // of a list
 constexpr uint32_t kLeft = 0x4C, kTop = 0x50, kHeight = 0x5C, kRowHeight = 0x60;
 constexpr uint32_t kColumns = 0x58, kColumnSize = 0x18, kColumnWidth = 4, kColumnCount = 0x234;
+constexpr uint32_t kColumnTextOffset = 0xC;                // how far below the top of its row a column's text is drawn
+constexpr uint32_t kColumnNames = 0x244, kNameSize = 0xC;  // a column without a name, a word of 0 here, has no text
+constexpr uint32_t kTextZoom = 0x64;
 constexpr uint32_t kRowsAPage = 0x230, kRowCount = 0x238, kRows = 0x248, kRowSize = 0x10, kRowFlags = 0xC;
 constexpr uint32_t kNotSelectable = 1, kSteps = 2;  // kSteps: left and right change it
 constexpr uint32_t kPage = 0x25C, kSelected = 0x268, kPageSize = 0x10;

@@ -92,6 +92,19 @@ uint32_t Width(uint32_t list) {
     return width;
 }
 
+// How far below its row a list shows it. Each screen's layout places the texts within the rows: most are centred there,
+// but those of the saved profiles are more than a row lower, and the bar behind the selected one follows them.
+float Below(uint32_t list) {
+    constexpr float kLineHeight = 44;  // of the lists' font, at a zoom of 1
+    for (uint32_t c = 0; c < R32(list + kColumnCount); c++) {
+        uint32_t column = R32(list + kColumns) + c * kColumnSize;
+        if (!R16(R32(list + kColumnNames) + c * kNameSize) || !R32(column + kColumnWidth)) continue;
+        float middle = float(int32_t(R32(column + kColumnTextOffset))) + kLineHeight * G<float>(list + kTextZoom) / 2;
+        return middle - float(R32(list + kRowHeight)) / 2;
+    }
+    return 0;
+}
+
 struct Shown {
     int32_t top, first, last;  // where the first row is drawn, and which rows are
 };
@@ -107,6 +120,7 @@ Shown ShownWith(X86Context& ctx, uint32_t list, uint32_t selected) {
 
 // the row at a place, if it can be selected
 std::optional<uint32_t> RowAt(X86Context& ctx, uint32_t list, ImVec2 at) {
+    at.y -= Below(list);
     float left = float(int32_t(R32(list + kLeft))), top = float(int32_t(R32(list + kTop)));
     if (at.x < left || at.x >= left + float(Width(list))) return std::nullopt;
     if (at.y < top || at.y >= top + float(int32_t(R32(list + kHeight)))) return std::nullopt;
