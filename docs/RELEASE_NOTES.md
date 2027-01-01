@@ -76,6 +76,7 @@ Living changelog maintained continuously across chats and AI agents.
 - **Rivals lost on the guest's side**, driving into walls or left standing: they always follow the host's. Everybody has the same number of them in the same places at the start.
 - **"1st" on the screen** without having come first: in multiplayer the rivals that had finished were not counted.
 - **Hydraulics and air suspension took the free camera to the car's side** and held it there, also just by standing still while the car sank. With the free camera on, it stays where the player puts it.
+- **Jumps, driving on two wheels and wheelies took the free camera** to a fixed view until the car was down again. It now keeps following the mouse and the right stick. **Stunt Cameras**, under Lens and Camera, brings the game's own views back.
 - **Trees lost their leaves** a short way off. Crowns stay full to the end of the view.
 - **Jagged edges in the race's display**: the bars at the left and right, the small map's ring and the speedometer's rim are drawn smooth.
 - The **red bar of damage** around the speedometer ran crooked across its rim, as on the console. With the sharp display it follows the rim, and the needle points exactly at the marks.

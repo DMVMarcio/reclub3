@@ -184,6 +184,7 @@ const app::GameInfo app::kGame = {
                 {"free_camera", &free_camera::g_enabled, nullptr},
                 {"free_camera_mouse", &free_camera::g_mouse, nullptr},
                 {"free_camera_invert", &free_camera::g_invert, nullptr},
+                {"free_camera_stunts", &free_camera::g_stunts, nullptr},
                 {"free_camera_speed", nullptr, &free_camera::g_speed},
                 {"keyboard_typing", &typing::g_enabled, nullptr},
                 {"effect_glow", &effects::g_glow, nullptr},

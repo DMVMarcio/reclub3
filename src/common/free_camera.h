@@ -8,6 +8,7 @@ namespace free_camera {
 inline bool g_enabled = true;
 inline bool g_mouse = true;     // the mouse turns it too, and its pointer is held and hidden while driving
 inline bool g_invert = false;   // up and down
+inline bool g_stunts = false;   // jumps, two wheels and the like still go to the game's own cameras
 inline uint32_t g_speed = 100;  // percent
 constexpr uint32_t kSpeeds[] = {25, 50, 75, 100, 125, 150, 175, 200, 250, 300};
 

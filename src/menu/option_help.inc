@@ -1226,6 +1226,19 @@
   "Kehrt die vertikale Achse der freien Kamera um.",
   "Inverte l'asse verticale della telecamera libera.",
   "Inverte o eixo vertical da câmera livre."}},
+{"STUNT CAMERAS", -1,
+ {"Shows jumps, driving on two wheels and wheelies from the original game's fixed cameras. Off keeps the free camera "
+  "under your control.",
+  "Muestra los saltos, la conducción sobre dos ruedas y los caballitos desde las cámaras fijas del juego original. "
+  "Desactivado, la cámara libre sigue bajo tu control.",
+  "Montre les sauts, la conduite sur deux roues et les roues arrière depuis les caméras fixes du jeu original. "
+  "Désactivé, la caméra libre reste sous votre contrôle.",
+  "Zeigt Sprünge, Fahrten auf zwei Rädern und Wheelies aus den festen Kameras des Originalspiels. Aus: Die freie "
+  "Kamera bleibt unter deiner Kontrolle.",
+  "Mostra salti, guida su due ruote e impennate dalle telecamere fisse del gioco originale. Se disattivato, la "
+  "telecamera libera resta sotto il tuo controllo.",
+  "Mostra saltos, o carro em duas rodas e empinadas pelas câmeras fixas do jogo original. Desligado, a câmera livre "
+  "continua no seu controle."}},
 {"KEY STEERING", -1,
  {"Sets how the vehicle responds to keyboard steering. Gradual turns the wheels progressively, similar to an "
   "analogue stick.",

@@ -42,7 +42,9 @@ constexpr uint32_t kFirstBehind = 1, kLastBehind = 4;
 // one more, for what happens to the car, and what that is
 constexpr uint32_t kEvents = 0x50, kEvent = 0x270, kNoEvent = 0xFFFFFFFF;
 constexpr uint32_t kBurnout = 4;  // wheels spinning on the spot: farther behind and higher
-// what a car's suspension does, seen from its side: it dances, and stands lowered for as long as it is parked
+// what a car's suspension does, seen from its side: it dances, and stands lowered for as long as it is parked. The
+// numbers before these are stunts: 0 a motorcycle's rider tucked in, 1 on the rear wheel, 2 on the front one, 3 a car on
+// two wheels, 5 in the air, 6 a motorcycle turning, 7 one going backwards
 constexpr uint32_t kHydraulics = 8, kLowered = 9;
 // of the view: the camera shown, and its own, which goes from one camera to another
 constexpr uint32_t kShown = 0x2C, kBetween = 0x34, kFrom = 0x98, kTo = 0x9C;
@@ -443,10 +445,13 @@ X86_FUNC(sub_002C4A00) {
 }
 
 // Something begins to happen to the car, which its own camera shows: thiscall(event, of the view's way there), whether
-// it does. The suspension's would take it away from the player who turns it, and keep it while the car is parked
+// it does. It would be taken away from the player who turns it, for as long as a jump lasts or the car is parked. That of
+// wheels spinning on the spot is behind the car and turns with the others
 X86_EXTERN_FUNC(__imp__sub_002CE310);
 X86_FUNC(sub_002CE310) {
     const uint32_t event = R32(ctx.esp + 4);
-    if (free_camera::g_enabled && (event == kHydraulics || event == kLowered)) return Return(ctx, 0, 2);
+    const bool suspension = event == kHydraulics || event == kLowered;
+    const bool stunt = event < kHydraulics && event != kBurnout && !free_camera::g_stunts;
+    if (free_camera::g_enabled && (suspension || stunt)) return Return(ctx, 0, 2);
     __imp__sub_002CE310(ctx, base);
 }

@@ -246,7 +246,7 @@ Asked for by the user. PC Options > Race Display has a row for each; off, the di
 ## Beyond the List: Free Camera
 
 Asked for by the user (`src/game/free_camera.cpp`, `src/input/look.cpp`; `free_camera`, `free_camera_mouse`, `free_camera_speed`,
-`free_camera_invert`). Off, and in the Original profile, the camera is the console's.
+`free_camera_invert`, `free_camera_stunts`). Off, and in the Original profile, the camera is the console's.
 - Done: the right stick or the mouse turns the camera around the car. It stays while the car stands, comes back softly while it moves, and
   the player's hand always goes first. Walls shorten its way.
 - Only the four cameras behind the car and the one of wheels spinning on the spot: inside it, in crashes, pursuits and replays the game's own

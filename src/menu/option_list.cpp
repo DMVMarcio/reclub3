@@ -369,6 +369,7 @@ std::vector<Option> List(Page page) {
                 out.push_back(Switch("MOUSE CAMERA", free_camera::g_mouse));
                 out.push_back(Percent("CAMERA SPEED", free_camera::g_speed, free_camera::kSpeeds));
                 out.push_back(Switch("INVERT CAMERA", free_camera::g_invert));
+                out.push_back(Switch("STUNT CAMERAS", free_camera::g_stunts));
             }
             break;
         case Page::Weather:

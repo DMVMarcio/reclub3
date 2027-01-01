@@ -101,6 +101,8 @@ first, which on 2026-12-25 was San Diego.
   renderers, on Direct3D 12 with DLSS too. The bar of damage runs inside the rim after a crash and, by forcing the damage, half full;
   the needle rests on 0. With `display_sharp = false` and miles the game's own pictures are back, whose bar stands off the ring.
 - The free camera with a car on air suspension, parked for 36 s after driving and braking: it stays behind the car.
+- The free camera on two wheels, by the game's own control, and high in the air, by a push given to the car: the mouse turns it behind
+  the car all the way, and with Stunt Cameras the game's views are back. A motorcycle's wheelies and a real ramp were not driven.
 - Crowns of trees from 40 m to the end of the view are full, at 7.6 ms a frame where the sparse ones took 7.7.
 - The maps' streets against the pavements in the city's files, at 291 to 1,088 places a city: the original's are 6.8 m (San Diego), 7.0
   (Atlanta), 9.3 (Detroit) and 14.5 m (Tokyo) beside, in the middle case, and 2.0, 0.9, 2.4 and 2.5 m with `map_aligned`. Seen in the game in San Diego and Tokyo.
