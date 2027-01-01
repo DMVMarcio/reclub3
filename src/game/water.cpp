@@ -25,6 +25,7 @@
 #include "game/ray_blocks.h"
 #include "game/ray_look_hlsl.h"
 #include "game/sun_moon.h"
+#include "game/surf_hlsl.h"
 #include "game/view.h"
 #include "game/waves_hlsl.h"
 #include "game/weather.h"
@@ -207,12 +208,17 @@ float4 paint(float4 p : SV_Position) : SV_Target {
 
     // the bottom shows through, moved by the waves
     float deep = Deep(p.xy, water.a);
-    if (water.b > 0) deep *= Comes(scene.Load(int3(p.xy, 0)), deep);
+    float sand = sea == 1 ? 0.62 : 1;  // wet sand is dark, under the sea too
+    [branch] if (water.b > 0) {
+        float come = scene.Load(int3(p.xy, 0)).b, comes = Comes(float4(0, 0, come, 0), deep);
+        deep *= comes;
+        sand = 1 - 0.38 * saturate(come / 0.45);
+    }
     float2 moved = clamp(p.xy + w.slope * min(deep, 1) * 0.35 / pixel, first, last);
     float4 bottom = below.Load(int3(moved, 0));
     if (bottom.a < water.a || kept.Load(int3(moved, 0)).a <= 0) bottom = below.Load(int3(p.xy, 0));
     float3 passes = exp(-deep * 1.4 * lerp(float3(2.0, 1.2, 1.4), float3(1.7, 0.75, 0.65), sea));
-    body = lerp(body, bottom.rgb, passes);
+    body = lerp(body, bottom.rgb * sand, passes);
     float3 tint = lerp(1, sky / max(max(sky.r, max(sky.g, sky.b)), 0.01), 0.25);
     body = lerp(body, (level + 0.03) * 2.3 * tint, saturate(water.b - 1));
 
@@ -250,7 +256,7 @@ float4 haze(float4 p : SV_Position) : SV_Target {
 
     // the sky over the sea's end, past clouds, buoys and stars
     float3 level_ = normalize(float3(way_.x, 0, way_.z)), side = float3(-level_.z, 0, level_.x), up = Eyes(float3(0, 1, 0));
-    float4 sum = 0;
+    float4 sum = float4(sky, 1) * 0.3;  // all there is when the picture ends below the horizon
     float over_sea = 0;
     [loop] for (int i = -2; i <= 2; i++) {
         // never at the same places twice, or a mast or a far lamp would draw a line
@@ -260,11 +266,11 @@ float4 haze(float4 p : SV_Position) : SV_Target {
         if (all(foot >= first) && all(foot <= last) && kept.Load(int3(foot, 0)).a > 0) over_sea++;
         for (int j = 0; j < 2; j++) {
             float2 at = Pixel(Eyes(there + float3(0, 0.012 + 0.021 * (j + frac(by * 61)), 0)) * 1e4);
+            at.y = max(at.y, first.y);  // the sky may be just over the picture
             if (any(at < first) || any(at > last) || !Empty(at)) continue;
             sum += float4(min(scene.Load(int3(at, 0)).rgb, scene.Load(int3(min(at + float2(4, 0), last), 0)).rgb), 1);
         }
     }
-    if (sum.a <= 0) discard;
     if (water.a <= 0) amount *= over_sea / 5;  // no haze over land
     amount += (Random(int2(p.xy)) - 0.5) / 128;
     return float4(sum.rgb / sum.a, saturate(amount));
@@ -273,12 +279,12 @@ float4 haze(float4 p : SV_Position) : SV_Target {
 
 bool g_drawing = false;  // the game's water, on the game's thread
 bool g_changed = false;
-std::array<float, 4> g_kept_register;
+std::array<std::array<float, 4>, 4> g_kept_registers;
 uint32_t g_kept_writes, g_kept_blend;
 bool g_any = false;    // some was drawn since the last Send
 bool g_hazy = false;   // the sea was painted, and its haze was not
 bool g_begun = false;  // what is under it was kept since the last Send
-scene::Vec3 g_up;      // as the camera has it
+scene::Camera g_eye;   // as of Begin
 
 Constants g_sea{};                // what it was last painted with, its view not fitted yet
 gpu::Picture* g_water = nullptr;  // `keep`
@@ -333,7 +339,13 @@ void BeforeDraw(gpu::State& state) {
     if (!g_changed) return;
     if (!std::exchange(g_begun, true)) scene::BeforeWater();
     g_any = true;
-    g_kept_register = std::exchange(state.vsc[0], {foam ? kMarkedFoam : kMarked, g_up[0], g_up[1], g_up[2]});
+    std::copy_n(state.vsc.begin(), g_kept_registers.size(), g_kept_registers.begin());
+    state.vsc[0] = {foam ? kMarkedFoam : kMarked, g_eye.right[1], g_eye.up[1], g_eye.back[1]};
+    if (foam) {
+        state.vsc[1] = {g_eye.right[0], g_eye.up[0], g_eye.back[0], g_eye.place[0]};
+        state.vsc[2] = {g_eye.right[2], g_eye.up[2], g_eye.back[2], g_eye.place[2]};
+        state.vsc[3] = {Seconds()};
+    }
     // the picture's alpha, which the console keeps for wet roads, tells where it is until `keep` is done
     g_kept_blend = SetSimple(state, gpu::kMBlendEnable, 0);
     g_kept_writes = SetSimple(state, gpu::kMColorWriteEnable, kAllColours);
@@ -341,13 +353,13 @@ void BeforeDraw(gpu::State& state) {
 
 void AfterDraw(gpu::State& state) {
     if (!std::exchange(g_changed, false)) return;
-    state.vsc[0] = g_kept_register;
+    std::ranges::copy(g_kept_registers, state.vsc.begin());
     SetSimple(state, gpu::kMBlendEnable, g_kept_blend);
     SetSimple(state, gpu::kMColorWriteEnable, g_kept_writes);
 }
 
 void Begin(const scene::Camera& c) {
-    g_up = {c.right[1], c.up[1], c.back[1]};
+    g_eye = c;
     const view::View values = view::Of(c);
     d3d::Post(scene::kUnderWater, reinterpret_cast<const float*>(&values), sizeof(values) / sizeof(float));
 }
@@ -392,18 +404,21 @@ std::string Pixel(std::string hlsl, uint32_t variant) {
     // the sea's end stands over the horizon, like a wall before the sky
     Put(hlsl, "float4 tc0 = i.tc0", "if (dot(i.tc2.xyz, c[0].yzw) > 0) discard;\n    float4 tc0 = i.tc0");
     if (variant == kFoamVariant) {
-        // Its picture has the sea at the foot, and above it the foam, up to where the wave has come. There is water below
-        // any of it. The light is as the water beside has it
+        // Its own pictures, 30 that take turns, are not used: its place on the strip, the sea at the foot, is enough for
+        // waves that move with every frame. The light is as the water beside it has it
+        hlsl.insert(0, WAVES_HLSL SURF_HLSL);
         Put(hlsl, "return outc;",
-            R"(float come = 0;
-for (int one = 0; one < 12; one++) {
-    float there = 0;
-    for (int by = 0; by < 4; by++)
-        there += tex0.SampleLevel(smp0, float2(tc0.x + (by - 1.5) * 0.02, max(tc0.y - one / 12.0, 0.01)), 0).a / 4;
-    come = max(come, there);
-}
-return float4(outc.a, )" +
-                std::string(kLeast) + " + 0.3 * dot(v0.rgb, float3(0.3, 0.59, 0.11)), smoothstep(0.15, 0.6, come), " +
+            R"(float3 seen = i.tc2.xyz;
+float2 from = float2(dot(c[1].xyz, seen), dot(c[2].xyz, seen)), world = from + float2(c[1].w, c[2].w);
+float2 by_x = ddx(from), by_y = ddy(from);  // finer than the world's, whose numbers are large
+float shore = 1 - tc0.y, shore_x = ddx(shore), shore_y = ddy(shore), area = by_x.x * by_y.y - by_x.y * by_y.x;
+float2 up = float2(shore_x * by_y.y - shore_y * by_x.y, shore_y * by_x.x - shore_x * by_y.x) / (abs(area) > 1e-9 ? area : 1e-9);
+float steep = clamp(length(up), 0.03, 0.3);
+Surf surf = SurfAt(world, up / max(length(up), 1e-6), shore / steep, 1 / steep, c[3].x, sqrt(abs(area)));
+return float4(surf.foam, )" +
+                std::string(kLeast) +
+                " + 0.3 * dot(v0.rgb, float3(0.3, 0.59, 0.11)), surf.water > 0 ? 0.5 + 0.5 * surf.water : 0.45 * "
+                "surf.wet, " +
                 kFoamMark + ");");
         return hlsl;
     }
