@@ -1,6 +1,6 @@
 @echo off
 set "GAME_EXE=ReClub3"
-set "RELEASE_NAME=ReClub3-v1.0.3-Windows-x64"
+set "RELEASE_NAME=ReClub3-v1.0.4-Windows-x64"
 if not "%~1"=="" set "RELEASE_NAME=%~1"
 cd /d "%~dp0"
 set "OUT=out\build\release"

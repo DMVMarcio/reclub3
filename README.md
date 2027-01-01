@@ -38,7 +38,7 @@
 
 ### Linux
 
-A native version, without Wine or Proton. It draws with Vulkan.
+A native version, without Wine or Proton. It draws with Vulkan. It is **experimental**: it has not run on a real graphics card yet, so please [tell us](https://github.com/DMVMarcio/reclub3/issues) how it goes.
 
 1. Download **`ReClub3-vX.Y.Z-Linux-x64.tar.gz`** and unpack it: `tar xzf ReClub3-vX.Y.Z-Linux-x64.tar.gz`.
 2. Put your `.iso` or your extracted files in `ReClub3/assets/`.
@@ -46,7 +46,7 @@ A native version, without Wine or Proton. It draws with Vulkan.
 
 - `./add-to-menu.sh` adds it to the applications menu. In Steam, add `ReClub3` as a non-Steam game.
 - Choosing files needs a desktop portal or `zenity`, and updates from the launcher need `libcurl` and `tar`. Most systems have them.
-- FSR 3, DLSS and frame generation work as on Windows. DLSS needs NVIDIA's own driver, and HDR output a Wayland desktop with HDR on.
+- FSR 3, DLSS and frame generation are offered as on Windows. DLSS needs NVIDIA's own driver, and HDR output a Wayland desktop with HDR on.
 - Players on Linux and Windows can play together, with the same version of ReClub 3.
 
 ---

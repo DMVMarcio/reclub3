@@ -14,13 +14,32 @@ Living changelog maintained continuously across chats and AI agents.
 
 ### Added
 
+### Changed
+
+### Fixed
+
+### Notes
+
+---
+
+## v1.0.4 — 2027-01-01
+
+**Highlights**
+- Native Linux version (experimental), without Wine or Proton.
+- Mods can do almost anything: 3D models from Blender and scripts in Lua.
+- FSR 3, DLSS and frame generation with the Vulkan renderer too.
+- Frame generation from 1.5X to 4X, and no more copy of the car behind it.
+- No more dark flashes with FSR 3 or DLSS.
+
+### Added
+
 - **Linux version**, native, without Wine or Proton: the same launcher, effects, mods and multiplayer, drawn with Vulkan. It compiles the game's code on
-  the first start, as on Windows. FSR 3, DLSS, frame generation and HDR (on Wayland) included. New: tell us how it runs on your computer or Steam Deck.
+  the first start, as on Windows. FSR 3, DLSS, frame generation and HDR (on Wayland) included.
 - **Mods can now do almost anything**: 3D models from Blender in the city, with animations, lights, shadows and sounds, that cars crash into and drive on
   (ramps, bridges, whole tracks), and scripts in Lua for cars, people, weather, keys, camera and screen. They can't reach your files or the internet.
   Guide in `docs/MODDING.md`, with an example: a giant that hunts your car.
 - **FSR 3, DLSS and frame generation with the Vulkan renderer too**, not only with Direct3D 12.
-- Frame generation level to choose, for both methods: FSR 3 from 1.5X to 4X on any DirectX 12 card, DLSS from 2X to what the card can do.
+- Frame generation level to choose, for both methods: FSR 3 from 1.5X to 4X on any card with DirectX 12 or Vulkan, DLSS from 2X to what the card can do.
 
 ### Changed
 
@@ -32,6 +51,11 @@ Living changelog maintained continuously across chats and AI agents.
 - No thin dark lines beside the small map.
 - Low mist and light beams no longer darken the right and bottom edges of the picture.
 - Frame generation no longer leaves pieces or the outline of the player's car on the road behind it, nor tears the reflections in puddles.
+
+### Notes
+
+- **The Linux version is experimental**: it has only run in a virtual machine that draws in software, FSR 3 and frame generation included, and never yet on
+  a real graphics card nor on a Steam Deck. DLSS and HDR are in it but were never seen working there. Tell us in the issues how it runs on yours.
 
 ---
 
