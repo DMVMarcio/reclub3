@@ -538,7 +538,7 @@ std::unique_ptr<Card> MakeVulkanCard(gpu::RenderContext& context) {
     const auto lent = context.NativeVulkan();
     auto device = static_cast<VkDevice>(lent.device);
     Functions call;
-    if (!device || !HasCompiler() || !call.Load(device)) return nullptr;
+    if (!device || !lent.rays || !HasCompiler() || !call.Load(device)) return nullptr;
     return std::make_unique<VulkanCard>(static_cast<VkPhysicalDevice>(lent.physical), device, call);
 }
 

@@ -17,6 +17,7 @@
 #include "game/frame_time.h"
 #include "gpu/backend_common.h"
 #include "upscale/dlss_frames.h"
+#include "upscale/dlss_pictures.h"
 #include "upscale/fsr3_frames.h"
 #include "xdk/d3d8.h"
 
@@ -59,7 +60,10 @@ temporal::Frame g_frame{};  // told by Take
 bool g_told = false;        // for the present to come
 bool g_second = false;      // of the two frames that become three, the one not shown itself
 bool g_library = false;     // DLSS shows the frames, not the renderer
-uint64_t g_last = 0;        // the present the last scene was for
+bool g_dlss = false;        // DLSS makes the pictures, and the renderer shows them
+dlss_frames::Camera g_camera{};
+bool g_by_pictures = false;  // on Vulkan DLSS can do the second alone
+uint64_t g_last = 0;         // the present the last scene was for
 std::chrono::steady_clock::time_point g_time;
 
 // Decides for Automatic. Render thread, once a frame
@@ -101,10 +105,6 @@ private:
     bool working_ = false;
 };
 Need g_need;
-
-ID3D12Resource* Resource(gpu::RenderContext& context, gpu::Picture& p, bool write) {
-    return static_cast<ID3D12Resource*>(context.NativePicture(p, write));
-}
 
 // Where the renderer puts the picture in the window, which DLSS takes whole
 struct Placed {
@@ -191,6 +191,26 @@ dlss_frames::Camera CameraOf(const frame_between::Scene& s) {
     return out;
 }
 
+gpu::MadePictures MakeWithDlss(gpu::RenderContext& context, temporal::Size to) {
+    dlss_pictures::Pictures p{.count = std::max(frame_generation::Pictures(), 1u)};
+    const float steps = float(p.count + 1);
+    gpu::MadePictures out{.count = p.count, .frame_after = float(p.count) / steps};
+    for (uint32_t i = 0; i < p.count; i++) {
+        if (!view::Ensure(context, g_between[i], to.w, to.h, kColour)) return {};
+        p.between[i] = temporal::PictureOf(context, *g_between[i], true);
+        out.made[i] = {g_between[i], float(i) / steps};
+    }
+    p.scene = temporal::PictureOf(context, *g_scene, false);
+    p.shown = temporal::PictureOf(context, *g_shown, false);
+    p.display = temporal::PictureOf(context, *g_display, false);
+    g_frame.depth = temporal::PictureOf(context, *g_depth, false);
+    g_frame.list = temporal::ListOf(context);
+    const bool made = dlss_pictures::Make(g_frame, g_camera, p);
+    context.NativeDone();
+    if (!made) frame_generation::g_dlss = false;
+    return made && !g_frame.reset ? out : gpu::MadePictures{};
+}
+
 }  // namespace
 
 namespace frame_between {
@@ -214,20 +234,20 @@ void Take(gpu::RenderContext& context, const Scene& s) {
     }
     gpu::Picture* finished = context.ReadTarget(s.picture);
     if (!finished || !Copy(context, *finished, *g_scene)) return;
-    const bool deep = g_library
+    const bool deep = g_library || g_dlss
                           ? context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {s.depth}}, *g_depth)
                           : motion::Apart(context, *s.depth, s.view, s.jitter, s.movement, s.city, *s.motion, *g_depth);
     if (!deep) return;
-    const auto native = context.Native();
-    if (!native.list) return;
+    const temporal::Device device = temporal::DeviceOf(context);
+    if (!device) return;
     const auto now = std::chrono::steady_clock::now();
     const float since = std::chrono::duration<float, std::milli>(now - std::exchange(g_time, now)).count();
     const uint64_t present = context.Presents();
-    g_frame = {.device = static_cast<ID3D12Device*>(native.device),
-               .list = static_cast<ID3D12GraphicsCommandList*>(native.list),
-               .colour = Resource(context, *g_scene, false),
-               .depth = Resource(context, *g_depth, false),
-               .motion = Resource(context, *s.motion, false),
+    g_frame = {.device = device,
+               .list = temporal::ListOf(context),
+               .colour = temporal::PictureOf(context, *g_scene, false),
+               .depth = temporal::PictureOf(context, *g_depth, false),
+               .motion = temporal::PictureOf(context, *s.motion, false),
                .from = {w, h},
                .to = to,
                .jitter = {s.jitter[0], s.jitter[1]},
@@ -236,8 +256,9 @@ void Take(gpu::RenderContext& context, const Scene& s) {
                .fov = 2 * std::atan(s.view.high),
                .milliseconds = std::clamp(since, 1.0f, 200.0f),
                .reset = s.movement.cut != 0 || std::exchange(g_last, present) + 1 != present};
-    if (g_library) dlss_frames::Scene(g_frame, CameraOf(s));
-    g_told = g_library || fsr3_frames::Prepare(g_frame);
+    if (g_library || g_dlss) g_camera = CameraOf(s);
+    if (g_library) dlss_frames::Scene(g_frame, g_camera);
+    g_told = g_library || g_dlss || fsr3_frames::Prepare(g_frame);
     context.NativeDone();
 }
 
@@ -247,15 +268,16 @@ gpu::MadePictures Make(gpu::RenderContext& context, gpu::Picture& shown) {
     if (!std::exchange(g_told, false) || !(to == g_frame.to)) return {};
     frame_time::Pass pass(context, frame_parts::kFrameGeneration);
     if (!view::Ensure(context, g_shown, to.w, to.h, kColour) || !Copy(context, shown, *g_shown)) return {};
-    if (g_library) {
-        if (view::Ensure(context, g_display, to.w, to.h, DXGI_FORMAT_R8_UNORM) &&
-            context.RunPass({.hlsl = kHlsl, .ps = "display", .in = {g_shown, g_scene}}, *g_display)) {
-            ID3D12Resource* display = Resource(context, *g_display, false);
-            g_frame.colour = Resource(context, *g_scene, false);
-            g_frame.list = static_cast<ID3D12GraphicsCommandList*>(context.Native().list);
-            dlss_frames::Shown(g_frame, display, InWindow().at);
-            context.NativeDone();
-        }
+    if (g_library || g_dlss) {
+        if (!view::Ensure(context, g_display, to.w, to.h, DXGI_FORMAT_R8_UNORM) ||
+            !context.RunPass({.hlsl = kHlsl, .ps = "display", .in = {g_shown, g_scene}}, *g_display))
+            return {};
+        if (g_dlss) return MakeWithDlss(context, to);
+        const temporal::Picture display = temporal::PictureOf(context, *g_display, false);
+        g_frame.colour = temporal::PictureOf(context, *g_scene, false);
+        g_frame.list = temporal::ListOf(context);
+        dlss_frames::Shown(g_frame, display, InWindow().at);
+        context.NativeDone();
         return {};
     }
     // At 1.5X two frames become three pictures, at thirds of their time: 2/3, 4/3 and the second frame. The first frame
@@ -266,13 +288,13 @@ gpu::MadePictures Make(gpu::RenderContext& context, gpu::Picture& shown) {
     for (uint32_t i = 0; i < p.count; i++) {
         if (!pictures && (i == 0) != second) continue;
         if (!view::Ensure(context, g_between[i], to.w, to.h, kColour)) return {};
-        p.between[i] = Resource(context, *g_between[i], true);
+        p.between[i] = temporal::PictureOf(context, *g_between[i], true);
         out.made[out.count++] = {g_between[i], float(i) / float(steps)};
     }
-    p.scene = Resource(context, *g_scene, false);
-    p.shown = Resource(context, *g_shown, false);
+    p.scene = temporal::PictureOf(context, *g_scene, false);
+    p.shown = temporal::PictureOf(context, *g_shown, false);
     // the list may be another since the scene
-    g_frame.list = static_cast<ID3D12GraphicsCommandList*>(context.Native().list);
+    g_frame.list = temporal::ListOf(context);
     const bool made = fsr3_frames::Make(g_frame, p);
     context.NativeDone();
     if (!made || g_frame.reset) return {};
@@ -284,13 +306,15 @@ void Settings() {
     const frame_generation::Mode mode = frame_generation::Usable();
     float rows[12];
     // DLSS takes no HDR10 made as ours is, nor sees the colours changed after it
-    g_library = mode != frame_generation::kOff && frame_generation::UsableMethod() == frame_generation::kDlss &&
-                !(app::Get().hdr_output && gpu::HdrOn()) && !gpu::FrameColour(rows);
+    const bool dlss = mode != frame_generation::kOff && frame_generation::UsableMethod() == frame_generation::kDlss;
+    g_dlss = dlss && g_by_pictures;
+    g_library = dlss && !g_by_pictures && !(app::Get().hdr_output && gpu::HdrOn()) && !gpu::FrameColour(rows);
     gpu::g_frame_presenter = g_library ? dlss_frames::Presenter() : nullptr;
     if (g_library && !gpu::g_frame_presenter) g_library = frame_generation::g_dlss = false;  // not on this computer
     gpu::g_frame_pairs = mode != frame_generation::kOff && !g_library;
     frame_generation::g_working = mode != frame_generation::kOff && g_need.Now(mode == frame_generation::kAlways);
-    if (const uint32_t most = dlss_frames::Most()) frame_generation::g_most = most;
+    if (const uint32_t most = g_by_pictures ? dlss_pictures::Most() : dlss_frames::Most())
+        frame_generation::g_most = most;
     dlss_frames::Ask(frame_generation::g_working
                          ? std::clamp(frame_generation::g_pictures, 1u, frame_generation::g_most.load())
                          : 0);
@@ -303,9 +327,11 @@ void Reset(gpu::RenderContext& context) {
     g_told = false;
     g_last = 0;
     fsr3_frames::Reset();
-    auto* device = static_cast<ID3D12Device*>(context.Native().device);
+    dlss_pictures::Reset();
+    const temporal::Device device = temporal::DeviceOf(context);
     frame_generation::g_available = fsr3_frames::Available(device);
-    frame_generation::g_dlss = dlss_frames::Available(device);
+    g_by_pictures = device.api == temporal::Device::Api::kVulkan;
+    frame_generation::g_dlss = g_by_pictures ? dlss_pictures::Available(device) : dlss_frames::Available(device);
 }
 
 }  // namespace frame_between

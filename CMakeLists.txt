@@ -63,10 +63,8 @@ add_audio_decoders(src/common/music/song_file.cpp)
 set_source_files_properties(src/common/ps2/blocks.cpp PROPERTIES INCLUDE_DIRECTORIES "${stb_dxt_SOURCE_DIR}")
 include(cmake/Modding.cmake)
 add_modding(ReClub3)
-if(WIN32)
-    include(cmake/Upscalers.cmake)
-    add_upscalers(ReClub3)
-endif()
+include(cmake/Upscalers.cmake)
+add_upscalers(ReClub3)
 # the letters of the launcher and the overlay go into the executable
 set_source_files_properties(src/menu/fonts.cpp PROPERTIES COMPILE_DEFINITIONS
     MC3_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/src/menu/fonts/")

@@ -40,7 +40,7 @@
 #include "gpu/shader_builds.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
-#include "gpu/frame_pacer.h"
+#include "gpu/d3d12_pacer.h"
 #include "gpu/texture_pool.h"
 #include "gpu/pack_memory.h"
 #include "gpu/texturedumper.h"
@@ -618,7 +618,7 @@ private:
     ComPtr<IDXGISwapChain3> swap_;
     // g_frame_pairs: the swap chain is the pacer's, which copies these to it
     ComPtr<ID3D12CommandQueue> pair_queue_;
-    std::unique_ptr<FramePacer> pacer_;
+    std::unique_ptr<D3D12Pacer> pacer_;
     ComPtr<ID3D12Resource> pair_[FramePacer::kMost * FramePacer::kGroups];  // the frame first in each group
     uint32_t pair_next_ = 0;
     uint64_t pair_free_ = 0;  // the pacer is done with the pictures of the next group
@@ -3043,10 +3043,10 @@ void D3D12Backend::SwitchPairs(bool on, FramePresenter* presenter) {
     presenter_ = presenter;
     pair_next_ = 0;
     pair_free_ = 0;  // of the next pacer's fence
-    pair_queue_ = on ? FramePacer::MakeQueue(dev_.Get()) : nullptr;
+    pair_queue_ = on ? D3D12Pacer::MakeQueue(dev_.Get()) : nullptr;
     if (on && !pair_queue_) g_frame_pairs = false;
     if (!CreateSwapChain(static_cast<HWND>(app::Window()))) return;
-    if (pair_queue_) pacer_ = std::make_unique<FramePacer>(dev_.Get(), pair_queue_.Get(), swap_.Get());
+    if (pair_queue_) pacer_ = std::make_unique<D3D12Pacer>(dev_.Get(), pair_queue_.Get(), swap_.Get(), fence_.Get());
     LOGR("d3d12: frames are shown %s", pacer_ ? "in pairs" : presenter_ ? "by a library" : "one by one");
 }
 
@@ -3069,7 +3069,7 @@ bool D3D12Backend::EnsurePairs(size_t count) {
 
 void D3D12Backend::ResizeSwap() {
     HWND hwnd = static_cast<HWND>(app::Window());
-    RECT rc;
+    RECT rc{};  // left alone once the window is gone
     GetClientRect(hwnd, &rc);
     uint32_t w = std::max<LONG>(rc.right - rc.left, 1);
     uint32_t h = std::max<LONG>(rc.bottom - rc.top, 1);
@@ -3354,6 +3354,13 @@ void D3D12Backend::Present(const Surface& front) {
         const uint32_t bi = swap_->GetCurrentBackBufferIndex();
         DrawFrame(shown, bb_[bi].Get(), kRtvCount + bi);
     }
+    if (ShotDue() && !hdr_out_) {
+        std::vector<uint8_t> px;
+        for (uint32_t i = 0; i <= made.count; i++) {
+            ID3D12Resource* from = pairs ? pair_[pair_next_ + i].Get() : pacer_ ? nullptr : bb_[swap_->GetCurrentBackBufferIndex()].Get();
+            if (from && ReadBack(from, bb_w_, bb_h_, px)) SaveShot(i, px, bb_w_, bb_h_);
+        }
+    }
     clock_.EndFrame();
     Submit(false);
     present_fence_[presents_ % (kFrames + 1)].store(fence_value_);
@@ -3369,7 +3376,6 @@ void D3D12Backend::Present(const Surface& front) {
         const UINT interval = vsync ? 1 : 0, flags = !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
         if (pairs) {
             FramePacer::Group group{.alone = !made.count,
-                                    .fence = fence_.Get(),
                                     .drawn = fence_value_,
                                     .interval = interval,
                                     .flags = flags};

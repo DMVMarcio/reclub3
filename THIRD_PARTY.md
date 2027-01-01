@@ -7,8 +7,10 @@ What `sdk/` brings has its own list, `sdk/THIRD_PARTY.txt`. This one covers what
 `src/upscale/fsr1.cpp` is a port of FSR 1 to this renderer. The build downloads `amd_fidelityfx_dx12.dll` and its headers from
 AMD's repository, https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, release v1.1.4.
 
-`third_party/fidelityfx` holds the frame generation of FSR 3.1 and what it needs, from the FSR SDK 2.4.0 of the same repository, under
-the licence in its `license.txt`. Changed for this port: the time of each generated frame is free, and one without an output is left out.
+`third_party/fidelityfx` holds the upscaler and the frame generation of FSR 3.1 and what they need, for Direct3D 12 and Vulkan, from the FSR SDK
+2.4.0 of the same repository, under the licence in its `license.txt`. Changed for this port: the time of each generated frame is free, and one
+without an output is left out; storage images have the format of the picture behind them, which Vulkan asks for; the Vulkan backend takes memory of any
+fitting kind where the kind it prefers is not there; contexts are larger where `wchar_t` has 32 bits, and ask for no alignment of their own.
 
 Copyright (C) 2024 Advanced Micro Devices, Inc.
 
@@ -30,11 +32,12 @@ The build downloads the DLSS SDK, release v310.9.16, from NVIDIA's repository, h
 own licence, `LICENSE.txt` there, and none of its files are in this repository. `release.bat` leaves `nvngx_dlss.dll` out of the
 package: a player who wants DLSS lets the launcher download that file, which it does from the same place
 (`lib/Windows_x86_64/rel/`) once the player has accepted NVIDIA's licence, or puts it beside `MC3.exe` by hand. Without it the option
-does not appear. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it.
+does not appear. The Linux version has `lib/libReClub3-ngx.so`, which is NVIDIA's `libnvsdk_ngx.a` alone, and its launcher downloads
+`libnvidia-ngx-dlss.so.310.9.16` and `libnvidia-ngx-dlssg.so.310.9.16` from `lib/Linux_x86_64/rel/`. Configure with `-DMC3_WITH_DLSS=OFF` to build without any of it.
 
 ## NVIDIA Streamline
 
-DLSS's frame generation goes through Streamline 2.14.16, https://github.com/NVIDIA-RTX/Streamline. The build downloads its headers, which are
+With Direct3D 12 DLSS's frame generation goes through Streamline 2.14.16, https://github.com/NVIDIA-RTX/Streamline. The build downloads its headers, which are
 under the MIT licence. Its libraries (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss_g.dll`, `sl.reflex.dll`, `sl.pcl.dll`) and
 `nvngx_dlssg.dll`, the latter under the same licence of NVIDIA's as DLSS, are neither in this repository nor in the package: on an RTX 40 or 50
 card the launcher gets them, once the player has accepted, from that release's own archive, and checks each by its SHA-256.

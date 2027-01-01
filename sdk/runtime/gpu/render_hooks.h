@@ -122,13 +122,24 @@ public:
     };
     virtual NativeList Native() { return {}; }
     // the same on Vulkan, where NativePicture and NativeTexture give a VkImageView, one to write in the general layout,
-    // and the list is outside of any rendering; null without VK_KHR_ray_query and what it needs
+    // and the list is outside of any rendering. `rays`: with VK_KHR_ray_query and what it needs, without which there
+    // are neither
     struct VulkanList {
+        void* instance = nullptr;
         void* physical = nullptr;
         void* device = nullptr;
         void* list = nullptr;
+        bool rays = false;
     };
     virtual VulkanList NativeVulkan() { return {}; }
+    // a picture for the compute shaders of a library, in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL or, to write, the
+    // general layout: a VkImage, its VkImageView and VkFormat
+    struct VulkanImage {
+        void* image = nullptr;
+        void* view = nullptr;
+        uint32_t format = 0;
+    };
+    virtual VulkanImage NativeImage(Picture& /*p*/, bool /*write*/) { return {}; }
     virtual void* NativePicture(Picture& /*p*/, bool /*write*/) { return nullptr; }
     virtual void NativeDone() {}
     // from Drawn: the ID3D12Resource of the texture a stage read, for pixel shaders to read; null for none, or a target
@@ -149,7 +160,7 @@ protected:
 // What RenderHooks::Between made, in the order of its time. `after`: when it is shown, in parts of a frame's time from
 // this one's being drawn
 struct MadePictures {
-    static constexpr size_t kMost = 3;
+    static constexpr size_t kMost = 5;
     struct Made {
         Picture* picture;
         float after;
@@ -170,6 +181,9 @@ public:
     virtual void Reset(RenderContext&) {}
     // the renderer is about to go, and its device with it
     virtual void Stopping() {}
+    // extensions the hooks' libraries want on Vulkan, taken where there are: of the instance, before there is one (both
+    // null), or of that VkPhysicalDevice
+    virtual std::vector<std::string> VulkanExtensions(void* /*instance*/, void* /*physical*/) { return {}; }
     // a surface looked up as a target: false leaves it unbound, bits set in key pick another copy of it
     virtual bool TargetKey(const Surface&, bool /*depth*/, uint64_t& /*key*/) { return true; }
     // a new target of gw x gh: its scale and samples as the settings have them, fmt of a colour target
@@ -206,7 +220,7 @@ public:
     // at present, the picture to show in place of the target; null shows the target
     virtual Picture* Frame(RenderContext&, TargetBase&) { return nullptr; }
 
-    // while g_frame_pairs asks for them, on Direct3D 12: the pictures between the last frame shown and this one, of the
+    // while g_frame_pairs asks for them, on Direct3D 12 and Vulkan: the pictures between the last frame shown and this one, of the
     // same size; none when there is none to make. With g_frame_presenter: its last chance to be told of the frame
     virtual MadePictures Between(RenderContext&, Picture& /*shown*/) { return {}; }
 

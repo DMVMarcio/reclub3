@@ -1,5 +1,6 @@
 // The title's Direct3D 8 calls drawn with Vulkan
 #include "gpu/vulkan_api.h"
+#include "gpu/vulkan_pacer.h"
 
 #include <algorithm>
 #include <array>
@@ -61,7 +62,10 @@ constexpr VkFormat kSwapFormat = VK_FORMAT_B8G8R8A8_UNORM;
 constexpr VkFormat kDepthVk = VK_FORMAT_D32_SFLOAT_S8_UINT;  // kDepthFormat
 constexpr VkImageLayout kAttachment = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
 constexpr VkImageLayout kReadOnly = VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL;
-constexpr VkImageLayout kStorage = VK_IMAGE_LAYOUT_GENERAL;  // written by a pixel shader, for NativePicture
+constexpr VkImageLayout kStorage = VK_IMAGE_LAYOUT_GENERAL;  // written by a shader, for NativePicture and NativeImage
+constexpr VkImageLayout kLibraryRead = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;  // for NativeImage
+constexpr VkPipelineStageFlags2 kAnyShader =
+    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
 constexpr VkImageLayout kCopySource = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 constexpr VkImageLayout kCopyDest = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 constexpr VkMemoryPropertyFlags kHostWrite = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -399,6 +403,7 @@ struct ImageDesc {
     uint32_t levels = 1;
     bool cube = false;
     uint32_t samples = 1;
+    bool shared = false;  // with the queue that shows groups of frames
 };
 
 // what a frame lets go of once the GPU is past it
@@ -563,9 +568,12 @@ Use UseOf(VkImageLayout l, bool depth) {
             return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT};
         case kReadOnly: return {VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
+        case kLibraryRead: return {kAnyShader, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
+        // libraries may clear it first
         case kStorage:
-            return {VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT};
+            return {kAnyShader | VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT |
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT};
         case kCopySource: return {VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT};
         case kCopyDest: return {VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT};
         // undefined and present: a swap chain image's acquire semaphore is waited at colour output
@@ -658,11 +666,11 @@ public:
     bool RunPass(const PassInfo& p, TargetBase& out) override;
     bool PutDepth(Picture& from, TargetBase& to) override;
     VulkanList NativeVulkan() override {
-        if (!rays_) return {};
         EndRendering();
         recorded_ = {};
-        return {physical_, device_, Cmd()};
+        return {instance_, physical_, device_, Cmd(), rays_};
     }
+    VulkanImage NativeImage(Picture& p, bool write) override;
     void* NativePicture(Picture& p, bool write) override;
     void* NativeTexture(int stage) override;
     std::shared_ptr<void> KeepTexture(int stage) override;
@@ -847,7 +855,10 @@ private:
     void DestroySwapImages();
     void UploadGammaRamp();
     bool Acquire(VkSemaphore acquired, uint32_t& index);
-    void DrawFrame(Image* shown, uint32_t index);
+    void DrawFrame(Image* shown, Image& bb, VkImageLayout after);
+    bool EnsurePairs(size_t count);
+    void DrawGroup(const MadePictures& made, Pic* shown);
+    void ShowGroup(const MadePictures& made);
     bool EnsureOutTargets();
     void DrawHdr10Frame(const Image* shown, Image& bb);
     void BlitFrame(const Image& shown);
@@ -883,6 +894,16 @@ private:
     bool device_ready_ = false;  // every device function loaded
     bool started_ = false;       // Init succeeded
     VkQueue queue_ = VK_NULL_HANDLE;
+    std::mutex queue_lock_;  // where the pacer has to do with the same one
+    // g_frame_pairs: the swap chain is the pacer's, which copies these to it
+    uint32_t show_family_ = 0;
+    VkQueue show_queue_ = VK_NULL_HANDLE;
+    std::unique_ptr<VulkanPacer> pacer_;
+    Image pair_[FramePacer::kMost * FramePacer::kGroups];  // the frame first in each group
+    uint32_t pair_next_ = 0;
+    uint64_t pair_free_ = 0;  // the pacer is done with the pictures of the next group
+    uint64_t pair_wait_ = 0;  // for the next Submit, 0 for none
+    bool ui_again_ = false;
     Memory memory_;
     // optional features the device has
     bool aniso_ = false;
@@ -1098,7 +1119,10 @@ VulkanBackend::~VulkanBackend() {
     DropBuilds();
     if (started_) g_started--;
     if (device_ && device_ready_) {
+        if (pacer_) pacer_->Drain();
         vkDeviceWaitIdle(device_);
+        pacer_.reset();
+        for (Image& i : pair_) DestroyImage(i);
         if (hooks_) hooks_->Stopping();
         for (Image& i : kept_) DestroyImage(i);
         if (ui_ready_) {
@@ -1153,6 +1177,14 @@ VulkanBackend::~VulkanBackend() {
     if (instance_) vkDestroyInstance(instance_, nullptr);
 }
 
+// those of `wanted` that there are, once each
+void AddExtensions(std::vector<const char*>& names, const std::vector<std::string>& wanted,
+                   const std::vector<VkExtensionProperties>& available) {
+    for (const std::string& w : wanted)
+        if (HasExtension(available, w.c_str()) && std::ranges::find(names, std::string_view(w)) == names.end())
+            names.push_back(w.c_str());
+}
+
 bool VulkanBackend::CreateInstance() {
     uint32_t version = 0;
     vkEnumerateInstanceVersion(&version);
@@ -1174,6 +1206,9 @@ bool VulkanBackend::CreateInstance() {
     vkEnumerateInstanceExtensionProperties(nullptr, &n, available.data());
     colorspace_ext_ = HasExtension(available, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
     if (colorspace_ext_) extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
+    std::vector<std::string> wanted;
+    if (g_render_hooks) wanted = g_render_hooks->VulkanExtensions(nullptr, nullptr);
+    AddExtensions(extensions, wanted, available);
     VkInstanceCreateInfo ci{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ci.pApplicationInfo = &ai;
     ci.enabledExtensionCount = uint32_t(extensions.size());
@@ -1216,6 +1251,25 @@ int PresentingFamily(VkPhysicalDevice pd, VkSurfaceKHR surface) {
         if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) return int(i);
     }
     return -1;
+}
+
+// A queue for the pictures of a group, which on the renderer's own would wait behind the next frame: one more of its
+// family, or of another that can present, as AMD's cards have a single one that draws. The renderer's without either
+struct ShowQueue {
+    uint32_t family, index;
+};
+ShowQueue FindShowQueue(VkPhysicalDevice pd, VkSurfaceKHR surface, uint32_t own) {
+    uint32_t n = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(pd, &n, nullptr);
+    std::vector<VkQueueFamilyProperties> families(n);
+    vkGetPhysicalDeviceQueueFamilyProperties(pd, &n, families.data());
+    if (families[own].queueCount > 1) return {own, 1};
+    for (uint32_t i = 0; i < n; i++) {
+        VkBool32 present = VK_FALSE;
+        vkGetPhysicalDeviceSurfaceSupportKHR(pd, i, surface, &present);
+        if (i != own && present && (families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT))) return {i, 0};
+    }
+    return {own, 0};
 }
 
 // what the renderer cannot draw without: Vulkan 1.3's dynamic rendering, synchronization 2 and timeline semaphores,
@@ -1325,8 +1379,9 @@ bool VulkanBackend::CreateDevice() {
     bool has_border = HasExtension(ext, VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
     VkPhysicalDeviceCustomBorderColorFeaturesEXT border{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
-    VkPhysicalDeviceFeatures2 has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    if (has_border) has.pNext = &border;
+    CoreFeatures own;
+    VkPhysicalDeviceFeatures2& has = own.f;
+    if (has_border) own.f13.pNext = &border;
     vkGetPhysicalDeviceFeatures2(physical_, &has);
     custom_border_ = has_border && border.customBorderColors && border.customBorderColorWithoutFormat;
     if (custom_border_) {
@@ -1351,6 +1406,10 @@ bool VulkanBackend::CreateDevice() {
     CoreFeatures want;
     want.f13.dynamicRendering = want.f13.synchronization2 = VK_TRUE;
     want.f12.timelineSemaphore = VK_TRUE;
+    // numbers of 16 bits in those shaders, FSR 3's among them
+    want.f12.shaderFloat16 = own.f12.shaderFloat16;
+    want.f.features.shaderInt16 = has.features.shaderInt16;
+    want.f12.shaderSubgroupExtendedTypes = own.f12.shaderSubgroupExtendedTypes;
     if (custom_border_) want.f13.pNext = &want_border;
     VkPhysicalDeviceFeatures& f = want.f.features;
     f.textureCompressionBC = VK_TRUE;
@@ -1362,6 +1421,15 @@ bool VulkanBackend::CreateDevice() {
     f.occlusionQueryPrecise = precise_;
     // PsoKey::unclipped, as Direct3D's DepthClipEnable off
     f.depthClamp = depth_clamp_;
+    // what compute shaders of the hooks' libraries use
+    f.shaderStorageImageWriteWithoutFormat = has.features.shaderStorageImageWriteWithoutFormat;
+    f.shaderStorageImageReadWithoutFormat = has.features.shaderStorageImageReadWithoutFormat;
+    f.shaderStorageImageExtendedFormats = has.features.shaderStorageImageExtendedFormats;
+    std::vector<std::string> wanted;
+    if (g_render_hooks) wanted = g_render_hooks->VulkanExtensions(instance_, physical_);
+    AddExtensions(names, wanted, ext);
+    if (std::ranges::any_of(names, [](const char* name) { return !std::strcmp(name, "VK_NVX_image_view_handle"); }))
+        want.f12.bufferDeviceAddress = want.f12.descriptorIndexing = VK_TRUE;
     RayFeatures want_rays;
     if (rays_) {
         names.insert(names.end(), std::begin(kRayExtensions), std::end(kRayExtensions));
@@ -1371,14 +1439,19 @@ bool VulkanBackend::CreateDevice() {
         want.f13.pNext = &want_rays.structure;
     }
 
-    float priority = 1.0f;
-    VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
-    qi.queueFamilyIndex = family_;
-    qi.queueCount = 1;
-    qi.pQueuePriorities = &priority;
+    const ShowQueue show = FindShowQueue(physical_, surface_, uint32_t(family_));
+    show_family_ = show.family;
+    const float priorities[] = {show.index ? 0.5f : 1.0f, 1.0f};
+    VkDeviceQueueCreateInfo qi[2] = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}, {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}};
+    qi[0].queueFamilyIndex = family_;
+    qi[0].queueCount = 1 + show.index;
+    qi[0].pQueuePriorities = priorities;
+    qi[1].queueFamilyIndex = show_family_;
+    qi[1].queueCount = 1;
+    qi[1].pQueuePriorities = &priorities[1];
     VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &want.f};
-    di.queueCreateInfoCount = 1;
-    di.pQueueCreateInfos = &qi;
+    di.queueCreateInfoCount = show_family_ == uint32_t(family_) ? 1 : 2;
+    di.pQueueCreateInfos = qi;
     di.enabledExtensionCount = uint32_t(names.size());
     di.ppEnabledExtensionNames = names.data();
     if (vkCreateDevice(physical_, &di, nullptr, &device_) != VK_SUCCESS) {
@@ -1392,6 +1465,7 @@ bool VulkanBackend::CreateDevice() {
     }
     device_ready_ = true;
     vkGetDeviceQueue(device_, family_, 0, &queue_);
+    vkGetDeviceQueue(device_, show_family_, show.index, &show_queue_);
     LOGR("Vulkan features: anisotropy %d, wireframe %d, robust buffers %d, border colours %d, depth filter %d, "
          "precise queries %d, ray queries %d", aniso_, wireframe_, robust_, custom_border_, depth_linear_, precise_, rays_);
     return true;
@@ -1549,7 +1623,7 @@ bool VulkanBackend::InitUi() {
     ii.Queue = queue_;
     ii.DescriptorPool = ui_pool_;
     ii.MinImageCount = 2;
-    ii.ImageCount = kFrames;
+    ii.ImageCount = kFrames * FramePacer::kMost;  // it draws once for each picture of a group
     ii.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     ii.UseDynamicRendering = true;
     ii.PipelineRenderingCreateInfo = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
@@ -1577,6 +1651,12 @@ bool VulkanBackend::CreateImage(const ImageDesc& d, Image& out) {
     ci.samples = VkSampleCountFlagBits(d.samples);
     ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = d.usage;
+    const uint32_t families[] = {family_, show_family_};
+    if (d.shared && family_ != show_family_) {
+        ci.sharingMode = VK_SHARING_MODE_CONCURRENT;
+        ci.queueFamilyIndexCount = 2;
+        ci.pQueueFamilyIndices = families;
+    }
     ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (vkCreateImage(device_, &ci, nullptr, &out.image) != VK_SUCCESS) {
         out.image = VK_NULL_HANDLE;
@@ -1730,7 +1810,16 @@ void VulkanBackend::Submit(bool wait, const Presenting* p) {
         si.pWaitSemaphoreInfos = &acquired;
         si.signalSemaphoreInfoCount = 2;
     }
+    // the pictures of this group may still be copied to the window
+    if (const uint64_t free = std::exchange(pair_wait_, 0)) {
+        acquired = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, nullptr, pacer_->Done(), free,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0};
+        si.waitSemaphoreInfoCount = 1;
+        si.pWaitSemaphoreInfos = &acquired;
+    }
+    std::unique_lock hold(queue_lock_);
     VkResult r = vkQueueSubmit2(queue_, 1, &si, VK_NULL_HANDLE);
+    hold.unlock();
     if (r != VK_SUCCESS && !lost_.exchange(true)) LOGE("vulkan: submit failed (%d), the GPU is lost", int(r));
     f.value = value_;
     if (!wait) return;
@@ -1896,7 +1985,8 @@ Picture* VulkanBackend::MakePicture(uint32_t w, uint32_t h, DXGI_FORMAT fmt, con
     p->fmt = fmt;
     p->img = &p->own;
     VkImageUsageFlags usage = kColorUsage;
-    if (rays_ && (fmt == DXGI_FORMAT_R16G16B16A16_FLOAT || fmt == DXGI_FORMAT_R32G32B32A32_FLOAT))
+    if (fmt == DXGI_FORMAT_R8G8B8A8_UNORM || fmt == DXGI_FORMAT_R16G16B16A16_FLOAT ||
+        fmt == DXGI_FORMAT_R32G32B32A32_FLOAT)
         usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     if (Vk(fmt) == VK_FORMAT_UNDEFINED || !CreateImage({Vk(fmt), w, h, usage}, p->own)) return nullptr;
     if (!FillPicture(p->own, fmt, pixels, pitch)) {
@@ -1937,6 +2027,12 @@ void* VulkanBackend::NativePicture(Picture& picture, bool write) {
     Pic& p = static_cast<Pic&>(picture);
     Transition(*p.img, write ? kStorage : kReadOnly);
     return p.view ? p.view : p.img->view;
+}
+
+RenderContext::VulkanImage VulkanBackend::NativeImage(Picture& picture, bool write) {
+    Pic& p = static_cast<Pic&>(picture);
+    Transition(*p.img, write ? kStorage : kLibraryRead);
+    return {p.img->image, p.view ? p.view : p.img->view, uint32_t(Vk(p.fmt))};
 }
 
 void* VulkanBackend::NativeTexture(int stage) {
@@ -3593,21 +3689,28 @@ void VulkanBackend::CapCounts() {
 }
 
 void VulkanBackend::ResizeSwap() {
-    RECT rc;
+    RECT rc{};  // left alone once the window is gone
     GetClientRect(static_cast<HWND>(app::Window()), &rc);
     uint32_t w = uint32_t(std::max<LONG>(rc.right - rc.left, 0));
     uint32_t h = uint32_t(std::max<LONG>(rc.bottom - rc.top, 0));
     bool vsync = app::Get().vsync;
     minimized_ = !w || !h;
     if (minimized_) return;
-    bool same = w == bb_w_ && h == bb_h_ && vsync == vsync_ && hdr_.on == hdr_want_;
+    if (pacer_ && pacer_->Stale()) swap_stale_ = true;
+    if (pacer_ && pacer_->Lost()) lost_ = true;
+    bool same = w == bb_w_ && h == bb_h_ && vsync == vsync_ && hdr_.on == hdr_want_ && g_frame_pairs == !!pacer_;
     if (swapchain_ && !swap_stale_ && same) return;
     CreateSwapChain(w, h, vsync, hdr_.on);
 }
 
 // the old swap chain goes once the GPU is idle; hdr: HDR10 where the window can show it, else SDR
 bool VulkanBackend::CreateSwapChain(uint32_t w, uint32_t h, bool vsync, bool hdr) {
+    if (pacer_) pacer_->Drain();
     vkDeviceWaitIdle(device_);
+    pacer_.reset();
+    for (Image& i : pair_) Retire(i);
+    pair_next_ = 0;
+    pair_free_ = 0;  // of the next pacer's timeline
     VkSurfaceCapabilitiesKHR caps;
     vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_, surface_, &caps);
     VkExtent2D extent = caps.currentExtent;
@@ -3691,6 +3794,12 @@ bool VulkanBackend::CreateSwapChain(uint32_t w, uint32_t h, bool vsync, bool hdr
     hdr_out_ = hdr10;
     swap_stale_ = false;
     LOGR("vulkan: swap chain %ux%u, %u images, present mode %d", bb_w_, bb_h_, n, int(ci.presentMode));
+    if (!g_frame_pairs) return true;
+    const bool own = show_queue_ != queue_;
+    pacer_ = std::make_unique<VulkanPacer>(device_, show_family_, show_queue_, own ? nullptr : &queue_lock_,
+                                           VulkanPacer::Window{swapchain_, std::move(raw), bb_w_, bb_h_}, timeline_);
+    if (!pacer_->Ready()) g_frame_pairs = false;
+    LOGR("vulkan: frames are shown in pairs, on a queue %s", !own ? "shared with the drawing" : "of its own");
     return true;
 }
 
@@ -3743,9 +3852,9 @@ bool VulkanBackend::Acquire(VkSemaphore acquired, uint32_t& index) {
     return r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
 }
 
-void VulkanBackend::DrawFrame(Image* shown, uint32_t index) {
+// after: how bb is left
+void VulkanBackend::DrawFrame(Image* shown, Image& bb, VkImageLayout after) {
     if (shown) Transition(*shown, kReadOnly);
-    Image& bb = swap_images_[index];
     // what the image held is not kept
     bb.layout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (hdr_out_) {
@@ -3755,7 +3864,7 @@ void VulkanBackend::DrawFrame(Image* shown, uint32_t index) {
         } else {
             ClearImage(bb);
         }
-        Transition(bb, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        Transition(bb, after);
         return;
     }
     BeginRendering(&bb, nullptr);
@@ -3765,7 +3874,44 @@ void VulkanBackend::DrawFrame(Image* shown, uint32_t index) {
     vkCmdClearAttachments(Cmd(), 1, &black, 1, &all);
     if (shown) BlitFrame(*shown);
     RenderUi();
-    Transition(bb, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    Transition(bb, after);
+}
+
+// the pictures of the next group, `count` with the frame
+bool VulkanBackend::EnsurePairs(size_t count) {
+    for (uint32_t i = pair_next_; i < pair_next_ + count; i++) {
+        if (pair_[i].image) continue;
+        const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                        VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (CreateImage({.format = swap_images_[0].format, .w = bb_w_, .h = bb_h_, .usage = usage, .shared = true}, pair_[i])) continue;
+        LOGE("vulkan: no %ux%u pictures for pairs of frames", bb_w_, bb_h_);
+        return false;
+    }
+    return true;
+}
+
+// recorded for the pacer; the frame first, whose interface the others show again
+void VulkanBackend::DrawGroup(const MadePictures& made, Pic* shown) {
+    pair_wait_ = pair_free_;
+    DrawFrame(shown ? shown->img : nullptr, pair_[pair_next_], kCopySource);
+    ui_again_ = true;
+    for (uint32_t i = 0; i < made.count; i++)
+        DrawFrame(static_cast<Pic*>(made.made[i].picture)->img, pair_[pair_next_ + 1 + i], kCopySource);
+    ui_again_ = false;
+    if (ShotDue() && !hdr_out_) {
+        std::vector<uint8_t> px;
+        for (uint32_t i = 0; i <= made.count; i++)
+            if (ReadBack(pair_[pair_next_ + i], bb_w_, bb_h_, px)) SaveShot(i, px, bb_w_, bb_h_);
+    }
+}
+
+void VulkanBackend::ShowGroup(const MadePictures& made) {
+    FramePacer::Group group{.alone = !made.count, .drawn = value_};
+    for (uint32_t i = 0; i < made.count; i++)
+        group.pictures[group.count++] = {pair_[pair_next_ + 1 + i].image, made.made[i].after};
+    if (made.frame_shown) group.pictures[group.count++] = {pair_[pair_next_].image, made.frame_after};
+    pair_free_ = pacer_->Show(group);
+    pair_next_ = (pair_next_ + FramePacer::kMost) % uint32_t(std::size(pair_));
 }
 
 // the frame and the panel targets at the swap chain's size
@@ -3812,6 +3958,12 @@ void VulkanBackend::BlitFrame(const Image& shown) {
 
 void VulkanBackend::RenderUi() {
     std::lock_guard lock(app::UiLock());
+    std::lock_guard hold(queue_lock_);  // ImGui gives its font to the queue itself
+    if (ui_again_) {
+        ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), Cmd());
+        recorded_ = {};
+        return;
+    }
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
@@ -3828,7 +3980,9 @@ void VulkanBackend::PresentImage(uint32_t index) {
     pi.swapchainCount = 1;
     pi.pSwapchains = &swapchain_;
     pi.pImageIndices = &index;
+    std::unique_lock hold(queue_lock_);
     VkResult r = vkQueuePresentKHR(queue_, &pi);
+    hold.unlock();
     if (r == VK_SUBOPTIMAL_KHR || r == VK_ERROR_OUT_OF_DATE_KHR) swap_stale_ = true;
     if (r == VK_ERROR_DEVICE_LOST) lost_ = true;
 }
@@ -3900,19 +4054,42 @@ void VulkanBackend::Present(const Surface& front) {
     bool hold = unfinished_ && now - shown_t_ < kHoldMax;
     unfinished_ = false;
     auto perf_swap = PerfClock::now();
-    bool show = !hold && !minimized_ && swapchain_ && Acquire(f.acquired, index);
+    const bool pairs = pacer_ && !hold && !minimized_ && EnsurePairs(1);
+    bool show = !pacer_ && !hold && !minimized_ && swapchain_ && Acquire(f.acquired, index);
     g_perf.swap += PerfMs(perf_swap);
-    if (show) shown_t_ = now;
+    if (show || pairs) shown_t_ = now;
+    MadePictures made;
+    if (pairs && shown && hooks_) made = hooks_->Between(*this, *shown);
+    if (made.count && !EnsurePairs(made.count + 1)) made = {};
     clock_.Mark(cost::kShown);
-    if (show) DrawFrame(shown ? shown->img : nullptr, index);
+    if (pairs) DrawGroup(made, shown);
+    if (show) {
+        Image* img = shown ? shown->img : nullptr;
+        if (ShotDue() && !hdr_out_) {  // the window's own image is not to be read
+            Image shot;
+            std::vector<uint8_t> px;
+            if (CreateImage({swap_images_[index].format, bb_w_, bb_h_, kColorUsage}, shot)) {
+                DrawFrame(img, shot, kCopySource);
+                ui_again_ = true;
+                if (ReadBack(shot, bb_w_, bb_h_, px)) SaveShot(0, px, bb_w_, bb_h_);
+            }
+            Retire(shot);
+        }
+        DrawFrame(img, swap_images_[index], VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        ui_again_ = false;
+    }
     clock_.EndFrame();
     Presenting p{f.acquired, show ? rendered_[index] : VK_NULL_HANDLE};
     Submit(false, show ? &p : nullptr);
     present_value_[presents_ % (kFrames + 1)].store(value_);
-    if (show) {
+    if (show || pairs) {
         cost::Scope waits(cost::kRenderer, cost::kWaits);
         perf_swap = PerfClock::now();
-        PresentImage(index);
+        if (pairs) {
+            ShowGroup(made);
+        } else {
+            PresentImage(index);
+        }
         g_perf.swap += PerfMs(perf_swap);
     }
 

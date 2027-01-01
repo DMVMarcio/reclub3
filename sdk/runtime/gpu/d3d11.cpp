@@ -2534,6 +2534,12 @@ void D3D11Backend::Present(const Surface& front) {
     if (ramp_dirty_) UploadGammaRamp();
     clock_.Mark(cost::kShown);
     DrawFrame(shown);
+    if (ShotDue() && !hdr_out_) {
+        ComPtr<ID3D11Texture2D> bb;
+        std::vector<uint8_t> px;
+        if (SUCCEEDED(swap_->GetBuffer(0, IID_PPV_ARGS(&bb))) && ReadBack(bb.Get(), bb_w_, bb_h_, px))
+            SaveShot(0, px, bb_w_, bb_h_);
+    }
     clock_.EndFrame();
     // a frame missing draws is not shown, the last whole one stays up
     auto now = std::chrono::steady_clock::now();

@@ -117,7 +117,7 @@ if(WIN32)
     list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/linux/")
 else()
     # Vulkan alone; runtime/linux gives what the rest asks of Windows, under the same names
-    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/gpu/(d3d1[12][^/]*|frame_pacer\\.cpp|texture_pool\\.cpp)$|/audio/xaudio2\\.cpp$|/app/(splash|system_info)\\.cpp$")
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/gpu/(d3d1[12][^/]*|texture_pool\\.cpp)$|/audio/xaudio2\\.cpp$|/app/(splash|system_info)\\.cpp$")
     list(FILTER XBE_IMGUI_SOURCES EXCLUDE REGEX "/imgui_impl_(win32|dx1[12])\\.cpp$")
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:SHELL:-include\ ${XBE_SDK_DIR}/runtime/linux/crt.h>)
     FetchContent_Declare(stb_image_write

@@ -15,10 +15,11 @@ Living changelog maintained continuously across chats and AI agents.
 ### Added
 
 - **Linux version**, native, without Wine or Proton: the same launcher, effects, mods and multiplayer, drawn with Vulkan. It compiles the game's code on
-  the first start, as on Windows. Without FSR 3, DLSS, frame generation and HDR output. New: tell us how it runs on your computer or Steam Deck.
+  the first start, as on Windows. FSR 3, DLSS, frame generation and HDR (on Wayland) included. New: tell us how it runs on your computer or Steam Deck.
 - **Mods can now do almost anything**: 3D models from Blender in the city, with animations, lights, shadows and sounds, that cars crash into and drive on
   (ramps, bridges, whole tracks), and scripts in Lua for cars, people, weather, keys, camera and screen. They can't reach your files or the internet.
   Guide in `docs/MODDING.md`, with an example: a giant that hunts your car.
+- **FSR 3, DLSS and frame generation with the Vulkan renderer too**, not only with Direct3D 12.
 - Frame generation level to choose, for both methods: FSR 3 from 1.5X to 4X on any DirectX 12 card, DLSS from 2X to what the card can do.
 
 ### Changed

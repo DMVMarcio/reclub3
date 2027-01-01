@@ -132,19 +132,16 @@ bool Gather(gpu::RenderContext& context, gpu::TargetBase& smaller, gpu::Picture&
     }
     if (!context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {&far_near}}, *g_depth)) return false;
 
-    auto native = context.Native();
-    if (!native.list) return false;
+    const temporal::Device device = temporal::DeviceOf(context);
+    if (!device) return false;
     uint64_t present = context.Presents();
-    auto resource = [&](gpu::Picture& p, bool write) {
-        return static_cast<ID3D12Resource*>(context.NativePicture(p, write));
-    };
-    temporal::Frame frame{.device = static_cast<ID3D12Device*>(native.device),
-                          .list = static_cast<ID3D12GraphicsCommandList*>(native.list),
-                          .colour = resource(picture, false),
-                          .depth = resource(*g_depth, false),
-                          .motion = resource(*g_motion, false),
-                          .passing = resource(*g_passing, false),
-                          .output = resource(*g_large, true),
+    temporal::Frame frame{.device = device,
+                          .list = temporal::ListOf(context),
+                          .colour = temporal::PictureOf(context, picture, false),
+                          .depth = temporal::PictureOf(context, *g_depth, false),
+                          .motion = temporal::PictureOf(context, *g_motion, false),
+                          .passing = temporal::PictureOf(context, *g_passing, false),
+                          .output = temporal::PictureOf(context, *g_large, true),
                           .from = {w, h},
                           .to = {whole.w, whole.h},
                           .jitter = {g_open.jitter[0], g_open.jitter[1]},
@@ -385,9 +382,14 @@ void Reset(gpu::RenderContext& context) {
     fsr3::Reset();
     dlss::Reset();
     frame_between::Reset(context);
-    auto* device = static_cast<ID3D12Device*>(context.Native().device);
+    const temporal::Device device = temporal::DeviceOf(context);
     upscaling::g_available[upscaling::kFsr3] = fsr3::Available(device);
     upscaling::g_available[upscaling::kDlss] = dlss::Available(device);
+}
+
+void Stopping() {
+    fsr3::Reset();
+    dlss::Stop();
 }
 
 }  // namespace scene_pass

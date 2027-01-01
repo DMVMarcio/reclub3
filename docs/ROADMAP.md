@@ -101,7 +101,7 @@ All configurable in real time, on top of `gpu/render_hooks.h`:
   time and weather.
 - Done: what cars reflect is softened, in PC Options > Lighting (`src/game/paint_map.cpp`), against the stripes that ran over them.
 - Later: shadows of buildings and by the sun, light of lamps in the fog, depth of field, light trails.
-- Done: FSR 1 on the three renderers, FSR 3.1 and DLSS on Direct3D 12, in PC Options > Graphics (`src/game/scene_pass.cpp`,
+- Done: FSR 1 on the three renderers, FSR 3.1 and DLSS on Direct3D 12 and Vulkan, in PC Options > Graphics (`src/game/scene_pass.cpp`,
   `src/upscale/`). Motion comes from the camera and the poses of cars, traffic and trains (`src/game/motion.cpp`).
 - Later, for upscaling: movement of people and wheels, and a history for each player in split screen, which uses FSR 1 now.
 - Done: ray tracing on Direct3D 12 and Vulkan with a card that has DXR 1.1 or ray queries, in PC Options > Ray Tracing: shadows, occlusion, reflections in the wet
@@ -203,7 +203,7 @@ Limits of what exists, worth another look:
 
 Ideas, none of them looked into yet:
 - **Photo mode**: a loose camera, focus and filters. The free camera and the blurred background of replays are a start.
-- **Frame generation**: done with FSR 3 on any Direct3D 12 card, and with DLSS on the RTX 40 and 50 series, up to five pictures a
+- **Frame generation**: done with FSR 3 on any card, by Direct3D 12 or Vulkan, and with DLSS on the RTX 40 and 50 series, up to five pictures a
   frame. Missing: DLSS's with HDR output, whose picture its library would need in one of its own formats before ours is laid out.
 - **Quality by the card**: the launcher finds the graphics card and proposes the options.
 - Mods: the other sounds of the PS2 version. Memory of 128 MB, see 8. Steering with the mouse and the names of a Switch
@@ -288,7 +288,7 @@ Asked for by the user.
 ## Beyond the List: Other Systems
 
 Asked for by the user.
-- Done: **Linux**, native ([linux-port.md](../.claude/knowledge/linux-port.md)). Next: trials on real computers and the Steam Deck; HDR, and DLSS and FSR on Vulkan.
+- Done: **Linux**, native ([linux-port.md](../.claude/knowledge/linux-port.md)). With FSR 3, DLSS, frame generation and HDR. Next: trials on real computers and the Steam Deck.
 - **Android**, later: the same Vulkan renderer and SDL. Missing: the recompiled code for ARM, which the player would build on a computer, as a phone cannot be asked to
   compile it; controls by touch; textures in a format phones have; effects light enough.
 - **iOS**: not promised. Code built by the player cannot be loaded into an app there without signing it again.

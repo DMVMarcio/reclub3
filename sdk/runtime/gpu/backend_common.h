@@ -365,6 +365,10 @@ void EndDrawLine(CaptureLog& cap, const State& s, const Assembled& a, uint32_t c
 void CaptureShaders(CaptureLog& cap, const State& s, const Assembled& a, const DrawShaders& sh, const PixelKey& pk);
 // BGRA rows w x h as name.bmp
 void WriteBmp(const CaptureLog& cap, const char* name, const std::vector<uint8_t>& px, uint32_t w, uint32_t h);
+// Test runs: the window's pictures at the seconds of XBE_SHOTS ("17,18"), into XBE_SHOT_DIR as shot_17.bmp; those made
+// before that frame are shot_17_1.bmp and on. ShotDue once a present
+bool ShotDue();
+void SaveShot(uint32_t picture, const std::vector<uint8_t>& px, uint32_t w, uint32_t h);
 
 #ifdef _WIN32
 // the output showing monitor mon, false when no adapter has it; Windows' SDR brightness there in nits

@@ -26,5 +26,6 @@ void MakeTarget(bool depth, float& scale, uint32_t& samples, DXGI_FORMAT& format
 void Shift(float view[4], bool flat);  // a draw's viewport, moved a little each frame but for flat pictures
 bool Changed();                        // the settings, since the last call: its targets have another size
 void Reset(gpu::RenderContext& context);
+void Stopping();  // the renderer is about to go
 
 }  // namespace scene_pass

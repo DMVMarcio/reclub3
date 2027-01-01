@@ -11,7 +11,7 @@ enum Mode : uint32_t { kOff, kAutomatic, kAlways, kModes };
 inline constexpr const char* kNames[kModes] = {"OFF", "AUTOMATIC", "ALWAYS"};
 inline uint32_t g_mode = kOff;
 
-// FSR 3's on any card with Direct3D 12, DLSS's on the RTX 40 and 50 series, whose makers of pictures it needs
+// FSR 3's on any card, with Direct3D 12 or Vulkan, DLSS's on the RTX 40 and 50 series, whose makers of pictures it needs
 enum Method : uint32_t { kFsr3, kDlss, kMethods };
 inline constexpr const char* kMethodNames[kMethods] = {"FSR 3", "DLSS"};
 inline uint32_t g_method = kDlss;

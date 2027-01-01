@@ -63,6 +63,7 @@
 #include "game/worn_road.h"
 #include "gpu/render_hooks.h"
 #include "kernel/memory.h"
+#include "upscale/dlss.h"
 
 namespace {
 
@@ -194,7 +195,13 @@ public:
         static const ::Shaders shaders;
         return &shaders;
     }
-    void Stopping() override { ray_scene::Stop(); }
+    void Stopping() override {
+        ray_scene::Stop();
+        scene_pass::Stopping();
+    }
+    std::vector<std::string> VulkanExtensions(void* instance, void* physical) override {
+        return dlss::Extensions(instance, physical);
+    }
     void Reset(gpu::RenderContext& context) override {
         ambient_occlusion::Reset();
         materials::Reset();

@@ -6,6 +6,7 @@
 
 #include <filesystem>
 
+// The files beside the executable
 namespace library {
 
 inline std::filesystem::path Folder() {

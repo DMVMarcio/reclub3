@@ -238,10 +238,11 @@ sl::float3 Three(const float (&v)[3]) { return {v[0], v[1], v[2]}; }
 
 constexpr uint32_t kRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
-void Give(const temporal::Frame& s, ID3D12Resource* resource, sl::BufferType type, const sl::Extent& part) {
-    sl::Resource r{sl::ResourceType::eTex2d, resource, kRead};
+void Give(const temporal::Frame& s, const temporal::Picture& picture, sl::BufferType type, const sl::Extent& part) {
+    sl::Resource r{sl::ResourceType::eTex2d, picture.image, kRead};
     sl::ResourceTag tag{&r, type, sl::ResourceLifecycle::eValidUntilPresent, &part};
-    if (sl::FrameToken* token = Token(g_drawing)) Good(f.SetTagForFrame(*token, kView, &tag, 1, s.list), "a picture");
+    if (sl::FrameToken* token = Token(g_drawing))
+        Good(f.SetTagForFrame(*token, kView, &tag, 1, static_cast<ID3D12GraphicsCommandList*>(s.list)), "a picture");
 }
 
 }  // namespace
@@ -262,7 +263,9 @@ uint32_t Most() { return g_most; }
 
 // It takes a third of a second and a thread or two of its own, which whoever leaves the option off is spared: until it is
 // first wanted, that it is installed is all that is known
-bool Available(ID3D12Device* device) {
+bool Available(const temporal::Device& renderer) {
+    ID3D12Device* device = nullptr;
+    if (renderer.api == temporal::Device::Api::kD3D12) device = static_cast<ID3D12Device*>(renderer.device);
     g_offered = device;
     // a renderer just started has other queues, though Direct3D gives it the same device: what the libraries keep of the
     // last one's would be taken for its own
@@ -302,13 +305,14 @@ void Scene(const temporal::Frame& s, const Camera& c) {
     g_told = g_drawing;
 }
 
-void Shown(const temporal::Frame& s, ID3D12Resource* display, Place place) {
+void Shown(const temporal::Frame& s, const temporal::Picture& display, Place place) {
     if (!g_shows || g_told != g_drawing) return;
     const sl::Extent whole{0, 0, s.to.w, s.to.h}, window{place.y, place.x, s.to.w, s.to.h};
     Give(s, s.colour, sl::kBufferTypeHUDLessColor, whole);
     Give(s, display, sl::kBufferTypeUIAlpha, whole);
     sl::ResourceTag tag{nullptr, sl::kBufferTypeBackbuffer, sl::ResourceLifecycle{}, &window};
-    if (sl::FrameToken* token = Token(g_drawing)) Good(f.SetTagForFrame(*token, kView, &tag, 1, s.list), "the window");
+    if (sl::FrameToken* token = Token(g_drawing))
+        Good(f.SetTagForFrame(*token, kView, &tag, 1, static_cast<ID3D12GraphicsCommandList*>(s.list)), "the window");
 }
 
 void Ask(uint32_t pictures) { g_asked = pictures; }
@@ -331,20 +335,6 @@ void Drawing(uint32_t number) {
     Mark(sl::PCLMarker::eRenderSubmitStart, number);
 }
 
-}  // namespace dlss_frames
-
-#else
-
-namespace dlss_frames {
-bool Installed() { return false; }
-bool Available(ID3D12Device*) { return false; }
-uint32_t Most() { return 0; }
-gpu::FramePresenter* Presenter() { return nullptr; }
-void Scene(const temporal::Frame&, const Camera&) {}
-void Shown(const temporal::Frame&, ID3D12Resource*, Place) {}
-void Ask(uint32_t) {}
-uint32_t GameFrame() { return 0; }
-void Drawing(uint32_t) {}
 }  // namespace dlss_frames
 
 #endif

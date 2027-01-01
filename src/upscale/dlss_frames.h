@@ -13,10 +13,10 @@ inline constexpr const wchar_t* kLibraries[] = {L"sl.interposer.dll", L"sl.commo
 bool Installed();
 
 // render thread
-bool Available(ID3D12Device* device);  // of the renderer; as far as is known before it was wanted
-uint32_t Most();                       // pictures it can make for each frame, 0 while unknown
-gpu::FramePresenter* Presenter();      // starts the libraries, a moment's wait; null where they do not run
-struct Camera {                        // of the scene; rows are for vectors from the left
+bool Available(const temporal::Device& device);  // of the renderer; as far as is known before it was wanted
+uint32_t Most();                                 // pictures it can make for each frame, 0 while unknown
+gpu::FramePresenter* Presenter();                // starts the libraries, a moment's wait; null where they do not run
+struct Camera {                                  // of the scene; rows are for vectors from the left
     float to_clip[4][4], from_clip[4][4], to_last_clip[4][4], from_last_clip[4][4];
     float right[3], up[3], forward[3];
     float aspect;
@@ -27,7 +27,7 @@ struct Place {
     uint32_t x, y;  // of the picture in the window
 };
 // `display`: how much of each pixel is the display's, in one channel
-void Shown(const temporal::Frame& scene, ID3D12Resource* display, Place place);
+void Shown(const temporal::Frame& scene, const temporal::Picture& display, Place place);
 // how many pictures to make for the frame to be shown, 0 for none
 void Ask(uint32_t pictures);
 

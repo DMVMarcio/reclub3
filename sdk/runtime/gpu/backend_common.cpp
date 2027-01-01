@@ -6,10 +6,12 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -1032,6 +1034,41 @@ void WriteBmp(const CaptureLog& cap, const char* name, const std::vector<uint8_t
     fwrite(hd, 1, kBmpHeaderBytes, f);
     fwrite(px.data(), 1, px.size(), f);
     fclose(f);
+}
+
+namespace {
+const auto g_started = std::chrono::steady_clock::now();
+struct {
+    CaptureLog to;
+    std::vector<int> seconds;  // still to come, the next one last
+    int now = 0;
+} g_shots;
+}  // namespace
+
+bool ShotDue() {
+    static const bool asked = [] {
+        const char *at = std::getenv("XBE_SHOTS"), *dir = std::getenv("XBE_SHOT_DIR");
+        if (!at || !dir) return false;
+        g_shots.to.dir = dir;
+        for (char* end; *at; at = *end ? end + 1 : end) {
+            g_shots.seconds.push_back(int(std::strtol(at, &end, 10)));
+            if (end == at) break;
+        }
+        std::sort(g_shots.seconds.rbegin(), g_shots.seconds.rend());
+        return true;
+    }();
+    if (!asked || g_shots.seconds.empty() ||
+        std::chrono::steady_clock::now() - g_started < std::chrono::seconds(g_shots.seconds.back()))
+        return false;
+    g_shots.now = g_shots.seconds.back();
+    g_shots.seconds.pop_back();
+    return true;
+}
+
+void SaveShot(uint32_t picture, const std::vector<uint8_t>& px, uint32_t w, uint32_t h) {
+    std::string name = "shot_" + std::to_string(g_shots.now);
+    if (picture) name += "_" + std::to_string(picture);
+    WriteBmp(g_shots.to, name.c_str(), px, w, h);
 }
 
 #ifdef _WIN32

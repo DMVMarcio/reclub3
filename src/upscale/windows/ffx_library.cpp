@@ -1,4 +1,4 @@
-#include "upscale/ffx_library.h"
+#include "upscale/windows/ffx_library.h"
 
 #ifdef MC3_FSR3
 
