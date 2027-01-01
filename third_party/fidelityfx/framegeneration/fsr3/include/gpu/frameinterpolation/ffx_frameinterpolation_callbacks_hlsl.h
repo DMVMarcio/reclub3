@@ -548,22 +548,22 @@ FfxFloat32x2 LoadInputMotionVector(FfxInt32x2 iPxDilatedMotionVectorPos)
 // declare UAVs and UAV accessors
 ///////////////////////////////////////////////
 #if defined(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_MASK) && defined(FFX_FRAMEINTERPOLATION_BIND_UAV_OUTPUT)
-    RWTexture2D<FfxFloat32x3> rw_output          FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_OUTPUT);
-    RWTexture2D<FfxFloat32>   rw_inpainting_mask FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_MASK);
+    [[vk::image_format("unknown")]] RWTexture2D<FfxFloat32x4> rw_output          FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_OUTPUT);
+    [[vk::image_format("r8")]] RWTexture2D<FfxFloat32>   rw_inpainting_mask FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_MASK);
 
     FfxFloat32x4 RWLoadFrameinterpolationOutput(FFX_PARAMETER_IN FfxInt32x2 iPxPos)
     {
-        return FfxFloat32x4(rw_output[iPxPos], rw_inpainting_mask[iPxPos]);
+        return FfxFloat32x4(rw_output[iPxPos].rgb, rw_inpainting_mask[iPxPos]);
     }
 
     void StoreFrameinterpolationOutput(FFX_PARAMETER_IN FfxInt32x2 iPxPos, FFX_PARAMETER_IN FfxFloat32x4 val)
     {
-        rw_output[iPxPos] = val.rgb;
+        rw_output[iPxPos] = FfxFloat32x4(val.rgb, 1);
         rw_inpainting_mask[iPxPos] = val.a;
     }
 
 #elif defined(FFX_FRAMEINTERPOLATION_BIND_UAV_OUTPUT)
-    RWTexture2D<FfxFloat32x4> rw_output FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_OUTPUT);
+    [[vk::image_format("unknown")]] RWTexture2D<FfxFloat32x4> rw_output FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_OUTPUT);
 
     FfxFloat32x4 RWLoadFrameinterpolationOutput(FFX_PARAMETER_IN FfxInt32x2 iPxPos)
     {
@@ -577,7 +577,7 @@ FfxFloat32x2 LoadInputMotionVector(FfxInt32x2 iPxDilatedMotionVectorPos)
 #endif
 
 #ifdef FFX_FRAMEINTERPOLATION_BIND_UAV_DILATED_MOTION_VECTORS
-    RWTexture2D<FfxFloat32x2> rw_dilated_motion_vectors FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_DILATED_MOTION_VECTORS);
+    [[vk::image_format("rg16f")]] RWTexture2D<FfxFloat32x2> rw_dilated_motion_vectors FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_DILATED_MOTION_VECTORS);
 
     FfxFloat32x2 RWLoadDilatedMotionVectors(FFX_PARAMETER_IN FfxInt32x2 iPxPos)
     {
@@ -651,7 +651,7 @@ FfxFloat32x2 LoadInputMotionVector(FfxInt32x2 iPxDilatedMotionVectorPos)
 #endif
 
 #ifdef FFX_FRAMEINTERPOLATION_BIND_UAV_DISOCCLUSION_MASK
-    RWTexture2D<FfxFloat32x2> rw_disocclusion_mask FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_DISOCCLUSION_MASK);
+    [[vk::image_format("rg8")]] RWTexture2D<FfxFloat32x2> rw_disocclusion_mask FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_DISOCCLUSION_MASK);
 
     FfxFloat32x2 RWLoadDisocclusionMask(FFX_PARAMETER_IN FfxInt32x2 iPxPos)
     {
@@ -771,19 +771,19 @@ FfxFloat32x2 LoadInputMotionVector(FfxInt32x2 iPxDilatedMotionVectorPos)
     defined(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_11)   && \
     defined(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_12)
 
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid0   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_0);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid1   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_1);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid2   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_2);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid3   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_3);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid4   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_4);
-    globallycoherent RWTexture2D<FfxFloat32x4>  rw_inpainting_pyramid5   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_5);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid6   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_6);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid7   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_7);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid8   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_8);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid9   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_9);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid10  FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_10);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid11  FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_11);
-    RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid12  FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_12);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid0   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_0);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid1   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_1);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid2   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_2);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid3   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_3);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid4   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_4);
+    [[vk::image_format("rgba16f")]] globallycoherent RWTexture2D<FfxFloat32x4>  rw_inpainting_pyramid5   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_5);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid6   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_6);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid7   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_7);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid8   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_8);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid9   FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_9);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid10  FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_10);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid11  FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_11);
+    [[vk::image_format("rgba16f")]] RWTexture2D<FfxFloat32x4>                   rw_inpainting_pyramid12  FFX_DECLARE_UAV(FFX_FRAMEINTERPOLATION_BIND_UAV_INPAINTING_PYRAMID_MIPMAP_12);
 
 
     FfxFloat32x4 RWLoadInpaintingPyramid(FFX_PARAMETER_IN FfxInt32x2 iPxPos, FFX_PARAMETER_IN FfxUInt32 index)

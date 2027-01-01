@@ -208,31 +208,31 @@ FfxInt32x2 OpticalFlowHistogramMaxVelocity()
 
     // UAV declarations
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT
-        RWTexture2D<FfxUInt32>                   rw_optical_flow_input               FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT);
+        [[vk::image_format("r8ui")]] RWTexture2D<FfxUInt32>                   rw_optical_flow_input               FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_1
-        globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_1       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_1);
+        [[vk::image_format("r8ui")]] globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_1       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_1);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_2
-        globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_2       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_2);
+        [[vk::image_format("r8ui")]] globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_2       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_2);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_3
-        globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_3       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_3);
+        [[vk::image_format("r8ui")]] globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_3       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_3);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_4
-        globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_4       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_4);
+        [[vk::image_format("r8ui")]] globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_4       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_4);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_5
-        globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_5       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_5);
+        [[vk::image_format("r8ui")]] globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_5       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_5);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_6
-        globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_6       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_6);
+        [[vk::image_format("r8ui")]] globallycoherent RWTexture2D<FfxUInt32>  rw_optical_flow_input_level_6       FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_INPUT_LEVEL_6);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW
-        RWTexture2D<FfxInt32x2>                   rw_optical_flow                     FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW);
+        [[vk::image_format("rg16i")]] RWTexture2D<FfxInt32x2>                   rw_optical_flow                     FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_NEXT_LEVEL
-        RWTexture2D<FfxInt32x2>                   rw_optical_flow_next_level          FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_NEXT_LEVEL);
+        [[vk::image_format("rg16i")]] RWTexture2D<FfxInt32x2>                   rw_optical_flow_next_level          FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_NEXT_LEVEL);
     #endif
     #if defined FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_ADDITIONAL_INFO
         RWTexture2D<FfxUInt32x2>                  rw_optical_flow_additional_info     FFX_DECLARE_UAV(FFX_OPTICALFLOW_BIND_UAV_OPTICAL_FLOW_ADDITIONAL_INFO);
