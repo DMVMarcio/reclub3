@@ -18,8 +18,10 @@
 #include "core/log.h"
 #include "game/menus.h"
 #include "game/net_session.h"
+#include "game/traffic_cars.h"
 
 using namespace net_session;
+using namespace traffic_cars;
 using menus::ThisCall;
 using net_motion::DistanceSquared;
 using net_motion::Finite;
@@ -31,45 +33,11 @@ namespace {
 // of a game config
 constexpr uint32_t kPolice = 0x10A, kHasTraffic = 0x10B, kHasPeople = 0x10C, kHasArea = 0x10F;
 
-// the traffic manager's
-constexpr uint32_t kModels = 0x30, kModelCount = 0x34;
-constexpr uint32_t kWantedNet = 0x78;  // int[2]: the cars it spawns up to in a network game, by kind of city
-constexpr uint32_t kSlotCount = 0x12C, kSlots0 = 0x130, kSlotSize = 0x21C;
+constexpr uint32_t kWantedNet =
+    0x78;  // int[2] of the traffic manager: the cars it spawns up to in a network game, by kind of city
 constexpr uint32_t kStopped = 0x144;
 
-// a traffic car's
-constexpr uint32_t kDrawn = 0x10;    // the part of it that is drawn
-constexpr uint32_t kInLevel = 0x2C;  // uint16: its number in the physics' world, 0xFFFF for none
-constexpr uint32_t kPlace = 0x34, kPlaceBefore = 0x74;
-constexpr uint32_t kKeptA = 0xA8, kKeptB = 0xAD;  // what holds it from being taken away
-constexpr uint32_t kParked = 0xC4;
-constexpr uint32_t kRoadPos = 0xC8, kAhead = 0xD4, kSpeed = 0xE0;
-constexpr uint32_t kChassis = 0xEC;  // what leans on the springs
-constexpr uint32_t kLane = 0xFC;
-constexpr uint32_t kModel = 0x138, kHit = 0x13C;  // a phCollider while it is thrown about, 0 while it drives
-constexpr uint32_t kMotion = 0x10, kVelocity = 0x44, kSpin = 0x50;  // of a phCollider, and of that
-constexpr uint32_t kWheels = 0x140;                                 // uint16: how far round, 128 to a turn
-constexpr uint32_t kPool = 0x5C;         // of the model: its free cars, {array, uint16 count, uint16 room}
-constexpr uint32_t kWheelTurns = 0x278;  // of the model: those of them in a metre
-constexpr uint32_t kLamps = 0x146;
-constexpr uint32_t kColour = 0x16C, kPaint = 0x16E;
-
-constexpr uint32_t kSpawn = 0x6AE40;         // thiscall(slot or -1, model, lane, 0.0f along it, colour) on the manager
-constexpr uint32_t kSetDetail = 0x71BA0;     // thiscall() on a car
-constexpr uint32_t kDespawn = 0x79AB0;       // thiscall() on a car
-constexpr uint32_t kUpdateHit = 0x79BB0;     // thiscall(seconds) on a car
-constexpr uint32_t kThrow = 0x734E0;         // thiscall() on a car: from now on it is thrown about
-constexpr uint32_t kSettle = 0x794D0;        // thiscall() on a car: no longer
-constexpr uint32_t kPutCollider = 0x2A35A0;  // thiscall(matrix) on a phCollider
-constexpr uint32_t kSetVelocity = 0x3432B0, kSetSpin = 0x343300;  // thiscall(vector) on a phInertialCS
-constexpr uint32_t kLevel = 0x5580F0,
-                   kMoved = 0x20;    // the physics' world; of its vtable, thiscall(number): it has moved
-constexpr uint32_t kLean = 0x76980;  // thiscall() on a car: its chassis after it has moved
-constexpr uint32_t kCells = 0x5587D8, kMoveCell = 0x2B74B0;  // thiscall(car): where in the city it is
-
-constexpr uint32_t kLanes = 0x3C, kLaneCount = 0x38, kLaneSize = 20, kLaneFlags = 0x12;  // of the roads
-
-constexpr unsigned kLanesTried = 4, kSpawnsAFrame = 6;
+constexpr unsigned kSpawnsAFrame = 6;
 constexpr double kGone = 0.25;      // seconds without a car in the snapshots
 constexpr double kSilence = 3;      // seconds without any, after which everyone goes on alone
 constexpr double kUntold = 0.6;     // seconds a car that somebody else hit goes its own way until word of it comes
@@ -108,27 +76,11 @@ net_motion::Clock g_clock{0.065, 0.220};
 net_motion::Playhead g_playhead;
 double g_heard = 0;  // the last snapshot of this city
 double g_shown = 0;  // the last frame
-uint16_t g_good_lane = 0;
 
 // The other players' are asked for in every city, and in a race that has any
 bool Wanted() {
     if (!Online() || !party::g_shared_traffic || party::Now().members < 2) return false;
     return OpenCity() || party::GetRaceSettings().traffic != 0;
-}
-
-uint32_t CarAt(uint32_t manager, uint32_t slot) { return R32(manager + kSlots0) + slot * kSlotSize; }
-uint32_t Slots(uint32_t manager) {
-    return R32(manager + kSlots0) ? std::min<uint32_t>(G<uint16_t>(manager + kSlotCount), party_npcs::kMaxTrafficSlots)
-                                  : 0;
-}
-
-// drawn, as the game asks it at 0x92D20, or driving where nobody looks
-bool There(uint32_t car) {
-    if (!R32(car + kModel)) return false;
-    const uint32_t drawn = car + kDrawn, list = R32(drawn + 0x10);
-    if (list && (R32(drawn + 4) || R32(drawn + 8) || R32(list + 0x1C) == drawn)) return true;
-    return G<uint16_t>(car + kInLevel) != 0xFFFF &&
-           (R32(car + kLane) || R32(car + kParked) == 1 || R32(car + kChassis));
 }
 
 void CountCars(uint32_t manager) {
@@ -137,76 +89,10 @@ void CountCars(uint32_t manager) {
     frame_parts::g_counts[frame_parts::kTrafficCars] = cars;
 }
 
-int ModelOf(uint32_t manager, uint32_t car) {
-    const uint32_t models = R32(manager + kModels), count = std::min<uint32_t>(G<uint16_t>(manager + kModelCount), 255);
-    for (uint32_t i = 0; models && i < count; i++)
-        if (R32(models + i * 4) == R32(car + kModel)) return int(i);
-    return -1;
-}
-
-uint16_t LaneOf(uint32_t car) {
-    const uint32_t roads = R32(kRoadGraph), first = roads ? R32(roads + kLanes) : 0, lane = R32(car + kLane);
-    return first && lane >= first ? uint16_t((lane - first) / kLaneSize) : uint16_t(0);
-}
-
-// 0x71F65: the game puts no car on a lane with one of these flags
-bool Takes(uint32_t lane) {
-    const uint32_t roads = R32(kRoadGraph), first = roads ? R32(roads + kLanes) : 0;
-    return first && lane < G<uint16_t>(roads + kLaneCount) &&
-           !(G<uint8_t>(first + lane * kLaneSize + kLaneFlags) & 0x22);
-}
-
-// Waits in its model's list of those that can be made. It keeps its model there
-bool Free(uint32_t car) {
-    const uint32_t pool = R32(R32(car + kModel) + kPool), cars = pool ? R32(pool) : 0;
-    for (uint32_t i = 0; cars && i < G<uint16_t>(pool + 4); i++)
-        if (R32(cars + i * 4) == car) return true;
-    return false;
-}
-
-// A free one must not go again: the game would write it into the list twice, and in the end past the list's memory
-void Remove(X86Context& ctx, uint32_t car) {
-    if (!R32(car + kModel) || Free(car)) return;
-    W32(car + kParked, 0);
-    G<uint8_t>(car + kKeptB) = 0;
-    W32(car + kKeptA, 0);
-    ThisCall(ctx, kDespawn, car, {});
-}
-
 void RemoveAll(X86Context& ctx, uint32_t manager) {
     for (uint32_t i = 0; i < Slots(manager); i++)
         if (There(CarAt(manager, i))) Remove(ctx, CarAt(manager, i));
     g_copies = {};
-}
-
-Sample Standing(uint32_t car) {
-    const net_motion::Pose place = ReadPose(car + kPlace);
-    Sample at{.pos = place.pos, .turn = Turn(place)};
-    if (const uint32_t body = R32(car + kHit))
-        if (const uint32_t motion = R32(body + kMotion)) {
-            at.vel = ReadVec(motion + kVelocity);
-            at.spin = ReadVec(motion + kSpin);
-        }
-    return at;
-}
-
-// What the game does at 0x78AB5 once it has moved one. Without it everyone drives through the car where it is seen, and
-// into it where it is not.
-void TellLevel(X86Context& ctx, uint32_t car) {
-    const uint32_t level = R32(kLevel), number = G<uint16_t>(car + kInLevel);
-    if (level && number != 0xFFFF) ThisCall(ctx, R32(R32(level) + kMoved), level, {number});
-    if (const uint32_t cells = R32(kCells)) ThisCall(ctx, kMoveCell, cells, {car});
-}
-
-// Puts one that is thrown about, with its speed
-void PutBody(X86Context& ctx, uint32_t body, const Sample& at) {
-    GuestMatrix matrix(ctx, net_motion::At(at.pos, at.turn));
-    ThisCall(ctx, kPutCollider, body, {matrix.Address()});
-    if (const uint32_t motion = R32(body + kMotion)) {
-        GuestMatrix vectors(ctx, {.right = at.vel, .up = at.spin});
-        ThisCall(ctx, kSetVelocity, motion, {vectors.Address()});
-        ThisCall(ctx, kSetSpin, motion, {vectors.Address() + 12});
-    }
 }
 
 bool PlayerHereIsNearest(const Vec3& pos) {
@@ -311,24 +197,9 @@ void Give(uint32_t manager, uint8_t city) {
 
 // Makes the car here. Any lane does, for it is put in its place at once; its own first, as it knows its lights
 int Spawn(X86Context& ctx, uint32_t manager, uint32_t slot, const party_npcs::TrafficCar& car) {
-    if (car.model >= G<uint16_t>(manager + kModelCount)) return -1;
-    std::array<uint32_t, kLanesTried> lanes{};
-    size_t count = 0;
-    for (uint32_t lane : {uint32_t(car.lane), uint32_t(g_good_lane)})
-        if (Takes(lane)) lanes[count++] = lane;
-    for (uint32_t lane = 0; lane < 256 && count < lanes.size(); lane++)
-        if (Takes(lane)) lanes[count++] = lane;
-    for (uint32_t at : {slot, 0xFFFFFFFFu}) {
-        for (size_t i = 0; i < count; i++) {
-            const int made = int(ThisCall(ctx, kSpawn, manager, {at, car.model, lanes[i], 0, car.paint & 15u}));
-            if (made < 0 || uint32_t(made) >= Slots(manager)) continue;
-            g_good_lane = uint16_t(lanes[i]);
-            G<uint8_t>(CarAt(manager, uint32_t(made)) + kPaint) = uint8_t(car.paint >> 4);
-            return made;
-        }
-    }
-    LOG_FIRST(8, "net_npcs: no room for a car of model %u", unsigned(car.model));
-    return -1;
+    const int made = Make(ctx, manager, slot, car.model, car.lane, car.paint & 15u);
+    if (made >= 0) G<uint8_t>(CarAt(manager, uint32_t(made)) + kPaint) = uint8_t(car.paint >> 4);
+    return made;
 }
 
 void Listen(X86Context& ctx, uint32_t manager, uint8_t city, double now) {
@@ -664,6 +535,7 @@ X86_EXTERN_FUNC(__imp__sub_0006CC90);
 X86_FUNC(sub_0006CC90) {
     cost::Scope scope(cost::kTitle, frame_parts::kTraffic);
     const uint32_t manager = ctx.ecx;
+    traffic_cars::Ran(manager);
     const uint8_t city = City();
     if (manager && cost::g_on) CountCars(manager);
     if (!manager || !Online() || !party::g_shared_traffic || city == party::kNoCity)
@@ -703,6 +575,7 @@ namespace net_npcs {
 
 void Tick(uint32_t stage) {
     party_npcs::Pump();
+    traffic_cars::Tick(stage);
     if (stage != kCityStage && g_manager) Forget();
 }
 
