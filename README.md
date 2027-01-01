@@ -76,7 +76,7 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 ### Next-Gen Visual Enhancements (All Optional)
 - **Ray Tracing (D3D12):** Toggleable Ray Traced Shadows, Ambient Occlusion, Road Reflections, Car Reflections, and Bounced Light.
 - **Upscaling:** **FSR 1** (any GPU/API), **FSR 3** (any GPU, D3D12), and **DLSS** (NVIDIA RTX, D3D12, downloaded on demand in the launcher).
-- **Frame Generation:** **FSR 3** on any DirectX 12 card (RTX 20/30, AMD and Intel included), and **DLSS** on the RTX 40 and 50 series (up to 6X on the 50), off by default, with an Automatic mode for monitors faster than the computer.
+- **Frame Generation:** **FSR 3** on any DirectX 12 card (RTX 20/30, AMD and Intel included), from 1.5X to 4X, and **DLSS** on the RTX 40 and 50 series (up to 6X on the 50), off by default, with an Automatic mode for monitors faster than the computer.
 - **Lighting & Atmosphere:** Dynamic headlights/street lamps/tail lamps/neon, headlight & lamp shadows, volumetric light beams & beam shadows, distance fog, HDR lighting, natural glow, sun & moon with dynamic shadows and god rays, bounced neon/window light, volumetric clouds, ground mist, stars & far city lights.
 - **Weather & Surfaces:** Lit rain drops, puddle splashes (blocked under roofs/bridges), wet car droplets, lightning, puddles, PBR car paint clearcoat, surface relief & detail grain, parallax window depth, sharp scratches & broken glass, street steam, leaves & litter, swaying trees, volumetric foliage, interactive grass tufts, and pedestrian physics/density.
 - **HD UI & Race Display:** Redrawn high-resolution text, button icons, menu images, brand logos, speed gauges (`mph` / `km/h`), and corrected **Map Alignment**.

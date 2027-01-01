@@ -418,6 +418,9 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
   rests at the monitor's 75 Hz with the same frame times as with the option off.
   The player's car from its side at 25 and 50 fps of the game's own: whole in the pictures made, with no second bumper and no torn puddles;
   at 25, a thin piece of road right behind a tyre still has the neon of another place.
+  Its levels, built from AMD's source: 60 fps of the game become 90 at 1.5X (one every 11.1 ms, spread of 1 to 1.4 ms), 120 at 2X, 180 at 3X
+  and 240 at 4X (one every 4.2 ms, spread of 1 to 1.5 ms), changed while driving. The pictures of 1.5X, 3X and 4X looked at alone, and 1.5X and
+  4X under Direct3D's validation without errors. DLSS was asked for 4X and took it, but makes nothing without the window's focus, as in these runs.
 - Frame generation with DLSS, Direct3D 12 at 1920x1080 on an RTX 5070: 60 fps become 120 with NVIDIA's released libraries, and with their
   development build, which works without the window's focus, 40 become 80 and 60 become 240 at 4X. Its pictures looked at alone in the city:
   the display and number plates sharp. With DLSS upscaling and without; off, on, to FSR 3 and back, a change of renderer and of the window's

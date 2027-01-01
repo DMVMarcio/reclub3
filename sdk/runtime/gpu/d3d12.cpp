@@ -619,13 +619,13 @@ private:
     // g_frame_pairs: the swap chain is the pacer's, which copies these to it
     ComPtr<ID3D12CommandQueue> pair_queue_;
     std::unique_ptr<FramePacer> pacer_;
-    ComPtr<ID3D12Resource> pair_[2 * FramePacer::kImages];
+    ComPtr<ID3D12Resource> pair_[FramePacer::kMost * FramePacer::kGroups];  // the frame first in each group
     uint32_t pair_next_ = 0;
-    uint64_t pair_free_ = 0;  // the pacer is done with the pictures of the next pair
+    uint64_t pair_free_ = 0;  // the pacer is done with the pictures of the next group
     FramePresenter* presenter_ = nullptr;  // the swap chain is its own
     void SwitchPairs(bool on, FramePresenter* presenter);
-    bool EnsurePairs();
-    void PresentPair(Pic* between, Pic* shown);
+    bool EnsurePairs(size_t count);
+    void DrawGroup(const MadePictures& made, Pic* shown);
     ComPtr<ID3D12Resource> bb_[kFrames];
     ComPtr<ID3D12Fence> fence_;
     HANDLE event_ = nullptr;
@@ -895,7 +895,7 @@ void D3D12Backend::CreateHeaps() {
     srv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount, true, srv_heap_);
     smp_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, kSamplerCount, true, smp_heap_);
     static_assert(kOutRtv >= kRtvCount + kFrames);
-    rtv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kPairRtv + 2 * FramePacer::kImages, false, rtv_heap_);
+    rtv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kPairRtv + FramePacer::kMost * FramePacer::kGroups, false, rtv_heap_);
     dsv_inc_ = CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsv_heap_);
     CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1, true, ui_heap_);
     for (uint32_t i = kRtvCount; i-- > 0;) free_rtv_.push_back(i);
@@ -3050,16 +3050,16 @@ void D3D12Backend::SwitchPairs(bool on, FramePresenter* presenter) {
     LOGR("d3d12: frames are shown %s", pacer_ ? "in pairs" : presenter_ ? "by a library" : "one by one");
 }
 
-bool D3D12Backend::EnsurePairs() {
-    if (pair_[0]) return true;
+// the pictures of the next group, `count` with the frame
+bool D3D12Backend::EnsurePairs(size_t count) {
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC d = Texture2DDesc(hdr_out_ ? kHdr10Format : kBgra, bb_w_, bb_h_);
     d.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    for (uint32_t i = 0; i < std::size(pair_); i++) {
+    for (uint32_t i = pair_next_; i < pair_next_ + count; i++) {
+        if (pair_[i]) continue;
         if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr,
                                                  IID_PPV_ARGS(&pair_[i])))) {
             LOGE("d3d12: no %ux%u pictures for pairs of frames", bb_w_, bb_h_);
-            for (auto& p : pair_) p.Reset();
             return false;
         }
         dev_->CreateRenderTargetView(pair_[i].Get(), nullptr, Cpu(rtv_heap_.Get(), kPairRtv + i, rtv_inc_));
@@ -3212,15 +3212,15 @@ void D3D12Backend::DrawFrame(Pic* shown, ID3D12Resource* to, uint32_t view) {
 }
 
 // recorded and handed to the pacer; the frame first, whose interface the other one shows again
-void D3D12Backend::PresentPair(Pic* between, Pic* shown) {
+void D3D12Backend::DrawGroup(const MadePictures& made, Pic* shown) {
     const uint32_t at = pair_next_;
     DrawFrame(shown, pair_[at].Get(), kPairRtv + at);
-    if (between) {
+    ui_again_ = true;
+    for (uint32_t i = 0; i < made.count; i++) {
         Begin();
-        ui_again_ = true;
-        DrawFrame(between, pair_[at + 1].Get(), kPairRtv + at + 1);
-        ui_again_ = false;
+        DrawFrame(static_cast<Pic*>(made.made[i].picture), pair_[at + 1 + i].Get(), kPairRtv + at + 1 + i);
     }
+    ui_again_ = false;
 }
 
 // HDR OUTPUT's frame and panel targets at the back buffers' size
@@ -3342,12 +3342,14 @@ void D3D12Backend::Present(const Surface& front) {
     if (ramp_dirty_) UploadGammaRamp();
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
-    const bool pairs = pacer_ && EnsurePairs();
-    Pic* between = (pairs || presenter_) && shown && hooks_ ? static_cast<Pic*>(hooks_->Between(*this, *shown)) : nullptr;
+    const bool pairs = pacer_ && EnsurePairs(1);
+    MadePictures made;
+    if ((pairs || presenter_) && shown && hooks_) made = hooks_->Between(*this, *shown);
+    if (made.count && !EnsurePairs(made.count + 1)) made = {};
     clock_.Mark(cost::kShown);
     if (pairs) {
         queue_->Wait(pacer_->Done(), pair_free_);
-        PresentPair(between, shown);
+        DrawGroup(made, shown);
     } else if (!pacer_) {
         const uint32_t bi = swap_->GetCurrentBackBufferIndex();
         DrawFrame(shown, bb_[bi].Get(), kRtvCount + bi);
@@ -3366,9 +3368,16 @@ void D3D12Backend::Present(const Surface& front) {
         cost::Scope waits(cost::kRenderer, cost::kWaits);
         const UINT interval = vsync ? 1 : 0, flags = !vsync && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
         if (pairs) {
-            pair_free_ = pacer_->Show({between ? pair_[pair_next_ + 1].Get() : nullptr, pair_[pair_next_].Get(),
-                                       fence_.Get(), fence_value_, interval, flags});
-            pair_next_ = (pair_next_ + 2) % uint32_t(std::size(pair_));
+            FramePacer::Group group{.alone = !made.count,
+                                    .fence = fence_.Get(),
+                                    .drawn = fence_value_,
+                                    .interval = interval,
+                                    .flags = flags};
+            for (uint32_t i = 0; i < made.count; i++)
+                group.pictures[group.count++] = {pair_[pair_next_ + 1 + i].Get(), made.made[i].after};
+            if (made.frame_shown) group.pictures[group.count++] = {pair_[pair_next_].Get(), made.frame_after};
+            pair_free_ = pacer_->Show(group);
+            pair_next_ = (pair_next_ + FramePacer::kMost) % uint32_t(std::size(pair_));
         } else if (!pacer_) {
             if (presenter_) presenter_->Presenting(true);
             swap_->Present(interval, flags);

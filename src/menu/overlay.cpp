@@ -133,6 +133,7 @@ Rows Details() {
     }
     if (frame_generation::Usable() != frame_generation::kOff)
         add("FRAME GENERATION", std::string(frame_generation::kMethodNames[frame_generation::UsableMethod()]) + " " +
+                                    frame_generation::MultiplierName() + " " +
                                     Word(frame_generation::g_working ? "ON" : "RESTING"));
     add("RENDERER", app::RendererName(app::Get().renderer));
     const usage::Reading u = usage::Get();

@@ -7,6 +7,9 @@ What `sdk/` brings has its own list, `sdk/THIRD_PARTY.txt`. This one covers what
 `src/upscale/fsr1.cpp` is a port of FSR 1 to this renderer. The build downloads `amd_fidelityfx_dx12.dll` and its headers from
 AMD's repository, https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, release v1.1.4.
 
+`third_party/fidelityfx` holds the frame generation of FSR 3.1 and what it needs, from the FSR SDK 2.4.0 of the same repository, under
+the licence in its `license.txt`. Changed for this port: the time of each generated frame is free, and one without an output is left out.
+
 Copyright (C) 2024 Advanced Micro Devices, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files

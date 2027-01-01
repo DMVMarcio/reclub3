@@ -12,6 +12,10 @@ Living changelog maintained continuously across chats and AI agents.
 
 ## [Unreleased]
 
+### Added
+
+- Frame generation level to choose, for both methods: FSR 3 from 1.5X to 4X on any DirectX 12 card, DLSS from 2X to what the card can do.
+
 ### Fixed
 
 - Low mist and light beams no longer darken the right and bottom edges of the picture.

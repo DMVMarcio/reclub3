@@ -42,15 +42,15 @@ FramePacer::~FramePacer() {
     CloseHandle(event_);
 }
 
-uint64_t FramePacer::Show(const Pair& pair) {
+uint64_t FramePacer::Show(const Group& group) {
     const auto handed = Clock::now();
     std::unique_lock hold(lock_);
     changed_.wait(hold, [this] { return !next_; });
-    next_ = pair;
+    next_ = group;
     next_->handed = handed;
     changed_.notify_all();
     // with nothing to keep a rhythm between, the renderer waits for the monitor as it always does
-    if (!pair.between) changed_.wait(hold, [this] { return !next_ && !showing_; });
+    if (group.alone) changed_.wait(hold, [this] { return !next_ && !showing_; });
     return shown_;
 }
 
@@ -77,7 +77,7 @@ void FramePacer::Until(Clock::time_point at) {
     while (Clock::now() < at) std::this_thread::yield();
 }
 
-void FramePacer::Put(ID3D12Resource* image, const Pair& pair) {
+void FramePacer::Put(ID3D12Resource* image, const Group& group) {
     const size_t turn = size_t(puts_ % kLists);
     if (alloc_done_[turn] > fence_->GetCompletedValue()) fence_->SetEventOnCompletion(alloc_done_[turn], nullptr);
     ComPtr<ID3D12Resource> back;
@@ -94,49 +94,51 @@ void FramePacer::Put(ID3D12Resource* image, const Pair& pair) {
     ID3D12CommandList* lists[] = {list_.Get()};
     queue_->ExecuteCommandLists(1, lists);
     queue_->Signal(fence_.Get(), alloc_done_[turn] = ++puts_);
-    swap_->Present(pair.interval, pair.flags);
+    swap_->Present(group.interval, group.flags);
 }
 
-void FramePacer::ShowNow(const Pair& pair) {
-    if (!pair.between) {  // the GPU's to wait for, as it is without a pacer
-        queue_->Wait(pair.fence, pair.drawn);
+void FramePacer::ShowNow(const Group& group) {
+    if (group.alone) {  // the GPU's to wait for, as it is without a pacer
+        queue_->Wait(group.fence, group.drawn);
         last_drawn_ = Clock::now();
-        Put(pair.frame, pair);
+        Put(group.pictures[0].image, group);
         g_frames_shown++;
         return;
     }
-    if (pair.fence->GetCompletedValue() < pair.drawn) {
-        pair.fence->SetEventOnCompletion(pair.drawn, event_);
+    if (group.fence->GetCompletedValue() < group.drawn) {
+        group.fence->SetEventOnCompletion(group.drawn, event_);
         WaitForSingleObject(event_, INFINITE);
     }
     const auto now = Clock::now();
     constexpr float kLongest = 0.2f;  // seconds; past it the game stood still
     const auto since = [&](Clock::time_point t) { return std::min(std::chrono::duration<float>(now - t).count(), kLongest); };
     // the GPU was at it since this frame was handed over, or since it was done with the last one, at most
-    busy_ += (since(std::max(pair.handed, last_drawn_)) * 1000 - busy_) * 0.1f;
+    busy_ += (since(std::max(group.handed, last_drawn_)) * 1000 - busy_) * 0.1f;
     g_frame_pairs_busy = busy_;
     usual_ += (since(last_drawn_) - usual_) * 0.15f;
     last_drawn_ = now;
-    Put(pair.between, pair);
-    Until(now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(usual_ / 2)));
-    Put(pair.frame, pair);
-    g_frames_shown += 2;
+    for (int i = 0; i < group.count; i++) {
+        const std::chrono::duration<float> after(usual_ * group.pictures[i].after);
+        Until(now + std::chrono::duration_cast<Clock::duration>(after));
+        Put(group.pictures[i].image, group);
+        g_frames_shown++;
+    }
 }
 
 void FramePacer::Run() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     for (;;) {
-        Pair pair;
+        Group group;
         {
             std::unique_lock hold(lock_);
             changed_.wait(hold, [this] { return next_ || leave_; });
             if (!next_) return;
-            pair = *next_;
+            group = *next_;
             next_.reset();
             showing_ = true;
         }
         changed_.notify_all();
-        if (list_) ShowNow(pair);
+        if (list_) ShowNow(group);
         {
             std::lock_guard hold(lock_);
             showing_ = false;

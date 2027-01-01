@@ -37,6 +37,47 @@ function(fetch_files ok base folder)
     endforeach()
 endfunction()
 
+# FSR 3's frame generation from AMD's source in third_party/fidelityfx: the library AMD signs makes one picture for each
+# frame, always halfway. Its shaders are compiled here, by the DXC the SDK brings
+function(add_fsr3_frames target)
+    set(ffx ${CMAKE_CURRENT_SOURCE_DIR}/third_party/fidelityfx)
+    set(shaders ${CMAKE_BINARY_DIR}/fsr3/fsr3_shaders)
+    file(GLOB passes CONFIGURE_DEPENDS ${ffx}/framegeneration/fsr3/internal/shaders/ffx_*.hlsl)
+    file(GLOB_RECURSE shared CONFIGURE_DEPENDS ${ffx}/api/internal/gpu/*.h ${ffx}/framegeneration/fsr3/include/gpu/*.h)
+    set(all "#pragma once\n")
+    foreach(pass ${passes})
+        get_filename_component(name ${pass} NAME_WE)
+        add_custom_command(OUTPUT ${shaders}/${name}.h DEPENDS ${pass} ${shared}
+            COMMAND ${XBE_DXC_DIR}/dxc.exe -nologo -T cs_6_2 -E CS -I ${ffx}/framegeneration/fsr3/include/gpu
+                -Wno-for-redefinition -Wno-ambig-lit-shift -DFFX_GPU=1 -DFFX_HLSL=1 -DFFX_HLSL_SM=62 -DFFX_HALF=0
+                -DFFX_FRAMEINTERPOLATION_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF=0
+                -DFFX_FRAMEINTERPOLATION_OPTION_ACCUMULATE_SAMPLERS_USE_DATA_HALF=0
+                -DFFX_FRAMEINTERPOLATION_OPTION_REPROJECT_SAMPLERS_USE_DATA_HALF=1
+                -DFFX_FRAMEINTERPOLATION_OPTION_POSTPROCESSLOCKSTATUS_SAMPLERS_USE_DATA_HALF=0
+                -DFFX_FRAMEINTERPOLATION_OPTION_UPSAMPLE_USE_LANCZOS_TYPE=2
+                -DFFX_FRAMEINTERPOLATION_OPTION_LOW_RES_MOTION_VECTORS=1
+                -DFFX_FRAMEINTERPOLATION_OPTION_JITTER_MOTION_VECTORS=0
+                -DFFX_FRAMEINTERPOLATION_OPTION_INVERTED_DEPTH=1
+                -DFFX_OPTICALFLOW_OPTION_HDR_COLOR_INPUT=0
+                -Vn ${name} -Fh ${shaders}/${name}.h ${pass}
+            COMMENT "Compiling ${name}" VERBATIM)
+        list(APPEND headers ${shaders}/${name}.h)
+        string(APPEND all "#include \"${name}.h\"\n")
+    endforeach()
+    file(CONFIGURE OUTPUT ${shaders}/all.h CONTENT "${all}" @ONLY)
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${ffx}/*.cpp)
+    file(GLOB glue CONFIGURE_DEPENDS src/upscale/fsr3/*.cpp)
+    add_library(fidelityfx STATIC ${sources} ${glue} ${headers})
+    target_include_directories(fidelityfx PRIVATE ${ffx} src/upscale/fsr3 ${CMAKE_BINARY_DIR}/fsr3 src
+        ${XBE_SDK_DIR}/runtime)
+    target_compile_definitions(fidelityfx PRIVATE FFX_BACKEND_DX12 FFX_FRAMEGENERATION NOMINMAX UNICODE _UNICODE
+        _CRT_SECURE_NO_WARNINGS)
+    # ffx_message.cpp uses FFX_UNUSED without including the header that defines it
+    target_compile_options(fidelityfx PRIVATE -w -include ${ffx}/api/internal/ffx_util.h)
+    target_link_libraries(${target} PRIVATE fidelityfx)
+    set_source_files_properties(src/upscale/fsr3_frames.cpp PROPERTIES COMPILE_OPTIONS "-isystem;${ffx}")
+endfunction()
+
 function(add_upscalers target)
     if(MC3_WITH_FSR3)
         fetch_files(ok https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v1.1.4 ${UPSCALERS}/fsr3
@@ -45,11 +86,11 @@ function(add_upscalers target)
             ffx-api/include/ffx_api/ffx_api_loader.h 7be51b7bf1e640b84c0c7f22a9db50a6816debce3755b51224e56c89501659c3
             ffx-api/include/ffx_api/ffx_api_types.h dee2782813d22047c068e0fb27d1347324f8ce79d280a4672848b3b294cb12fe
             ffx-api/include/ffx_api/ffx_upscale.h 1155bcdcea9c10e6a95507bc9422ca062a853ac84250f0b09a637a66836b3ac1
-            ffx-api/include/ffx_api/ffx_framegeneration.h 344936dccf49267d4421d1d74dc6db617d0a83c5a9f5991841325e812a38f127
             ffx-api/include/ffx_api/dx12/ffx_api_dx12.h 215804fba316acb81d2c463b6bbce36c53cc63465c15b8c9858554c8111fae24)
         if(ok)
             target_compile_definitions(${target} PRIVATE MC3_FSR3)
             target_include_directories(${target} SYSTEM PRIVATE ${UPSCALERS}/fsr3/ffx-api/include)
+            add_fsr3_frames(${target})
             add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 ${UPSCALERS}/fsr3/PrebuiltSignedDLL/amd_fidelityfx_dx12.dll $<TARGET_FILE_DIR:${target}>)
         endif()

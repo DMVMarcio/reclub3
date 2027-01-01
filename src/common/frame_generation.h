@@ -15,7 +15,8 @@ inline uint32_t g_mode = kOff;
 enum Method : uint32_t { kFsr3, kDlss, kMethods };
 inline constexpr const char* kMethodNames[kMethods] = {"FSR 3", "DLSS"};
 inline uint32_t g_method = kDlss;
-inline uint32_t g_pictures = 1;  // for each frame of the game, which DLSS alone can make more than one of
+inline uint32_t g_pictures = 1;  // for each frame of the game; 0 is three shown for every two frames, by FSR 3 alone
+inline constexpr uint32_t kMostFsr3 = 3;
 
 // the renderer and the graphics card in use can, found out as the renderer starts
 inline std::atomic<bool> g_available{false};
@@ -25,5 +26,15 @@ inline Method UsableMethod() { return g_dlss && g_method == kDlss ? kDlss : kFsr
 inline Mode Usable() { return g_available ? Mode(std::min(g_mode, uint32_t(kAlways))) : kOff; }
 
 inline std::atomic<bool> g_working{false};  // it does now
+
+// as many as the method in use can
+inline uint32_t Least() { return UsableMethod() == kDlss ? 1 : 0; }
+inline uint32_t Most() { return UsableMethod() == kDlss ? std::max(g_most.load(), 1u) : kMostFsr3; }
+inline uint32_t Pictures() { return std::clamp(g_pictures, Least(), Most()); }
+inline const char* MultiplierName() {
+    constexpr const char* kNames[] = {"1.5X", "2X", "3X", "4X", "5X", "6X"};
+    return kNames[std::min(size_t(Pictures()), std::size(kNames) - 1)];
+}
+inline float Multiplier() { return Pictures() ? float(Pictures() + 1) : 1.5f; }
 
 }  // namespace frame_generation

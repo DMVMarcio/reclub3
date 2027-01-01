@@ -2,10 +2,14 @@
 
 #ifdef MC3_FSR3
 
-#include "upscale/ffx_library.h"
-// after the one above
-#include <ffx_api/ffx_framegeneration.h>
+// not the headers of the signed library, which are of another version: this unit is the only one of src/ to see these
+#define NOMINMAX
+#include <d3d12.h>
 
+#include <api/include/dx12/ffx_api_dx12.h>
+#include <framegeneration/include/ffx_framegeneration.h>
+
+#include <algorithm>
 #include <utility>
 
 #include "core/log.h"
@@ -28,7 +32,7 @@ bool Ensure(const temporal::Frame& f) {
     d.displaySize = {f.to.w, f.to.h};
     d.maxRenderSize = {f.from.w, f.from.h};
     d.backBufferFormat = FFX_API_SURFACE_FORMAT_R8G8B8A8_UNORM;
-    const ffxReturnCode_t made = ffx_library::Get()->CreateContext(&g_context, &d.header, nullptr);
+    const ffxReturnCode_t made = ffxCreateContext(&g_context, &d.header, nullptr);
     static bool told = false;
     if (made != FFX_API_RETURN_OK) {
         g_context = nullptr;
@@ -54,11 +58,13 @@ FfxApiResource Read(ID3D12Resource* r) { return ffxApiGetResourceDX12(r, FFX_API
 namespace fsr3_frames {
 
 bool Available(ID3D12Device* device) {
-    return ffx_library::Offers(device, FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION);
+    D3D12_FEATURE_DATA_SHADER_MODEL model{D3D_SHADER_MODEL_6_2};
+    return device && SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) &&
+           model.HighestShaderModel >= D3D_SHADER_MODEL_6_2;
 }
 
 bool Prepare(const temporal::Frame& f) {
-    if (!ffx_library::Get() || !Ensure(f)) return false;
+    if (!Ensure(f)) return false;
     ffxDispatchDescFrameGenerationPrepare d{};
     d.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
     d.frameID = ++g_frame;
@@ -73,7 +79,7 @@ bool Prepare(const temporal::Frame& f) {
     d.viewSpaceToMetersFactor = 1;
     d.depth = Read(f.depth);
     d.motionVectors = Read(f.motion);
-    return Good(ffx_library::Get()->Dispatch(&g_context, &d.header), "reading the scene");
+    return Good(ffxDispatch(&g_context, &d.header), "reading the scene");
 }
 
 bool Make(const temporal::Frame& f, const Pictures& p) {
@@ -84,23 +90,24 @@ bool Make(const temporal::Frame& f, const Pictures& p) {
     c.HUDLessColor = Read(p.scene);
     c.flags = FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY;
     c.frameID = g_frame;
-    if (!Good(ffx_library::Get()->Configure(&g_context, &c.header), "setting it up")) return false;
+    if (!Good(ffxConfigure(&g_context, &c.header), "setting it up")) return false;
     ffxDispatchDescFrameGeneration d{};
     d.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION;
     d.commandList = f.list;
     d.presentColor = Read(p.shown);
-    d.outputs[0] = ffxApiGetResourceDX12(p.between, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
-    d.numGeneratedFrames = 1;
+    d.numGeneratedFrames = std::min(p.count, uint32_t(p.between.size()));
+    for (uint32_t i = 0; i < d.numGeneratedFrames; i++)
+        if (p.between[i]) d.outputs[i] = ffxApiGetResourceDX12(p.between[i], FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
     d.reset = f.reset;
     d.backbufferTransferFunction = FFX_API_BACKBUFFER_TRANSFER_FUNCTION_SRGB;
     d.minMaxLuminance[1] = 200;  // nits, of use to HDR alone
     d.generationRect = {0, 0, int32_t(f.to.w), int32_t(f.to.h)};
     d.frameID = g_frame;
-    return Good(ffx_library::Get()->Dispatch(&g_context, &d.header), "making a picture");
+    return Good(ffxDispatch(&g_context, &d.header), "making pictures");
 }
 
 void Reset() {
-    if (g_context) ffx_library::Get()->DestroyContext(&g_context, nullptr);
+    if (g_context) ffxDestroyContext(&g_context, nullptr);
     g_context = nullptr;
 }
 

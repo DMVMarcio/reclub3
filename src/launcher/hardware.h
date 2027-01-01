@@ -8,10 +8,11 @@ struct Card {
     std::string name;
     float memory = 0;  // GB of its own
     bool d3d12 = false;
-    bool rays = false;  // ray tracing as src/raytracing needs it
-    bool fsr3 = false;  // the library is there too
-    bool dlss = false;  // a card made for it, with its library or not
-    int frames = 0;     // pictures DLSS can make between two frames on it, likewise
+    bool rays = false;         // ray tracing as src/raytracing needs it
+    bool fsr3 = false;         // the library is there too
+    bool fsr3_frames = false;  // its frame generation, built in
+    bool dlss = false;         // a card made for it, with its library or not
+    int frames = 0;            // pictures DLSS can make between two frames on it, likewise
 };
 
 void Start();

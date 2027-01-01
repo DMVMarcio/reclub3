@@ -21,6 +21,7 @@
 #include "core/log.h"
 #include "launcher/download.h"
 #include "upscale/dlss_frames.h"
+#include "upscale/fsr3_frames.h"
 #include "raytracing/d3d12_card.h"
 
 using Microsoft::WRL::ComPtr;
@@ -76,6 +77,7 @@ void Ask() {
             SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device)))) {
             g_card.d3d12 = true;
             g_card.rays = rays::Available(device.Get());
+            g_card.fsr3_frames = fsr3_frames::Available(device.Get());
         }
     }
 #ifdef MC3_FSR3
@@ -111,7 +113,7 @@ void Offer() {
     const Card& card = Get();
     bool d3d12 = app::Get().renderer == app::Renderer::D3D12;
     upscaling::g_available[upscaling::kFsr3] = d3d12 && card.fsr3;
-    frame_generation::g_available = d3d12 && card.fsr3;  // of the same library
+    frame_generation::g_available = d3d12 && card.fsr3_frames;
     frame_generation::g_dlss = d3d12 && card.frames && dlss_frames::Installed();
     if (card.frames) frame_generation::g_most = uint32_t(card.frames);
     upscaling::g_available[upscaling::kDlss] = d3d12 && card.dlss && download::Installed();

@@ -2,8 +2,8 @@
 #include "game/motion.h"
 #include "game/view.h"
 
-// The picture halfway between two frames: the scene as scene_pass.cpp closes it, moved along its movement, and the
-// display over it as it is.
+// The pictures between two frames: the scene as scene_pass.cpp closes it, moved along its movement, and the display over
+// it as it is.
 namespace frame_between {
 
 bool Wanted();  // any thread: the next scenes are to be told to it
@@ -21,8 +21,8 @@ struct Scene {
     const motion::Body& city;  // how the camera moved
 };
 void Take(gpu::RenderContext& context, const Scene& scene);
-gpu::Picture* Make(gpu::RenderContext& context, gpu::Picture& shown);  // null when there is none
-void Settings();                                                       // each present
+gpu::MadePictures Make(gpu::RenderContext& context, gpu::Picture& shown);
+void Settings();  // each present
 void Reset(gpu::RenderContext& context);
 
 }  // namespace frame_between

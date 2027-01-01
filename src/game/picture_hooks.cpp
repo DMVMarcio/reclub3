@@ -218,7 +218,7 @@ public:
         frame_between::Settings();
         return scene_pass::Changed();
     }
-    gpu::Picture* Between(gpu::RenderContext& context, gpu::Picture& shown) override {
+    gpu::MadePictures Between(gpu::RenderContext& context, gpu::Picture& shown) override {
         return frame_between::Make(context, shown);
     }
     bool TargetKey(const gpu::Surface& surface, bool depth, uint64_t& key) override {

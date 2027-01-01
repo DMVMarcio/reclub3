@@ -146,6 +146,20 @@ protected:
     ~RenderContext() = default;
 };
 
+// What RenderHooks::Between made, in the order of its time. `after`: when it is shown, in parts of a frame's time from
+// this one's being drawn
+struct MadePictures {
+    static constexpr size_t kMost = 3;
+    struct Made {
+        Picture* picture;
+        float after;
+    };
+    std::array<Made, kMost> made{};
+    size_t count = 0;
+    float frame_after = 0;    // when the frame itself is
+    bool frame_shown = true;  // false: those before it and after it stand for it
+};
+
 class RenderHooks {
 public:
     virtual ~RenderHooks() = default;
@@ -192,9 +206,9 @@ public:
     // at present, the picture to show in place of the target; null shows the target
     virtual Picture* Frame(RenderContext&, TargetBase&) { return nullptr; }
 
-    // while g_frame_pairs asks for them, on Direct3D 12: the picture halfway between the last frame shown and this one,
-    // of the same size; null when there is none to make. With g_frame_presenter: its last chance to be told of the frame
-    virtual Picture* Between(RenderContext&, Picture& /*shown*/) { return nullptr; }
+    // while g_frame_pairs asks for them, on Direct3D 12: the pictures between the last frame shown and this one, of the
+    // same size; none when there is none to make. With g_frame_presenter: its last chance to be told of the frame
+    virtual MadePictures Between(RenderContext&, Picture& /*shown*/) { return {}; }
 
     // on the title's thread, as it calls Direct3D
 
@@ -209,7 +223,7 @@ public:
 
 inline std::unique_ptr<RenderHooks> g_render_hooks;
 
-inline std::atomic<bool> g_frame_pairs{false};       // the title: show Between's pictures
+inline std::atomic<bool> g_frame_pairs{false};  // the title: show Between's pictures
 
 // A library that shows the frames itself, with pictures of its own between them, on Direct3D 12. Render thread
 class FramePresenter {

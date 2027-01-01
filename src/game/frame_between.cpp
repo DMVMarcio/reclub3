@@ -53,9 +53,11 @@ float display(float4 p : SV_Position) : SV_Target {
 )";
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;
 
-gpu::Picture *g_depth = nullptr, *g_scene = nullptr, *g_shown = nullptr, *g_between = nullptr, *g_display = nullptr;
+gpu::Picture *g_depth = nullptr, *g_scene = nullptr, *g_shown = nullptr, *g_display = nullptr;
+std::array<gpu::Picture*, gpu::MadePictures::kMost> g_between{};
 temporal::Frame g_frame{};  // told by Take
 bool g_told = false;        // for the present to come
+bool g_second = false;      // of the two frames that become three, the one not shown itself
 bool g_library = false;     // DLSS shows the frames, not the renderer
 uint64_t g_last = 0;        // the present the last scene was for
 std::chrono::steady_clock::time_point g_time;
@@ -81,9 +83,9 @@ public:
             Turn(true);
         } else if (share >= 0.9f) {
             Turn(false);
-        } else if (app::Get().vsync && std::abs(share - 0.5f) < 0.04f && held_ > wait_ &&
+        } else if (app::Get().vsync && std::abs(share - 1 / frame_generation::Multiplier()) < 0.04f && held_ > wait_ &&
                    gpu::g_frame_pairs_busy < 700 / rate) {
-            // held to every other picture of the monitor, and the graphics card has time to spare: perhaps the game
+            // held to a part of the monitor's pictures, and the graphics card has time to spare: perhaps the game
             // could do without
             Turn(false);
         }
@@ -239,11 +241,12 @@ void Take(gpu::RenderContext& context, const Scene& s) {
     context.NativeDone();
 }
 
-gpu::Picture* Make(gpu::RenderContext& context, gpu::Picture& shown) {
+gpu::MadePictures Make(gpu::RenderContext& context, gpu::Picture& shown) {
     const temporal::Size to = Shown(shown.w, shown.h);
-    if (!std::exchange(g_told, false) || !(to == g_frame.to)) return nullptr;
+    const bool second = std::exchange(g_second, false);
+    if (!std::exchange(g_told, false) || !(to == g_frame.to)) return {};
     frame_time::Pass pass(context, frame_parts::kFrameGeneration);
-    if (!view::Ensure(context, g_shown, to.w, to.h, kColour) || !Copy(context, shown, *g_shown)) return nullptr;
+    if (!view::Ensure(context, g_shown, to.w, to.h, kColour) || !Copy(context, shown, *g_shown)) return {};
     if (g_library) {
         if (view::Ensure(context, g_display, to.w, to.h, DXGI_FORMAT_R8_UNORM) &&
             context.RunPass({.hlsl = kHlsl, .ps = "display", .in = {g_shown, g_scene}}, *g_display)) {
@@ -253,16 +256,28 @@ gpu::Picture* Make(gpu::RenderContext& context, gpu::Picture& shown) {
             dlss_frames::Shown(g_frame, display, InWindow().at);
             context.NativeDone();
         }
-        return nullptr;
+        return {};
     }
-    if (!view::Ensure(context, g_between, to.w, to.h, kColour)) return nullptr;
+    // At 1.5X two frames become three pictures, at thirds of their time: 2/3, 4/3 and the second frame. The first frame
+    // is not one of them
+    const uint32_t pictures = frame_generation::Pictures(), steps = pictures ? pictures + 1 : 3;
+    fsr3_frames::Pictures p{.count = steps - 1};
+    gpu::MadePictures out{.frame_after = float(steps - 1) / float(steps), .frame_shown = pictures || second};
+    for (uint32_t i = 0; i < p.count; i++) {
+        if (!pictures && (i == 0) != second) continue;
+        if (!view::Ensure(context, g_between[i], to.w, to.h, kColour)) return {};
+        p.between[i] = Resource(context, *g_between[i], true);
+        out.made[out.count++] = {g_between[i], float(i) / float(steps)};
+    }
+    p.scene = Resource(context, *g_scene, false);
+    p.shown = Resource(context, *g_shown, false);
     // the list may be another since the scene
     g_frame.list = static_cast<ID3D12GraphicsCommandList*>(context.Native().list);
-    const bool made = fsr3_frames::Make(g_frame, {.scene = Resource(context, *g_scene, false),
-                                                  .shown = Resource(context, *g_shown, false),
-                                                  .between = Resource(context, *g_between, true)});
+    const bool made = fsr3_frames::Make(g_frame, p);
     context.NativeDone();
-    return made && !g_frame.reset ? g_between : nullptr;
+    if (!made || g_frame.reset) return {};
+    g_second = !pictures && !second;
+    return out;
 }
 
 void Settings() {
@@ -282,7 +297,9 @@ void Settings() {
 }
 
 void Reset(gpu::RenderContext& context) {
-    g_depth = g_scene = g_shown = g_between = g_display = nullptr;
+    g_depth = g_scene = g_shown = g_display = nullptr;
+    g_between = {};
+    g_second = false;
     g_told = false;
     g_last = 0;
     fsr3_frames::Reset();

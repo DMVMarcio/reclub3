@@ -161,17 +161,17 @@
   "Renderiza em resolução menor e reconstrói a imagem para melhorar o desempenho. O DLSS requer uma placa NVIDIA "
   "RTX; o FSR 1 funciona em qualquer placa."}},
 {"FRAME GENERATION", 0,
- {"Adds a computed frame between every two frames of the game, on any DirectX 12 card. Automatic only does "
+ {"Adds computed frames between those of the game, on any DirectX 12 card. Automatic only does "
   "so while the game cannot keep up with the monitor. Motion looks smoother, controls respond a little later.",
-  "Añade un fotograma calculado entre cada dos del juego, en cualquier tarjeta con DirectX 12. Automático "
+  "Añade fotogramas calculados entre los del juego, en cualquier tarjeta con DirectX 12. Automático "
   "solo lo hace si el juego no alcanza al monitor. Se ve más fluido, los controles responden un poco más tarde.",
-  "Ajoute une image calculée entre deux images du jeu, sur toute carte DirectX 12. Automatique ne le fait "
+  "Ajoute des images calculées entre celles du jeu, sur toute carte DirectX 12. Automatique ne le fait "
   "que si le jeu ne suit pas l'écran. Plus fluide, mais les commandes répondent un peu plus tard.",
-  "Fügt zwischen je zwei Bildern ein berechnetes ein, auf jeder DirectX-12-Karte. Automatisch tut es nur, "
+  "Fügt zwischen den Bildern des Spiels berechnete ein, auf jeder DirectX-12-Karte. Automatisch tut es nur, "
   "wenn das Spiel nicht mit dem Monitor mithält. Flüssiger, die Steuerung reagiert etwas später.",
-  "Aggiunge un fotogramma calcolato ogni due del gioco, su ogni scheda DirectX 12. Automatico lo fa solo se "
+  "Aggiunge fotogrammi calcolati fra quelli del gioco, su ogni scheda DirectX 12. Automatico lo fa solo se "
   "il gioco non sta al passo con il monitor. Più fluido, i comandi rispondono poco dopo.",
-  "Adiciona um quadro calculado entre cada dois do jogo, em qualquer placa com DirectX 12. O automático só "
+  "Adiciona quadros calculados entre os do jogo, em qualquer placa com DirectX 12. O automático só "
   "faz isso quando o jogo não acompanha o monitor. Fica mais fluido, e o controle responde um pouco depois."}},
 {"FRAME GENERATION METHOD", 0,
  {"What computes the extra frames. DLSS is NVIDIA's, for the RTX 40 and 50 series, with less delay; FSR 3 is AMD's and "
@@ -187,18 +187,18 @@
   "O que calcula os quadros extras. O DLSS é da NVIDIA, para as séries RTX 40 e 50, com menos atraso; o FSR 3 é da AMD "
   "e funciona em qualquer placa com DirectX 12. Com HDR ou um modo para daltônicos ligado, vale o FSR 3."}},
 {"FRAME MULTIPLIER", 0,
- {"How many times the game's own frame rate reaches the screen, on the RTX 50 series. More than 2X only pays off on "
-  "monitors well above 120 Hz.",
-  "Cuántas veces la tasa del propio juego llega a la pantalla, en la serie RTX 50. Más de 2X solo compensa en monitores "
-  "de bastante más de 120 Hz.",
-  "Combien de fois la fréquence du jeu arrive à l'écran, sur les RTX 50. Au-delà de 2X, cela ne vaut la peine que sur un "
-  "écran bien au-dessus de 120 Hz.",
-  "Wie oft die eigene Bildrate des Spiels auf den Bildschirm kommt, auf RTX 50. Mehr als 2X lohnt sich nur bei Monitoren "
-  "mit weit über 120 Hz.",
-  "Quante volte la frequenza propria del gioco arriva allo schermo, sulla serie RTX 50. Oltre 2X conviene solo con "
-  "monitor ben oltre i 120 Hz.",
-  "Quantas vezes a taxa do próprio jogo chega à tela, na série RTX 50. Mais de 2X só compensa em monitores bem acima de "
-  "120 Hz."}},
+ {"FSR 3 goes from 1.5X to 4X, DLSS from 2X to what the card can do: how many times the game's own frame rate reaches the "
+  "screen. The lowest adds the fewest computed frames; 3X and up only pay off on monitors well above 120 Hz.",
+  "FSR 3 va de 1.5X a 4X; DLSS, de 2X a lo que permita la tarjeta: cuántas veces la tasa del propio juego llega a la "
+  "pantalla. El menor añade menos fotogramas calculados; de 3X en adelante solo compensa en monitores de más de 120 Hz.",
+  "Le FSR 3 va de 1.5X à 4X, le DLSS de 2X à ce que permet la carte : combien de fois la fréquence du jeu arrive à l'écran. "
+  "Le plus bas ajoute le moins d'images calculées ; à partir de 3X, il faut un écran bien au-dessus de 120 Hz.",
+  "FSR 3 reicht von 1.5X bis 4X, DLSS von 2X bis zur Grenze der Karte: wie oft die eigene Bildrate des Spiels auf den "
+  "Bildschirm kommt. Der kleinste Wert fügt die wenigsten Bilder ein; ab 3X lohnt es sich nur weit über 120 Hz.",
+  "FSR 3 va da 1.5X a 4X, DLSS da 2X a quanto consente la scheda: quante volte la frequenza propria del gioco arriva allo "
+  "schermo. Il più basso aggiunge meno fotogrammi calcolati; da 3X in su conviene solo ben oltre i 120 Hz.",
+  "FSR 3 vai de 1.5X a 4X; DLSS, de 2X até o que a placa permitir: quantas vezes a taxa do próprio jogo chega à tela. O "
+  "menor é o que menos adiciona quadros calculados; de 3X para cima só compensa em monitores bem acima de 120 Hz."}},
 {"UPSCALING QUALITY", 0,
  {"Sets the balance between image quality and performance. Native keeps the full resolution and only applies "
   "anti-aliasing.",
