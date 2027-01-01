@@ -60,6 +60,7 @@ ReClub 3 expands the static recompilation with major gameplay, multiplayer, tuni
 - **Graphics Profiles & Custom Profiles:** Switch between **Original**, **Balanced**, **High**, **Ultra**, or create your own named/colored profiles. Supports mouse, keyboard, and controller (`Page Up`/`Page Down` or bumpers to switch tabs, `Start` to play).
 - **Save Pack Manager:** Create, switch, import, and isolate multiple save packs under `save_packs/` without overwriting your main `hdd/` save.
 - **Mod Manager & Automatic PS2 Mod Converter:** Enable, disable, and reorder mods with VFS archive overrides, and an automatic **converter for PS2 mods**: cars, parts, rims, decals, menus, textures, texts and engine sounds.
+- **Mods With Scripts & 3D Models:** Creators can bring Blender models into the city and script them in Lua: creatures, ramps, tracks, game modes. Sandboxed, no `.dll` files. See the [modding guide](docs/MODDING.md).
 - **Texture Packs (Native & PCSX2):** Drag-and-drop `.zip` or folder texture packs (over ~4,900 compatible PCSX2 textures supported out of the box), plus built-in texture dumping (`F10`) to PNG/DDS (BC7).
 - **Custom Music Library:** Add MP3, OGG (Vorbis), WAV, or FLAC files and folders as standalone in-game radio categories or mixed with the original soundtrack.
 - **F10 Sandbox & Debug Tools:** Every option of the launcher, the multiplayer room and tools for tests, over the running game, and the **F9** performance overlay.

@@ -12,6 +12,7 @@ Verified reference for **where files live and how they are composed**. Read it b
 | `src/menu/` | The port's own menus: rows, texts, fonts, screens and the overlay drawn with ImGui. No guest addresses; `src/game` puts them into the game | One screen or drawing topic per file. `ui` draws, `option_list` has every option, `option_help` explains it and `option_view` shows a page of them, for the launcher too; `panel/` is the F10 panel; letters in `fonts/`, embedded |
 | `src/launcher/` | The window before the game: its own Direct3D 11 window, drawing and pages, the profiles, the add-ons, the download of DLSS. Rows come from `src/menu/option_list`, texts from `words.inc` and `src/menu/option_help.inc` in six languages; it draws with `src/menu/ui`. No guest state: nothing of the game is loaded yet | One page or service per file; `addons/` holds the Add-ons tab, a section for each kind (`page.cpp`), and what installs them |
 | `src/game/` | Overrides of guest functions and hook targets, compiled only into this image | One game topic per file (`files.cpp`, `debug.cpp`), flat |
+| `src/modding/` | Mods with scripts: Lua and what it may call (`api*`, `prelude.inc` is the part in Lua), glTF models, the objects, lights and sounds of mods, what of them is solid, their text on the screen. Knows nothing of the game: `world.h` is what it asks of it, and `src/game/mod_world.cpp` answers | One topic per file, flat |
 | `src/upscale/` | FSR 1, FSR 3 and DLSS behind one frame description (`temporal.h`). Knows nothing of the game; `src/game/scene_pass.cpp` feeds it | One library per file; `fsr3/` is the glue of FSR 3's frame generation, built with AMD's source |
 | `src/raytracing/` | Ray tracing: `card.h` is what it asks of a graphics card, with Direct3D 12 and Vulkan behind it; the shader compiler, the world rays walk through, the passes that follow them. Knows nothing of the game; `src/game/ray_scene.cpp` feeds it | One part per file, flat |
 | `third_party/` | Source of others that has to be changed or has no release to download: `fidelityfx/`, AMD's FSR 3 frame generation. Changes are told in `THIRD_PARTY.md` | Upstream layout, never reformatted |
@@ -19,7 +20,8 @@ Verified reference for **where files live and how they are composed**. Read it b
 | `config/game.toml` | XDK symbols, ABI maps, instruction hooks. Generated once, then **hand-edited** | Hand edits carry a `# by hand:` comment |
 | `sdk/` | Patched copy of XboxXBERecomp | Upstream layout, never reorganized |
 | `tools/` | Python analysis tools and PowerShell test scripts | Flat, one tool per file |
-| `docs/` | User-facing documents: `STATUS.md`, `ROADMAP.md` | Flat |
+| `examples/` | What creators start from: `mods/colossus`, all made by `tools/example_mod.py`, nothing of the game or of others | One folder per example |
+| `docs/` | User-facing documents: `STATUS.md`, `ROADMAP.md`, `MODDING.md` (the guide for creators) | Flat |
 | `.claude/` | AI rules, knowledge, skills, agents | See `.claude/knowledge.md` |
 | `generated/` | Recompiled game code. **Never edit** | Ignored by Git |
 | `assets/` | The user's extracted game. **Never modify** | Ignored by Git |
@@ -77,7 +79,7 @@ Excluded: `sdk/` (upstream's layout wins, whatever the size), `generated/`, `con
 ---
 
 ## 6. Known Structure Debt
-- `src/game/menu_wall.cpp` is a few lines past its budget: its drawing into the wall's texture (`FlatState`, `DrawList`, `OwnList`) would make a unit of its own.
+- `src/modding/model.cpp` (561 lines): posing (bones and animations) could leave the reading of files. `src/game/mod_objects.cpp` (474) and `mod_world.cpp` (352) are past the budget too; `prelude.inc` (656) could be one file per topic.
 - `src/game/people_falls.cpp` (395 lines) and `src/game/ragdoll.cpp` (424) are past the budget of a file: getting up could leave the first, the shape of the car the second.
 - `src/game/net_career.cpp` (711 lines): the steps of the career (`TakeSteps`, `CatchUp`, `Prize`) could leave as `net_steps.cpp`. `src/game/garage_stance.cpp` (544) is past its budget too.
 - `src/game/net_menu.cpp` (795 lines) holds three topics: the way through the network screens, the choice of car, and the race's settings for the room (`CopyNetworkRaceConfig`, `LoadRace`), which could leave as `net_race.cpp`.

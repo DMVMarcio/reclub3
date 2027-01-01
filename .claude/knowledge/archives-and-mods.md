@@ -45,6 +45,17 @@ Entries of `assets_x.dat` that matter for the roadmap:
 - `sdk/runtime/kernel/files.cpp` keeps an index of the mods' files by name (`SetOverlays`, built once at start). `src/game/mod_vfs.cpp` makes the game ask for them on the disc instead of in its archives: `0x1A2280` and `0x2B3BD0` (see game-internals).
 - With `XBE_VERBOSE=1` the log has `mods: D:\...` for every file taken from a mod.
 
+### Scripts and models
+The guide for creators is [MODDING.md](../../docs/MODDING.md): change it with the interface.
+- `src/modding/runtime.cpp` runs every script once in each turn of the game's loop (`mod_world::Tick`, from `debug.cpp`), on the game's thread; all it holds is for that thread alone. What a script calls
+  passes by `World` (`world.h`), whose only other end is `src/game/mod_world.cpp`. An error ends the event, never the game.
+- Safety: Lua is built without `io`, `os`, `package` and `debug`, and takes no compiled code; names are kept inside the mod's folder; a hook stops what runs for a second; memory is counted. Keep new
+  functions to this: nothing that reads, writes or opens anything outside the mod.
+- `src/game/mod_objects.cpp` draws: for each part the guest draws one triangle of its own (`0x4176E0`), marked with `scene::kModPiece`, whose vertices, program and pictures are changed on the renderer's thread
+  for the model's. So shadows, rays, motion and the light of the street see it as they see the game's.
+- `src/modding/solids.cpp` is what is solid. Two ways meet there: `src/game/mod_ground.cpp` adds objects to the game's own searches, by which wheels, traffic and falling people find the ground, and
+  `mod_solids.cpp` pushes the bodies of cars out of walls. What the wheels can climb is left to them, or a ramp would throw the car.
+
 ### Files of the PS2 version
 `src/common/ps2/` makes a mod's files the Xbox's, kept in `mods/.converted/<mod>` with the number of the converter that made them (`kVersion` in `convert.cpp`: raise it when the output changes). `convert` picks the files and where they go, `vehicle` does whole cars, `mesh`, `material` and `picture` their parts, `shared` and `pages` the parts of all vehicles, `movie` the menus, `sounds` the engines, `texts` the tables of texts, `image` is the memory a file holds: what is freed is left out of the new file and every pointer follows.
 - `original_files.inc` has a fingerprint (place and content) of each file of the PS2 version's disc: what a mod only repeats is left out, for the Xbox's disc has it better. The place counts, for mods give a car the parts of another.

@@ -14,6 +14,9 @@ Living changelog maintained continuously across chats and AI agents.
 
 ### Added
 
+- **Mods can now do almost anything**: 3D models from Blender in the city, with animations, lights, shadows and sounds, that cars crash into and drive on
+  (ramps, bridges, whole tracks), and scripts in Lua for cars, people, weather, keys, camera and screen. They can't reach your files or the internet.
+  Guide in `docs/MODDING.md`, with an example: a giant that hunts your car.
 - Frame generation level to choose, for both methods: FSR 3 from 1.5X to 4X on any DirectX 12 card, DLSS from 2X to what the card can do.
 
 ### Fixed

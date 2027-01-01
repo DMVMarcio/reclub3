@@ -85,6 +85,7 @@ Run from the repository root in PowerShell.
 | `python tools/translation.py sheet\|pack\|check` | Edit and check the Portuguese (`src/common/portuguese.inc`) as a table |
 | `python tools/dave.py list\|extract <archive> ...` | List or extract the game's archives |
 | `python tools/pictures.py list\|sheet ...` | The menus' pictures, with the key the runtime gives each |
+| `python tools/example_mod.py` | Make the models and sounds of `examples/mods/colossus` (needs numpy) |
 | `python tools/pcsx2_names.py <pack>` | Table from PCSX2's texture names to our keys (about 90 s) |
 
 Environment variables: `MC3_INPUT` (scripted input), `MC3_HURRY=0` (no hurry through the menus), `MC3_CITY`, `MC3_SKY`, `MC3_SHOWER`, `MC3_LOOK`, `MC3_LOOK_AT` (what a run sees), `MC3_HURT="<dent> <scratch>"` (a damaged car), `MC3_WEAR="<dirt> <heat>"` (dirty cars with hot brakes), `MC3_GARAGE=1` (from the city straight to the garage), `XBE_PERF=<s>` (frame times), `XBE_VERBOSE=1` (every log line), `MC3_DEBUG=1` (the game's own prints), `MC3_CLOCK=1` (game clock against the real one), `MC3_VOLUME=<percent>` (`tools/run.ps1` sets 5), `MC3_LAUNCHER` (0 leaves the launcher out, clicks script it; `MC3_INPUT` alone skips it), `XBE_CAPTURE_DIR`, `XBE_CAPTURE_INPUTS=1` (constants of every draw in a capture), `XBE_D3D12_DEBUG`.

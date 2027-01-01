@@ -378,6 +378,12 @@ first, which on 2026-12-25 was San Diego.
 - The VIP as a whole (4,634 files made, 6,057 repeat the disc, none failed, about 20 s once): logo, garage, shop, new profile, race; its Jiotto Caspita with its own engine, driven in the Jetta's place.
   Two mods with texts at once. Mods' cars on D3D12, D3D11 and Vulkan. The same files come out with the game as a disc image.
 - Not seen: riders and brakes from mods, the VIP's rims and exhausts chosen by name in the shop, its cars won in the career, a long session with it.
+- Scripts and models of mods (`docs/MODDING.md`): the example's giant walks with bones, glows, casts shadows and throws cars and people on D3D12 (ray tracing), D3D11 and
+  Vulkan; a script that calls the whole interface finds no fault (46 checks); a car climbs a ramp of a model's own triangles and jumps, and a platform lifts a car 5 m and
+  carries it along; saving a script starts it again, also in the pause; objects go when the city is left. Refused: files outside the mod, compiled code, the game's memory
+  without `memory = true`, a script without an end, and more than 256 MB. Frame time at 1280x720 on an RTX 5070, unlimited: 7.9 ms without scripts, 7.7 ms with one that
+  does nothing (the two differ by less than one run from another), 8.5 to 9.3 ms with the giant. Also seen: a party of two on one computer with a script on, sharing traffic.
+- Not seen: mods' scripts in Atlanta, Detroit and Tokyo, in a race, in split screen, and on a modest computer. How their sounds are heard has not been judged by ear.
 - In the launcher, in English and Portuguese: hostile zips (drive letters, `..`, roots) write nothing outside, broken and empty ones say so, names with accents work, a pack
   of saves with another game's in it imports ours only, copies ask before they replace, and what is deleted or replaced goes to the Recycle Bin.
 
@@ -543,6 +549,7 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 ## Known Limitations
 - Mods of the PS2 version: of the sounds only the engines are converted, and not those of choppers; cheats (`.pnach`) change the PS2's program and do nothing here. Of two mods that change the
   parts of all vehicles, only the first one's count. A mod with races of its own (VIP) needs a new profile: the game calls the old ones damaged, and they are back without the mod.
+- Scripts of mods: what they do is seen only on the computer that runs them; the camera goes through their objects; a car of traffic they made has no driver once pushed.
 - A mod whose game files are replaced is read as the port starts: changing it needs a restart.
 - Headlights and street lamps cast shadows only of what is on the screen: a car out of view, or the hidden side of one in view, does not stop
   the light. Of street lamps, the six nearest do, up to 45 m, and only those with a cone of light: the game does not tell round and

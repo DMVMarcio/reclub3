@@ -229,6 +229,9 @@ Ideas, none of them looked into yet:
   `sdk/runtime/kernel/memory.h`); a development console had 128 MB. Twice as much would leave room for heavier models, more
   traffic and people, and more of the city at once. The game asks for a heap of about 47 MB as it starts, so that request must
   grow too. What the port itself adds (resolution, textures, menus) lives outside those 64 MB and needs none of this.
+- Done: things of a mod's own, by scripts in Lua and models in glTF, see [MODDING.md](MODDING.md). Scripts are chosen over libraries (`.dll`) because these could do
+  anything to a player's computer. Later: what scripts do shared in a party; traffic with a driver made by a script; a wider or narrower view in
+  `camera.set`; the game's own search by balls (`0x2A7A30`, `0x2AAA60`), by which its cameras keep out of walls, finding mods' objects.
 - Cars: tuning files are per vehicle and mostly readable (`tune/vehicle/`), models are `resources/vehicle/*.xbck`.
 
 ## Beyond the List: Race Display (HUD)
