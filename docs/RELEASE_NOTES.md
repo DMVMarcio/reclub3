@@ -13,6 +13,7 @@ Living changelog maintained continuously across chats and AI agents.
 ## [Unreleased] v1.0.3
 
 **Highlights**
+- The sea and canals are real water now, and streets and walls have real depth.
 - Trees and bushes made anew, with round crowns and sharp leaves.
 - Mods now really replace the game's files, and whole cars from the PS2 version work.
 - Multiplayer: the career moves on together from a new save, rivals drive varied cars without jumping about, street garages open.
@@ -41,6 +42,8 @@ Living changelog maintained continuously across chats and AI agents.
 - **Details of cars**, each with a switch, on by default except in the Original profile: **Glowing Brakes** after hard braking, **Exhaust Heat** that shakes the air behind the pipes, **Dirt on Cars** that gathers as they drive until rain washes it or the game makes the car whole again, as in the garage and at the start of a race, and **Tyre Marks** that stay on the street for a minute or two.
 - **Passing Showers**: rain stops and comes back, and showers pass on cloudy nights. Streets get wet drop by drop and dry in patches, and cars, clouds, lightning and the sound of rain follow. Everybody in a room sees the same shower. On by default, except in the Original profile.
 - **Worn Asphalt**: streets with cracks, patches, oil, old tire marks and faded lines that differ from place to place, instead of one clean picture repeated. On by default, except in the Original profile.
+- **Real Depth**: joints, cracks, bricks, tiles and window recesses near the camera have a depth of their own, hide what lies behind them and throw shadows. Old streets have potholes, which fill with water in rain. With its own strength, on in the Complete and Ultra profiles, and next to nothing for the graphics card.
+- **Realistic Water**: the sea and canals of San Diego, Detroit and Tokyo have waves that move, foam by the shore, a path of light under the sun and moon, and the city, sky and lamps reflected in them, with or without ray tracing. On in the Balanced, Complete and Ultra profiles.
 - **Volume sliders** in the launcher and in F10 > Sound: everything, effects, voices, music and the player's car.
 - **Close the Game**, at the end of the game's Options and in the F10 panel. It asks first.
 - **Garage Limits** (on by default): every car can take all rim sizes, tire widths, tire profiles and ride heights the game has, and go down to 12 inches lower. Off, the garage offers what the original does.

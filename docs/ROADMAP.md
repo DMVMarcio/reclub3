@@ -144,10 +144,11 @@ a car; the lit city in the paint is made up, not the one around, which only the 
 Left from step 2: the relief comes from the finished picture, so painted shadows count as height too. It only turns the light: joints, cracks and
 bricks hide nothing behind them and stay flat seen from the side.
 
-Proposed next (**real depth**): follow the way of each look down into the surface (parallax occlusion) in `materials.cpp`, with the height it already
-works out from the texture: joints between stones, cracks, brick and kerbs that cover what is behind them and shade themselves, and potholes and worn edges made up where
-the road is old, which fill with water in rain. Close to the camera only, with a setting for its strength. The outline of a wall stays straight, wheels do not sink
-in, and painted lines must be told from joints or they would be dug out.
+**Real depth** (done): looks are followed down into the city's pictures near the camera (`src/game/real_depth.cpp`), with potholes in old streets that fill with
+water in rain. The outline of a wall stays straight, wheels do not sink in, and painted lines stay flat.
+
+**Water** (done): our own waves, colour, foam and reflections over the game's sea, river and canals (`src/game/water.cpp`). Left: boats and piers leave no wake, and
+cars that fall in make no waves.
 
 Left from step 1: each draw of the game still ends at white, so that only
 lights added over one another go past it.

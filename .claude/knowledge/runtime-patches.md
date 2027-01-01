@@ -7,7 +7,7 @@
 Game → `xdk/d3d8.cpp` (HLE functions, `g_state`) → `gpu/render_thread.cpp` (records the call, copies `State`) → backend (`d3d12.cpp`, `d3d11.cpp`, `vulkan.cpp`), with shared logic in `backend_common.cpp` and shader generation in `shaders.cpp`.
 
 **Invariants**
-- The render thread copies `gpu::State` in **ranges** (dirty `simple` registers; `vsc` up to `rt`; `material` to the end). A new field outside those ranges silently never reaches the backend. Put it after `material`, as `signed_part`.
+- The render thread copies `gpu::State` in **ranges** (dirty `simple` registers, so a hook that changes one calls `gpu::MarkSimple` or the change only arrives at times; `vsc` up to `rt`; `material` to the end). A new field outside those ranges silently never reaches the backend. Put it after `material`, as `signed_part`.
 - Anything that changes generated shader code must be part of the shader key (`PixelKey` in `gpu/shaders.h`).
 - Behavior shared by the three backends goes in `backend_common.cpp` or `shaders.cpp`, not in one backend.
 - The console's own objects live in guest memory, and inlined or library code reads them. When an API is replaced, the guest-visible fields must still be written.

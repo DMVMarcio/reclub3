@@ -137,6 +137,9 @@ first, which on 2026-12-25 was San Diego.
 - Light and Colour in the garage and the main menu: each colour style against the original on D3D11.
 - City on cars without ray tracing: the car from all sides in Tokyo at midnight and in San Diego and Detroit at dusk, beside the picture without and, from one side, beside the ray traced one; driven through Tokyo, San Diego and Atlanta in rain; a race in San Diego; with Car Paint and Car Shine off, with Car Reflections off, and in the garage, which it leaves alone; on Direct3D 11, Vulkan and Direct3D 12 with DLSS. The cost at Tokyo's start is within the noise of 0.4 ms. What no picture has shown yet is guessed, other cars and people are not reflected, and small things are too fine for it. Not checked: how it looks in motion to the eye, reflections of a tunnel's ceiling
 - Living signs: shops of San Diego from up close beside the picture without, on Direct3D 11, Vulkan and Direct3D 12 with DLSS and all ray tracing, and in rain; the start places of Atlanta, Detroit and Tokyo; a sign that blinks with its light on the ceiling, one that stutters and one half dead. 0.4 ms at Tokyo's start, within the noise. Not seen: every street of the cities, where a sign that is not in the table looks as on the console; signs in ray traced reflections, which do not shine there; whether two computers see a sign blink at the same time.
+- Real depth: walls and streets of San Diego, Detroit, Atlanta and Tokyo beside the picture without, potholes dry and in rain; driven through Detroit with DLSS; on Direct3D 11 and Vulkan. With it and without, a frame at Tokyo's start takes the RTX 5070 the same 5.7 ms.
+- Realistic water: San Diego's bay and Tokyo's bay and canal at dawn, dusk, midnight and in rain, Detroit's river at dusk; with ray tracing; Tokyo's bay and canal on Vulkan and the bay on Direct3D 11; beside the game's own, which stays as it was with the option off. About 0.5 ms more at 1080p with half the screen of water.
+- Both in the Surfaces and Street page of the pause menu, in English and French.
 - Worn asphalt: standing in San Diego at dawn, midnight and in rain, from the street and from above, beside the picture without; in Atlanta, Detroit and
   Tokyo; driving off with the game's camera. Direct3D 11 and Vulkan show the same cracks in the same places, Direct3D 12 with DLSS too. Looking along a
   street at 1080p with DLSS on an RTX 5070 a frame takes 8.0 to 8.3 ms with it and 8.4 to 9.4 without, at 200% resolution 23.0 and 23.4: too little to
@@ -441,6 +444,7 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 ## Not Verified
 
 - HDR output on a display with HDR on: how its white level, peak and highlights look, and all of it on Vulkan.
+- Real depth and water in motion by eye: single pictures show no tears, but not whether something shimmers between frames. Both with a texture pack on. Any water of Atlanta: none was found near its start.
 - Exporting saves and choosing files for a mod or a pack: Windows' own dialogs. The mods and saves pages in Spanish, French, German and Italian.
 - Mods made by others for the Xbox version, and a modded car in the garage, in damage, and in multiplayer with players who do not have it.
 - A real mouse in the game's menus: how it feels, the map of the other cities, long lists that scroll, the car lists and shops of the garage, the race editor, the online
