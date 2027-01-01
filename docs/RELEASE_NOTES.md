@@ -10,17 +10,21 @@ Living changelog maintained continuously across chats and AI agents.
 
 ---
 
-## [Unreleased] v1.0.3
+## [Unreleased]
+
+---
+
+## v1.0.3 — 2027-01-01
 
 **Highlights**
-- The sea and canals are real water now, and streets and walls have real depth.
-- Trees and bushes made anew, with round crowns and sharp leaves.
-- Mods now really replace the game's files, and whole cars from the PS2 version work.
-- Multiplayer: the career moves on together from a new save, rivals drive varied cars without jumping about, street garages open.
-- Lights flicker much less with ray tracing, and a crash on the way to the garage is gone.
-- New HDR settings: peak brightness, white level and highlights.
-- F10 panel with every option, in six languages, now with the game's volumes.
-- F9 measures what each part of a frame really costs. It found heavy trees, now several times lighter.
+- Much lighter on every PC, and frame generation on any DirectX 12 card (DLSS on RTX 40 and 50).
+- Real water, streets and walls with depth, new trees, sun and moon shadows, passing showers.
+- PlayStation 2 mods work: cars, parts, menus, texts and engine sounds.
+- Multiplayer: career together from a new save, same rivals for everybody, traffic you can hit.
+- Lights flicker much less with ray tracing, which now also runs on Vulkan.
+- Free camera that stays yours, and a mouse that picks the right profile.
+- HDR settings, volumes, and every option in the F10 panel, in six languages.
+- Crashes and freezes fixed.
 
 **Everybody in a multiplayer room needs this version.**
 

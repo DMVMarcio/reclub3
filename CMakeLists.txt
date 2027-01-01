@@ -40,6 +40,8 @@ add_xbe_image(ReClub3 default.xbe game.toml ${GAME_PARTITIONS} game)
 if(WIN32)
     target_sources(ReClub3 PRIVATE src/reclub3.rc)
     target_link_options(ReClub3 PRIVATE "LINKER:/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/src/reclub3.manifest")
+    # only the name of the symbols goes in the executable, not the folder of whoever built it
+    target_link_options(ReClub3 PRIVATE "LINKER:/PDBALTPATH:%_PDB%")
 endif()
 include(cmake/Miniz.cmake)
 add_miniz(ReClub3)
