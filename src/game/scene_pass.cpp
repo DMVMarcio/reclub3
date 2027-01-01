@@ -49,6 +49,7 @@ float4 vs(uint id : SV_VertexID, out float2 at : TEXCOORD0) : SV_Position {
     return float4(at * float2(2, -2) + float2(-1, 1), 0, 1);
 }
 float4 shrink(float4 p : SV_Position, float2 at : TEXCOORD0) : SV_Target { return picture.SampleLevel(smooth, at, 0); }
+float4 same(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)); }
 float4 copy(float4 p : SV_Position) : SV_Target { return saturate(picture.Load(int3(p.xy, 0))); }
 float4 keep(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)); }
 float depth(float4 p : SV_Position) : SV_Target { return picture.Load(int3(p.xy, 0)).r; }
@@ -82,7 +83,8 @@ Open g_open;
 uint32_t g_method = upscaling::kOff, g_quality = 0;  // the targets are made for
 bool g_hdr = false;                                  // the same: with room past white
 
-gpu::Picture *g_depth = nullptr, *g_motion = nullptr, *g_large = nullptr, *g_solid = nullptr, *g_passing = nullptr;
+gpu::Picture *g_depth = nullptr, *g_motion = nullptr, *g_road_ways = nullptr, *g_large = nullptr, *g_solid = nullptr,
+             *g_passing = nullptr;
 bool g_kept = false;  // g_solid is of this view
 uint64_t g_last = 0;  // the present the last frame gathered went to
 uint32_t g_phase = 0;
@@ -293,12 +295,24 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
         gpu::Picture* mirrored = wet_road::Mirrored();
         const bool between = frame_between::Wanted() && g_open.whole;
         bool moved = false;
+        gpu::Picture* ways = nullptr;  // for the pictures made between two frames
         if ((g_open.gathers || blurs || between) && seen) {
             Pass pass(context, blurs            ? frame_parts::kMotionBlur
                                : g_open.gathers ? frame_parts::kUpscaling
                                                 : frame_parts::kFrameGeneration);
             moved = view::Ensure(context, g_motion, depth->w, depth->h, DXGI_FORMAT_R16G16_FLOAT) &&
-                    motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, mirrored, *g_motion);
+                    motion::Draw(context, *far_near, fitted, g_open.jitter, movement, bodies, *g_motion);
+            ways = g_motion;
+            if (moved && mirrored && (g_open.gathers || blurs)) {
+                // pictures made between two frames move the road whole: with the reflections by themselves they tear it
+                if (between)
+                    ways = view::Ensure(context, g_road_ways, g_motion->w, g_motion->h, g_motion->fmt) &&
+                                   context.RunPass({.hlsl = kHlsl, .ps = "same", .in = {g_motion}}, *g_road_ways)
+                               ? g_road_ways
+                               : nullptr;
+                moved =
+                    motion::Mirror(context, *far_near, fitted, g_open.jitter, movement, bodies, *mirrored, *g_motion);
+            }
         }
         {
             Pass pass(context, g_method == upscaling::kOff ? frame_parts::kLook : frame_parts::kUpscaling);
@@ -323,8 +337,8 @@ void End(gpu::RenderContext& context, const gpu::State& state, const float* valu
             Pass pass(context, frame_parts::kLensDrops);
             lens_drops::Draw(context, *whole, &place.left, closing.water);
         }
-        if (between && moved)
-            frame_between::Take(context, {far_near, g_motion, *whole, fitted, g_open.jitter, movement, bodies[0]});
+        if (between && moved && ways)
+            frame_between::Take(context, {far_near, ways, *whole, fitted, g_open.jitter, movement, bodies[0]});
         // the smoke that marks a tournament is drawn with the display, behind the buildings all the same
         gpu::TargetBase* behind = context.FindTarget(state.zs, true);
         if (far_near && same && behind && behind != depth) context.PutDepth(*far_near, *behind);
@@ -359,7 +373,7 @@ bool Changed() {
 
 void Reset(gpu::RenderContext& context) {
     g_open = {};
-    g_depth = g_motion = g_large = g_solid = g_passing = nullptr;
+    g_depth = g_motion = g_road_ways = g_large = g_solid = g_passing = nullptr;
     g_last = 0;
     picture_look::Reset();
     motion_blur::Reset();

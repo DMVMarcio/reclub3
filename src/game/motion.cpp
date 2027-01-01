@@ -123,6 +123,7 @@ const char* const kHlsl = VIEW_HLSL(R"(
     float4 city_own[3]; float4 city_before[3];
 )") R"(
 Texture2D<float2> mirrored : register(t1);  // metres to what the road reflects, and how bright it is
+Texture2D<float2> ways : register(t1);      // what Draw made
 
 // Three rows by themselves and never one call within another: given arrays, Microsoft's compiler makes the inner call of
 // By(b, By(a, v)) wrong by metres
@@ -135,9 +136,25 @@ float2 move(float4 p : SV_Position) : SV_Target {
     float4 here = float4(seen, 1);
     float4 mine = float4(dot(own[0], here), dot(own[1], here), dot(own[2], here), 1);
     if (any(mine.xyz < low.xyz) || any(mine.xyz > high_.xyz)) discard;
+    // the corners of a tyre's box hold the road around it
+    if (high_.w > 0 && length(mine.yz - float2(high_.y, (low.z + high_.z) / 2)) > high_.w) discard;
     float3 was = float3(dot(before[0], mine), dot(before[1], mine), dot(before[2], mine));
     if (was.z > -0.05) return 0;
     return middle + was.xy / -was.z / slopes * scale - at;
+}
+
+// FSR 3 tells two surfaces apart from about 4 % of their distance on
+static const float NEARER = 0.92, OWN = 0.5;  // pixels off the city's movement: this moves by itself
+float apart(float4 p : SV_Position) : SV_Target {
+    float d = depth.Load(int3(p.xy, 0)).r;
+    float2 at = p.xy - jitter;
+    float4 here = float4(float3((at - middle) / scale * float2(wide, high), -1) * Ahead(p.xy), 1);
+    float4 mine = float4(dot(own[0], here), dot(own[1], here), dot(own[2], here), 1);
+    float3 was = float3(dot(before[0], mine), dot(before[1], mine), dot(before[2], mine));
+    if (was.z > -0.05) return d;
+    float2 city = middle + was.xy / -was.z / slopes * scale - at;
+    if (length(ways.Load(int3(p.xy, 0)) - city) < OWN) return d;
+    return saturate((d + depth_scale - 1) / NEARER - (depth_scale - 1));
 }
 
 // What the road reflects moves as something under it would, not as the road does
@@ -221,6 +238,7 @@ std::vector<float> Of(const Camera& now) {
             const Vec3 at{Dot(from, car.axes[0]), Dot(from, car.axes[1]), Dot(from, car.axes[2])};
             const float half = wheel.width * 0.5f + 0.05f, r = wheel.radius;
             bodies.push_back(MakeBody(now, before, pose, was, {at - Vec3{half, r - 0.015f, r}, at + Vec3{half, 0, r}}));
+            bodies.back().high[3] = r;
         }
     }
     city_parts::ForEach(city_parts::kTraffic, kTraffic, [&](uint32_t it) {
@@ -267,7 +285,7 @@ std::vector<float> Of(const Camera& now) {
 }
 
 bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
-          const Movement& movement, const Body* bodies, gpu::Picture* mirrored, gpu::Picture& out) {
+          const Movement& movement, const Body* bodies, gpu::Picture& out) {
     Constants c{.view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}};
     gpu::PassInfo pass{.hlsl = kHlsl, .ps = "move", .in = {&depth}, .constants = &c, .bytes = sizeof(c)};
     for (size_t i = 0; i < size_t(movement.bodies); i++) {
@@ -277,12 +295,15 @@ bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fi
     }
     const auto* people = reinterpret_cast<const people_motion::Limbs*>(
         reinterpret_cast<const Wheel*>(bodies + size_t(movement.bodies)) + size_t(movement.wheels));
-    if (!people_motion::Draw(context, depth, fitted, jitter, c.slopes, bodies[0].own, people, size_t(movement.people),
-                             out))
-        return false;
-    if (!mirrored || mirrored->w != out.w || mirrored->h != out.h) return true;
-    pass.ps = "mirror";
-    pass.in[1] = mirrored;
+    return people_motion::Draw(context, depth, fitted, jitter, c.slopes, bodies[0].own, people, size_t(movement.people),
+                               out);
+}
+
+bool Mirror(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
+            const Movement& movement, const Body* bodies, gpu::Picture& mirrored, gpu::Picture& out) {
+    if (mirrored.w != out.w || mirrored.h != out.h) return true;
+    Constants c{.view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}};
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "mirror", .in = {&depth, &mirrored}, .constants = &c, .bytes = sizeof(c)};
     std::memcpy(c.city[0], bodies[0].own, sizeof(c.city[0]));
     std::memcpy(c.city[1], bodies[0].before, sizeof(c.city[1]));
     for (size_t i = 0; i < size_t(movement.bodies); i++) {
@@ -298,6 +319,14 @@ bool Draw(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fi
         if (!context.RunPass(pass, out)) return false;
     }
     return true;
+}
+
+bool Apart(gpu::RenderContext& context, gpu::Picture& depth, const view::View& fitted, const float jitter[2],
+           const Movement& movement, const Body& city, gpu::Picture& ways, gpu::Picture& out) {
+    const Constants c{
+        .view = fitted, .jitter = {jitter[0], jitter[1]}, .slopes = {movement.wide, movement.high}, .body = city};
+    return context.RunPass({.hlsl = kHlsl, .ps = "apart", .in = {&depth, &ways}, .constants = &c, .bytes = sizeof(c)},
+                           out);
 }
 
 bool Bounds(const view::View& v, const float own[3][4], const float low[3], const float high[3],

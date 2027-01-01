@@ -12,6 +12,10 @@ Living changelog maintained continuously across chats and AI agents.
 
 ## [Unreleased]
 
+### Fixed
+
+- Frame generation no longer leaves pieces of the player's car behind and in front of it, nor tears the reflections in puddles.
+
 ---
 
 ## v1.0.3 — 2027-01-01

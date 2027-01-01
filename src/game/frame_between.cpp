@@ -211,10 +211,11 @@ void Take(gpu::RenderContext& context, const Scene& s) {
         return;
     }
     gpu::Picture* finished = context.ReadTarget(s.picture);
-    if (!finished || !Copy(context, *finished, *g_scene) ||
-        !context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {s.depth}}, *g_depth)) {
-        return;
-    }
+    if (!finished || !Copy(context, *finished, *g_scene)) return;
+    const bool deep = g_library
+                          ? context.RunPass({.hlsl = kHlsl, .ps = "depth", .in = {s.depth}}, *g_depth)
+                          : motion::Apart(context, *s.depth, s.view, s.jitter, s.movement, s.city, *s.motion, *g_depth);
+    if (!deep) return;
     const auto native = context.Native();
     if (!native.list) return;
     const auto now = std::chrono::steady_clock::now();
