@@ -7,8 +7,12 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <dxgi.h>
 #include <wrl/client.h>
+#else
+#include "linux/graphics_card.h"
+#endif
 
 #include <cstdlib>
 
@@ -31,6 +35,7 @@ bool Uncompressed(DXGI_FORMAT f) { return f == DXGI_FORMAT_B8G8R8A8_UNORM || f =
 
 uint64_t FindBudget() {
     uint64_t own = 0, shared = 0;
+#ifdef _WIN32
     Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
     if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
@@ -41,6 +46,10 @@ uint64_t FindBudget() {
             shared = std::max<uint64_t>(shared, desc.SharedSystemMemory);
         }
     }
+#else
+    own = graphics_card::Get().memory;
+    shared = graphics_card::Get().shared;
+#endif
     // a card inside the processor has next to none of its own, and shares half the computer's
     uint64_t budget = std::max({own / 2, shared / 8, 256 * kMegabyte});
     if (const char* set = std::getenv("XBE_TEXTURE_MB")) budget = std::strtoull(set, nullptr, 10) * kMegabyte;

@@ -17,7 +17,9 @@ FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git G
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-set(SDL_RENDER OFF CACHE BOOL "" FORCE)
+if(WIN32)
+    set(SDL_RENDER OFF CACHE BOOL "" FORCE)
+endif()
 set(SDL_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
 # guest threads read the pads, which SDL's debug-only main thread checks reject
@@ -27,9 +29,16 @@ FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git G
 FetchContent_Declare(vulkan_headers GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git GIT_TAG v1.4.304
     GIT_SHALLOW TRUE)
 # DXC as Microsoft releases it: SPIR-V for Vulkan, which the Windows SDK's build leaves out
+if(WIN32)
+    set(dxc_file dxc_2025_07_14.zip)
+    set(dxc_hash 9ad895a6b039e3a8f8c22a1009f866800b840a74b50db9218d13319e215ea8a4)
+else()
+    set(dxc_file linux_dxc_2025_07_14.x86_64.tar.gz)
+    set(dxc_hash f2213da1fc99dc8778c8823078e16ba97c7f80f86a1d4520ab1adf4b462bc48c)
+endif()
 FetchContent_Declare(dxc
-    URL https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/dxc_2025_07_14.zip
-    URL_HASH SHA256=9ad895a6b039e3a8f8c22a1009f866800b840a74b50db9218d13319e215ea8a4
+    URL https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/${dxc_file}
+    URL_HASH SHA256=${dxc_hash}
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 # texture packs' images into blocks
 FetchContent_Declare(stb_dxt
@@ -45,6 +54,9 @@ FetchContent_MakeAvailable(zydis tomlplusplus imgui SDL3 vulkan_headers dxc stb_
 # the shader compiler the Vulkan renderer runs, dxcompiler.dll and dxil.dll: the release's unless XBE_DXC_DIR says
 if(NOT XBE_DXC_DIR)
     set(XBE_DXC_DIR ${dxc_SOURCE_DIR}/bin/x64)
+    if(NOT WIN32)
+        set(XBE_DXC_DIR ${dxc_SOURCE_DIR}/lib)
+    endif()
 endif()
 
 # What the game needs to build its code on the player's PC (runtime/app/game_code.cpp), beside the executables: the
@@ -63,6 +75,7 @@ foreach(layout ${XBE_LAYOUTS})
     list(APPEND XBE_COPY_LAYOUTS COMMAND ${CMAKE_COMMAND} -E make_directory ${XBE_COMPILER_DIR}/xdk/${build}
          COMMAND ${CMAKE_COMMAND} -E copy_if_different ${layout} ${XBE_COMPILER_DIR}/xdk/${build})
 endforeach()
+if(WIN32)
 add_custom_target(compiler_files ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory ${XBE_COMPILER_DIR}/config ${XBE_COMPILER_DIR}/include/cpu
             ${XBE_COMPILER_DIR}/include/freestanding
@@ -73,6 +86,7 @@ add_custom_target(compiler_files ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${XBE_FREESTANDING_HEADERS} ${XBE_COMPILER_DIR}/include/freestanding
     ${XBE_COPY_LAYOUTS}
     VERBATIM)
+endif()
 
 # x86 to C++ recompiler
 file(GLOB XBE_RECOMP_SOURCES CONFIGURE_DEPENDS ${XBE_SDK_DIR}/tools/recomp/*.cpp)
@@ -99,6 +113,26 @@ set(XBE_IMGUI_SOURCES
     ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
 
 file(GLOB XBE_RUNTIME_SOURCES CONFIGURE_DEPENDS ${XBE_SDK_DIR}/runtime/*/*.cpp)
+if(WIN32)
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/linux/")
+else()
+    # Vulkan alone; runtime/linux gives what the rest asks of Windows, under the same names
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/gpu/(d3d1[12][^/]*|frame_pacer\\.cpp|texture_pool\\.cpp)$|/audio/xaudio2\\.cpp$|/app/(splash|system_info)\\.cpp$")
+    list(FILTER XBE_IMGUI_SOURCES EXCLUDE REGEX "/imgui_impl_(win32|dx1[12])\\.cpp$")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:SHELL:-include\ ${XBE_SDK_DIR}/runtime/linux/crt.h>)
+    FetchContent_Declare(stb_image_write
+        URL https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image_write.h
+        URL_HASH SHA256=5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b
+        DOWNLOAD_NO_EXTRACT TRUE)
+    FetchContent_Declare(stb_image_read
+        URL https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image.h
+        URL_HASH SHA256=dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020
+        DOWNLOAD_NO_EXTRACT TRUE)
+    FetchContent_MakeAvailable(stb_image_write stb_image_read)
+    set_source_files_properties(${XBE_SDK_DIR}/runtime/linux/pictures.cpp PROPERTIES INCLUDE_DIRECTORIES
+        "${stb_image_read_SOURCE_DIR};${stb_image_write_SOURCE_DIR};${bcdec_SOURCE_DIR}" COMPILE_OPTIONS "-w")
+    set(XBE_LINUX_INCLUDES ${XBE_SDK_DIR}/runtime/linux/include ${dxc_SOURCE_DIR}/include ${dxc_SOURCE_DIR}/include/dxc)
+endif()
 # SDL's headers go to the input code alone (it is linked LINK_ONLY)
 set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
 set_source_files_properties(${XBE_SDK_DIR}/runtime/gpu/pack_memory.cpp PROPERTIES INCLUDE_DIRECTORIES "${stb_dxt_SOURCE_DIR}")
@@ -107,7 +141,7 @@ set_source_files_properties(${XBE_SDK_DIR}/runtime/gpu/pack_alpha.cpp PROPERTIES
 list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/app/(panel|focus_pause)\\.cpp$")
 add_library(xbe_optional STATIC ${XBE_SDK_DIR}/runtime/app/panel.cpp ${XBE_SDK_DIR}/runtime/app/focus_pause.cpp)
 target_include_directories(xbe_optional PRIVATE ${XBE_SDK_DIR}/runtime)
-target_include_directories(xbe_optional SYSTEM PRIVATE ${imgui_SOURCE_DIR})
+target_include_directories(xbe_optional SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${XBE_LINUX_INCLUDES})
 target_compile_options(xbe_optional PRIVATE -fno-strict-aliasing)
 target_compile_definitions(xbe_optional PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
 
@@ -122,6 +156,11 @@ function(xbe_assets_dir out config)
     endif()
     set(${out} ${CMAKE_CURRENT_SOURCE_DIR}/${dir} PARENT_SCOPE)
 endfunction()
+
+if(NOT WIN32)
+    include(${CMAKE_CURRENT_LIST_DIR}/XbeLinux.cmake)
+    return()
+endif()
 
 # One executable per recompiled image: the SDK runtime, XBE_HOST_SOURCES shared by every image of the game, and
 # src/<game_dir> hooks only this image has. The image's code goes to <target>.dll beside it, which the executable delay

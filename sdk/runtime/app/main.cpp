@@ -6,7 +6,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <dbghelp.h>
+#endif
 #include <timeapi.h>
 
 #include <algorithm>
@@ -41,6 +43,7 @@ bool g_mode_changed = false;
 std::string g_monitor;  // the monitor setting the window was last placed by
 bool g_apply_posted = false;  // a display apply is waiting in the queue or running
 
+#ifdef _WIN32
 // crash dump in CrashDumps beside the exe
 LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
     // the dump holds no guest memory: the guest registers and return addresses go to the log
@@ -89,6 +92,7 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
     logx::Flush();
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
 
 void DumpThreads() {
     // still set from the last F3: the title presents nothing, so no frame will take its state
@@ -230,6 +234,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
+#ifndef _WIN32
+void CatchCrashes();  // linux/main.cpp
+#endif
+
 std::filesystem::path ExeDir() {
     wchar_t p[MAX_PATH];
     GetModuleFileNameW(nullptr, p, MAX_PATH);
@@ -358,6 +366,7 @@ int MixDropped(const std::filesystem::path& capture, const app::GameFiles& game)
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+#ifdef _WIN32
     SetUnhandledExceptionFilter(app::WriteCrashDump);
     std::signal(SIGABRT, [](int) { app::WriteCrashDump(nullptr); });
     timeBeginPeriod(1);
@@ -369,12 +378,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     } else {
         SetProcessDPIAware();
     }
+#else
+    app::CatchCrashes();
+#endif
     // one log a session: a relaunch into another image carries on its predecessor's
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     std::filesystem::path capture = DroppedCapture();
-    logx::InitW((app::ExeDir() / L"logs").c_str(), log.c_str(), relaunched || !capture.empty());
+    logx::InitW((app::ExeDir() / L"logs").wstring().c_str(), log.c_str(), relaunched || !capture.empty());
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);

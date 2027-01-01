@@ -1,6 +1,8 @@
 #include "gpu/backend_common.h"
 
+#ifdef _WIN32
 #include <d3d12.h>
+#endif
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -1029,6 +1031,7 @@ void WriteBmp(const CaptureLog& cap, const char* name, const std::vector<uint8_t
     fclose(f);
 }
 
+#ifdef _WIN32
 app::Renderer Renderer(app::Renderer setting) { return setting; }
 
 std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
@@ -1039,6 +1042,15 @@ std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
     }
 }
 
+#else
+app::Renderer Renderer(app::Renderer) { return app::Renderer::Vulkan; }
+
+std::unique_ptr<Backend> CreateRenderer(app::Renderer) { return CreateVulkanBackend(); }
+
+bool D3D12Supported() { return false; }
+#endif
+
+#ifdef _WIN32
 bool D3D12Supported() {
     Microsoft::WRL::ComPtr<IDXGIFactory6> f6;
     Microsoft::WRL::ComPtr<IDXGIFactory1> f1;
@@ -1126,6 +1138,11 @@ const HdrDisplay& HdrWatch::Update() {
          display_.paper);
     return display_;
 }
+
+#else
+// HDR of a desktop of Linux is not asked for yet: the picture stays as it is
+const HdrDisplay& HdrWatch::Update() { return display_; }
+#endif
 
 bool HdrOn() { return g_hdr_on; }
 

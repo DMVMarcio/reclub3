@@ -6,6 +6,7 @@ namespace gpu {
 PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
 VK_GLOBAL_FUNCTIONS(VK_DEFINE_FUNCTION)
 VK_INSTANCE_FUNCTIONS(VK_DEFINE_FUNCTION)
+VK_SYSTEM_FUNCTIONS(VK_DEFINE_FUNCTION)
 VK_DEVICE_FUNCTIONS(VK_DEFINE_FUNCTION)
 #undef VK_DEFINE_FUNCTION
 
@@ -25,6 +26,7 @@ bool LoadVulkan() {
 void LoadInstanceFunctions(VkInstance instance) {
 #define VK_LOAD_INSTANCE(name) name = reinterpret_cast<PFN_##name>(vkGetInstanceProcAddr(instance, #name));
     VK_INSTANCE_FUNCTIONS(VK_LOAD_INSTANCE)
+    VK_SYSTEM_FUNCTIONS(VK_LOAD_INSTANCE)
 #undef VK_LOAD_INSTANCE
 }
 

@@ -18,9 +18,13 @@
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
 #include "xdk/hle.h"
+#ifndef _WIN32
+#include "linux/code_imports.h"
+#endif
 
 #include <intrin.h>
 
+#ifdef _WIN32
 // the C runtime functions the game code DLL calls, passed on to the DLLs that have them
 #pragma comment(linker, "/EXPORT:memcpy=vcruntime140.memcpy")
 #pragma comment(linker, "/EXPORT:memmove=vcruntime140.memmove")
@@ -59,6 +63,7 @@
 #pragma comment(linker, "/EXPORT:rintf=ucrtbase.rintf")
 #pragma comment(linker, "/EXPORT:ldexp=ucrtbase.ldexp")
 #pragma comment(linker, "/EXPORT:frexp=ucrtbase.frexp")
+#endif
 
 namespace {
 
@@ -88,6 +93,9 @@ namespace dispatch {
 bool Load(const std::filesystem::path& dll) {
     HMODULE m = LoadLibraryW(dll.c_str());
     if (!m) return false;
+#ifndef _WIN32
+    if (!code_imports::Fill(m)) return false;
+#endif
     g_mappings = reinterpret_cast<const X86FuncMapping*>(GetProcAddress(m, "X86FuncMappings"));
     g_continuations = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86Continuations"));
     auto* lo = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86CodeBase"));

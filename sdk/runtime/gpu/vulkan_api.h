@@ -11,7 +11,11 @@
 #define VK_NO_PROTOTYPES
 #endif
 #include <vulkan/vulkan.h>
+#ifdef _WIN32
 #include <vulkan/vulkan_win32.h>
+#else
+#include "linux/vulkan_window.h"
+#endif
 
 namespace gpu {
 
@@ -32,12 +36,17 @@ namespace gpu {
     X(vkEnumerateDeviceExtensionProperties)        \
     X(vkCreateDevice)                              \
     X(vkGetDeviceProcAddr)                         \
-    X(vkCreateWin32SurfaceKHR)                     \
     X(vkDestroySurfaceKHR)                         \
     X(vkGetPhysicalDeviceSurfaceSupportKHR)        \
     X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)   \
     X(vkGetPhysicalDeviceSurfaceFormatsKHR)        \
     X(vkGetPhysicalDeviceSurfacePresentModesKHR)
+
+#ifdef _WIN32
+#define VK_SYSTEM_FUNCTIONS(X) X(vkCreateWin32SurfaceKHR)
+#else
+#define VK_SYSTEM_FUNCTIONS(X)
+#endif
 
 #define VK_DEVICE_FUNCTIONS(X)       \
     X(vkDestroyDevice)               \
@@ -120,6 +129,7 @@ namespace gpu {
 extern PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 VK_GLOBAL_FUNCTIONS(VK_DECLARE_FUNCTION)
 VK_INSTANCE_FUNCTIONS(VK_DECLARE_FUNCTION)
+VK_SYSTEM_FUNCTIONS(VK_DECLARE_FUNCTION)
 VK_DEVICE_FUNCTIONS(VK_DECLARE_FUNCTION)
 #undef VK_DECLARE_FUNCTION
 

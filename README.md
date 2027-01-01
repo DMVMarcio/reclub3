@@ -6,12 +6,12 @@
 
 <p align="center">
   <strong>Rebuilt for PC. Tuned for the Streets. Driven Together.</strong><br>
-  Unofficial native Windows PC port of <em>Midnight Club 3: DUB Edition Remix</em> (original Xbox), statically recompiled with <a href="https://github.com/TGP482/XboxXBE-Recomp">Xbox XBE Recomp</a>.
+  Unofficial native Windows and Linux PC port of <em>Midnight Club 3: DUB Edition Remix</em> (original Xbox), statically recompiled with <a href="https://github.com/TGP482/XboxXBE-Recomp">Xbox XBE Recomp</a>.
 </p>
 
 <p align="center">
   <a href="https://github.com/DMVMarcio/reclub3/releases"><img src="https://img.shields.io/github/v/release/DMVMarcio/reclub3?style=flat-square&color=e41e2d&label=Release" alt="Release"></a>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-1a1f2e?style=flat-square" alt="Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20%7C%20Linux%20(x64)-1a1f2e?style=flat-square" alt="Windows 10/11 and Linux x64">
   <img src="https://img.shields.io/badge/Renderers-D3D11%20%7C%20D3D12%20%7C%20Vulkan-1a1f2e?style=flat-square" alt="Renderers">
   <img src="https://img.shields.io/badge/Ray%20Tracing-D3D12-e41e2d?style=flat-square" alt="Ray Tracing">
   <img src="https://img.shields.io/badge/Multiplayer-Co--op%20Career%20%26%20Party-1a1f2e?style=flat-square" alt="Multiplayer">
@@ -32,8 +32,22 @@
 
 ### System Requirements
 - **OS:** Windows 10 (any build) or Windows 11 (64-bit). All required Visual C++ 2015–2022 runtime DLLs and `d3dcompiler_47.dll` are bundled.
+- **Linux:** glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, Arch, SteamOS 3.5) and a Vulkan 1.3 driver. See [Linux](#linux).
 - **CPU:** Any x86-64 processor (compiled with baseline `-march=x86-64` / SSE2 — no SSE4.1/4.2 or AVX required).
 - **GPU:** Direct3D 11, Direct3D 12, or Vulkan compatible graphics card. **Ray Tracing** needs Direct3D 12 or Vulkan, and **FSR 3** and **DLSS** (RTX) need Direct3D 12.
+
+### Linux
+
+A native version, without Wine or Proton. It draws with Vulkan.
+
+1. Download **`ReClub3-vX.Y.Z-Linux-x64.tar.gz`** and unpack it: `tar xzf ReClub3-vX.Y.Z-Linux-x64.tar.gz`.
+2. Put your `.iso` or your extracted files in `ReClub3/assets/`.
+3. Run **`./ReClub3`**. The first start compiles the game's code with the compiler in the package, in two or three minutes.
+
+- `./add-to-menu.sh` adds it to the applications menu. In Steam, add `ReClub3` as a non-Steam game.
+- Choosing files needs a desktop portal or `zenity`, and updates from the launcher need `libcurl` and `tar`. Most systems have them.
+- Not on Linux: FSR 3, DLSS, frame generation and HDR output. FSR 1 and ray tracing are there.
+- Players on Linux and Windows can play together, with the same version of ReClub 3.
 
 ---
 
@@ -137,6 +151,8 @@ Requires **Visual Studio 2022 Build Tools** (Desktop development with C++ & CMak
 # Package a clean, asset-free release zip with recomplauncher.json
 .\release.bat ReClub3-v1.0.0-Windows-x64
 ```
+
+The Linux version is built with `tools/linux/build.sh` (also from WSL) and packed with `tools/linux/package.sh`. What they need is in [linux-port.md](.claude/knowledge/linux-port.md).
 
 *Note: `add_xbe_image()` requires `assets/default.xbe` at compile time to extract symbols, SHA-1, and link tables (`imports.def` / `code.lib`). Because copyrighted game files are never committed or uploaded, official releases are packaged locally via `release.bat` (without `assets/` or `ReClub3.dll`) and published to GitHub Releases.*
 

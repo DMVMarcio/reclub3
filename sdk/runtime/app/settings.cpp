@@ -30,6 +30,9 @@ const char* kRenderers[] = {"d3d11", "d3d12", "vulkan"};
 
 // settings files before the renderer key had direct3d = 11 or 12
 Renderer ParseRenderer(const toml::table& t, Renderer fallback) {
+#ifndef _WIN32
+    return fallback;  // the only one
+#endif
     std::string name = t["renderer"].value_or(std::string());
     for (uint32_t i = 0; i < std::size(kRenderers); i++) {
         if (name == kRenderers[i]) return Renderer(i);
@@ -42,11 +45,15 @@ std::filesystem::path File() { return ExeDir() / kGame.settings; }
 
 }  // namespace
 
+#ifdef _WIN32
 // Wine and Proton run Vulkan natively and Direct3D through a translation layer
 Renderer DefaultRenderer() {
     if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) return Renderer::Vulkan;
     return gpu::D3D12Supported() ? Renderer::D3D12 : Renderer::D3D11;
 }
+#else
+Renderer DefaultRenderer() { return Renderer::Vulkan; }
+#endif
 
 Settings& Get() {
     static Settings s;

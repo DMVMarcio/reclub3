@@ -72,14 +72,15 @@ THE SOFTWARE.
 Built into `MC3.exe` to read the player's own songs: dr_mp3, dr_wav and dr_flac by David Reid (https://github.com/mackron/dr_libs, public domain or
 MIT No Attribution) and stb_vorbis by Sean Barrett (https://github.com/nothings/stb, public domain or MIT). Taken under the public domain.
 
-## Lua, cgltf and stb_image
+## Lua, cgltf, stb_image and stb_image_write
 
 What mods' scripts and models are read with, built into `MC3.exe`; the build downloads them (`cmake/Modding.cmake`).
 
 - Lua 5.4.7, https://www.lua.org. Copyright (C) 1994-2024 Lua.org, PUC-Rio, under the MIT licence. Its libraries for files, processes and modules are left out.
 - cgltf 1.15, https://github.com/jkuhlmann/cgltf. Copyright (c) 2018-2021 Johannes Kuhlmann, under the MIT licence. It holds jsmn, Copyright (c) 2010
   Serge A. Zaitsev, under the same.
-- stb_image by Sean Barrett (https://github.com/nothings/stb), public domain or MIT. Taken under the public domain.
+- stb_image and, in the Linux version, stb_image_write, by Sean Barrett (https://github.com/nothings/stb), public domain or MIT. Taken under the
+  public domain.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files
 (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify,
@@ -92,6 +93,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
 FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## The Linux Version
+
+- Its package holds clang and lld 20.1.8 of LLVM (https://llvm.org), built from its source by `tools/linux/toolchain.sh`, and `ReClub3` has LLVM's libc++,
+  libc++abi and libunwind built in: Apache License 2.0 with LLVM Exceptions, `LLVM-LICENSE.txt` in the `compiler` folder.
+- bcdec by Sergii Kudlai (https://github.com/iOrange/bcdec), public domain or MIT, reads compressed textures. Taken under the public domain.
+- The system's own libcurl, where there is one, makes the downloads. It does not come with the port.
 
 ## Barlow
 

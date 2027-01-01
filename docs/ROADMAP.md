@@ -285,6 +285,15 @@ Asked for by the user.
 - Done: the mouse on the city's map (`src/game/map_mouse.cpp`): its marks, questions, cities and tutorials.
 - Frame generation shows there with both rates, the screen's and the game's.
 
+## Beyond the List: Other Systems
+
+Asked for by the user.
+- Done: **Linux**, native ([linux-port.md](../.claude/knowledge/linux-port.md)). Next: trials on real computers and the Steam Deck; HDR, and DLSS and FSR on Vulkan.
+- **Android**, later: the same Vulkan renderer and SDL. Missing: the recompiled code for ARM, which the player would build on a computer, as a phone cannot be asked to
+  compile it; controls by touch; textures in a format phones have; effects light enough.
+- **iOS**: not promised. Code built by the player cannot be loaded into an app there without signing it again.
+- **macOS**, in the backlog: Vulkan through MoltenVK, ARM, and the signature and notarization that Apple asks for.
+
 ## Beyond the List: Brazilian Portuguese
 
 - Done: the sixth choice of the Language row, over the English game: menus, texts, subtitles and the port's own words

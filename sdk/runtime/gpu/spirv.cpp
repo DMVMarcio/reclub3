@@ -42,7 +42,7 @@ ComPtr<ID3DBlob> CompileSpirv(const std::string& src, const std::string& entry, 
     // a compiler is not to be shared between threads: one per build thread
     thread_local ComPtr<IDxcCompiler3> compiler;
     if (!compiler && (!Dxc() || FAILED(Dxc()(CLSID_DxcCompiler, IID_PPV_ARGS(&compiler))))) {
-        errors = "dxcompiler.dll not found";
+        errors = "no dxcompiler library";
         return nullptr;
     }
     std::wstring target = Wide(profile);

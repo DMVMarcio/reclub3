@@ -1,0 +1,3 @@
+# A version on everything the executable exports. It carries a C++ runtime of its own and lends it to the game's code;
+# without the version, the system's libstdc++, which video drivers bring along, would take this one's parts for its own.
+XBE_HOST { global: *; };

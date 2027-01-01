@@ -9,7 +9,15 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <xinput.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include "linux/processes.h"
+#include "linux/progress_window.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -49,13 +57,24 @@ struct Image {
 };
 
 // as CMakePresets.json and CMakeLists.txt compile it for build.bat
+#ifdef _WIN32
+constexpr wchar_t kExe[] = L".exe", kDll[] = L".dll", kClang[] = L"clang.exe", kLld[] = L"lld-link.exe";
 constexpr wchar_t kClangFlags[] =
     L"-target x86_64-pc-windows-msvc -fms-compatibility-version=19.40 -std=c++20 -O2 -march=x86-64 "
     L"-fno-strict-aliasing -DNDEBUG -DX86_GAME_CODE -nostdinc -nostdinc++ -w";
 constexpr wchar_t kLinkFlags[] = L"/dll /noentry /nodefaultlib /machine:x64 /opt:noicf";
+#else
+constexpr wchar_t kExe[] = L"", kDll[] = L".so", kClang[] = L"clang-20", kLld[] = L"lld";
+constexpr wchar_t kClangFlags[] =
+    L"-target x86_64-linux-gnu -std=c++20 -O2 -march=x86-64 -fPIC -fno-strict-aliasing -DNDEBUG -DX86_GAME_CODE "
+    L"-nostdinc -nostdinc++ -w";
+constexpr wchar_t kLinkFlags[] =
+    L"-flavor gnu -shared --eh-frame-hdr --build-id=none --unresolved-symbols=ignore-all";
+#endif
 constexpr uint64_t kJobMemory = 512ull << 20;  // a compiler's peak on the biggest file is about half of this
 constexpr uint64_t kDiskNeeded = 1ull << 30;    // both images' sources, objects and DLLs, with room to spare
 
+#ifdef _WIN32
 // the window's colours, from the settings panel's
 struct WindowColors {
     COLORREF background;
@@ -86,6 +105,8 @@ WindowColors PanelColors() {
     c.bar_full = ToColorRef(colors.heading);
     return c;
 }
+
+#endif
 
 enum class Stage { Translating, Compiling, Linking, Ready };
 
@@ -150,7 +171,7 @@ std::vector<Image> Images() {
 }
 
 fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.exe; }
-fs::path CodeDll(const Image& image) { return ExeDir() / (image.exe + L".dll"); }
+fs::path CodeDll(const Image& image) { return ExeDir() / (image.exe + kDll); }
 // beside the DLL, so deleting the compiler folder keeps it
 fs::path StampFile(const Image& image) { return ExeDir() / (image.exe + L"_built.txt"); }
 std::wstring Quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
@@ -173,7 +194,7 @@ struct Target {
 // a DLL serves the executable it was linked against and the xbe it was translated from
 bool StampFor(const Image& image, const std::vector<uint8_t>& xbe, std::string& stamp) {
     WIN32_FILE_ATTRIBUTE_DATA exe{};
-    fs::path path = ExeDir() / (image.exe + L".exe");
+    fs::path path = ExeDir() / (image.exe + kExe);
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &exe)) return false;
     uint64_t size = (uint64_t(exe.nFileSizeHigh) << 32) | exe.nFileSizeLow;
     uint64_t time = (uint64_t(exe.ftLastWriteTime.dwHighDateTime) << 32) | exe.ftLastWriteTime.dwLowDateTime;
@@ -189,7 +210,7 @@ bool Current(const Target& target) {
     if (ec) return false;
     std::ifstream f(StampFile(*target.image));
     bool built_release = target.image->xbe != IMAGE_XBE || Sha1(target.xbe) == kImageSha1;
-    if (!f) return built_release && built > fs::last_write_time(ExeDir() / (target.image->exe + L".exe"), ec);
+    if (!f) return built_release && built > fs::last_write_time(ExeDir() / (target.image->exe + kExe), ec);
     std::string line;
     return std::getline(f, line) && line == target.stamp;
 }
@@ -244,7 +265,7 @@ uint32_t PartitionCount(const Image& image) {
 fs::file_time_type SharedInputsTime(const Image& image) {
     std::error_code ec;
     fs::file_time_type newest = fs::last_write_time(WorkDir(image) / "x86_recomp_shared.h", ec);
-    newest = std::max(newest, fs::last_write_time(CompilerDir() / "clang.exe", ec));
+    newest = std::max(newest, fs::last_write_time(CompilerDir() / kClang, ec));
     for (auto& e : fs::recursive_directory_iterator(CompilerDir() / "include", ec))
         newest = std::max(newest, e.last_write_time(ec));
     return newest;
@@ -275,6 +296,7 @@ size_t Slots() {
     return std::clamp<size_t>(std::min(by_memory, by_cpu), 1, MAXIMUM_WAIT_OBJECTS);
 }
 
+#ifdef _WIN32
 // starts and waits on the build's processes; closing the job, or this process ending, ends them all
 class Processes {
 public:
@@ -336,6 +358,35 @@ private:
     HANDLE job_ = nullptr;
     HANDLE log_ = INVALID_HANDLE_VALUE;
 };
+#else
+class Processes {
+public:
+    Processes() : log_(::open(CompileLog().c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_APPEND | O_CLOEXEC, 0644)) {}
+    ~Processes() {
+        EndGroup(group_);
+        if (log_ >= 0) ::close(log_);
+    }
+    HANDLE Start(const std::wstring& command, const fs::path& dir) { return StartProcess(command, dir, log_, group_); }
+    static DWORD ExitCode(HANDLE process) {
+        DWORD code = 1;
+        GetExitCodeProcess(process, &code);
+        return code;
+    }
+    static bool Succeeded(HANDLE process) { return ExitCode(process) == 0; }
+    bool WaitAll(std::vector<HANDLE>& processes) {
+        while (WaitForMultipleObjects(DWORD(processes.size()), processes.data(), TRUE, 250) == WAIT_TIMEOUT)
+            if (g_progress.cancel) return Cancel();
+        return true;
+    }
+    bool Cancel() {
+        EndGroup(group_);
+        return false;
+    }
+
+private:
+    int log_ = -1, group_ = 0;
+};
+#endif
 
 // xbe_recomp writes each image's C++ into its work folder, the images side by side
 bool Translate(std::vector<Target>& targets, Processes& run) {
@@ -344,7 +395,7 @@ bool Translate(std::vector<Target>& targets, Processes& run) {
         fs::path work = WorkDir(*target.image);
         fs::path xbe = work / target.image->xbe;
         std::ofstream(xbe, std::ios::binary).write(reinterpret_cast<const char*>(target.xbe.data()), target.xbe.size());
-        std::wstring command = Quote(CompilerDir() / "xbe_recomp.exe") + L" " + Quote(target.image->config);
+        std::wstring command = Quote(CompilerDir() / (std::wstring(L"xbe_recomp") + kExe)) + L" " + Quote(target.image->config);
         command += L" " + Quote(xbe) + L" " + Quote(work) + L" --xdk " + Quote(CompilerDir() / "xdk");
         HANDLE process = run.Start(command, work);
         if (!process) return RecordFailure(L"xbe_recomp.exe could not be started.");
@@ -365,7 +416,7 @@ bool Translate(std::vector<Target>& targets, Processes& run) {
 
 std::wstring CompileCommand(const Job& job) {
     fs::path include = CompilerDir() / "include";
-    std::wstring command = Quote(CompilerDir() / "clang.exe") + L" " + kClangFlags;
+    std::wstring command = Quote(CompilerDir() / kClang) + L" " + kClangFlags;
     command += L" -isystem " + Quote(include / "freestanding") + L" -I" + Quote(include) + L" -c ";
     return command + job.source.filename().wstring() + L" -o " + job.object.filename().wstring() + L".tmp";
 }
@@ -427,9 +478,14 @@ bool Compile(std::vector<Job>& jobs, Processes& run) {
 bool Link(const Target& target, Processes& run) {
     const Image& image = *target.image;
     fs::path work = WorkDir(image);
-    std::wstring command = Quote(CompilerDir() / "lld-link.exe") + L" " + kLinkFlags + L" /def:exports.def";
+#ifdef _WIN32
+    std::wstring command = Quote(CompilerDir() / kLld) + L" " + kLinkFlags + L" /def:exports.def";
     command += L" /implib:code.lib /out:" + Quote(CodeDll(image));
     command += L" " + Quote(CompilerDir() / (image.exe + L".lib")) + L" x86_func_mapping.obj";
+#else
+    std::wstring command = Quote(CompilerDir() / kLld) + L" " + kLinkFlags + L" --soname=" + image.exe + kDll;
+    command += L" --dynamic-list=" + Quote(CompilerDir() / (image.exe + L".exports")) + L" -o " + Quote(CodeDll(image)) + L" x86_func_mapping.obj";
+#endif
     for (uint32_t i = 0; i < PartitionCount(image); i++) command += L" x86_recomp." + std::to_wstring(i) + L".obj";
     std::wstring dll = CodeDll(image).filename().wstring();
     std::vector<HANDLE> process{run.Start(command, work)};
@@ -457,7 +513,7 @@ bool Build(std::vector<Target>& targets) {
 
 // what stops a build before it starts, for the player to fix; empty when nothing does
 std::wstring Blocker(const std::vector<Target>& targets) {
-    for (const wchar_t* tool : {L"clang.exe", L"lld-link.exe", L"xbe_recomp.exe"}) {
+    for (const std::wstring& tool : {std::wstring(kClang), std::wstring(kLld), std::wstring(L"xbe_recomp") + kExe}) {
         std::error_code ec;
         if (!fs::exists(CompilerDir() / tool, ec))
             return L"The compiler folder is missing files. Extract the whole release again, then start the game.";
@@ -514,6 +570,7 @@ float Fraction() {
     }
 }
 
+#ifdef _WIN32
 void DrawLine(HDC dc, RECT row, const std::wstring& text, COLORREF color, UINT align) {
     SetTextColor(dc, color);
     DrawTextW(dc, text.c_str(), int(text.size()), &row, align | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
@@ -800,6 +857,8 @@ HWND OpenWindow() {
     return hwnd;
 }
 
+#endif  // _WIN32
+
 // the last lines of logs\compile.log, where a compiler's error is
 std::wstring CompileLogTail() {
     constexpr size_t kTailBytes = 1500;
@@ -824,6 +883,32 @@ void ShowFailure() {
     MessageBoxW(nullptr, text.c_str(), kGame.title, MB_ICONERROR);
 }
 
+#ifndef _WIN32
+// for a start that leaves the launcher out, which shows more; false when it failed or the player closed the window
+bool BuildWithWindow(std::vector<Target>& targets) {
+    if (std::wstring blocker = Blocker(targets); !blocker.empty()) {
+        MessageBoxW(nullptr, blocker.c_str(), kGame.title, MB_ICONERROR);
+        return false;
+    }
+    std::atomic<bool> over{false};
+    bool ok = false;
+    std::thread worker([&] {
+        ok = Build(targets);
+        over = true;
+    });
+    {
+        ProgressWindow window(kGame.title);
+        while (!over) {
+            std::wstring left = TimeLeftText();
+            if (!window.Show(StageText() + (left.empty() ? L"" : L". " + left), Fraction())) g_progress.cancel = true;
+            Sleep(50);
+        }
+    }
+    worker.join();
+    if (!ok && !g_progress.cancel) ShowFailure();
+    return ok;
+}
+#else
 // the build on its own thread, the window on this one; false when it failed, the player stopped it, or chose Exit
 bool BuildWithWindow(std::vector<Target>& targets) {
     if (std::wstring blocker = Blocker(targets); !blocker.empty()) {
@@ -849,6 +934,7 @@ bool BuildWithWindow(std::vector<Target>& targets) {
     if (!ok && !g_progress.cancel) ShowFailure();
     return ok && g_start;
 }
+#endif
 
 }  // namespace
 
@@ -859,7 +945,7 @@ bool PrepareGameCode(const GameFiles& game) {
     WaitForSingleObject(lock, INFINITE);
     std::vector<Image> images = Images();
     std::vector<Target> stale = StaleTargets(game, images);
-    for (const Target& target : stale) LOGR("Game code: building %ls.dll", target.image->exe.c_str());
+    for (const Target& target : stale) LOGR("Game code: building %ls%ls", target.image->exe.c_str(), kDll);
     bool built = stale.empty() || BuildWithWindow(stale);
     ReleaseMutex(lock);
     CloseHandle(lock);
@@ -892,8 +978,8 @@ bool DllNeedsBuildQuick() {
     for (const auto& [xbe, exe_cstr] : kGame.images) {
         std::string name(exe_cstr);
         std::wstring exe(name.begin(), name.end());
-        fs::path exe_path = ExeDir() / (exe + L".exe");
-        fs::path dll_path = ExeDir() / (exe + L".dll");
+        fs::path exe_path = ExeDir() / (exe + kExe);
+        fs::path dll_path = ExeDir() / (exe + kDll);
         fs::file_time_type dll_time = fs::last_write_time(dll_path, ec);
         if (ec) return true;
         fs::file_time_type exe_time = fs::last_write_time(exe_path, ec);

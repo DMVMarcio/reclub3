@@ -7,7 +7,13 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <wincodec.h>
+#else
+#include <dxgiformat.h>
+
+#include "linux/pictures.h"
+#endif
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -379,6 +385,7 @@ void WriteDds(const fs::path& path, const Image& img) {
     if (!out) LOGE("texture dump: %s not written", Utf8(path).c_str());
 }
 
+#ifdef _WIN32
 // PNG and other WIC files
 
 IWICImagingFactory* Wic() {
@@ -463,6 +470,27 @@ bool ReadPng(const fs::path& path, Image& img) {
     img.levels.push_back(std::move(top));
     return true;
 }
+
+#else
+void WritePng(const fs::path& path, const Image& img) {
+    std::error_code ec;
+    if (fs::exists(path, ec)) return;
+    const Level& top = img.levels[0];
+    std::vector<uint8_t> bgra = Uncompressed(img.format) ? top.px : pictures::Unpack(top.px, img.format, img.width, img.height);
+    if (!pictures::SavePng(path, img.width, img.height, Uncompressed(img.format) ? top.pitch : img.width * 4, bgra))
+        LOGE("texture dump: %s not written", Utf8(path).c_str());
+}
+
+bool ReadPng(const fs::path& path, Image& img) {
+    pictures::Picture read = pictures::Load(path, kMaxSide);
+    if (read.pixels.empty()) return false;
+    img.format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    img.width = read.width;
+    img.height = read.height;
+    img.levels.push_back({std::move(read.pixels), read.width * 4});
+    return true;
+}
+#endif
 
 // Mipmaps
 

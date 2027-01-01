@@ -16,6 +16,23 @@
             },
             "condition": {"type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows"}
         },
+        {
+            "name": "linux",
+            "displayName": "Linux",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/out/build/${presetName}",
+            "cacheVariables": {
+                "FETCHCONTENT_UPDATES_DISCONNECTED": "ON",
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_ASM_COMPILER": "clang",
+                "CMAKE_C_FLAGS": "-march=x86-64",
+                "CMAKE_CXX_FLAGS": "-march=x86-64 -stdlib=libc++",
+                "CMAKE_EXE_LINKER_FLAGS": "-fuse-ld=lld -static-libstdc++ -static-libgcc -Wl,-Bstatic -lc++abi -l:libunwind.a -Wl,-Bdynamic"
+            },
+            "condition": {"type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux"}
+        },
         {"name": "debug", "displayName": "Debug", "inherits": "base",
          "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}},
         {"name": "release", "displayName": "Release", "inherits": "base",
@@ -25,6 +42,7 @@
     ],
     "buildPresets": [
         {"name": "debug", "configurePreset": "debug"},
+        {"name": "linux", "configurePreset": "linux"},
         {"name": "release", "configurePreset": "release"},
         {"name": "relwithdebinfo", "configurePreset": "relwithdebinfo"}
     ]

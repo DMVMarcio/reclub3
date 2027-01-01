@@ -37,6 +37,7 @@ The release version string lives in exactly **two** source files (both must matc
 > - Updater queries `https://api.github.com/repos/DMVMarcio/reclub3/releases/latest`.
 > - Git tag must be strict semver: `vX.Y.Z` (e.g. `v1.0.2`).
 > - Asset filename must contain `Windows` and `x64` and end with `.zip` (e.g. `ReClub3-v1.0.2-Windows-x64.zip`).
+> - The Linux asset must be `ReClub3-vX.Y.Z-Linux-x64.tar.gz`: the Linux updater takes a `.tar.gz` with "linux" in its name, and the Windows one of 1.0.3 takes **any** `.zip` with "reclub3", so never attach a second `.zip`.
 > - Updater preserves player data (`assets`, `hdd`, `save_packs`, `addons`, `mods`, `textures`, `logs`, `CrashDumps`, `settings.toml`) and skips itself when `RECOMPLAUNCHER=1`.
 
 ---
@@ -85,6 +86,16 @@ Must **include**: `ReClub3.exe`, empty `assets/` folder, `compiler/` (without `w
 Must **never include**: `default.xbe`, `.iso`, extracted game files, `generated/`, `ReClub3.dll`, `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `sl.*.dll`, `hdd/`, `settings.toml`, `logs/`, `CrashDumps/`, or `compiler/work/`.
 
 > Note: `*.zip` is `.gitignore`d and must never be committed to Git.
+
+### The Linux Package
+
+With `shaders.bin` already made (Section 3), in the WSL distribution described in [linux-port.md](linux-port.md):
+```powershell
+wsl -d reclub3 -- bash tools/linux/build.sh ReClub3 ReClub3_code
+wsl -d reclub3 -- bash /root/reclub3/tools/linux/package.sh X.Y.Z /opt/llvm-player $(wsl wslpath -a .)
+```
+`package.sh` refuses game content and programs that need more than the C library. `/opt/llvm-player` holds the small compiler of `tools/linux/toolchain.sh`
+(twenty minutes, once per LLVM version). Attach the `.tar.gz` to the same release.
 
 ---
 

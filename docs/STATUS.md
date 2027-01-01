@@ -387,6 +387,18 @@ first, which on 2026-12-25 was San Diego.
 - In the launcher, in English and Portuguese: hostile zips (drive letters, `..`, roots) write nothing outside, broken and empty ones say so, names with accents work, a pack
   of saves with another game's in it imports ours only, copies ask before they replace, and what is deleted or replaced goes to the Recycle Bin.
 
+### Linux
+
+Seen on 2027-01-01 in Ubuntu 22.04 under WSL 2, on X11, with a graphics card simulated by the processor (llvmpipe).
+- The package unpacked in an empty folder: the launcher compiles the game in 2 min 30 s with its own compiler (16 threads) and the game plays from it.
+- The launcher's pages, profiles, covers, full screen and back, with the mouse; the progress of the compiling.
+- The game from extracted files on a disk that tells capital letters apart, and from the `.iso`: movie, menus, career, the city, a race with five rivals, crashes,
+  smoke, the F9 overlay and the F10 panel, with the same pictures as on Windows. Every effect but ray tracing on, without a message of Vulkan's validation layer.
+- The example mod: its key, its giant and its crate.
+- Multiplayer: found, joined and driving in the city together, two copies on one computer and two network namespaces on a LAN with broadcasts, as ordinary users;
+  and one on the higher ports with one on the ports of Windows.
+- An update put over the files in use, with saves and settings kept, and started again. Sound reaches PulseAudio. A kill signal closes the game and the launcher cleanly.
+
 ## Performance
 
 | Situation | FPS | Work per frame (median) | 99% |
@@ -458,6 +470,8 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 
 ## Not Verified
 
+- The Linux version on a real computer: speed, any real graphics card and its driver, ray tracing, Wayland, the Steam Deck, sound by ear, real controllers, keyboard
+  and mouse, the dialogs to choose files, the trash, and distributions other than Ubuntu 22.04. Linux and Windows players together over a network.
 - HDR output on a display with HDR on: how its white level, peak and highlights look, and all of it on Vulkan.
 - Real depth and water in motion by eye: single pictures show no tears, but not whether something shimmers between frames. Both with a texture pack on. Any water of Atlanta: none was found near its start.
 - Exporting saves and choosing files for a mod or a pack: Windows' own dialogs. The mods and saves pages in Spanish, French, German and Italian.
@@ -547,6 +561,7 @@ What a frame costs since 1.0.3's round on speed, driving in San Diego at 1920x10
 - Texture packs in Atlanta, Detroit and Tokyo by day, a pack for PCSX2 other than the one tried, packs on a slow or external drive, on a card with little memory of its own, and the launcher's windows for choosing a file or a folder.
 
 ## Known Limitations
+- Linux: without FSR 3, DLSS, frame generation and HDR output, which depend on Direct3D 12 or on work not done yet.
 - Mods of the PS2 version: of the sounds only the engines are converted, and not those of choppers; cheats (`.pnach`) change the PS2's program and do nothing here. Of two mods that change the
   parts of all vehicles, only the first one's count. A mod with races of its own (VIP) needs a new profile: the game calls the old ones damaged, and they are back without the mod.
 - Scripts of mods: what they do is seen only on the computer that runs them; the camera goes through their objects; a car of traffic they made has no driver once pushed.

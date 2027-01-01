@@ -13,6 +13,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include "xbe/xbe.h"
 
 namespace dispatch {
@@ -234,6 +237,21 @@ std::wstring WindowArgument() {
 
 void Relaunch(const char* exe) {
     logx::Flush();
+#ifndef _WIN32
+    // this process becomes the next one: no window to hand over, and its ports come free by themselves
+    std::filesystem::path next = app::ExeDir() / exe;
+    std::vector<std::string> args{next.string()};
+    for (int i = 1; i < __argc; i++) args.push_back(std::filesystem::path(__wargv[i]).string());
+    if (std::find(args.begin(), args.end(), "--relaunched") == args.end()) args.push_back("--relaunched");
+    std::vector<char*> list;
+    for (std::string& a : args) list.push_back(a.data());
+    list.push_back(nullptr);
+    xnet::CloseSockets();
+    execv(next.c_str(), list.data());
+    LOGE("relaunch: cannot start %s (%d)", next.c_str(), errno);
+    logx::Flush();
+    std::_Exit(1);
+#else
     wchar_t self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);
     std::wstring path = self;
@@ -263,6 +281,7 @@ void Relaunch(const char* exe) {
         LOGE("relaunch: cannot start %s.exe (%lu)", exe, GetLastError());
     }
     std::_Exit(0);
+#endif
 }
 
 void Shutdown(int code) {

@@ -6,7 +6,7 @@ Index of the current architecture and the user's explicit standing rules. It is 
 
 ## 1. Project Overview & Architecture
 
-Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), made by **static recompilation**: the x86 code of the user's own `default.xbe` becomes C++, which is compiled to x64. There is no emulator. The Xbox kernel, Direct3D 8 and DirectSound are reimplemented on Windows by the SDK runtime.
+Native Windows and Linux port of **Midnight Club 3: DUB Edition Remix** (original Xbox), made by **static recompilation**: the x86 code of the user's own `default.xbe` becomes C++, which is compiled to x64. There is no emulator. The Xbox kernel, Direct3D 8 and DirectSound are reimplemented by the SDK runtime.
 
 - **Stack**: C++20, clang 20.1.8 (portable, `archives/tools/llvm`), CMake + Ninja from VS 2022 Build Tools, Python 3 and PowerShell 7 for tools.
 - **SDK**: `sdk/` is our **patched copy** of XboxXBERecomp 0.1.0 (base commit in `sdk/UPSTREAM_COMMIT`; pristine copy in `archives/XboxXBERecomp`).
@@ -33,6 +33,7 @@ Native Windows port of **Midnight Club 3: DUB Edition Remix** (original Xbox), m
 
 - [Project Structure, File Anatomy & Growth Rules](knowledge/project-structure.md) — **read before creating, moving, or splitting files.**
 - [Build Pipeline](knowledge/build-pipeline.md) — targets, generated code, stale DLL trap, player-side builds.
+- [Linux Version](knowledge/linux-port.md) — the layer under it, how executable and game code meet, building and testing in WSL.
 - [Game Internals](knowledge/game-internals.md) — guest addresses: timing, rendering, movies, sound, overrides in place.
 - [Runtime & Local SDK Patches](knowledge/runtime-patches.md) — how the runtime works, what we changed and why, how to update the SDK.
 - [Game Archives & Mods](knowledge/archives-and-mods.md) — "Dave" format, asset layout, loose-file mods.
@@ -79,6 +80,7 @@ Run from the repository root in PowerShell.
 | `. ./tools/paths.ps1` | Names for the scripted ways into the game (`$career`, `$arcade`, `$rain`, `$race`, `$tokyo`), in the city after about 15 s |
 | `./tools/renderers.ps1 -Shots 60,64` | The same scripted input on D3D12, D3D11 and Vulkan |
 | `./tools/shader_pack.ps1` | Compiled shaders of our own passes for the package, `shaders.bin` (seven minutes) |
+| `wsl -d reclub3 -- bash tools/linux/build.sh ReClub3 ReClub3_code` | Build the Linux version; `run.sh`, `package.sh` and `toolchain.sh` beside it ([details](knowledge/linux-port.md)) |
 | `python tools/sheet.py out.png <name>...` | Contact sheet of the pictures in `out/shots/<name>` |
 | `python tools/xdis.py dis\|calls\|refs\|str <arg>` | Disassemble and search `default.xbe` |
 | `python tools/mem.py last <addr>[:count]` | Read guest memory from the last F3 capture |

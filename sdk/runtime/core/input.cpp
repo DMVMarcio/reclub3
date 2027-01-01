@@ -109,9 +109,13 @@ void UpdatePads() {
     uint64_t now = SDL_GetTicks();
     if (!g_sdl || now == last) return;
     last = now;
+#ifdef _WIN32
     SDL_PumpEvents();
+#else
+    SDL_UpdateJoysticks();  // the other events are the window's (linux/window.cpp), on its own thread
+#endif
     SDL_Event e;
-    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1) {
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_JOYSTICK_AXIS_MOTION, SDL_EVENT_FINGER_DOWN - 1) == 1) {
         if (e.type == SDL_EVENT_JOYSTICK_ADDED) AddDevice(e.jdevice.which);
         else if (e.type == SDL_EVENT_JOYSTICK_REMOVED) RemoveDevice(e.jdevice.which);
         else if (e.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN && !SDL_IsGamepad(e.jbutton.which)) AskMapping(e.jbutton.which, true);

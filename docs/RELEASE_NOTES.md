@@ -14,6 +14,8 @@ Living changelog maintained continuously across chats and AI agents.
 
 ### Added
 
+- **Linux version**, native, without Wine or Proton: the same launcher, effects, mods and multiplayer, drawn with Vulkan. It compiles the game's code on
+  the first start, as on Windows. Without FSR 3, DLSS, frame generation and HDR output. New: tell us how it runs on your computer or Steam Deck.
 - **Mods can now do almost anything**: 3D models from Blender in the city, with animations, lights, shadows and sounds, that cars crash into and drive on
   (ramps, bridges, whole tracks), and scripts in Lua for cars, people, weather, keys, camera and screen. They can't reach your files or the internet.
   Guide in `docs/MODDING.md`, with an example: a giant that hunts your car.
