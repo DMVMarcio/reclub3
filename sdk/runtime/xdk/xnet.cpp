@@ -8,6 +8,8 @@
 // that have reached it. With one peer (co-op) a LAN address in an XNADDR, which only means something on its
 // owner's LAN, stands for the peer's public one: the join address on the client, the address its packets come
 // from on the host. Ports a NAT rewrote are answered on the port the peer's packets came from.
+// Linux gives ports under 1024, which the titles use, to the administrator alone: a copy there that may not have them
+// takes the ones 30000 above. Searches go to both, and a peer heard from there is answered there.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -91,6 +93,11 @@ std::mutex g_nat_lock;
 std::unordered_map<uint64_t, uint16_t> g_nat;  // (peer address, our port) -> the port its packets come from
 std::vector<uint32_t> g_public;                // public addresses packets came from, the latest last
 constexpr size_t kMaxPublic = 8;
+constexpr uint16_t kFirstFree = 1024, kHigher = 30000;
+std::vector<uint32_t> g_higher;  // addresses of the peers on the higher ports, with g_nat_lock
+
+// both in network order; the same port for one that anybody may have
+uint16_t Higher(uint16_t port) { return ntohs(port) < kFirstFree ? htons(uint16_t(ntohs(port) + kHigher)) : port; }
 
 std::string Ip(uint32_t a) {
     char s[32];
@@ -287,6 +294,14 @@ int Recv(uint32_t sock, SOCKET s, const std::vector<Span>& spans, uint32_t from,
     }
     if (done < n) LOG_FIRST(10, "xnet: %d byte datagram cut to %d", n, done);
     uint32_t peer = src.sin_addr.s_addr;
+    if (auto it = g_sockets.find(sock); it != g_sockets.end() && Higher(it->second.port) != it->second.port) {
+        std::lock_guard<std::mutex> lock(g_nat_lock);
+        if (src.sin_port == it->second.port || src.sin_port == Higher(it->second.port)) std::erase(g_higher, peer);
+        if (src.sin_port == Higher(it->second.port)) {
+            g_higher.push_back(peer);
+            src.sin_port = it->second.port;  // the title knows the peer by its own port
+        }
+    }
     if (peer != g_local && peer != EffectiveLocalAddress()) {
         if (!Private(peer)) {
             if (g_remote.exchange(peer) != peer) LOGI("xnet: peer %s", Addr(src).c_str());
@@ -306,6 +321,23 @@ int Recv(uint32_t sock, SOCKET s, const std::vector<Span>& spans, uint32_t from,
     return done;
 }
 
+int SendTo(SOCKET s, const uint8_t* data, int len, const sockaddr_in& to) {
+#ifndef _WIN32
+    if (g_bind_local) return SendFrom(s, data, len, to, g_local);
+#endif
+    return ::sendto(s, reinterpret_cast<const char*>(data), len, 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+}
+
+// a search, which finds a peer on either port
+int SendBoth(SOCKET s, const uint8_t* data, int len, sockaddr_in to) {
+    const int n = SendTo(s, data, len, to);
+    if (const uint16_t higher = Higher(to.sin_port); higher != to.sin_port) {
+        to.sin_port = higher;
+        SendTo(s, data, len, to);
+    }
+    return n;
+}
+
 int SendOnce(SOCKET s, const uint8_t* data, int len, const sockaddr_in* to) {
     if (!to) return ::send(s, reinterpret_cast<const char*>(data), len, 0);
     sockaddr_in d = *to;
@@ -323,22 +355,22 @@ int SendOnce(SOCKET s, const uint8_t* data, int len, const sockaddr_in* to) {
                 if (auto it = g_nat.find(NatKey(peer, d.sin_port)); it != g_nat.end()) also.back().sin_port = it->second;
             }
         }
-        for (const sockaddr_in& a : also)
-            ::sendto(s, reinterpret_cast<const char*>(data), len, 0, reinterpret_cast<const sockaddr*>(&a), sizeof(a));
+        for (const sockaddr_in& a : also) SendBoth(s, data, len, a);
     } else {
         std::lock_guard<std::mutex> lock(g_nat_lock);
         auto it = g_nat.find(NatKey(d.sin_addr.s_addr, d.sin_port));
         if (it != g_nat.end()) d.sin_port = it->second;
+        if (std::ranges::find(g_higher, d.sin_addr.s_addr) != g_higher.end()) d.sin_port = Higher(d.sin_port);
     }
     if (g_instance && d.sin_addr.s_addr == INADDR_BROADCAST) {
         for (int i = 1; i <= kLoopbackInstances; i++) {
             if (i == g_instance) continue;
             d.sin_addr.s_addr = htonl(0x7F000000u | uint32_t(i));
-            ::sendto(s, reinterpret_cast<const char*>(data), len, 0, reinterpret_cast<sockaddr*>(&d), sizeof(d));
+            SendBoth(s, data, len, d);
         }
         return len;
     }
-    return ::sendto(s, reinterpret_cast<const char*>(data), len, 0, reinterpret_cast<const sockaddr*>(&d), sizeof(d));
+    return d.sin_addr.s_addr == INADDR_BROADCAST ? SendBoth(s, data, len, d) : SendTo(s, data, len, d);
 }
 
 int Send(uint32_t sock, SOCKET s, const uint8_t* data, int len, const sockaddr_in* to) {
@@ -632,6 +664,7 @@ HLE_STDCALL(getsockname, 3) {
     sockaddr_in me{};
     int len = sizeof(me);
     if (::getsockname(k.s, reinterpret_cast<sockaddr*>(&me), &len) != 0) return Fail(HostError());
+    if (k.port) me.sin_port = k.port;  // the one the title asked for
     std::memcpy(HostPtr(a[1]), &me, sizeof(me));
     W32(a[2], sizeof(me));
     return 0;
@@ -641,7 +674,19 @@ HLE_STDCALL(bind, 3) {
     if (k.s == INVALID_SOCKET) return Fail(WSAENOTSOCK);
     sockaddr_in at = GuestAddr(a[1]);
     if (g_bind_local && at.sin_addr.s_addr == INADDR_ANY) at.sin_addr.s_addr = g_local;
-    if (::bind(k.s, reinterpret_cast<sockaddr*>(&at), sizeof(at)) != 0) {
+    const uint16_t asked = at.sin_port;
+#ifdef _WIN32
+    const int bound = ::bind(k.s, reinterpret_cast<sockaddr*>(&at), sizeof(at));
+#else
+    // one bound to an address is deaf to broadcasts there: a chosen adapter is where its packets leave from instead
+    if (k.udp && g_bind_local && !g_instance) at.sin_addr.s_addr = INADDR_ANY;
+    int bound = ::bind(k.s, reinterpret_cast<sockaddr*>(&at), sizeof(at));
+    if (bound != 0 && errno == EACCES && Higher(asked) != asked) {
+        at.sin_port = Higher(asked);
+        bound = ::bind(k.s, reinterpret_cast<sockaddr*>(&at), sizeof(at));
+    }
+#endif
+    if (bound != 0) {
         int e = HostError();
         LOGW("xnet: bind %X to %s failed (%d)", a[0], Addr(at).c_str(), e);
         return Fail(e);
@@ -651,7 +696,8 @@ HLE_STDCALL(bind, 3) {
     int len = sizeof(me);
     ::getsockname(k.s, reinterpret_cast<sockaddr*>(&me), &len);
     std::lock_guard<std::mutex> lock(g_lock);
-    if (auto it = g_sockets.find(a[0]); it != g_sockets.end()) it->second.port = me.sin_port;
+    if (auto it = g_sockets.find(a[0]); it != g_sockets.end())
+        it->second.port = asked ? asked : me.sin_port;
     return 0;
 }
 HLE_STDCALL(connect, 3) {

@@ -32,6 +32,7 @@ in the same city see the same cars, and a car hit by one of them is thrown for a
 ### Networks
 
 - The game talks over UDP 1000 and 1001, the room over TCP 31030 and UDP 31031, all through the host.
+- On Linux, where only the administrator may open ports under 1024, the game uses UDP 31000 and 31001 instead. Both versions find each other.
 - `join_ip` in `settings.toml` is the host's address, for networks that do not carry the game's own search. The panel sets
   it when joining a room.
 - `bind_ip` is **this** computer's address on the network to use. Leave it empty unless the port picks the wrong one, which it
