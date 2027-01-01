@@ -32,6 +32,8 @@ namespace {
 constexpr float kMarked = -4100;  // in the first register of the vertex programs, which the city does without
 // In the picture's alpha, where the console has how wet the road is: hardly at all, for it adds its reflections by that
 constexpr const char* kMark = "1.0 / 255";
+// Water the console leaves in the dark is still to be told by its hue, so this much is added to all of it
+constexpr const char* kLeast = "0.03";
 constexpr uint32_t kAllColours = 0x01010101;  // D3DCOLORWRITEENABLE, as the chip has it
 
 struct Constants {
@@ -52,6 +54,9 @@ const char* const kHlsl = VIEW_HLSL(
 Texture2D<float4> scene : register(t1);
 Texture2D<float4> kept : register(t2);  // what `keep` made: the game's own colour there, and metres ahead
 
+static const float LEAST = 0.03;  // kLeast
+
+bool IsWater(float2 at) { return kept.Load(int3(at, 0)).a > 0; }
 )" OPEN_WATER_HLSL R"(
 
 float3 World(float3 seen) { return right_ * seen.x + over * seen.y + back * seen.z; }
@@ -71,10 +76,12 @@ float Noise(float2 p) {
 
 float4 keep(float4 p : SV_Position) : SV_Target {
     float4 seen = scene.Load(int3(p.xy, 0));
-    if (abs(seen.a * 255 - 1) > 0.4 || seen.g < 3.5 / 255) return 0;
+    if (abs(seen.a * 255 - 1) > 0.4 || seen.g < LEAST - 1.5 / 255) return 0;
     float away = Ahead(p.xy);
     if (any(abs(seen.rb - seen.g * float2(0.5, 1)) > 2.6 / 255)) return 0;
-    return away < 1500 && World(Normal(p.xy, Place(p.xy))).y > 0.9 ? float4(seen.rgb, away) : 0;
+    // far away the depth is too coarse for a direction, and the hue tells enough: the sea goes on to the horizon
+    if (away < 200 && World(Normal(p.xy, Place(p.xy))).y < 0.9) return 0;
+    return float4(max(seen.rgb - LEAST * float3(0.5, 1, 1), 0), away);
 }
 
 // how near a shore or a wall is, 0 to 1 beside it
@@ -99,8 +106,9 @@ float4 paint(float4 p : SV_Position) : SV_Target {
     float4 water = kept.Load(int3(p.xy, 0));
     if (water.a <= 0) discard;
     float3 at = Place(p.xy), world = place + World(at), eye = normalize(World(at));
-    float away = -at.z, pixel = away * wide / scale.x / sqrt(max(-eye.y, 0.02));
-    Waves w = WavesAt(world.xz, seconds, pixel, sea);
+    float pixel;
+    float2 flat_ = OnSea(place, world, wide / scale.x, sea, pixel);
+    Waves w = WavesAt(flat_, seconds, pixel, sea);
     float3 normal = normalize(float3(-w.slope.x, 1, -w.slope.y));
     float faces = saturate(dot(-eye, normal));
 
@@ -223,8 +231,8 @@ std::string Pixel(std::string hlsl) {
     Put(hlsl, "return outc;",
         R"(outc = 0;
 for (int one = 0; one < 9; one++) outc.rgb += tex1.SampleLevel(smp1, float2(one % 3, one / 3) / 3.0, 3).rgb / 9;
-return float4(float3(0.5, 1, 1) * dot(outc.rgb * v0.rgb, float3(0.3, 0.59, 0.11)), )" +
-            std::string(kMark) + ");");
+return float4(float3(0.5, 1, 1) * ()" +
+            std::string(kLeast) + " + dot(outc.rgb * v0.rgb, float3(0.3, 0.59, 0.11))), " + kMark + ");");
     return hlsl;
 }
 

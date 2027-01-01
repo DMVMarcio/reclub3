@@ -11,6 +11,21 @@ struct Waves {
 };
 // Waves of many lengths, each at the speed water gives it, with crests narrower than troughs. The short ones ride on
 // the long. `sea`: 1 for the open sea, 0 for a canal; `pixel`: metres one covers
+//
+// San Diego's sea rises from some 350 m on to over 20 m, like a wall, for no end of it to show. OnSea tells the place on a
+// flat one that a look from `from` to `world` has instead, farther and farther up to the top of that, and in `pixel` the
+// metres one covers there; `one` is what it covers a metre ahead
+float2 OnSea(float3 from, float3 world, float one, float sea, out float pixel) {
+    static const float LEVEL = -3;
+    float3 way = world - from;
+    float along = length(way), down = -way.y / along, reach = along;
+    [flatten] if (sea == 1 && from.y > LEVEL + 0.5) {
+        down = 0.5 * (down + sqrt(down * down + 0.0001));
+        reach = (from.y - LEVEL) / down;
+    }
+    pixel = reach * one / sqrt(max(down, 0.005));
+    return from.xz + way.xz / along * reach;
+}
 Waves WavesAt(float2 at, float seconds, float pixel, float sea) {
     Waves w = (Waves)0;
     float size = lerp(3.2, 22, sea), steep = lerp(0.050, 0.072, sea), most = 0;
@@ -41,18 +56,33 @@ Waves WavesAt(float2 at, float seconds, float pixel, float sea) {
 
 // How open water mirrors: OpenMirror tells how much of what comes from above it sends back, by how straight it is looked
 // at, a little more than real water, for a dark city to be seen in it. FarLook tells what the picture shows along a ray
-// that leaves `at`, a place the camera sees: the shore, however far, or the sky, `metres` away, below 0 for the sky. After VIEW_HLSL, SKY_OVER_HLSL and
-// `scene`, a copy of the picture
+// that leaves `at`, a place the camera sees: the shore, however far, or the sky, `metres` away, below 0 for the sky. After VIEW_HLSL,
+// SKY_OVER_HLSL, `scene`, a copy of the picture, and IsWater, which tells where such water is
 #define OPEN_WATER_HLSL                                                                                                \
     R"(
 float OpenMirror(float straight) { return 0.07 + 0.93 * pow(1 - straight, 4); }
 
+// nothing but the sky there: the end of the view is not as far in every place
+bool Empty(float2 at) { return depth.Load(int3(clamp(at, first, last), 0)).r <= 0.02 * (depth_scale - 1); }
+
+// far waves send back a stretch of the sky, not one place of it. What is not in the picture is made up
 float3 SkyLook(float3 colour, float3 ray, float3 up) {
-    float3 plain = SkyOver(colour, dot(ray, up));
-    float2 there = Pixel(ray * 1e4), inside = clamp(there, first, last);
-    if (ray.z > -0.05 || Ahead(inside) < 3000) return plain;
-    float2 out_by = abs(there - inside) / (last - first);
-    return lerp(scene.Load(int3(inside, 0)).rgb, plain, saturate(max(out_by.x, out_by.y) * 1.5));
+    float4 sum = 0;
+    float2 edge = 0.02 * (last - first);
+    [loop] for (int i = 0; i < 5; i++) {
+        float3 way = ray + up * (0.025 * i * i * 0.5);
+        float3 plain = SkyOver(colour, dot(normalize(way), up));
+        float2 there = Pixel(way * 1e4), inside = clamp(there, first + edge, last - edge);
+        float2 out_by = abs(there - inside) / (last - first);
+        bool seen = way.z < -0.05 && Empty(inside) && Empty(inside + float2(0, 3));
+        // one that looks at the sea's own end, or a house, goes by those over it
+        if (!seen && i < 4 && way.z < -0.05 && all(out_by <= 0)) continue;
+        float much = i < 4 ? 1 : 0.5;
+        // a star would draw a line over all the sea
+        float3 shown = min(scene.Load(int3(inside, 0)).rgb, scene.Load(int3(inside + float2(4, 0), 0)).rgb);
+        sum += float4(seen ? lerp(shown, plain, saturate(max(out_by.x, out_by.y) * 1.5)) : plain, 1) * much;
+    }
+    return sum.rgb / sum.a;
 }
 
 float3 FarLook(float2 pixel, float3 at, float3 ray, float3 up, float3 colour, out float metres) {
@@ -68,7 +98,10 @@ float3 FarLook(float2 pixel, float3 at, float3 ray, float3 up, float3 colour, ou
     metres = -200;
     [loop] for (int i = 0; i < WALK; i++) {
         float t = whole * (i + 0.2 + 0.8 * begin) / WALK, there = Ahead(pixel + by * t);
-        if (there < 3000 && 1 / lerp(near, far, t) > there) {
+        // the sea is not to be seen in itself, where it rises or is made of sheets of two heights. Its smoothed edge
+        // is not known for water
+        if (!Empty(pixel + by * t) && 1 / lerp(near, far, t) > there && !IsWater(pixel + by * t) &&
+            !IsWater(pixel + by * t + float2(0, 2))) {
             float low = before, high = t;
             [loop] for (int j = 0; j < 5; j++) {
                 float mid = (low + high) / 2;

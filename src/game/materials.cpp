@@ -157,8 +157,9 @@ float Puddle(Surface s, float2 p) {
 // the waves of the sea and canals: a mirror twice over
 float4 Water(float2 p, float away) {
     float3 at = Place(p), world = place + World(at);
-    float covers = away * wide / scale.x / sqrt(max(-normalize(World(at)).y, 0.02));
-    float2 slope = WavesAt(world.xz, waves, covers, sea).slope;
+    float covers;
+    float2 flat_ = OnSea(place, world, wide / scale.x, sea, covers);
+    float2 slope = WavesAt(flat_, waves, covers, sea).slope;
     [branch] if (rings > 0 && covers < 0.03 && !Covered(world)) slope -= Rings(world.xz, rings) * sqrt(falls) * 0.11;
     float3 leans = normalize(float3(-slope.x, 1, -slope.y));
     return float4(Packed(float3(dot(leans, right_), dot(leans, over), dot(leans, back))), 1, 2);

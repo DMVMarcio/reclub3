@@ -15,8 +15,13 @@ struct Constants {
 
 const std::string kHlsl = RAY_VIEW_HLSL("float3 sky; float un4;") FACES_HLSL SKY_OVER_HLSL R"(
 Texture2D<float4> scene : register(t1);
-)" OPEN_WATER_HLSL R"(
 Texture2D<float4> road : register(t2);  // how wet, and metres ahead
+// open water is kept as 2, unless something was drawn over it since
+bool IsWater(float2 at) {
+    float2 kept = road.Load(int3(at, 0)).rg;
+    return kept.r > 1.5 && abs(kept.g - Ahead(at)) < 0.02 + 0.01 * kept.g;
+}
+)" OPEN_WATER_HLSL R"(
 
 Texture2D<float4> faces : register(t3);  // of materials.cpp
 
@@ -34,11 +39,12 @@ void find(float4 p : SV_Position) {
     float away = Ahead(p.xy);
     if ((kept.r > 0 || face.w > 0) && (away < FAR || kept.r > 1.5) && abs(kept.g - away) < 0.02 + 0.01 * away) {
         float3 at = Place(p.xy), eye = normalize(at), normal = Normal(p.xy, at), up = Seen(float3(0, 1, 0));
+        bool open = face.w > 1.5;  // water.cpp's, level even where the game has the sea rise
+        if (open) normal = up;
         if (dot(normal, up) > 0.7) {
             // sixteen rays in each 4 x 4 pixels, which are averaged later: water draws lights out towards the viewer
             float3 side = normalize(cross(eye, normal)), along = cross(normal, side);
-            float3 leans = face.z > 0 ? (Unpacked(face.xy) - normal) * (face.w > 1.5 ? WATER_BENDS : BENDS) : 0;
-            bool open = face.w > 1.5;  // water.cpp's
+            float3 leans = face.z > 0 ? (Unpacked(face.xy) - normal) * (open ? WATER_BENDS : BENDS) : 0;
             face.w = min(face.w, 1);
             float rough = 1 - 0.9 * face.w;  // still water is a mirror
             float3 bent = normalize(normal + leans + along * (Turn(p.xy) * 2 - 0.94) * STRETCH * rough +

@@ -41,6 +41,11 @@ Texture2D<float4> scene : register(t1);   // for `apply`, the faces
 Texture2D<float4> road : register(t2);   // how wet, and metres ahead
 Texture2D<float4> found : register(t3);  // for `find`, the faces
 
+// open water is kept as 2, unless something was drawn over it since
+bool IsWater(float2 at) {
+    float2 kept = road.Load(int3(at, 0)).rg;
+    return kept.r > 1.5 && abs(kept.g - Ahead(at)) < 0.02 + 0.01 * kept.g;
+}
 )" OPEN_WATER_HLSL R"(
 static const float FADE = 90, FAR = 180;   // metres ahead, where it begins to go and is gone
 static const float REACH = 150;            // metres a ray goes
@@ -81,8 +86,9 @@ float4 find(float4 p : SV_Position) : SV_Target {
     float3 at = Place(p.xy), eye = normalize(at), normal = Normal(p.xy, at);
     float4 face = Faces(found, p.xy, normal);
     if (face.w <= 0 && !IsRoad(kept, away)) return 0;
+    bool open = face.w > 1.5;  // water.cpp's, level even where the game has the sea rise
+    if (open) normal = up;
     if (dot(normal, up) < 0.7) return 0;
-    bool open = face.w > 1.5;  // water.cpp's
     face.w = min(face.w, 1);
 
     // sixteen rays in each 4 x 4 pixels, which `apply` averages: water on asphalt draws lights out towards the viewer
