@@ -15,6 +15,6 @@ void Viewport(const gpu::TargetBase& target, float view[4], tagRECT& scissor);
 bool Drawing();  // a part of the display
 
 // the game's thread: the rects a clear covers, moved with the part being drawn
-const uint8_t* Clear(const gpu::State& state, uint32_t& count, const uint8_t* rects);
+const uint8_t* Clear(const gpu::State& state, uint32_t flags, uint32_t& count, const uint8_t* rects);
 
 }  // namespace race_display

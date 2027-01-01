@@ -217,8 +217,10 @@ public:
     virtual bool TitleDraw(State&, std::vector<uint32_t>* /*vertices*/, uint32_t /*stride*/) { return true; }
     // after every TitleDraw, to put the state back
     virtual void TitleDrawn(State&) {}
-    // the rects a clear covers, count D3DRECTs or the viewport when null, and count with them
-    virtual const uint8_t* TitleClear(const State&, uint32_t& /*count*/, const uint8_t* rects) { return rects; }
+    // the rects a clear of what flags tell covers, count D3DRECTs or the viewport when null, and count with them
+    virtual const uint8_t* TitleClear(const State&, uint32_t /*flags*/, uint32_t& /*count*/, const uint8_t* rects) {
+        return rects;
+    }
 };
 
 inline std::unique_ptr<RenderHooks> g_render_hooks;

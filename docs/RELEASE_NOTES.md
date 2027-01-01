@@ -18,6 +18,7 @@ Living changelog maintained continuously across chats and AI agents.
 
 ### Fixed
 
+- No thin dark lines beside the small map.
 - Low mist and light beams no longer darken the right and bottom edges of the picture.
 - Frame generation no longer leaves pieces of the player's car behind and in front of it, nor tears the reflections in puddles.
 

@@ -996,7 +996,7 @@ HLE_STDCALL(D3DDevice_Clear, 6) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t count = a[0];
     const uint8_t* rects = count && a[1] ? static_cast<const uint8_t*>(HostPtr(a[1])) : nullptr;
-    if (gpu::g_render_hooks) rects = gpu::g_render_hooks->TitleClear(g_state, count, rects);
+    if (gpu::g_render_hooks) rects = gpu::g_render_hooks->TitleClear(g_state, a[2], count, rects);
     if (g_backend) g_backend->Clear(g_state, count, rects, a[2], a[3], ArgF(a, 4), a[5]);
     return 0;
 }

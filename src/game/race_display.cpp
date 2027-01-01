@@ -222,8 +222,13 @@ void Viewport(const gpu::TargetBase& target, float view[4], RECT& scissor) {
                move(scissor.bottom, 1, target.h)};
 }
 
-const uint8_t* Clear(const gpu::State& state, uint32_t& count, const uint8_t* rects) {
-    if (!g_sent.on) return rects;
+const uint8_t* Clear(const gpu::State& state, uint32_t flags, uint32_t& count, const uint8_t* rects) {
+    // The small map empties the picture's alpha where it comes to lie, draws what cuts it round into that and goes by
+    // it. A clear knows whole pixels only: one of the map's left out at its edges showed as a dark line beside it
+    constexpr uint32_t kAlphaAlone = 0x80;  // D3DCLEAR_TARGET_A
+    const int32_t more = flags == kAlphaAlone && rects ? 1 : 0;
+    if (!g_sent.on && !more) return rects;
+    const Placing placing = g_sent.on ? g_sent : Placing{};
     static std::vector<std::array<int32_t, 4>> moved;
     moved.resize(rects ? count : 1);
     const gpu::Viewport& v = state.viewport;
@@ -232,8 +237,10 @@ const uint8_t* Clear(const gpu::State& state, uint32_t& count, const uint8_t* re
     else
         moved[0] = {int32_t(v.x), int32_t(v.y), int32_t(v.x + v.w), int32_t(v.y + v.h)};
     for (auto& r : moved)
-        for (size_t i = 0; i < 4; i++)
-            r[i] = std::max(0, int32_t(std::lround(float(r[i]) * g_sent.scale[i % 2] + g_sent.move[i % 2])));
+        for (size_t i = 0; i < 4; i++) {
+            const long at = std::lround(float(r[i]) * placing.scale[i % 2] + placing.move[i % 2]);
+            r[i] = std::max(0, int32_t(at) + (i < 2 ? -more : more));
+        }
     count = uint32_t(moved.size());
     return reinterpret_cast<const uint8_t*>(moved.data());
 }

@@ -428,8 +428,8 @@ public:
         materials::Forget();
         return nullptr;
     }
-    const uint8_t* TitleClear(const gpu::State& state, uint32_t& count, const uint8_t* rects) override {
-        return race_display::Clear(state, count, rects);
+    const uint8_t* TitleClear(const gpu::State& state, uint32_t flags, uint32_t& count, const uint8_t* rects) override {
+        return race_display::Clear(state, flags, count, rects);
     }
     bool TitleDraw(gpu::State& state, std::vector<uint32_t>* vertices, uint32_t stride) override {
         city_shape::BeforeDraw();
