@@ -52,6 +52,7 @@ enum Command : uint32_t {
     kFrameNumber,
     kWater,
     kUnderWater,
+    kSeaHaze,
     kPart
 };
 

@@ -119,25 +119,39 @@ int Marked(float4 seen) {
     return abs(seen.a * 255 - 1) < 0.4 && all(abs(seen.rb - seen.g * float2(0.5, 1)) < 2.6 / 255) ? 1 : 0;
 }
 
+// how much of the open sea the air before it hides, all of it at the horizon, however low the camera is
+float Air(float2 p) {
+    static const float FAR = 450, LOW = 0.014;  // metres that hide most, and the slope down from the horizon
+    if (sea != 1) return 0;
+    float pixel;
+    float3 to = World(Place(p));
+    float reach = length(OnSea(place, place + to, wide / scale.x, sea, pixel) - place.xz);
+    return 1 - exp(-pow(reach / FAR, 1.5)) * (1 - exp(-pow(max(-normalize(to).y, 0) / LOW, 1.5)));
+}
+
 // How much of a surface there is, how bright the console has it, on a beach 1 and how much foam, and metres ahead. The
 // first is below 0 for sand that the water has not come to, which is lit as any other
 float4 keep(float4 p : SV_Position) : SV_Target {
     float4 seen = scene.Load(int3(p.xy, 0));
     int what = Marked(seen);
-    // where the two meet a pixel may have some of both
-    [branch] if (what == 0 && abs(seen.a * 255 - 1.5) < 0.9) {
-        float4 over_ = scene.Load(int3(p.xy - float2(0, 1), 0)), below_ = scene.Load(int3(p.xy + float2(0, 1), 0));
-        float4 left = scene.Load(int3(p.xy - float2(1, 0), 0)), right = scene.Load(int3(p.xy + float2(1, 0), 0));
-        if (Marked(over_) * Marked(below_) == 2) seen = Marked(over_) == 1 ? over_ : below_;
-        else if (Marked(left) * Marked(right) == 2) seen = Marked(left) == 1 ? left : right;
-        what = Marked(seen);
+    // where the two meet, or something else, a pixel may have some of both: it goes by one beside it
+    [branch] if (what == 0 && abs(seen.a * 255 - 1.5) < 1) {
+        static const float2 BESIDE[] = {float2(0, 1), float2(0, -1), float2(1, 0), float2(-1, 0)};
+        for (int i = 0; i < 4; i++) {
+            float4 other = scene.Load(int3(p.xy + BESIDE[i], 0));
+            int its = Marked(other);
+            [flatten] if (its != 0 && what != 1) {
+                what = its;
+                seen = other;
+            }
+        }
     }
     if (what == 0) return 0;
     // far away the depth is too coarse for a direction, and the hue tells enough: the sea goes on to the horizon
     float away = Ahead(p.xy);
     if (what == 1 && away < 80 && World(Normal(p.xy, Place(p.xy))).y < 0.9) return 0;
     float deep = Deep(p.xy, away), foam = what == 2 ? seen.r : 0, comes = what == 2 ? Comes(seen, deep) : 1;
-    return float4(comes <= 0 ? -1 : Surface(deep * comes) * comes * (1 - 0.8 * foam), max(seen.g - LEAST, 0), what == 2 ? 1 + foam : 0,
+    return float4(comes <= 0 ? -1 : Surface(deep * comes) * comes * (1 - 0.8 * foam) * (1 - Air(p.xy)), max(seen.g - LEAST, 0), what == 2 ? 1 + foam : 0,
                   away);
 }
 
@@ -215,7 +229,45 @@ float4 paint(float4 p : SV_Position) : SV_Target {
     float spread = along * along * (rough - 1) + 1;
     float glint = rough / (3.1416 * spread * spread);
     body += colour * shines * min(glint * 0.05, 1.6) * smoothstep(-0.02, 0.05, way.y) * water.r;
+
     return float4(body, 0);  // for the console, no wet road
+}
+
+// The air over the open sea: far water and the foot of the sky go over into one colour, the sky's there, and no line
+// parts them
+float4 haze(float4 p : SV_Position) : SV_Target {
+    static const float LOW = 0.022;  // the slope up to which it reaches
+    float3 way_ = normalize(World(Place(p.xy)));
+    float4 water = kept.Load(int3(p.xy, 0));
+    float ahead = Ahead(p.xy), amount;
+    [branch] if (water.a > 0 && water.b == 0 && abs(ahead / water.a - 1) < 0.02) {
+        amount = Air(p.xy);
+    } else {
+        if (!Empty(p.xy) || way_.y > 2.3 * LOW) discard;
+        amount = exp(-pow(max(way_.y, 0) / LOW, 1.5));
+    }
+    if (amount < 0.03) discard;
+
+    // the sky over the sea's end, past clouds, buoys and stars
+    float3 level_ = normalize(float3(way_.x, 0, way_.z)), side = float3(-level_.z, 0, level_.x), up = Eyes(float3(0, 1, 0));
+    float4 sum = 0;
+    float over_sea = 0;
+    [loop] for (int i = -2; i <= 2; i++) {
+        // never at the same places twice, or a mast or a far lamp would draw a line
+        float by = Random(int2(p.xy) * 7 + i);
+        float3 there = level_ + side * (i + by - 0.5) * 0.031;
+        float2 foot = Pixel(Eyes(there - float3(0, 0.008, 0)) * 1e4);
+        if (all(foot >= first) && all(foot <= last) && kept.Load(int3(foot, 0)).a > 0) over_sea++;
+        for (int j = 0; j < 2; j++) {
+            float2 at = Pixel(Eyes(there + float3(0, 0.012 + 0.021 * (j + frac(by * 61)), 0)) * 1e4);
+            if (any(at < first) || any(at > last) || !Empty(at)) continue;
+            sum += float4(min(scene.Load(int3(at, 0)).rgb, scene.Load(int3(min(at + float2(4, 0), last), 0)).rgb), 1);
+        }
+    }
+    if (sum.a <= 0) discard;
+    if (water.a <= 0) amount *= over_sea / 5;  // no haze over land
+    amount += (Random(int2(p.xy)) - 0.5) / 128;
+    return float4(sum.rgb / sum.a, saturate(amount));
 }
 )";
 
@@ -224,9 +276,11 @@ bool g_changed = false;
 std::array<float, 4> g_kept_register;
 uint32_t g_kept_writes, g_kept_blend;
 bool g_any = false;    // some was drawn since the last Send
+bool g_hazy = false;   // the sea was painted, and its haze was not
 bool g_begun = false;  // what is under it was kept since the last Send
 scene::Vec3 g_up;      // as the camera has it
 
+Constants g_sea{};                // what it was last painted with, its view not fitted yet
 gpu::Picture* g_water = nullptr;  // `keep`
 gpu::Picture* g_under = nullptr;
 
@@ -314,6 +368,14 @@ void Send(const scene::Camera& c) {
     std::ranges::copy(body.lights, values.way);
     std::ranges::copy(body.colour, values.colour);
     d3d::Post(scene::kWater, reinterpret_cast<const float*>(&values), kFloats);
+    g_hazy = values.sea == 1;
+}
+
+bool Hazy() { return g_hazy; }
+
+void SendHaze() {
+    g_hazy = false;
+    d3d::Post(scene::kSeaHaze);
 }
 
 uint32_t Variant(const gpu::State& state) {
@@ -382,6 +444,7 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
         !view::Ensure(context, g_water, picture->w, picture->h, DXGI_FORMAT_R16G16B16A16_FLOAT))
         return;
     wet_road::ReadSky(state, c.sky);
+    g_sea = c;
     gpu::PassInfo pass{
         .hlsl = kHlsl, .ps = "keep", .in = {ahead, seen, nullptr, g_under}, .constants = &c, .bytes = sizeof(c)};
     if (!view::Fit(c.view, *picture, pass.rect) || !context.RunPass(pass, *g_water)) return;
@@ -390,6 +453,21 @@ void Draw(gpu::RenderContext& context, const gpu::State& state, const float* val
     pass.ps = "paint";
     pass.in[2] = g_water;
     context.RunPass(pass, *picture);
+}
+
+void DrawHaze(gpu::RenderContext& context, const gpu::State& state) {
+    gpu::TargetBase* picture = context.FindTarget(state.rt, false);
+    gpu::TargetBase* depth = context.FindTarget(state.zs, true);
+    if (!picture || !depth || !g_water || g_water->w != picture->w || g_water->h != picture->h ||
+        depth->w != picture->w || depth->h != picture->h)
+        return;
+    gpu::Picture* ahead = context.ReadTarget(*depth);
+    gpu::Picture* seen = context.CopyTarget(*picture);
+    if (!ahead || !seen) return;
+    Constants c = g_sea;
+    gpu::PassInfo pass{.hlsl = kHlsl, .ps = "haze", .in = {ahead, seen, g_water}, .constants = &c, .bytes = sizeof(c)};
+    pass.blend = gpu::PassBlend::Alpha;
+    if (view::Fit(c.view, *picture, pass.rect)) context.RunPass(pass, *picture);
 }
 
 void Reset() { g_water = g_under = nullptr; }

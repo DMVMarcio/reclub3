@@ -163,7 +163,8 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     bool pictured = city_lights::Wanted() || light_beams::Wanted() || low_mist::Wanted() || in_air;
     bool sky = clouds::Wanted() || lightning::Wanted() || sun_moon::Wanted() || sky_light::Any() ||
                sun_rays::Wanted() || night_sky::Wanted();
-    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky && !streets)
+    if (!pictured && !car_paint::Wanted() && !distance_fog::Wanted() && !bounced_light::Wanted() && !sky && !streets &&
+        !water::Hazy())
         return;
     SendDrawing(ctx);
     scene::Camera camera = ReadCamera();
@@ -191,6 +192,7 @@ void AfterCity(X86Context& ctx, uint8_t*) {
     if (litter_pass::Wanted()) As(kLitter, [&] { litter_pass::Send(camera, seen); });
     if (sun_rays::Wanted()) As(kSunRays, [&] { sun_rays::Send(camera); });
     if (light_beams::Wanted()) As(kLightBeams, [&] { light_beams::Send(camera, seen); });
+    if (water::Hazy()) As(kSurfaces, [] { water::SendHaze(); });
     if (puffs::Wanted()) puffs::Begin(camera, seen);
     if (rain::Wanted()) rain::Begin(camera, seen);
 }

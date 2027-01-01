@@ -124,6 +124,7 @@ frame_parts::Part PartOf(uint32_t id) {
         case scene::kMaterials:
         case scene::kWater:
         case scene::kUnderWater:
+        case scene::kSeaHaze:
         case scene::kTyreMarks:
             return kSurfaces;
         case scene::kCarShadows:
@@ -297,6 +298,9 @@ public:
                 break;
             case scene::kUnderWater:
                 water::DrawUnder(context, state, values, count);
+                break;
+            case scene::kSeaHaze:
+                water::DrawHaze(context, state);
                 break;
             case scene::kWetRoad:
                 wet_road::Mark(context, state, values, count);
